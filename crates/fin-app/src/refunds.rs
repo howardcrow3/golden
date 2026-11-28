@@ -70,6 +70,64 @@ impl App {
         self.db
             .set_netted(&marked, true)
             .map_err(|e| e.to_string())?;
-        Ok(marked.len())
+        let mut count = marked.len();
+        // Money back that is less than an earlier purchase from the same shop is part of it
+        // returned: it lowers spending instead of counting as income. Several such refunds
+        // never add up to more than the purchase.
+        let already: std::collections::HashSet<i64> = self
+            .db
+            .refund_ids()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .collect();
+        let mut left: std::collections::HashMap<i64, i64> = Default::default();
+        let mut refunds: Vec<&fin_db::ledger::Txn> = txns
+            .iter()
+            .filter(|t| t.amount.cents() > 0 && !done.contains(&t.id))
+            .collect();
+        refunds.sort_by_key(|t| (t.day, t.id));
+        let mut partial = vec![];
+        for refund in refunds {
+            if refund.category.as_deref() == Some(TRANSFER)
+                || refund
+                    .category
+                    .as_ref()
+                    .is_some_and(|c| income.iter().any(|i| i.eq_ignore_ascii_case(c)))
+            {
+                continue;
+            }
+            let hit = txns
+                .iter()
+                .filter(|p| {
+                    p.account == refund.account
+                        && p.amount.cents() < 0
+                        && !done.contains(&p.id)
+                        && p.category.as_deref() != Some(TRANSFER)
+                        && p.day <= refund.day
+                        && (refund.day - p.day).num_days() <= WINDOW_DAYS
+                        && !p.payee.trim().is_empty()
+                        && same_payee(&p.payee, &refund.payee)
+                        && *left.get(&p.id).unwrap_or(&-p.amount.cents()) >= refund.amount.cents()
+                })
+                .max_by_key(|p| (p.day, p.id));
+            let Some(p) = hit else { continue };
+            *left.entry(p.id).or_insert(-p.amount.cents()) -= refund.amount.cents();
+            if !already.contains(&refund.id) {
+                partial.push(refund.id);
+                // File it with the purchase so the category's spending goes down.
+                if refund.category.is_none() {
+                    if let Some(c) = &p.category {
+                        self.db
+                            .set_txn_category(refund.id, Some(c))
+                            .map_err(|e| e.to_string())?;
+                    }
+                }
+            }
+        }
+        self.db
+            .set_refund(&partial, true)
+            .map_err(|e| e.to_string())?;
+        count += partial.len();
+        Ok(count)
     }
 }

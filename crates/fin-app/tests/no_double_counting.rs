@@ -123,3 +123,56 @@ fn the_same_amount_in_two_different_accounts_is_two_purchases() {
         .unwrap();
     assert_eq!(totals(&app), (0, 3_600));
 }
+
+#[test]
+fn a_partial_refund_lowers_spending_instead_of_counting_as_income() {
+    let mut app = app();
+    let card = "Date,Description,Amount\n\
+        10/02/2026,OUTDOOR GEAR CO,-250.00\n\
+        10/20/2026,OUTDOOR GEAR CO,60.00\n\
+        11/01/2026,OUTDOOR GEAR CO,40.00\n";
+    app.import_statement(card.as_bytes(), "Visa card", "credit")
+        .unwrap();
+    // $250 spent, $100 of it returned: $150 of spending and no income.
+    assert_eq!(totals(&app), (0, 15_000));
+    // By category, October shows the $250 less the $60 back, and November the $40 back.
+    let oct: i64 = app
+        .categories(d(2026, 10, 15), "month", false)
+        .unwrap()
+        .iter()
+        .map(|r| r.cents)
+        .sum();
+    assert_eq!(oct, 19_000);
+    assert!(app
+        .categories(d(2026, 11, 15), "month", true)
+        .unwrap()
+        .is_empty());
+    // Re-running the matching changes nothing.
+    app.mark_refunds().unwrap();
+    assert_eq!(totals(&app), (0, 15_000));
+}
+
+#[test]
+fn refunds_never_add_up_to_more_than_the_purchase() {
+    let mut app = app();
+    let card = "Date,Description,Amount\n\
+        10/02/2026,OUTDOOR GEAR CO,-50.00\n\
+        10/20/2026,OUTDOOR GEAR CO,30.00\n\
+        10/25/2026,OUTDOOR GEAR CO,30.00\n";
+    app.import_statement(card.as_bytes(), "Visa card", "credit")
+        .unwrap();
+    // The first $30 is part of the $50 returned; the second can't be, so it stays money in.
+    assert_eq!(totals(&app), (3_000, 2_000));
+}
+
+#[test]
+fn money_from_another_payee_or_filed_as_pay_is_not_a_refund() {
+    let mut app = app();
+    let checking = "Date,Description,Amount\n\
+        10/02/2026,OUTDOOR GEAR CO,-250.00\n\
+        10/20/2026,ZELLE FROM JANE DOE,60.00\n\
+        11/01/2026,ACME PAYROLL,3000.00\n";
+    app.import_statement(checking.as_bytes(), "Checking", "checking")
+        .unwrap();
+    assert_eq!(totals(&app), (306_000, 25_000));
+}

@@ -38,7 +38,7 @@ fn a_full_refund_cancels_the_purchase_in_the_totals() {
 }
 
 #[test]
-fn a_refund_without_a_matching_purchase_stays_income() {
+fn a_partial_refund_lowers_spending_and_one_from_another_shop_stays_income() {
     let mut a = app();
     a.import_statement(
         b"Date,Description,Amount\n11/03/2026,TARGET #1234,-80.00\n11/10/2026,TARGET RETURN,35.00\n11/12/2026,WALMART REFUND,80.00\n",
@@ -47,8 +47,9 @@ fn a_refund_without_a_matching_purchase_stays_income() {
     )
     .unwrap();
     let m = month(&a);
-    // A partial refund and a refund from another shop are left alone.
-    assert_eq!((m.income_cents, m.spending_cents), (11_500, 8_000));
+    // The $35 back from Target lowers its $80 to $45 of spending; Walmart's $80, with no
+    // purchase to match, stays money in.
+    assert_eq!((m.income_cents, m.spending_cents), (8_000, 4_500));
 }
 
 #[test]

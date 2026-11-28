@@ -564,6 +564,24 @@ impl Db {
         Ok(())
     }
 
+    /// Mark money coming in as a partial refund (or clear the mark): it counts against
+    /// spending, not as income.
+    pub fn set_refund(&self, ids: &[i64], on: bool) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        for id in ids {
+            tx.execute("UPDATE txn SET refund=?1 WHERE id=?2", params![on, id])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Ids of the transactions marked as partial refunds.
+    pub fn refund_ids(&self) -> Result<Vec<i64>> {
+        let mut st = self.conn.prepare("SELECT id FROM txn WHERE refund=1")?;
+        let rows = st.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
     /// Ids of the transactions marked as cancelled out.
     pub fn netted_ids(&self) -> Result<Vec<i64>> {
         let mut st = self.conn.prepare("SELECT id FROM txn WHERE netted=1")?;
@@ -622,13 +640,13 @@ impl Db {
         // A split line counts by its parts, as in `category_totals`: Transfer parts are money
         // moved between your own accounts and count for nothing, the rest count.
         let sql = format!(
-            "SELECT k, coalesce(sum(CASE WHEN cents>0 THEN cents END),0), coalesce(sum(CASE WHEN cents<0 THEN cents END),0), count(DISTINCT id)
+            "SELECT k, coalesce(sum(CASE WHEN cents>0 AND refund=0 THEN cents END),0), coalesce(sum(CASE WHEN cents<0 OR refund=1 THEN cents END),0), count(DISTINCT id)
              FROM (
-               SELECT t.id AS id, t.{col} AS k, t.cents AS cents FROM txn t
+               SELECT t.id AS id, t.{col} AS k, t.cents AS cents, t.refund AS refund FROM txn t
                 WHERE t.day BETWEEN ?1 AND ?2 AND {NOT_TRANSFER}
                   AND NOT EXISTS (SELECT 1 FROM split s WHERE s.txn_id=t.id)
                UNION ALL
-               SELECT t.id, t.{col}, s.cents FROM split s JOIN txn t ON t.id=s.txn_id
+               SELECT t.id, t.{col}, s.cents, t.refund FROM split s JOIN txn t ON t.id=s.txn_id
                 JOIN category c ON c.id=s.category_id
                 WHERE t.day BETWEEN ?1 AND ?2 AND t.netted = 0 AND c.name <> 'Transfer'
              ) GROUP BY k"
@@ -673,17 +691,18 @@ impl Db {
         metric: Metric,
     ) -> Result<Vec<(String, Money)>> {
         let col = grain_col(period.grain);
+        // A partial refund counts against spending in its category, never as income.
         let (cmp, sign) = match metric {
-            Metric::Spending => ("<", -1),
-            Metric::Income => (">", 1),
+            Metric::Spending => ("(t.cents < 0 OR t.refund = 1)", -1),
+            Metric::Income => ("(t.cents > 0 AND t.refund = 0)", 1),
         };
         let sql = format!(
             "SELECT name, sum(cents) FROM (
                SELECT coalesce(c.name,'Uncategorized') AS name, t.cents AS cents FROM txn t LEFT JOIN category c ON c.id=t.category_id
-                WHERE t.{col}=?1 AND t.cents {cmp} 0 AND t.netted=0 AND NOT EXISTS (SELECT 1 FROM split s WHERE s.txn_id=t.id)
+                WHERE t.{col}=?1 AND {cmp} AND t.netted=0 AND NOT EXISTS (SELECT 1 FROM split s WHERE s.txn_id=t.id)
                UNION ALL
                SELECT c.name, s.cents FROM split s JOIN txn t ON t.id=s.txn_id JOIN category c ON c.id=s.category_id
-                WHERE t.{col}=?1 AND t.cents {cmp} 0 AND t.netted=0
+                WHERE t.{col}=?1 AND {cmp} AND t.netted=0
              ) WHERE name <> 'Transfer' GROUP BY 1 ORDER BY sum(cents) * {sign} DESC, 1"
         );
         let mut st = self.conn.prepare(&sql)?;

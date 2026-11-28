@@ -484,6 +484,7 @@ export interface TxnRow {
   splits: { category: string; cents: number }[];
   /** A purchase and its full refund are paired and both left out of spending and income. */
   refunded?: boolean;
+  partialRefund?: boolean;
 }
 export interface Recategorized {
   category: string;

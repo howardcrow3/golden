@@ -26,6 +26,8 @@ pub struct TxnRow {
     pub splits: Vec<SplitPart>,
     /// A purchase and its full refund are paired and both left out of spending and income.
     pub refunded: bool,
+    /// Money back for part of a purchase: it lowers spending instead of counting as income.
+    pub partial_refund: bool,
 }
 
 #[derive(Debug, Serialize, serde::Deserialize, Clone, PartialEq, Eq)]
@@ -148,6 +150,12 @@ impl App {
             .map_err(|e| e.to_string())?
             .into_iter()
             .collect();
+        let partial: std::collections::HashSet<i64> = self
+            .db
+            .refund_ids()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .collect();
         let mut rows = self
             .db
             .txns_between(parse_day(from)?, parse_day(to)?)
@@ -161,6 +169,7 @@ impl App {
                 let (note, tags) = extras.get(&t.id).cloned().unwrap_or_default();
                 TxnRow {
                     refunded: netted.contains(&t.id),
+                    partial_refund: partial.contains(&t.id),
                     id: t.id,
                     day: t.day.format("%Y-%m-%d").to_string(),
                     payee: t.payee,

@@ -541,6 +541,15 @@ describe("Transactions", () => {
     await screen.findByText("ACME PAYROLL");
     expect(screen.getAllByText("Refunded").length).toBe(2);
   });
+  it("marks money back for part of a purchase", async () => {
+    const rows = [
+      { id: 2, day: "2026-10-20", payee: "OUTDOOR GEAR CO", memo: "", amountCents: 6000, category: null, account: "Visa", partialRefund: true },
+      { id: 1, day: "2026-10-02", payee: "OUTDOOR GEAR CO", memo: "", amountCents: -25000, category: null, account: "Visa" },
+    ];
+    render(Transactions, { invoke: async (cmd: string) => (cmd === "transactions" ? rows : cmd === "category_choices" ? [] : {}) });
+    expect((await screen.findAllByText("Part refund")).length).toBe(1);
+    expect(screen.queryByText("Refunded")).toBeNull();
+  });
   it("sends a recategorization with the remember choice and reports the extra lines", async () => {
     const log: [string, Record<string, unknown> | undefined][] = [];
     render(Transactions, { invoke: fake(log, 2) });
