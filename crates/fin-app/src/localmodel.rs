@@ -282,9 +282,9 @@ impl App {
         self.activity.clear();
     }
 
-    /// Use the saved local model for the what-if chat and the AI helpers, or the built-in phrases
-    /// when none is set (or the saved address is no longer acceptable). Call once after opening
-    /// the database.
+    /// Use the saved local model (or Turtle AI cloud, when chosen) for the what-if chat and the AI
+    /// helpers, or the built-in phrases when none is set, the saved address is no longer
+    /// acceptable, or AI is turned off. Call once after opening the database.
     pub fn refresh_interpreter(&mut self) {
         let ai: Option<std::sync::Arc<dyn Completer + Sync>> = match &self.embedded {
             Some(c) => Some(c.clone()),
@@ -294,12 +294,8 @@ impl App {
                     .then(|| std::sync::Arc::new(LocalCompleter::new(ep, &s.name)) as _)
             }),
         };
-        let ai: Option<std::sync::Arc<dyn Completer + Sync>> = ai.map(|inner| {
-            std::sync::Arc::new(crate::activity::Logged {
-                inner,
-                log: self.activity.clone(),
-            }) as _
-        });
+        // Off, local, or cloud with this computer as the fallback (see turtleai.rs).
+        let ai = self.route(ai);
         self.interpreter = match &ai {
             Some(c) => Box::new(ModelInterpreter::new(Box::new(Shared(c.clone())))),
             None => Box::new(crate::chat::RuleInterpreter),

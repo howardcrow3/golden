@@ -86,21 +86,34 @@ pub fn run_blocking(
     vars: &[(&str, &str)],
     priority: Priority,
 ) -> Result<TaskOutput> {
-    let schema = spec.schema_value()?;
     let grammar = spec.grammar()?;
+    run_with(spec, vars, |prompt| {
+        let mut req = GenerateRequest::new(prompt);
+        req.grammar = Some(grammar.clone());
+        req.max_tokens = spec.max_tokens;
+        req.temperature = spec.temperature;
+        worker
+            .submit(priority, req, None)
+            .result
+            .blocking_recv()
+            .map_err(|_| Error::Other("model worker stopped".into()))?
+    })
+}
+
+/// The harness on any engine: render the prompt, ask `generate`, check the answer against the
+/// schema and ask once more with the problem when it does not fit. The cloud backend uses this
+/// too, so a cloud answer is checked exactly like a local one.
+pub fn run_with(
+    spec: &TaskSpec,
+    vars: &[(&str, &str)],
+    mut generate: impl FnMut(&str) -> Result<String>,
+) -> Result<TaskOutput> {
+    let schema = spec.schema_value()?;
     let base = render(spec.prompt, vars)?;
     let mut prompt = base.clone();
     let mut last_problem = String::new();
     for attempt in 1..=MAX_ATTEMPTS {
-        let mut req = GenerateRequest::new(prompt.clone());
-        req.grammar = Some(grammar.clone());
-        req.max_tokens = spec.max_tokens;
-        req.temperature = spec.temperature;
-        let raw = worker
-            .submit(priority, req, None)
-            .result
-            .blocking_recv()
-            .map_err(|_| Error::Other("model worker stopped".into()))??;
+        let raw = generate(&prompt)?;
         match check_output(&schema, &raw) {
             Ok(_) => {
                 return Ok(TaskOutput {

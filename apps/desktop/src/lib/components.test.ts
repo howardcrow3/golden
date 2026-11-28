@@ -471,7 +471,7 @@ describe("WhatIf", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Spend $80k a year" }));
     await fireEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
     expect((await screen.findByRole("status")).textContent).toMatch(/Nothing was changed/);
-    expect(calls.filter((c) => !c.startsWith("model_") && !c.endsWith("scenarios") && c !== "undoable_plan")).toEqual(["whatif"]);
+    expect(calls.filter((c) => !c.startsWith("model_") && !c.startsWith("ai_") && !c.endsWith("scenarios") && c !== "undoable_plan")).toEqual(["whatif"]);
   });
   it("saves a what-if as a named scenario", async () => {
     const calls: [string, Record<string, unknown> | undefined][] = [];

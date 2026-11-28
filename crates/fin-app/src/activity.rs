@@ -22,6 +22,10 @@ pub struct ActivityEntry {
     pub reply_chars: usize,
     /// Why it failed, when it did.
     pub error: Option<String>,
+    /// "local" (this computer) or "cloud" (Turtle AI).
+    pub engine: String,
+    /// Turtle AI credits the run cost, for cloud runs.
+    pub credits: Option<u32>,
 }
 
 #[derive(Clone, Default)]
@@ -73,6 +77,8 @@ impl Logged {
             prompt_chars: prompt.chars().count(),
             reply_chars: out.as_ref().map(|r| r.chars().count()).unwrap_or(0),
             error: out.as_ref().err().cloned(),
+            engine: "local".into(),
+            credits: None,
         });
         out
     }

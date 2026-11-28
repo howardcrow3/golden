@@ -1,6 +1,8 @@
 <script lang="ts">
   import { ask, type AskAnswer, type Invoke } from "./api";
   import { formatCents } from "./money";
+  import EngineChip from "./EngineChip.svelte";
+  import AiNoticeBanner from "./AiNoticeBanner.svelte";
 
   let { invoke, compact = false }: { invoke?: Invoke; compact?: boolean } = $props();
   type Turn = { question: string; answer: AskAnswer };
@@ -8,6 +10,7 @@
   let turns = $state<Turn[]>([]);
   let busy = $state(false);
   let error = $state("");
+  let asked = $state(0);
 
   const examples = [
     "How much did I spend last month?",
@@ -28,6 +31,7 @@
       error = e instanceof Error ? e.message : String(e);
     } finally {
       busy = false;
+      asked++;
     }
   }
 </script>
@@ -61,6 +65,8 @@
   <input bind:value={text} aria-label="Question" placeholder={compact ? "Ask about your money" : "How much did I spend on dining out last month?"} />
   <button type="submit" class="tb-send" disabled={busy || !text.trim()}>{busy ? "Looking…" : "Ask"}</button>
 </form>
+<EngineChip {invoke} />
+{#if asked}<AiNoticeBanner {invoke} refresh={asked} />{/if}
 <div class="tb-sugs">
   {#each examples as ex}<button type="button" class="tb-sug" onclick={() => go(ex)} disabled={busy}>{ex}</button>{/each}
 </div>

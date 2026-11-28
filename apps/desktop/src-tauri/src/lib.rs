@@ -12,6 +12,7 @@ use tauri::{Manager, State};
 mod bank;
 mod deep_link;
 mod feedback;
+mod turtle_ai;
 
 /// The database key lives in the macOS Keychain / Windows Credential Manager.
 struct OsKeyStore;
@@ -1118,6 +1119,10 @@ pub fn run() {
             core.refresh_interpreter();
             // Read scans and photos in the document vault with the operating system's own OCR.
             core.set_ocr(fin_ocr::system_engine());
+            // Turtle AI cloud is available to the router, but only used once the person chooses it.
+            let cloud = std::sync::Arc::new(turtle_ai::TurtleCloud::new(&app.package_info().version.to_string()));
+            core.set_cloud_backend(Some(cloud.clone()));
+            app.manage(cloud);
             app.manage(Mutex::new(core));
             app.manage(bank::PendingLink::default());
             app.manage(std::sync::Arc::new(fin_ai::manager::DownloadState::default()));
@@ -1151,6 +1156,10 @@ pub fn run() {
         .invoke_handler(logged(tauri::generate_handler![
             feedback::feedback_available,
             feedback::send_feedback,
+            turtle_ai::ai_settings,
+            turtle_ai::set_ai_settings,
+            turtle_ai::ai_notice,
+            turtle_ai::ai_cloud_status,
             bank::bank_items,
             bank::bank_connect,
             bank::bank_finish_link,

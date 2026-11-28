@@ -4,6 +4,7 @@
 //! extracted); they are kept line-for-line close so they can be swapped for the shared crate.
 pub mod backend;
 pub mod catalog;
+pub mod cloud;
 pub mod download;
 pub mod engine;
 pub mod grammar;

@@ -15,8 +15,9 @@
   import { modelDownload } from "./lib/downloads.svelte";
   import PrivacyBadge from "./lib/PrivacyBadge.svelte";
   import TermsGate from "./lib/TermsGate.svelte";
+  import AiSetup from "./lib/AiSetup.svelte";
   import { needsAcceptance } from "./lib/terms";
-  import { feedbackAvailable, inTauri, licenseStatus, onLicenseLink, termsAcceptance, type Invoke, type LicenseStatus } from "./lib/api";
+  import { aiSettings, feedbackAvailable, inTauri, licenseStatus, onLicenseLink, termsAcceptance, type Invoke, type LicenseStatus } from "./lib/api";
 
   let { invoke }: { invoke?: Invoke } = $props();
   import { setHideAmounts } from "./lib/money";
@@ -38,7 +39,17 @@
     termsAcceptance(invoke)
       .then((a) => (gate = needsAcceptance(a) ? (a ? "updated" : "new") : null))
       // In the desktop app a failed read still asks; the browser preview has no database.
-      .catch(() => (gate = invoke || inTauri() ? "new" : null));
+      .catch(() => (gate = invoke || inTauri() ? "new" : null))
+      .finally(() => (termsChecked = true));
+  });
+  /** First-run setup asks where AI runs, once, after the terms are accepted. */
+  let aiSetup = $state(false);
+  let termsChecked = $state(false);
+  $effect(() => {
+    if (!termsChecked || gate !== null) return;
+    aiSettings(invoke)
+      .then((s) => (aiSetup = s?.mode === ""))
+      .catch(() => (aiSetup = false));
   });
   let lic = $state<LicenseStatus | null>(null);
   $effect(() => {
@@ -96,7 +107,7 @@
   }
 </script>
 
-<div class="shell" class:hide inert={gate !== null}>
+<div class="shell" class:hide inert={gate !== null || aiSetup}>
   <nav class="side" aria-label="Main">
     <div class="wm"><i>G</i>Golden</div>
     <div class="scroll">
@@ -122,6 +133,7 @@
 </div>
 
 {#if settings}<Settings bind:tab={settings} {canFeedback} notice={linkNotice} onclose={() => (settings = null)} />{/if}
+{#if gate === null && aiSetup}<AiSetup {invoke} ondone={() => (aiSetup = false)} />{/if}
 {#if gate}<TermsGate updated={gate === "updated"} {invoke} onaccepted={() => (gate = null)} />{/if}
 
 <style>

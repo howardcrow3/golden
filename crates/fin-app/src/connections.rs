@@ -31,6 +31,8 @@ impl App {
         let saved = self.model_settings()?;
         let local_model = !saved.endpoint.trim().is_empty();
         let banks_on = self.bank_items()?.iter().any(|i| i.status == "active");
+        let ai = self.ai_settings()?;
+        let cloud_on = ai.mode == "cloud" && ai.consented;
         let items = vec![
             Connection {
                 name: "Built-in model download".into(),
@@ -45,6 +47,13 @@ impl App {
                 sends: "Questions and scrubbed text to a model you run yourself. It never leaves this computer.".into(),
                 in_use: local_model,
                 when: "Only if you set a local model address".into(),
+            },
+            Connection {
+                name: "Turtle AI cloud".into(),
+                host: "ai.turtlebox.studio, on Amazon Web Services in the US".into(),
+                sends: "Only what an AI feature you set to Cloud needs: your question, merchant names, amounts and dates, or category totals, plus your licence key to sign in. Names, email addresses and phone numbers are replaced first unless you turn that off. Never account or routing numbers, bank sign-ins or files. Nothing is kept after the reply.".into(),
+                in_use: cloud_on,
+                when: "Off until you choose Turtle AI cloud in Settings, AI. Then only when you use a feature set to Cloud".into(),
             },
             Connection {
                 name: "Buy or manage your licence".into(),

@@ -5,7 +5,7 @@ use fin_license::feedback::{body, key_from_hex, key_to_hex, new_key, sign, APP_I
 /// This install's signing key: read from the OS keychain, or made and saved on first use. If the
 /// keychain refuses, the key lasts only until the app closes, which still works but means the
 /// service sees a new install next time.
-fn install_key() -> ed25519_dalek::SigningKey {
+pub(crate) fn install_key() -> ed25519_dalek::SigningKey {
     if let Ok(entry) = keyring::Entry::new("studio.turtlebox.golden", "feedback-install-key") {
         if let Some(k) = entry.get_password().ok().and_then(|h| key_from_hex(&h)) {
             return k;
