@@ -2787,7 +2787,7 @@
    "std_joint": 4200000,
    "joint_multiplier": 1.0,
    "approximate": false,
-   "notes": "Checked against the 2025 Form 1040ME instructions and Schedule 1S. Social Security is not taxed. Each person 55 or older may deduct up to $48,216 of pension and IRA income, less all Social Security and railroad benefits received; the deduction fades out over $100,000 of AGI above $125,000 (single) / $250,000 (joint). Follows the federal extra standard deduction at 65. 2026 rates, standard deduction ($15,700 single, $31,400 joint, $23,550 head of household) and $5,300 exemption from the May 2026 revised rate schedule. The standard deduction fades out over $100,000 to $175,000 single and $200,050 to $350,050 joint (2025 worksheet figures; heads of household use the single range here), leaving the exemption. The exemption phase-out over about $333,000 and the 2% surcharge over $1 million are not modelled, and the extra deduction at 65 is not faded with the rest.",
+   "notes": "Checked against the 2025 Form 1040ME instructions and Schedule 1S. Social Security is not taxed. Each person 55 or older may deduct up to $48,216 of pension and IRA income, less all Social Security and railroad benefits received; the deduction fades out over $100,000 of AGI above $125,000 (single) / $250,000 (joint). Follows the federal extra standard deduction at 65. 2026 rates, standard deduction ($15,700 single, $31,400 joint, $23,550 head of household) and $5,300 exemption from the May 2026 revised rate schedule. The standard deduction fades out over $100,000 to $175,000 single and $200,050 to $350,050 joint (2025 worksheet figures; heads of household use the single range here), leaving the exemption. The exemption then fades over $125,000 from $333,450 single / $400,100 joint (2025 worksheet; heads of household use the single start). The 2% surcharge over $1 million is not modelled, and the extra deduction at 65 is not faded with the rest.",
    "joint_brackets": [
     [
      0,
@@ -2841,7 +2841,10 @@
     "floor_single": 530000,
     "start_joint": 20005000,
     "end_joint": 35005000,
-    "floor_joint": 1060000
+    "floor_joint": 1060000,
+    "floor_fade_single": 33345000,
+    "floor_fade_joint": 40010000,
+    "floor_fade_width": 12500000
    }
   },
   "MI": {
