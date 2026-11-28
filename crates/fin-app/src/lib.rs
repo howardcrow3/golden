@@ -247,6 +247,9 @@ impl App {
             })
             .collect();
         let summary = self.db.import_batch(&rows).map_err(|e| e.to_string())?;
+        // Bank-synced lines this statement now covers give way to it here, not only at the
+        // next sync, so nothing is counted twice in between.
+        self.db.reconcile_bank(acct).map_err(|e| e.to_string())?;
         self.mark_transfers()?;
         self.mark_refunds()?;
         let printed = fin_ingest::statement_balance(bytes);

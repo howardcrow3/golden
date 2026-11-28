@@ -467,3 +467,51 @@ fn genuine_repeats_from_one_connection_are_all_kept() {
     // The fourth coffee is new: it was only seen by the second connection.
     assert_eq!(app.db().txn_count().unwrap(), 6);
 }
+
+#[test]
+fn bank_lines_then_the_statement_then_a_posted_pending_line_count_each_purchase_once() {
+    let mut app = app_with_plaid(true);
+    let (f, s) = (Fake::default(), Secrets::default());
+    f.on(
+        "/link/exchange",
+        200,
+        json!({"access_token": "a", "item_id": "item-1"}),
+    );
+    // The bank sends pay, a fuel purchase and a still-pending grocery run.
+    let mut pend = tx("p1", "2026-11-06", 31.0, "GROCER");
+    pend["pending"] = json!(true);
+    f.on(
+        "/transactions/sync",
+        200,
+        page(
+            json!([
+                tx("t1", "2026-11-01", -2000.0, "ACME PAYROLL"),
+                tx("t2", "2026-11-02", 12.5, "SHELL"),
+                pend
+            ]),
+            "c1",
+        ),
+    );
+    app.bank_finish_link(&f, &s, "p", "Chase").unwrap();
+    // The grocery run posts under a new id.
+    let mut posted = tx("t3", "2026-11-07", 31.0, "GROCER");
+    posted["pending_transaction_id"] = json!("p1");
+    f.on("/transactions/sync", 200, page(json!([posted]), "c2"));
+    app.bank_sync(&f, &s, "item-1").unwrap();
+    // Then the month's statement arrives, worded its own way and a day off on the fuel.
+    app.import_statement(
+        b"Date,Description,Amount\n11/01/2026,ACME PAYROLL DIR DEP,2000.00\n11/03/2026,SHELL OIL 123,-12.50\n11/07/2026,GROCER #9,-31.00\n",
+        "Chase Total Checking \u{2022}\u{2022}4821",
+        "checking",
+    )
+    .unwrap();
+    let rows = app
+        .cash_flow(d(2026, 11, 1), d(2026, 11, 30), "month")
+        .unwrap();
+    let (inc, out): (i64, i64) = (
+        rows.iter().map(|r| r.income_cents).sum(),
+        rows.iter().map(|r| r.spending_cents).sum(),
+    );
+    assert_eq!((inc, out), (200_000, 1_250 + 3_100));
+    assert_eq!(app.db().txn_count().unwrap(), 3);
+}
