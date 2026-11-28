@@ -90,6 +90,29 @@ impl Db {
             .optional()?)
     }
 
+    /// Replace what was read from a document (after reading it again). Returns the row.
+    pub fn update_document_reading(
+        &self,
+        id: i64,
+        kind: &str,
+        year: Option<i32>,
+        fields: &str,
+        body: &str,
+    ) -> Result<Option<DocRow>> {
+        self.conn.execute(
+            "UPDATE document SET kind = ?2, year = ?3, fields = ?4, body = ?5 WHERE id = ?1",
+            params![id, kind, year, fields, body],
+        )?;
+        Ok(self
+            .conn
+            .query_row(
+                &format!("SELECT {COLS} FROM document WHERE id = ?1"),
+                [id],
+                row,
+            )
+            .optional()?)
+    }
+
     /// The text read from a document (empty when none could be read).
     pub fn document_text(&self, id: i64) -> Result<Option<String>> {
         Ok(self

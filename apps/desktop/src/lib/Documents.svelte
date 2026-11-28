@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { vaultAdd, vaultDelete, vaultExport, vaultList, type Invoke, type VaultDoc } from "./api";
+  import { vaultAdd, vaultDelete, vaultExport, vaultList, vaultReadAgain, type Invoke, type VaultDoc } from "./api";
   import { formatCents } from "./money";
   import Receipts from "./Receipts.svelte";
 
@@ -78,6 +78,18 @@
     <label>Add files <input type="file" multiple aria-label="Document files" onchange={onFiles} disabled={busy} /></label>
     <label>Search <input bind:value={query} oninput={load} aria-label="Search documents" placeholder="name, type or words inside" /></label>
   </div>
+  {#if docs.some((d) => d.hasText === false)}
+    <button
+      type="button"
+      data-testid="read-again"
+      disabled={busy}
+      onclick={() =>
+        act(
+          () => vaultReadAgain(invoke),
+          (n) => (n === 0 ? "Still no text could be read in those files." : `Read ${n} more ${n === 1 ? "document" : "documents"}.`),
+        )}>Try reading unread files again</button
+    >
+  {/if}
   {#if note}<p class="ok" role="status">{note}</p>{/if}
   {#if error}<p class="err" role="alert">{error}</p>{/if}
   {#if docs.length === 0}

@@ -1404,6 +1404,10 @@ export async function unlinkReceipt(documentId: number, invoke?: Invoke): Promis
 export async function vaultList(query: string, invoke?: Invoke): Promise<VaultDoc[]> {
   return (await (await resolve(invoke))("vault_list", { query })) as VaultDoc[];
 }
+/** Read every document with no text again (scans added before text recognition could read them). */
+export async function vaultReadAgain(invoke?: Invoke): Promise<number> {
+  return (await (await resolve(invoke))("vault_read_again")) as number;
+}
 export async function vaultDelete(id: number, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("vault_delete", { id });
 }

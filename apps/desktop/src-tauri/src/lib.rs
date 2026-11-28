@@ -465,6 +465,12 @@ fn vault_list(state: Shared, query: String) -> Result<Vec<fin_app::vault::Docume
     lock(&state)?.vault_list(&query)
 }
 
+/// Read the vault's documents that have no text again, with the system's text recognition.
+#[tauri::command]
+fn vault_read_again(state: Shared) -> Result<usize, String> {
+    lock(&state)?.vault_read_again()
+}
+
 /// Match receipts in the vault to the charges that paid for them.
 #[tauri::command]
 fn match_receipts(state: Shared) -> Result<fin_app::receipts::ReceiptReport, String> {
@@ -1251,6 +1257,7 @@ pub fn run() {
             link_receipt,
             unlink_receipt,
             vault_delete,
+            vault_read_again,
             vault_export,
             export_plan_file,
             import_plan_file,

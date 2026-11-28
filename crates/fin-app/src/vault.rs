@@ -33,8 +33,31 @@ pub struct DocumentRow {
 
 pub use fin_ingest::ocr::Ocr;
 
+/// A photo or scan the system's text recognition can open: JPEG, PNG, TIFF, BMP, GIF, or the
+/// HEIC/HEIF photos phones take.
 fn is_picture(bytes: &[u8]) -> bool {
-    bytes.starts_with(&[0xFF, 0xD8, 0xFF]) || bytes.starts_with(&[0x89, b'P', b'N', b'G'])
+    let heif = bytes.len() >= 12
+        && &bytes[4..8] == b"ftyp"
+        && [
+            &b"heic"[..],
+            b"heix",
+            b"hevc",
+            b"heim",
+            b"heis",
+            b"mif1",
+            b"msf1",
+        ]
+        .contains(&&bytes[8..12]);
+    heif || [
+        &[0xFF, 0xD8, 0xFF][..],
+        &[0x89, b'P', b'N', b'G'],
+        b"II*\0",
+        b"MM\0*",
+        b"BM",
+        b"GIF8",
+    ]
+    .iter()
+    .any(|m| bytes.starts_with(m))
 }
 
 fn read_pictures(ocr: &dyn Ocr, pictures: &[&[u8]]) -> String {
@@ -54,8 +77,9 @@ fn text_of(bytes: &[u8], ocr: Option<&dyn Ocr>) -> String {
         let Some(ocr) = ocr else {
             return String::new();
         };
-        let jpegs = fin_ingest::pdf::embedded_jpegs(bytes);
-        let refs: Vec<&[u8]> = jpegs.iter().map(|j| j.as_slice()).collect();
+        // JPEG pages as they are; Flate and fax-coded pages rewrapped as PNG and TIFF.
+        let pictures = fin_ingest::scan::page_pictures(bytes);
+        let refs: Vec<&[u8]> = pictures.iter().map(|j| j.as_slice()).collect();
         return read_pictures(ocr, &refs);
     }
     if is_picture(bytes) {
@@ -66,6 +90,13 @@ fn text_of(bytes: &[u8], ocr: Option<&dyn Ocr>) -> String {
         Ok(s) if !s.contains('\0') => s.to_string(),
         _ => String::new(),
     }
+}
+
+struct Reading {
+    kind: &'static str,
+    year: Option<i32>,
+    fields: String,
+    body: String,
 }
 
 fn view(r: DocRow) -> DocumentRow {
@@ -100,6 +131,24 @@ impl App {
         if bytes.len() > MAX_BYTES {
             return Err("That file is over 25 MB.".into());
         }
+        let r = self.read(bytes)?;
+        let added = (self.clock)().format("%Y-%m-%d").to_string();
+        self.db
+            .add_document(&NewDoc {
+                name,
+                kind: r.kind,
+                year: r.year,
+                added: &added,
+                fields: &r.fields,
+                body: &r.body,
+                content: bytes,
+            })
+            .map(view)
+            .map_err(|e| e.to_string())
+    }
+
+    /// Read a file's text (with OCR for scans and photos) and what kind of document it is.
+    fn read(&self, bytes: &[u8]) -> Result<Reading, String> {
         let body = text_of(bytes, self.ocr.as_deref());
         let found = recognise(&body);
         let fields: Vec<DocField> = found
@@ -110,20 +159,39 @@ impl App {
                 cents: f.amount.cents(),
             })
             .collect();
-        let added = (self.clock)().format("%Y-%m-%d").to_string();
-        let fields = serde_json::to_string(&fields).map_err(|e| e.to_string())?;
-        self.db
-            .add_document(&NewDoc {
-                name,
-                kind: found.kind.label(),
-                year: found.year,
-                added: &added,
-                fields: &fields,
-                body: &body,
-                content: bytes,
-            })
-            .map(view)
-            .map_err(|e| e.to_string())
+        Ok(Reading {
+            kind: found.kind.label(),
+            year: found.year,
+            fields: serde_json::to_string(&fields).map_err(|e| e.to_string())?,
+            body,
+        })
+    }
+
+    /// Read every document with no text again, for files added before text recognition could
+    /// read them (or on a computer without it). Returns how many now have text.
+    pub fn vault_read_again(&self) -> Result<usize, String> {
+        self.require_edit()?;
+        let mut now_read = 0;
+        for d in self
+            .db
+            .list_documents("")
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .filter(|d| !d.has_text)
+        {
+            let Some((_, bytes)) = self.db.get_document(d.id).map_err(|e| e.to_string())? else {
+                continue;
+            };
+            let r = self.read(&bytes)?;
+            if r.body.trim().is_empty() {
+                continue;
+            }
+            self.db
+                .update_document_reading(d.id, r.kind, r.year, &r.fields, &r.body)
+                .map_err(|e| e.to_string())?;
+            now_read += 1;
+        }
+        Ok(now_read)
     }
 
     /// Documents, newest first. `query` matches names, kinds and the text inside.
