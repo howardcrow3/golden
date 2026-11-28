@@ -157,6 +157,27 @@ fn kind_label(kind: &str) -> &'static str {
     }
 }
 
+/// Accounts that hold investments, where buying and selling only changes what the money is in.
+pub fn is_investment_kind(kind: &str) -> bool {
+    let k = kind.to_ascii_lowercase();
+    ["invest", "retire", "brokerage", "ira", "401", "403", "hsa"]
+        .iter()
+        .any(|w| k.contains(w))
+}
+
+/// A brokerage line for a trade: "YOU BOUGHT VTI", "SELL 10 AAPL", "REINVESTMENT VXUS".
+pub fn is_trade(payee: &str) -> bool {
+    payee
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .map(|w| w.to_ascii_uppercase())
+        .any(|w| {
+            matches!(
+                w.as_str(),
+                "BOUGHT" | "SOLD" | "BUY" | "SELL" | "REINVEST" | "REINVESTMENT" | "REINVESTED"
+            )
+        })
+}
+
 /// Parse a `YYYY-MM-DD` string from the UI.
 pub fn parse_day(s: &str) -> Result<NaiveDate, String> {
     NaiveDate::parse_from_str(s.trim(), "%Y-%m-%d").map_err(|_| format!("not a date: {s}"))
@@ -227,11 +248,26 @@ impl App {
                 t.amount = -t.amount;
             }
         }
+        let account_kind = self
+            .db
+            .accounts()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .find(|a| a.0 == acct)
+            .map(|a| a.2)
+            .unwrap_or_default();
+        let holds_investments = is_investment_kind(&account_kind);
         let mut uncategorized = 0;
         let rows: Vec<NewTxn> = parsed
             .iter()
             .map(|t| {
-                let category = self.rules.categorize(&t.payee, t.amount).map(String::from);
+                // Buying or selling inside a brokerage or retirement account turns cash into
+                // holdings or back: not spending or income. Dividends and interest still are.
+                let category = if holds_investments && is_trade(&t.payee) {
+                    Some(transfers::CATEGORY.to_string())
+                } else {
+                    self.rules.categorize(&t.payee, t.amount).map(String::from)
+                };
                 if category.is_none() {
                     uncategorized += 1;
                 }

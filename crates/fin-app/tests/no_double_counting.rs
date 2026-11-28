@@ -329,3 +329,36 @@ fn a_card_export_that_writes_charges_as_positive_still_matches_the_other_downloa
     let (_, out) = totals(&app);
     assert_eq!(out, 6_400 + 1_800 + 2_500);
 }
+
+#[test]
+fn buying_and_selling_inside_a_brokerage_account_is_not_spending_or_income() {
+    let mut app = app();
+    let checking = "Date,Description,Amount\n\
+        11/01/2026,ACME PAYROLL,3000.00\n\
+        11/03/2026,ONLINE TRANSFER TO BROKERAGE,-1000.00\n";
+    let brokerage = "Date,Description,Amount\n\
+        11/04/2026,ELECTRONIC FUNDS TRANSFER RECEIVED,1000.00\n\
+        11/05/2026,YOU BOUGHT VANGUARD TOTAL STOCK MARKET ETF (VTI),-1000.00\n\
+        11/20/2026,DIVIDEND RECEIVED VTI,12.00\n\
+        11/20/2026,REINVESTMENT VTI,-12.00\n\
+        11/25/2026,YOU SOLD VTI,400.00\n";
+    app.import_statement(checking.as_bytes(), "Checking", "checking")
+        .unwrap();
+    app.import_statement(brokerage.as_bytes(), "Brokerage", "investment")
+        .unwrap();
+    // Pay and the dividend are income; moving the money in and trading it is neither.
+    assert_eq!(totals(&app), (301_200, 0));
+}
+
+#[test]
+fn trade_words_only_matter_in_investment_accounts() {
+    let mut app = app();
+    // In a checking account a shop called "Buy Buy Baby" is just a shop.
+    app.import_statement(
+        b"Date,Description,Amount\n11/05/2026,BUY BUY BABY,-80.00\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    assert_eq!(totals(&app), (0, 8_000));
+}
