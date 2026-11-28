@@ -63,6 +63,9 @@
             {#each it.candidates as c (c.id)}
               <div class="cand">
                 {c.payee} · {c.day} · {formatCents(c.cents)}
+                {#if it.totalCents != null && -c.cents > it.totalCents}
+                  <span class="meta">{formatCents(-c.cents - it.totalCents)} more than the receipt, likely a tip</span>
+                {/if}
                 <button type="button" onclick={() => act(() => linkReceipt(it.documentId, c.id, invoke))}>This one</button>
               </div>
             {/each}

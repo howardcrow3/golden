@@ -48,6 +48,17 @@ describe("Receipts", () => {
     expect(calls.find(([c]) => c === "unlink_receipt")![1]).toEqual({ documentId: 1 });
   });
 
+  it("says when a suggested charge is above the receipt, as with a tip", async () => {
+    const dinner = { id: 9, day: "2026-10-17", payee: "LUIGIS TRATTORIA", cents: -4800 };
+    const { invoke } = mock([item({ status: "suggested", totalCents: 4000, candidates: [dinner, txn] })]);
+    render(Receipts, { invoke });
+    await waitFor(() => screen.getByTestId("receipt-row"));
+    const row = screen.getByTestId("receipt-row").textContent ?? "";
+    expect(row).toContain("more than the receipt, likely a tip");
+    // Only the tipped charge carries the note.
+    expect(row.match(/likely a tip/g)).toHaveLength(1);
+  });
+
   it("offers the possible charges and links the one you pick", async () => {
     const { invoke, calls } = mock([item({ status: "suggested", candidates: [txn, { ...txn, id: 8, day: "2026-10-18" }] })]);
     render(Receipts, { invoke });
