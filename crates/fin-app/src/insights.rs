@@ -156,7 +156,12 @@ impl App {
             .expect("day")
             .format("%Y-%m-%d")
             .to_string();
-        let todo = self.transactions(&day, &last_day, true)?.len();
+        // Count every one, not the first 500 a list shows.
+        let todo = self
+            .all_transactions(&day, &last_day)?
+            .iter()
+            .filter(|t| t.category.is_none())
+            .count();
         if todo > 0 {
             out.push(Insight {
                 kind: "needs_category".into(),
