@@ -1,0 +1,125 @@
+//! Howard's standing rule: no expense or income is ever counted twice, however the same money
+//! reaches Golden. Each test feeds one purchase, pay cheque or payment in by more than one route
+//! and checks the cash-flow totals still add up to what really happened.
+use fin_app::App;
+use fin_core::NaiveDate;
+
+fn d(y: i32, m: u32, day: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(y, m, day).unwrap()
+}
+fn today() -> NaiveDate {
+    d(2026, 11, 28)
+}
+
+fn app() -> App {
+    App::in_memory().unwrap().with_clock(today)
+}
+
+/// (income, spending) in cents over the autumn.
+fn totals(app: &App) -> (i64, i64) {
+    let rows = app.cash_flow(d(2026, 8, 1), today(), "month").unwrap();
+    (
+        rows.iter().map(|r| r.income_cents).sum(),
+        rows.iter().map(|r| r.spending_cents).sum(),
+    )
+}
+
+#[test]
+fn overlapping_statements_that_describe_lines_differently_count_each_once() {
+    let mut app = app();
+    // September to mid October, as the bank's CSV writes it.
+    let first = "Date,Description,Amount\n\
+        09/01/2026,ACME PAYROLL,4000.00\n\
+        09/12/2026,GROCERY MART #0412,-210.55\n\
+        10/01/2026,ACME PAYROLL,4000.00\n\
+        10/09/2026,SHELL OIL 5744,-48.20\n";
+    // Early October to November from another download: the same October lines, one dated a
+    // day later and both worded differently, plus November's own lines.
+    let second = "Date,Description,Amount\n\
+        10/01/2026,Acme Payroll Direct Dep,4000.00\n\
+        10/10/2026,Shell Oil,-48.20\n\
+        11/01/2026,ACME PAYROLL,4000.00\n\
+        11/11/2026,GROCERY MART,-199.10\n";
+    app.import_statement(first.as_bytes(), "Checking", "checking")
+        .unwrap();
+    let r = app
+        .import_statement(second.as_bytes(), "Checking", "checking")
+        .unwrap();
+    assert_eq!(r.added, 2, "only November is new");
+    assert_eq!(totals(&app), (1_200_000, 21_055 + 4_820 + 19_910));
+}
+
+#[test]
+fn two_real_identical_purchases_stay_two_through_a_repeat_import() {
+    let mut app = app();
+    let file = "Date,Description,Amount\n\
+        11/03/2026,BLUE BOTTLE COFFEE,-4.50\n\
+        11/03/2026,BLUE BOTTLE COFFEE,-4.50\n";
+    app.import_statement(file.as_bytes(), "Checking", "checking")
+        .unwrap();
+    let again = app
+        .import_statement(file.as_bytes(), "Checking", "checking")
+        .unwrap();
+    assert_eq!(again.added, 0);
+    assert_eq!(totals(&app), (0, 900));
+    // A later file with one more coffee on the 3rd adds only that one.
+    let more = "Date,Description,Amount\n\
+        11/03/2026,BLUE BOTTLE COFFEE,-4.50\n\
+        11/03/2026,BLUE BOTTLE COFFEE,-4.50\n\
+        11/03/2026,BLUE BOTTLE COFFEE,-4.50\n";
+    let r = app
+        .import_statement(more.as_bytes(), "Checking", "checking")
+        .unwrap();
+    assert_eq!(r.added, 1);
+    assert_eq!(totals(&app), (0, 1_350));
+}
+
+#[test]
+fn a_card_payment_seen_from_both_accounts_is_neither_income_nor_spending() {
+    let mut app = app();
+    let checking = "Date,Description,Amount\n\
+        11/01/2026,ACME PAYROLL,3000.00\n\
+        11/15/2026,CHASE CARD AUTOPAY,-640.00\n";
+    let card = "Date,Description,Amount\n\
+        11/02/2026,HARDWARE STORE,-640.00\n\
+        11/16/2026,AUTOMATIC PAYMENT - THANK YOU,640.00\n";
+    app.import_statement(checking.as_bytes(), "Checking", "checking")
+        .unwrap();
+    app.import_statement(card.as_bytes(), "Visa card", "credit")
+        .unwrap();
+    // The hardware purchase is the only spending; the payment moves money between the
+    // household's own accounts.
+    assert_eq!(totals(&app), (300_000, 64_000));
+}
+
+#[test]
+fn the_same_statement_imported_under_two_file_names_counts_once() {
+    let mut app = app();
+    let file = "Date,Description,Amount\n\
+        11/01/2026,ACME PAYROLL,3000.00\n\
+        11/05/2026,ELECTRIC CO,-120.00\n";
+    app.import_file("checking-nov.csv", file.as_bytes(), "Checking", "checking")
+        .unwrap();
+    let r = app
+        .import_file(
+            "Checking Nov (1).csv",
+            file.as_bytes(),
+            "Checking",
+            "checking",
+        )
+        .unwrap();
+    assert_eq!(r.added, 0);
+    assert_eq!(totals(&app), (300_000, 12_000));
+}
+
+#[test]
+fn the_same_amount_in_two_different_accounts_is_two_purchases() {
+    // Not a duplicate: each person bought lunch on their own card.
+    let mut app = app();
+    let line = "Date,Description,Amount\n11/07/2026,CAFE ROMA,-18.00\n";
+    app.import_statement(line.as_bytes(), "Visa card", "credit")
+        .unwrap();
+    app.import_statement(line.as_bytes(), "Amex card", "credit")
+        .unwrap();
+    assert_eq!(totals(&app), (0, 3_600));
+}

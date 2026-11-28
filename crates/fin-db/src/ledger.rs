@@ -251,6 +251,21 @@ impl Db {
                 *acct == account && a >= *lo && a <= *hi && b >= *lo && b <= *hi
             })
         };
+        // The dates this file covers, per account. When it covers a stored row's own day but
+        // has no copy of it there (same-day copies are settled first), its line a day or two
+        // off is that row dated differently, even just past the earlier statement's end.
+        let mut incoming: std::collections::HashMap<i64, (NaiveDate, NaiveDate)> =
+            Default::default();
+        for t in rows {
+            let e = incoming.entry(t.account.0).or_insert((t.day, t.day));
+            e.0 = e.0.min(t.day);
+            e.1 = e.1.max(t.day);
+        }
+        let file_covers = |account: i64, day: NaiveDate| {
+            incoming
+                .get(&account)
+                .is_some_and(|(lo, hi)| day >= *lo && day <= *hi)
+        };
         let dedupes: Vec<String> = rows
             .iter()
             .map(|t| {
@@ -292,7 +307,8 @@ impl Db {
                                 e.day == t.day
                             } else {
                                 (e.day - t.day).num_days().abs() <= crate::dupes::NEAR_DAYS
-                                    && covered(e.account, e.day, t.day)
+                                    && (covered(e.account, e.day, t.day)
+                                        || file_covers(e.account, e.day))
                             }
                             && crate::dupes::same_payee(&e.payee, &t.payee)
                     })
