@@ -297,12 +297,32 @@ impl Db {
             let hit = statement.iter().enumerate().find(|(i, s)| {
                 !used[*i] && s.2 == b.2 && (s.1 - b.1).num_days().abs() <= MATCH_DAYS
             });
-            if let Some((i, _)) = hit {
+            if let Some((i, s)) = hit {
                 used[i] = true;
-                drop_ids.push((b.0, b.4.clone()));
+                drop_ids.push((b.0, b.4.clone(), s.0));
             }
         }
-        for (id, external) in &drop_ids {
+        for (id, external, keep) in &drop_ids {
+            // What you did to the bank line moves to the statement line that replaces it: its
+            // category, note and tags where the statement line has none, its split, and the
+            // receipt matched to it.
+            tx.execute(
+                "UPDATE txn SET
+                   category_id = COALESCE(category_id, (SELECT category_id FROM txn WHERE id=?2)),
+                   note = CASE WHEN note = '' THEN (SELECT note FROM txn WHERE id=?2) ELSE note END,
+                   tags = CASE WHEN tags = '' THEN (SELECT tags FROM txn WHERE id=?2) ELSE tags END
+                 WHERE id=?1",
+                [keep, id],
+            )?;
+            tx.execute(
+                "UPDATE split SET txn_id=?1 WHERE txn_id=?2
+                 AND NOT EXISTS (SELECT 1 FROM split WHERE txn_id=?1)",
+                [keep, id],
+            )?;
+            tx.execute(
+                "UPDATE receipt_link SET txn_id=?1 WHERE txn_id=?2",
+                [keep, id],
+            )?;
             tx.execute("DELETE FROM txn WHERE id=?1", [id])?;
             tx.execute(
                 "INSERT OR IGNORE INTO bank_reconciled(external_id, account_id) VALUES (?1,?2)",

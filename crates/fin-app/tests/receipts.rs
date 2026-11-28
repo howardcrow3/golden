@@ -176,3 +176,76 @@ fn a_second_receipt_for_a_second_identical_purchase_is_not_a_duplicate() {
         "{second:?}"
     );
 }
+
+#[test]
+fn a_restaurant_receipt_before_the_tip_suggests_the_tipped_charge() {
+    let mut a = app();
+    // The receipt prints $40.00; the card was charged $48.00 once the tip went on.
+    a.import_statement(
+        b"Date,Description,Amount\n10/17/2026,LUIGIS TRATTORIA,-48.00\n10/18/2026,OTHER BISTRO,-48.00\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    let before = a
+        .transactions("2026-10-01", "2026-10-31", false)
+        .unwrap()
+        .len();
+    a.vault_add(
+        "dinner.txt",
+        receipt("Luigis Trattoria", "10/16/2026", "40.00").as_bytes(),
+    )
+    .unwrap();
+    let r = a.match_receipts().unwrap();
+    // Offered, not linked on a guess, and only the shop's own charge.
+    assert_eq!(r.auto_linked, 0);
+    let item = &r.items[0];
+    assert_eq!(item.status, "suggested");
+    assert_eq!(item.candidates.len(), 1);
+    assert_eq!(item.candidates[0].cents, -4_800);
+    // Confirming it adds nothing: the dinner is still counted once, at what was paid.
+    a.link_receipt(r.items[0].document_id, item.candidates[0].id)
+        .unwrap();
+    assert_eq!(a.match_receipts().unwrap().items[0].status, "linked");
+    let after = a
+        .transactions("2026-10-01", "2026-10-31", false)
+        .unwrap()
+        .len();
+    assert_eq!(before, after);
+}
+
+#[test]
+fn a_charge_far_above_the_receipt_is_not_a_tip() {
+    let mut a = app();
+    a.import_statement(
+        b"Date,Description,Amount\n10/17/2026,LUIGIS TRATTORIA,-90.00\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    a.vault_add(
+        "dinner.txt",
+        receipt("Luigis Trattoria", "10/17/2026", "40.00").as_bytes(),
+    )
+    .unwrap();
+    assert_eq!(a.match_receipts().unwrap().items[0].status, "unmatched");
+}
+
+#[test]
+fn a_second_copy_of_a_tipped_receipt_is_a_duplicate() {
+    let mut a = app();
+    a.import_statement(
+        b"Date,Description,Amount\n10/17/2026,LUIGIS TRATTORIA,-48.00\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    let text = receipt("Luigis Trattoria", "10/17/2026", "40.00");
+    let one = a.vault_add("dinner.txt", text.as_bytes()).unwrap();
+    a.vault_add("dinner (1).txt", format!("{text}\n").as_bytes())
+        .unwrap();
+    let pick = a.match_receipts().unwrap().items[0].candidates[0].id;
+    a.link_receipt(one.id, pick).unwrap();
+    let r = a.match_receipts().unwrap();
+    assert_eq!(r.items[1].status, "duplicate", "{:?}", r.items[1]);
+}

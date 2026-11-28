@@ -11,6 +11,17 @@ use std::collections::HashMap;
 
 /// How many days from the receipt's date a charge may post.
 const WINDOW_DAYS: i64 = 5;
+/// The most a tip added after the receipt printed can raise the charge, in percent.
+const MAX_TIP_PERCENT: i64 = 35;
+
+/// A charge from the same shop for more than the receipt, by no more than a tip: a restaurant
+/// receipt printed before the tip was written in. Only ever suggested, never linked on its own.
+fn tipped(charge_cents: i64, total_cents: i64, shop: &str, payee: &str) -> bool {
+    let paid = -charge_cents;
+    paid > total_cents
+        && paid * 100 <= total_cents * (100 + MAX_TIP_PERCENT)
+        && same_payee(shop, payee)
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -129,13 +140,28 @@ impl App {
                         .unwrap_or(true)
                 })
                 .collect();
+            // None for the exact amount: a charge from the same shop that a tip raised. Only
+            // with a date, so a tip guess never spans the whole ledger.
+            let with_tip = cands.is_empty() && r.day.is_some();
+            if with_tip {
+                cands = txns
+                    .iter()
+                    .filter(|t| !taken.contains(&t.id))
+                    .filter(|t| tipped(t.amount.cents(), total.cents(), &r.merchant, &t.payee))
+                    .filter(|t| {
+                        r.day
+                            .is_some_and(|day| (t.day - day).num_days().abs() <= WINDOW_DAYS)
+                    })
+                    .collect();
+            }
             cands.sort_by_key(|t| r.day.map(|day| (t.day - day).num_days().abs()).unwrap_or(0));
             cands.truncate(5);
             // Already linked to the same purchase by another copy of this receipt?
             let dup = links.iter().any(|(doc, txn)| {
                 parsed.get(doc).is_some_and(|o| same_receipt(o, r))
                     && by_id.get(txn).is_some_and(|t| {
-                        t.amount.cents() == -total.cents()
+                        (t.amount.cents() == -total.cents()
+                            || tipped(t.amount.cents(), total.cents(), &r.merchant, &t.payee))
                             && r.day
                                 .map(|day| (t.day - day).num_days().abs() <= WINDOW_DAYS)
                                 .unwrap_or(true)
@@ -150,7 +176,7 @@ impl App {
                 continue;
             }
             item.candidates = cands.iter().map(|t| tref(t)).collect();
-            if let (false, [only]) = (dup, cands.as_slice()) {
+            if let (false, false, [only]) = (dup, with_tip, cands.as_slice()) {
                 let certain = r.day == Some(only.day) || same_payee(&r.merchant, &only.payee);
                 if certain && r.day.is_some() {
                     db.link_receipt(d.id, only.id).map_err(|e| e.to_string())?;
