@@ -74,10 +74,24 @@ impl App {
             .db
             .txns_between(parse_day(from)?, parse_day(to)?)
             .map_err(|e| e.to_string())?;
+        // A card payment or savings move paired with its other side is not a bill: the
+        // purchases it pays for already count, so listing it would count them again. Nor is a
+        // purchase cancelled by its refund, or money back for part of one.
+        let mut skip: std::collections::HashSet<i64> = self
+            .db
+            .netted_ids()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .collect();
+        skip.extend(self.db.refund_ids().map_err(|e| e.to_string())?);
         let mut groups: BTreeMap<(String, bool), Vec<Seen>> = BTreeMap::new();
         for t in rows {
             let k = key_of(&t.payee);
-            if k.is_empty() || t.amount.cents() == 0 {
+            if k.is_empty()
+                || t.amount.cents() == 0
+                || skip.contains(&t.id)
+                || t.category.as_deref() == Some(crate::transfers::CATEGORY)
+            {
                 continue;
             }
             groups.entry((k, t.amount.cents() > 0)).or_default().push((

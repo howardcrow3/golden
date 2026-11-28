@@ -142,3 +142,25 @@ fn biggest_yearly_amount_first_and_empty_ledger_is_empty() {
 fn bad_dates_are_readable_errors() {
     assert!(App::in_memory().unwrap().recurring("nope", ALL.1).is_err());
 }
+
+#[test]
+fn a_card_payment_paired_with_the_card_is_not_a_bill() {
+    // Paying the card each month is not another bill on top of what was bought on it.
+    let mut a = build(vec![
+        monthly("CHASE CARD AUTOPAY", "-400.00", &[1, 2, 3, 4], 15),
+        monthly("NETFLIX.COM", "-15.49", &[1, 2, 3, 4], 14),
+    ]);
+    let card: String = [1, 2, 3, 4]
+        .iter()
+        .map(|m| format!("{m:02}/16/2026,AUTOMATIC PAYMENT - THANK YOU,400.00\n"))
+        .collect();
+    a.import_statement(
+        format!("Date,Description,Amount\n{card}").as_bytes(),
+        "Visa card",
+        "credit",
+    )
+    .unwrap();
+    let r = a.recurring(ALL.0, ALL.1).unwrap();
+    let payees: Vec<&str> = r.iter().map(|x| x.payee.as_str()).collect();
+    assert_eq!(payees, vec!["NETFLIX.COM"]);
+}
