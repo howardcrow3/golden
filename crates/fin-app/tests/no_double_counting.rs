@@ -287,3 +287,45 @@ fn spending_by_category_always_adds_up_to_the_month_total() {
         .sum();
     assert_eq!(income_by_cat, month.income_cents);
 }
+
+#[test]
+fn the_same_month_downloaded_as_csv_and_as_ofx_counts_once() {
+    let mut app = app();
+    let csv = "Date,Description,Amount\n\
+        11/01/2026,ACME PAYROLL,3000.00\n\
+        11/15/2026,SHELL OIL 5744,-40.00\n";
+    let ofx = "OFXHEADER:100\nDATA:OFXSGML\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>\n\
+        <STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261101<TRNAMT>3000.00<FITID>A1<NAME>ACME PAYROLL DIR DEP</STMTTRN>\n\
+        <STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261115<TRNAMT>-40.00<FITID>A2<NAME>SHELL OIL</STMTTRN>\n\
+        </BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>";
+    app.import_statement(csv.as_bytes(), "Checking", "checking")
+        .unwrap();
+    let r = app
+        .import_statement(ofx.as_bytes(), "Checking", "checking")
+        .unwrap();
+    assert_eq!(r.added, 0);
+    assert_eq!(totals(&app), (300_000, 4_000));
+}
+
+#[test]
+fn a_card_export_that_writes_charges_as_positive_still_matches_the_other_download() {
+    let mut app = app();
+    // One download writes charges negative, the issuer's other export writes them positive.
+    let negative = "Date,Description,Amount\n\
+        11/02/2026,HARDWARE STORE,-64.00\n\
+        11/09/2026,CAFE ROMA,-18.00\n\
+        11/16/2026,AUTOMATIC PAYMENT - THANK YOU,82.00\n";
+    let positive = "Date,Description,Amount\n\
+        11/02/2026,HARDWARE STORE,64.00\n\
+        11/09/2026,CAFE ROMA,18.00\n\
+        11/16/2026,AUTOMATIC PAYMENT - THANK YOU,-82.00\n\
+        11/20/2026,BOOK SHOP,25.00\n";
+    app.import_statement(negative.as_bytes(), "Amex card", "credit")
+        .unwrap();
+    let r = app
+        .import_statement(positive.as_bytes(), "Amex card", "credit")
+        .unwrap();
+    assert_eq!(r.added, 1, "only the book shop is new");
+    let (_, out) = totals(&app);
+    assert_eq!(out, 6_400 + 1_800 + 2_500);
+}
