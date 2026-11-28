@@ -1880,6 +1880,75 @@ mod tests {
     }
 
     #[test]
+    fn every_state_taxes_more_income_at_least_as_much_and_never_charges_more_at_65() {
+        let y = StateTaxYear::y2026();
+        let statuses = [
+            FilingStatus::Single,
+            FilingStatus::MarriedJoint,
+            FilingStatus::HeadOfHousehold,
+            FilingStatus::MarriedSeparate,
+        ];
+        let codes: Vec<String> = y.codes().map(str::to_string).collect();
+        assert!(codes.len() >= 50, "{}", codes.len());
+        for c in &codes {
+            for fs in statuses {
+                let ages_young: &[i32] = if fs == FilingStatus::MarriedJoint {
+                    &[50, 50]
+                } else {
+                    &[50]
+                };
+                let ages_old: &[i32] = if fs == FilingStatus::MarriedJoint {
+                    &[70, 70]
+                } else {
+                    &[70]
+                };
+                let mut last = Money::ZERO;
+                for k in 0..=120 {
+                    let inc = m(k * 5_000);
+                    let t = y.income_tax(c, fs, inc).unwrap();
+                    assert!(t >= Money::ZERO, "{c} {fs:?} {inc:?}");
+                    // Tax may jump up at a cliff, but more income never lowers it.
+                    assert!(t >= last, "{c} {fs:?} at {inc:?}: {t:?} < {last:?}");
+                    last = t;
+                    let young = y
+                        .income_tax_with_retirement(c, fs, inc, Money::ZERO, &ret(0, 0, ages_young))
+                        .unwrap();
+                    let old = y
+                        .income_tax_with_retirement(c, fs, inc, Money::ZERO, &ret(0, 0, ages_old))
+                        .unwrap();
+                    assert!(
+                        old <= young,
+                        "{c} {fs:?} at {inc:?}: 70 pays {old:?}, 50 pays {young:?}"
+                    );
+                    // A $30,000 pension on top costs nothing to at most the tax on $30,000 more
+                    // of ordinary income: exclusions never go past the pension itself.
+                    let more = inc + m(30_000);
+                    let with_pension = y
+                        .income_tax_with_retirement(
+                            c,
+                            fs,
+                            more,
+                            Money::ZERO,
+                            &ret(30_000, 0, ages_old),
+                        )
+                        .unwrap();
+                    let plain_more = y
+                        .income_tax_with_retirement(c, fs, more, Money::ZERO, &ret(0, 0, ages_old))
+                        .unwrap();
+                    assert!(
+                        with_pension >= old,
+                        "{c} {fs:?} at {inc:?}: pension lowered tax"
+                    );
+                    assert!(
+                        with_pension <= plain_more,
+                        "{c} {fs:?} at {inc:?}: pension taxed extra"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn california_and_kentucky_give_a_credit_at_65() {
         let y = StateTaxYear::y2026();
         let go = |c: &str, fs, ages: &[i32]| {
