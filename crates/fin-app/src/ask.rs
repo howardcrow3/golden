@@ -290,13 +290,20 @@ impl App {
     fn behind(&self, p: &PeriodKey, category: Option<&str>, income: bool) -> Vec<TxnRow> {
         let from = p.start.format("%Y-%m-%d").to_string();
         let to = p.end().format("%Y-%m-%d").to_string();
-        let mut rows = self.transactions(&from, &to, false).unwrap_or_default();
+        // Every line in the period, so a year's biggest aren't cut off at the newest 500.
+        let mut rows = self.all_transactions(&from, &to).unwrap_or_default();
+        // Only lines the totals count: not a purchase and its full refund, not money moved
+        // between your own accounts, and not money back for part of a purchase.
         rows.retain(|t| {
-            (if income {
-                t.amount_cents > 0
-            } else {
-                t.amount_cents < 0
-            }) && category.is_none_or(|c| t.category.as_deref() == Some(c))
+            !t.refunded
+                && !t.partial_refund
+                && t.category.as_deref() != Some(crate::transfers::CATEGORY)
+                && (if income {
+                    t.amount_cents > 0
+                } else {
+                    t.amount_cents < 0
+                })
+                && category.is_none_or(|c| t.category.as_deref() == Some(c))
         });
         rows.sort_by_key(|t| -t.amount_cents.abs());
         rows.truncate(MAX_BEHIND);

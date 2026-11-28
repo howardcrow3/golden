@@ -176,3 +176,114 @@ fn money_from_another_payee_or_filed_as_pay_is_not_a_refund() {
         .unwrap();
     assert_eq!(totals(&app), (306_000, 25_000));
 }
+
+#[test]
+fn a_purchase_paid_through_a_wallet_funded_from_checking_counts_once() {
+    let mut app = app();
+    // Checking shows the wallet pulling the money; the wallet's own export shows the money
+    // arriving and the shop it paid.
+    let checking = "Date,Description,Amount\n\
+        11/01/2026,ACME PAYROLL,3000.00\n\
+        11/09/2026,PAYPAL INST XFER,-75.00\n";
+    let wallet = "Date,Description,Amount\n\
+        11/09/2026,Bank deposit to PayPal account,75.00\n\
+        11/09/2026,ETSY SELLER SHOP,-75.00\n";
+    app.import_statement(checking.as_bytes(), "Checking", "checking")
+        .unwrap();
+    app.import_statement(wallet.as_bytes(), "PayPal", "checking")
+        .unwrap();
+    assert_eq!(totals(&app), (300_000, 7_500));
+}
+
+#[test]
+fn a_move_to_savings_that_lands_days_later_is_neither_income_nor_spending() {
+    let mut app = app();
+    let checking = "Date,Description,Amount\n\
+        11/01/2026,ACME PAYROLL,3000.00\n\
+        11/20/2026,ONLINE TRANSFER TO SAV 9911,-500.00\n";
+    let savings = "Date,Description,Amount\n\
+        11/23/2026,TRANSFER FROM CHK 4821,500.00\n\
+        11/30/2026,INTEREST PAYMENT,1.25\n";
+    app.import_statement(savings.as_bytes(), "Savings", "savings")
+        .unwrap();
+    app.import_statement(checking.as_bytes(), "Checking", "checking")
+        .unwrap();
+    // Re-importing either side again changes nothing.
+    app.import_statement(savings.as_bytes(), "Savings", "savings")
+        .unwrap();
+    let rows = app
+        .cash_flow(d(2026, 8, 1), d(2026, 11, 30), "month")
+        .unwrap();
+    let inc: i64 = rows.iter().map(|r| r.income_cents).sum();
+    let out: i64 = rows.iter().map(|r| r.spending_cents).sum();
+    assert_eq!((inc, out), (300_125, 0));
+}
+
+#[test]
+fn spending_by_category_always_adds_up_to_the_month_total() {
+    let mut app = app();
+    let checking = "Date,Description,Amount\n\
+        11/01/2026,ACME PAYROLL,3000.00\n\
+        11/03/2026,TARGET #1234,-80.00\n\
+        11/06/2026,TARGET RETURN,80.00\n\
+        11/08/2026,COSTCO WHSE,-300.00\n\
+        11/10/2026,ONLINE TRANSFER TO SAV 9911,-500.00\n\
+        11/15/2026,CHASE CARD AUTOPAY,-120.00\n";
+    let card = "Date,Description,Amount\n\
+        11/02/2026,OUTDOOR GEAR CO,-120.00\n\
+        11/12/2026,OUTDOOR GEAR CO,20.00\n\
+        11/16/2026,AUTOMATIC PAYMENT - THANK YOU,120.00\n";
+    let savings = "Date,Description,Amount\n11/11/2026,TRANSFER FROM CHK,500.00\n";
+    app.import_statement(checking.as_bytes(), "Checking", "checking")
+        .unwrap();
+    app.import_statement(card.as_bytes(), "Visa card", "credit")
+        .unwrap();
+    app.import_statement(savings.as_bytes(), "Savings", "savings")
+        .unwrap();
+    // Split the Costco run across two categories.
+    let costco = app
+        .transactions("2026-11-01", "2026-11-30", false)
+        .unwrap()
+        .into_iter()
+        .find(|r| r.payee.starts_with("COSTCO"))
+        .unwrap()
+        .id;
+    app.set_splits(
+        costco,
+        vec![
+            fin_app::transactions::SplitPart {
+                category: "Groceries".into(),
+                cents: -20_000,
+            },
+            fin_app::transactions::SplitPart {
+                category: "Household".into(),
+                cents: -10_000,
+            },
+        ],
+    )
+    .unwrap();
+    let month = app
+        .cash_flow(d(2026, 11, 1), d(2026, 11, 30), "month")
+        .unwrap()
+        .remove(0);
+    // Costco $300 and the gear $120 less $20 back; the Target pair, the savings move and the
+    // card payment don't count.
+    assert_eq!(
+        (month.income_cents, month.spending_cents),
+        (300_000, 40_000)
+    );
+    let by_cat: i64 = app
+        .categories(d(2026, 11, 15), "month", false)
+        .unwrap()
+        .iter()
+        .map(|r| r.cents)
+        .sum();
+    assert_eq!(by_cat, month.spending_cents);
+    let income_by_cat: i64 = app
+        .categories(d(2026, 11, 15), "month", true)
+        .unwrap()
+        .iter()
+        .map(|r| r.cents)
+        .sum();
+    assert_eq!(income_by_cat, month.income_cents);
+}

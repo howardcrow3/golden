@@ -271,3 +271,28 @@ mod model_routing {
         assert!(!a.ask("outlay on stuff").unwrap().understood);
     }
 }
+
+#[test]
+fn the_lines_behind_spending_leave_out_what_the_total_leaves_out() {
+    let mut a = App::in_memory().unwrap().with_clock(|| d(2026, 11, 16));
+    a.import_statement(
+        b"Date,Description,Amount\n10/01/2026,ACME PAYROLL,5000.00\n10/03/2026,TV WORLD,-900.00\n10/08/2026,TV WORLD RETURN,900.00\n10/10/2026,ONLINE TRANSFER TO SAV,-2000.00\n10/12/2026,LANDLORD RENT,-1500.00\n10/14/2026,OUTDOOR GEAR CO,-200.00\n10/20/2026,OUTDOOR GEAR CO,50.00\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    a.import_statement(
+        b"Date,Description,Amount\n10/11/2026,TRANSFER FROM CHK,2000.00\n",
+        "Savings",
+        "savings",
+    )
+    .unwrap();
+    let r = a.ask("How much did I spend last month?").unwrap();
+    assert_eq!(r.facts[0].cents, 165_000, "{:?}", r.facts);
+    let payees: Vec<&str> = r.behind.iter().map(|t| t.payee.as_str()).collect();
+    // Neither the returned TV nor the savings move is listed as spending.
+    assert_eq!(payees, vec!["LANDLORD RENT", "OUTDOOR GEAR CO"]);
+    let inc = a.ask("How much did I earn last month?").unwrap();
+    let payees: Vec<&str> = inc.behind.iter().map(|t| t.payee.as_str()).collect();
+    assert_eq!(payees, vec!["ACME PAYROLL"]);
+}

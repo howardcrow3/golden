@@ -294,3 +294,43 @@ fn an_untraceable_old_line_is_never_taken_as_a_copy() {
     db.apply_bank_changes(&[other], &[]).unwrap();
     assert_eq!(db.txn_count().unwrap(), 2);
 }
+
+fn statement_line(db: &mut Db, a: fin_db::ledger::AccountId, day: &str, cents: i64, payee: &str) {
+    db.add_txn(&NewTxn {
+        account: a,
+        day: d(day),
+        amount: Money::from_cents(cents),
+        payee: payee.into(),
+        memo: String::new(),
+        category: None,
+        stream: None,
+    })
+    .unwrap();
+}
+
+#[test]
+fn a_pending_line_that_posted_with_a_tip_gives_way_to_the_statement() {
+    let (mut db, a) = setup();
+    let mut dinner = bank("p1", a, "2026-11-06", -4000, true);
+    dinner.payee = "LUIGIS TRATTORIA".into();
+    db.apply_bank_changes(&[dinner], &[]).unwrap();
+    // The statement shows the bill once the tip went on.
+    statement_line(&mut db, a, "2026-11-07", -4800, "LUIGIS TRATTORIA");
+    assert_eq!(db.reconcile_bank(a).unwrap(), 1);
+    assert_eq!(db.txn_count().unwrap(), 1);
+}
+
+#[test]
+fn a_pending_line_is_not_matched_to_another_shop_or_a_much_bigger_charge() {
+    let (mut db, a) = setup();
+    let mut dinner = bank("p1", a, "2026-11-06", -4000, true);
+    dinner.payee = "LUIGIS TRATTORIA".into();
+    let mut posted = bank("t2", a, "2026-11-06", -4000, false);
+    posted.payee = "CORNER CAFE".into();
+    db.apply_bank_changes(&[dinner, posted], &[]).unwrap();
+    statement_line(&mut db, a, "2026-11-07", -4800, "OTHER BISTRO");
+    statement_line(&mut db, a, "2026-11-07", -9000, "LUIGIS TRATTORIA");
+    // A posted line must match the amount exactly, so the cafe's $48-vs-$40 is not a tip.
+    statement_line(&mut db, a, "2026-11-07", -4800, "CORNER CAFE");
+    assert_eq!(db.reconcile_bank(a).unwrap(), 0);
+}
