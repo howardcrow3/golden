@@ -189,3 +189,42 @@ fn reimporting_the_same_file_still_adds_nothing() {
     assert_eq!((s.added, s.skipped), (0, 2));
     assert_eq!(count(&db), 2);
 }
+
+#[test]
+fn a_later_file_that_covers_the_stored_day_dates_the_same_line_a_day_later() {
+    let (mut db, a) = setup();
+    // The first download ends on the 9th, with the fill-up on its last day.
+    db.import_batch(&[
+        row(a, "2026-10-01", -100, "Other"),
+        row(a, "2026-10-09", -4_820, "SHELL OIL 5744"),
+    ])
+    .unwrap();
+    // The next one starts on the 1st and posts the fill-up on the 10th. It covers the 9th
+    // but has no fill-up there, so its line on the 10th is the same one.
+    let s = db
+        .import_batch(&[
+            row(a, "2026-10-01", -100, "Other"),
+            row(a, "2026-10-10", -4_820, "Shell Oil"),
+            row(a, "2026-11-02", -900, "Lunch"),
+        ])
+        .unwrap();
+    assert_eq!((s.added, s.skipped), (1, 2));
+}
+
+#[test]
+fn a_later_file_with_its_own_copy_on_the_stored_day_keeps_the_next_days_purchase() {
+    let (mut db, a) = setup();
+    db.import_batch(&[
+        row(a, "2026-10-01", -100, "Other"),
+        row(a, "2026-10-09", -4_820, "SHELL OIL 5744"),
+    ])
+    .unwrap();
+    // This file lists the 9th's fill-up itself, so the 10th's is a second one.
+    let s = db
+        .import_batch(&[
+            row(a, "2026-10-09", -4_820, "Shell Oil"),
+            row(a, "2026-10-10", -4_820, "Shell Oil"),
+        ])
+        .unwrap();
+    assert_eq!((s.added, s.skipped), (1, 1));
+}

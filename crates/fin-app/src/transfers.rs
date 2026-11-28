@@ -19,12 +19,14 @@ impl App {
         let from = NaiveDate::from_ymd_opt(1900, 1, 1).unwrap();
         let to = NaiveDate::from_ymd_opt(2999, 12, 31).unwrap();
         // A purchase or refund already paired with each other is not also half of a transfer.
-        let netted: std::collections::HashSet<i64> = self
+        let mut netted: std::collections::HashSet<i64> = self
             .db
             .netted_ids()
             .map_err(|e| e.to_string())?
             .into_iter()
             .collect();
+        // Nor is money back already taken as part of a purchase returned.
+        netted.extend(self.db.refund_ids().map_err(|e| e.to_string())?);
         let legs: Vec<Leg> = self
             .db
             .txns_between(from, to)

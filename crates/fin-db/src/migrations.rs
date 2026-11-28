@@ -139,6 +139,11 @@ const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE account ADD COLUMN amounts_reversed INTEGER;
     "#,
+    // Money back that returns part of a purchase: it lowers spending instead of counting as
+    // income.
+    r#"
+    ALTER TABLE txn ADD COLUMN refund INTEGER NOT NULL DEFAULT 0;
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> crate::Result<()> {
