@@ -22,15 +22,33 @@ pub struct StdPhaseDown {
     pub start_joint: Money,
     pub end_joint: Money,
     pub floor_joint: Money,
+    /// The floor itself fades to nothing over `floor_fade_width` of income from these amounts
+    /// (Maine's personal exemption phase-out). Zero means it never fades.
+    #[serde(default)]
+    pub floor_fade_single: Money,
+    #[serde(default)]
+    pub floor_fade_joint: Money,
+    #[serde(default)]
+    pub floor_fade_width: Money,
 }
 
 impl StdPhaseDown {
     fn apply(&self, joint: bool, std: Money, income: Money) -> Money {
-        let (start, end, floor) = if joint {
+        let (start, end, mut floor) = if joint {
             (self.start_joint, self.end_joint, self.floor_joint)
         } else {
             (self.start_single, self.end_single, self.floor_single)
         };
+        let fade = if joint {
+            self.floor_fade_joint
+        } else {
+            self.floor_fade_single
+        };
+        if fade > Money::ZERO && self.floor_fade_width > Money::ZERO && income > fade {
+            let share =
+                ((income - fade).cents() as f64 / self.floor_fade_width.cents() as f64).min(1.0);
+            floor -= floor.mul_rate(share);
+        }
         if end <= start || income <= start {
             return std;
         }
@@ -1730,6 +1748,16 @@ mod tests {
         close(
             tax(FilingStatus::Single, 200_000),
             27_400.0 * 0.058 + 37_450.0 * 0.0675 + (194_700.0 - 64_850.0) * 0.0715,
+        );
+        // The exemption itself fades over $125,000 from $333,450: halfway, half of it.
+        close(
+            tax(FilingStatus::Single, 395_950),
+            27_400.0 * 0.058 + 37_450.0 * 0.0675 + (395_950.0 - 2_650.0 - 64_850.0) * 0.0715,
+        );
+        // Joint, from $400,100: nothing left at $525,100.
+        close(
+            tax(FilingStatus::MarriedJoint, 525_100),
+            54_850.0 * 0.058 + (129_750.0 - 54_850.0) * 0.0675 + (525_100.0 - 129_750.0) * 0.0715,
         );
     }
 
