@@ -27,10 +27,34 @@ impl App {
             .collect();
         // Nor is money back already taken as part of a purchase returned.
         netted.extend(self.db.refund_ids().map_err(|e| e.to_string())?);
-        let legs: Vec<Leg> = self
+        let investment: std::collections::HashSet<i64> = self
             .db
-            .txns_between(from, to)
+            .accounts()
             .map_err(|e| e.to_string())?
+            .into_iter()
+            .filter(|a| crate::is_investment_kind(&a.2))
+            .map(|a| a.0 .0)
+            .collect();
+        let all = self.db.txns_between(from, to).map_err(|e| e.to_string())?;
+        // Trades in an investment account that came in before trades were recognised.
+        let trade_ids: Vec<i64> = all
+            .iter()
+            .filter(|t| {
+                t.category.is_none()
+                    && investment.contains(&t.account.0)
+                    && crate::is_trade(&t.payee)
+                    && !netted.contains(&t.id)
+            })
+            .map(|t| t.id)
+            .collect();
+        for id in &trade_ids {
+            self.db
+                .set_txn_category(*id, Some(CATEGORY))
+                .map_err(|e| e.to_string())?;
+        }
+        let trades = trade_ids.len();
+        netted.extend(trade_ids);
+        let legs: Vec<Leg> = all
             .into_iter()
             .filter(|t| t.category.is_none() && !netted.contains(&t.id))
             .map(|t| Leg {
@@ -49,6 +73,6 @@ impl App {
                 .set_txn_category(*b, Some(CATEGORY))
                 .map_err(|e| e.to_string())?;
         }
-        Ok(pairs.len() * 2)
+        Ok(pairs.len() * 2 + trades)
     }
 }

@@ -362,3 +362,31 @@ fn trade_words_only_matter_in_investment_accounts() {
     .unwrap();
     assert_eq!(totals(&app), (0, 8_000));
 }
+
+#[test]
+fn trades_imported_before_they_were_recognised_are_fixed_by_the_next_import() {
+    let db = fin_db::Db::open_in_memory().unwrap();
+    let acct = db
+        .add_account("Brokerage", "investment", None, None)
+        .unwrap();
+    // An older import filed the buy as nothing at all.
+    db.add_txn(&fin_db::ledger::NewTxn {
+        account: acct,
+        day: d(2026, 11, 5),
+        amount: fin_core::Money::from_cents(-100_000),
+        payee: "YOU BOUGHT VTI".into(),
+        memo: String::new(),
+        category: None,
+        stream: None,
+    })
+    .unwrap();
+    let mut app = App::new(db).with_clock(today);
+    assert_eq!(totals(&app), (0, 100_000));
+    app.import_statement(
+        b"Date,Description,Amount\n11/20/2026,DIVIDEND RECEIVED VTI,12.00\n",
+        "Brokerage",
+        "investment",
+    )
+    .unwrap();
+    assert_eq!(totals(&app), (1_200, 0));
+}
