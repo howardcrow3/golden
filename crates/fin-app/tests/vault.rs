@@ -173,4 +173,101 @@ mod ocr {
             .iter()
             .any(|d| d.name == "scan.jpg" && !d.has_text));
     }
+
+    /// Says which kind of picture it was handed, so a test can see what the engine received.
+    struct Kind;
+    impl Ocr for Kind {
+        fn read_image(&self, bytes: &[u8]) -> Result<String, String> {
+            let kind = if bytes.starts_with(b"\x89PNG") {
+                "png"
+            } else if bytes.starts_with(b"II*\0") {
+                "tiff"
+            } else {
+                "other"
+            };
+            Ok(format!("{W2}\npicture:{kind}"))
+        }
+    }
+
+    fn scanned_pdf_with(filter: &str, data: Vec<u8>, parms: Option<lopdf::Dictionary>) -> Vec<u8> {
+        let mut pdf = scanned_pdf(vec![]);
+        let mut doc = Document::load_mem(&pdf).unwrap();
+        for o in doc.objects.values_mut() {
+            if let Object::Stream(s) = o {
+                if s.dict.get(b"Subtype").ok() == Some(&Object::Name(b"Image".to_vec())) {
+                    s.dict
+                        .set("Filter", Object::Name(filter.as_bytes().to_vec()));
+                    if let Some(p) = &parms {
+                        s.dict.set("DecodeParms", p.clone());
+                    }
+                    s.set_content(data.clone());
+                }
+            }
+        }
+        pdf.clear();
+        doc.save_to(&mut pdf).unwrap();
+        pdf
+    }
+
+    #[test]
+    fn black_and_white_and_flate_scans_are_read_too() {
+        use std::io::Write;
+        let mut a = App::in_memory().unwrap();
+        a.set_ocr(Some(Arc::new(Kind)));
+        // Fax-coded (the usual black-and-white scan) reaches the engine as a TIFF.
+        let fax = scanned_pdf_with(
+            "CCITTFaxDecode",
+            vec![0x26, 0xA0, 0x11, 0x00],
+            Some(dictionary! { "K" => -1, "Columns" => 2, "Rows" => 2 }),
+        );
+        let d = a.vault_add("bw.pdf", &fax).unwrap();
+        assert_eq!(d.kind, "W-2");
+        assert_eq!(a.vault_list("picture:tiff").unwrap().len(), 1);
+        // Flate-squeezed grey pixels reach it as a PNG.
+        let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        z.write_all(&[0, 255, 128, 64]).unwrap();
+        let grey = scanned_pdf_with("FlateDecode", z.finish().unwrap(), None);
+        assert_eq!(a.vault_add("grey.pdf", &grey).unwrap().kind, "W-2");
+        assert_eq!(a.vault_list("picture:png").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn phone_photos_and_other_picture_types_are_read() {
+        let mut a = App::in_memory().unwrap();
+        a.set_ocr(Some(Arc::new(FakeOcr)));
+        let heic = [&[0, 0, 0, 24][..], b"ftypheic", &[0, 0, 0, 0]].concat();
+        for (name, bytes) in [
+            ("IMG_0001.HEIC", heic),
+            ("scan.tif", b"II*\0\x08\0\0\0".to_vec()),
+            ("scan.bmp", b"BM\0\0\0\0".to_vec()),
+            ("scan.gif", b"GIF89a\0\0".to_vec()),
+        ] {
+            assert_eq!(a.vault_add(name, &bytes).unwrap().kind, "W-2", "{name}");
+        }
+    }
+
+    #[test]
+    fn documents_added_before_text_could_be_read_are_read_again() {
+        let jpeg = vec![0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3];
+        let mut a = App::in_memory().unwrap();
+        let d = a.vault_add("w2.jpg", &jpeg).unwrap();
+        a.vault_add("notes.txt", b"just some notes").unwrap();
+        assert!(!d.has_text);
+        // Without an engine nothing changes.
+        assert_eq!(a.vault_read_again().unwrap(), 0);
+        a.set_ocr(Some(Arc::new(FakeOcr)));
+        assert_eq!(a.vault_read_again().unwrap(), 1);
+        let again = a
+            .vault_list("")
+            .unwrap()
+            .into_iter()
+            .find(|x| x.id == d.id)
+            .unwrap();
+        assert!(again.has_text);
+        assert_eq!(again.kind, "W-2");
+        assert_eq!(again.name, "w2.jpg");
+        assert!(again.fields.iter().any(|f| f.label == "Wages"));
+        // Already read: nothing more to do.
+        assert_eq!(a.vault_read_again().unwrap(), 0);
+    }
 }

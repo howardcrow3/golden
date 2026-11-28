@@ -15,6 +15,7 @@ function mock(initial: unknown[] = []) {
     if (cmd === "vault_add") { docs = [w2]; return w2; }
     if (cmd === "vault_delete") { docs = []; return undefined; }
     if (cmd === "vault_export") return "/Exports/vault-1-w2.pdf";
+    if (cmd === "vault_read_again") { docs = docs.map((d) => ({ ...(d as object), hasText: true })); return 1; }
     return undefined;
   });
   return { invoke, calls };
@@ -25,6 +26,23 @@ describe("Documents", () => {
     render(Documents, { invoke: mock().invoke });
     await waitFor(() => screen.getByTestId("docs-empty"));
     expect(screen.getByTestId("docs-empty").textContent).toContain("No documents yet");
+  });
+
+  it("offers to read unread files again and says how many it read", async () => {
+    const { invoke, calls } = mock([{ ...w2, name: "scan.jpg", hasText: false, fields: [] }]);
+    render(Documents, { invoke });
+    await waitFor(() => screen.getByTestId("read-again"));
+    await fireEvent.click(screen.getByTestId("read-again"));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Read 1 more document"));
+    expect(calls.some(([c]) => c === "vault_read_again")).toBe(true);
+    // Everything has text now, so the button goes away.
+    await waitFor(() => expect(screen.queryByTestId("read-again")).toBeNull());
+  });
+
+  it("does not offer to read again when every file has text", async () => {
+    render(Documents, { invoke: mock([{ ...w2, hasText: true }]).invoke });
+    await waitFor(() => screen.getByTestId("doc-row"));
+    expect(screen.queryByTestId("read-again")).toBeNull();
   });
 
   it("adds a file and shows what was read from it", async () => {
