@@ -9,6 +9,8 @@ use rusqlite::{params, OptionalExtension};
 
 /// How many days apart a bank line and a statement line may be and still count as the same.
 pub const MATCH_DAYS: i64 = 3;
+/// How much more than its pending amount a line may post for (a tip), in percent.
+const PENDING_TIP_PERCENT: i64 = 35;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BankTxn {
@@ -280,13 +282,22 @@ impl Db {
     /// bank lines were dropped.
     pub fn reconcile_bank(&mut self, account: AccountId) -> Result<usize> {
         let tx = self.conn.transaction()?;
-        let rows: Vec<(i64, NaiveDate, i64, bool, Option<String>)> = {
+        type Row = (i64, NaiveDate, i64, bool, Option<String>, bool, String);
+        let rows: Vec<Row> = {
             let mut st = tx.prepare(
-                "SELECT id, day, cents, external_id IS NOT NULL, external_id FROM txn
-                 WHERE account_id=?1 ORDER BY day, id",
+                "SELECT id, day, cents, external_id IS NOT NULL, external_id, pending, payee
+                 FROM txn WHERE account_id=?1 ORDER BY day, id",
             )?;
             let it = st.query_map([account.0], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                ))
             })?;
             it.collect::<std::result::Result<_, rusqlite::Error>>()?
         };
@@ -296,6 +307,26 @@ impl Db {
         for b in rows.iter().filter(|r| r.3) {
             let hit = statement.iter().enumerate().find(|(i, s)| {
                 !used[*i] && s.2 == b.2 && (s.1 - b.1).num_days().abs() <= MATCH_DAYS
+            });
+            if let Some((i, s)) = hit {
+                used[i] = true;
+                drop_ids.push((b.0, b.4.clone(), s.0));
+            }
+        }
+        // A line still pending when the statement was printed may have posted for more (a tip
+        // added to a restaurant bill). The statement's line from the same payee a few days
+        // away, up to that much more, is the same purchase.
+        let matched: Vec<i64> = drop_ids.iter().map(|d| d.0).collect();
+        for b in rows
+            .iter()
+            .filter(|r| r.3 && r.5 && r.2 < 0 && !matched.contains(&r.0))
+        {
+            let hit = statement.iter().enumerate().find(|(i, s)| {
+                !used[*i]
+                    && s.2 < b.2
+                    && -s.2 * 100 <= -b.2 * (100 + PENDING_TIP_PERCENT)
+                    && (s.1 - b.1).num_days().abs() <= MATCH_DAYS
+                    && crate::dupes::same_payee(&s.6, &b.6)
             });
             if let Some((i, s)) = hit {
                 used[i] = true;
