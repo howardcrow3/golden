@@ -1584,7 +1584,7 @@ export interface AiSettingsInput {
   minimize?: boolean;
 }
 export interface AiNotice {
-  kind: "credits_low" | "credits_used_up" | "unreachable" | "no_plan" | "licence" | "no_local";
+  kind: "credits_low" | "credits_used_up" | "unreachable" | "busy" | "paused" | "too_large" | "bad_answer" | "no_plan" | "licence" | "no_local";
   message: string;
   resetsAt: string | null;
 }

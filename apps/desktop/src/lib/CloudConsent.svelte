@@ -9,12 +9,18 @@
   // svelte-ignore state_referenced_locally
   let keepOut = $state(minimize);
 
-  function onkeydown(e: KeyboardEvent) {
-    if (e.key === "Escape") oncancel();
-  }
+  // Escape cancels this dialog only. Caught before it bubbles, so the Settings window or setup
+  // behind it doesn't also close.
+  $effect(() => {
+    const onkeydown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      oncancel();
+    };
+    window.addEventListener("keydown", onkeydown, true);
+    return () => window.removeEventListener("keydown", onkeydown, true);
+  });
 </script>
-
-<svelte:window {onkeydown} />
 
 <div class="tb-scrim consent-scrim">
   <div class="tb-modal consent" role="dialog" aria-modal="true" aria-labelledby="consent-title">

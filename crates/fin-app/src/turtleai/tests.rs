@@ -67,6 +67,7 @@ fn fail(code: &str) -> CloudFailure {
         code: code.into(),
         message: format!("{code} happened"),
         resets_at: (code == "CREDITS").then(|| "2999-12-01T00:00:00Z".into()),
+        credits_spent: 0,
     }
 }
 
@@ -119,9 +120,15 @@ fn ask(app: &App, task: &str, prompt: &str) -> Result<String, String> {
 #[test]
 fn nothing_is_chosen_at_first_and_the_local_model_is_used() {
     let cloud = FakeCloud::answering(vec![ok("cloud", 1)]);
-    let app = licensed(cloud.clone());
+    let mut app = licensed(cloud.clone());
+    app.set_embedded_model(None);
+    assert_eq!(app.ai_settings().unwrap().mode, "", "asked at first run");
+    app.set_embedded_model(Some(Arc::new(Local)));
     let s = app.ai_settings().unwrap();
-    assert_eq!(s.mode, "");
+    assert_eq!(
+        s.mode, "local",
+        "someone with a model already has their answer"
+    );
     assert!(!s.consented);
     assert!(s.minimize);
     assert_eq!(ask(&app, "whatif", "q").unwrap(), "local:q");
@@ -141,7 +148,7 @@ fn cloud_needs_consent_the_first_time() {
         })
         .unwrap_err();
     assert!(e.contains("OK"));
-    assert_eq!(app.ai_settings().unwrap().mode, "");
+    assert_eq!(app.ai_settings().unwrap().mode, "local", "cloud stays off");
     cloud_on(&mut app, &[]);
     let s = app.ai_settings().unwrap();
     assert_eq!(s.mode, "cloud");
@@ -283,7 +290,7 @@ fn names_emails_and_phone_numbers_stay_out_of_the_cloud() {
     h.people[0].name = "Morgan".into();
     app.save_household(&h).unwrap();
     cloud_on(&mut app, &[]);
-    let reply = ask(&app, "explain", "Can morgan retire? Mail morgan@example.com or call 425-555-0100. Card 4111111111111111. We spend $120,000.").unwrap();
+    let reply = ask(&app, "explain", "Can Morgan retire? Mail morgan@example.com or call 425-555-0100. Card 4111111111111111. We spend $120,000.").unwrap();
     assert_eq!(reply, "{\"text\":\"Morgan can retire at 60.\"}");
     let sent = cloud.seen.lock().unwrap()[0].2.clone();
     assert!(!sent.to_lowercase().contains("morgan"), "{sent}");
@@ -326,17 +333,107 @@ fn the_activity_log_says_where_each_answer_came_from() {
 
 #[test]
 fn minimize_leaves_ordinary_text_alone() {
-    let (t, map) = minimize(
+    let (t, _) = minimize(
         "Retire at 62 in 2031, spending 90000 a year.",
         &["Al".into()],
     );
     assert_eq!(t, "Retire at 62 in 2031, spending 90000 a year.");
-    assert_eq!(map.len(), 1);
-    let (t, _) = minimize(
-        "Sam Lee and Sam's plan; Samuel is someone else",
-        &["Sam Lee".into()],
+}
+
+#[test]
+fn names_come_back_exactly_as_written() {
+    let names = vec!["Sam Lee".to_string(), "Will".to_string()];
+    let prompt = "Sam Lee and Sam's plan; Samuel is someone else. Account: Lee Joint Savings. Prices will rise, Will says.";
+    let (t, map) = minimize(prompt, &names);
+    assert!(!t.contains("Sam") || t.contains("Samuel"), "{t}");
+    assert!(
+        t.contains("Lee Joint Savings"),
+        "a surname alone is left: {t}"
     );
-    assert_eq!(t, "Person A and Person A's plan; Samuel is someone else");
+    assert!(!t.to_lowercase().contains("will"), "{t}");
+    assert!(!t.contains("Will says"), "{t}");
+    // The model echoes everything back: it must restore to the original, byte for byte.
+    assert_eq!(restore(&t, &map), prompt);
+}
+
+#[test]
+fn odd_characters_do_not_misalign_the_masking() {
+    let names = vec!["Al".to_string()];
+    let prompt = "İstanbul Cafe, Albertsons, AL and Al paid. \u{212A}elvin";
+    let (t, map) = minimize(prompt, &names);
+    assert!(t.contains("Albertsons"), "{t}");
+    assert!(!t.contains(" Al paid"), "{t}");
+    assert_eq!(restore(&t, &map), prompt);
+}
+
+#[test]
+fn a_reset_date_with_an_offset_is_read_as_a_moment() {
+    let s = RouterShared::default();
+    // 2026-12-01T00:00:00-05:00 is 05:00 UTC.
+    let reset = chrono::DateTime::parse_from_rfc3339("2026-12-01T05:00:00Z")
+        .unwrap()
+        .timestamp();
+    s.pause_until(Some("2026-12-01T00:00:00-05:00"), reset - 7200);
+    assert!(s.paused(reset - 60));
+    assert!(!s.paused(reset + 1));
+    // No date, or nonsense: an hour.
+    s.pause_until(Some(""), 1000);
+    assert!(s.paused(1000 + 3599));
+    assert!(!s.paused(1000 + 3601));
+}
+
+#[test]
+fn each_failure_gets_its_own_words() {
+    for (code, kind) in [
+        ("RATE", "busy"),
+        ("PAUSED", "paused"),
+        ("TOO_LARGE", "too_large"),
+        ("INVALID", "bad_answer"),
+        ("OFFLINE", "unreachable"),
+    ] {
+        let cloud = FakeCloud::answering(vec![Err(fail(code))]);
+        let mut app = licensed(cloud);
+        cloud_on(&mut app, &[]);
+        ask(&app, "whatif", "q").unwrap();
+        assert_eq!(app.ai_notice().unwrap().kind, kind, "{code}");
+    }
+}
+
+#[test]
+fn credits_spent_on_a_failed_run_are_logged() {
+    let mut f = fail("INVALID");
+    f.credits_spent = 2;
+    let mut app = licensed(FakeCloud::answering(vec![Err(f)]));
+    cloud_on(&mut app, &[]);
+    ask(&app, "whatif", "q").unwrap();
+    let log = app.ai_activity();
+    let cloud_run = log.iter().find(|e| e.engine == "cloud").unwrap();
+    assert_eq!(cloud_run.credits, Some(2));
+}
+
+#[test]
+fn a_prompt_too_big_for_the_service_stays_here() {
+    let cloud = FakeCloud::answering(vec![ok("x", 1)]);
+    let mut app = licensed(cloud.clone());
+    cloud_on(&mut app, &[]);
+    let big = "x".repeat(MAX_CLOUD_PROMPT_BYTES + 1);
+    assert!(ask(&app, "whatif", &big).unwrap().starts_with("local:"));
+    assert_eq!(cloud.calls(), 0);
+    assert_eq!(app.ai_notice().unwrap().kind, "too_large");
+}
+
+#[test]
+fn a_huge_credit_limit_does_not_overflow() {
+    let cloud = FakeCloud::answering(vec![Ok(CloudReply {
+        text: "x".into(),
+        credits_spent: 1,
+        credits_used: Some(4_000_000_000),
+        credits_limit: Some(4_100_000_000),
+    })]);
+    let mut app = licensed(cloud);
+    cloud_on(&mut app, &[]);
+    ask(&app, "whatif", "q").unwrap();
+    assert_eq!(app.ai_notice().unwrap().kind, "credits_low");
 }
 
 #[test]

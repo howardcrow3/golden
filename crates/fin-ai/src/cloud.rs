@@ -58,8 +58,8 @@ pub struct Credits {
 impl Credits {
     fn from_json(v: &Value) -> Option<Credits> {
         Some(Credits {
-            used: v.get("used")?.as_u64()? as u32,
-            limit: v.get("limit")?.as_u64()? as u32,
+            used: u32::try_from(v.get("used")?.as_u64()?).unwrap_or(u32::MAX),
+            limit: u32::try_from(v.get("limit")?.as_u64()?).unwrap_or(u32::MAX),
             resets_at: v
                 .get("resetsAt")
                 .and_then(Value::as_str)
@@ -105,6 +105,7 @@ impl CloudError {
             CloudError::Paused => "PAUSED",
             CloudError::Licence(_) => "LICENCE",
             CloudError::TooLarge => "TOO_LARGE",
+            CloudError::Refused { code, .. } if code == "INVALID" => "INVALID",
             CloudError::Refused { .. } => "REFUSED",
         }
     }
@@ -173,6 +174,17 @@ impl std::fmt::Display for CloudError {
         }
     }
 }
+
+/// A cloud run that failed, with the credits its earlier attempts already cost.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CloudRunError {
+    pub error: CloudError,
+    pub credits_spent: u32,
+}
+
+/// How long one task may spend in the cloud, across sign-in and retries, before the next attempt
+/// is skipped and the work goes back to this computer.
+pub const TASK_BUDGET: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// One cloud answer, already checked against the task's schema.
 #[derive(Debug, Clone, PartialEq)]
@@ -422,16 +434,26 @@ impl CloudClient {
         spec: &TaskSpec,
         input: &str,
         quality: &str,
-    ) -> Result<CloudAnswer, CloudError> {
-        let schema = spec.schema_value().map_err(|e| CloudError::Refused {
-            status: 0,
-            code: "SCHEMA".into(),
-            message: e.to_string(),
+    ) -> Result<CloudAnswer, CloudRunError> {
+        let schema = spec.schema_value().map_err(|e| CloudRunError {
+            error: CloudError::Refused {
+                status: 0,
+                code: "SCHEMA".into(),
+                message: e.to_string(),
+            },
+            credits_spent: 0,
         })?;
         let name = format!("{APP_ID}.{}", spec.id);
         let mut spent = 0u32;
         let mut cloud_err: Option<CloudError> = None;
+        let started = std::time::Instant::now();
         let out = run_with(spec, &[("input", input)], |prompt| {
+            if started.elapsed() > TASK_BUDGET {
+                cloud_err = Some(CloudError::Offline);
+                return Err(crate::Error::Other(
+                    "Turtle AI cloud is too slow right now.".into(),
+                ));
+            }
             match self.task_once(licence, &name, prompt, &schema, quality) {
                 Ok((text, c)) => {
                     spent += c;
@@ -450,11 +472,17 @@ impl CloudClient {
                 credits_spent: spent,
                 credits: self.last_credits(),
             }),
-            (Err(_), Some(e)) => Err(e),
-            (Err(e), None) => Err(CloudError::Refused {
-                status: 200,
-                code: "INVALID".into(),
-                message: e.to_string(),
+            (Err(_), Some(e)) => Err(CloudRunError {
+                error: e,
+                credits_spent: spent,
+            }),
+            (Err(e), None) => Err(CloudRunError {
+                error: CloudError::Refused {
+                    status: 200,
+                    code: "INVALID".into(),
+                    message: e.to_string(),
+                },
+                credits_spent: spent,
             }),
         }
     }

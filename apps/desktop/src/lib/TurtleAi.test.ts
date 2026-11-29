@@ -4,6 +4,7 @@ import AiSetup from "./AiSetup.svelte";
 import AiPanel from "./AiPanel.svelte";
 import EngineChip from "./EngineChip.svelte";
 import AiNoticeBanner from "./AiNoticeBanner.svelte";
+import CloudConsent from "./CloudConsent.svelte";
 import { DEFAULT_PRICING, type AiSettings } from "./api";
 import { creditLine, creditPercent, resetDay } from "./ai";
 
@@ -143,6 +144,22 @@ describe("Settings, AI", () => {
     const app = fakeApp({ ...unset, mode: "cloud", consented: true }, { mode: "on", hasLicence: false, plan: "", credits: null, problem: null, notice: null });
     render(AiPanel, { invoke: app.invoke });
     expect(await screen.findByText(/Turtle AI cloud needs a Golden licence/)).toBeTruthy();
+  });
+});
+
+describe("Consent dialog", () => {
+  it("Escape cancels only the consent, not the window behind it", async () => {
+    let cancelled = false;
+    let behind = 0;
+    const settingsEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") behind++;
+    };
+    window.addEventListener("keydown", settingsEscape);
+    render(CloudConsent, { onaccept: () => {}, oncancel: () => (cancelled = true) });
+    await fireEvent.keyDown(document.body, { key: "Escape" });
+    window.removeEventListener("keydown", settingsEscape);
+    expect(cancelled).toBe(true);
+    expect(behind).toBe(0);
   });
 });
 

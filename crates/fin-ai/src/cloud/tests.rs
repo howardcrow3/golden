@@ -221,7 +221,8 @@ fn errors_are_sorted_for_the_fallback() {
         let t = Script::with(vec![Ok((200, SESSION)), reply]);
         let e = client(t)
             .run_task("LIC", &crate::task::WHATIF, "q", "standard")
-            .unwrap_err();
+            .unwrap_err()
+            .error;
         assert_eq!(e.code(), code, "{e:?}");
     }
 }
@@ -237,7 +238,8 @@ fn credits_used_up_says_when_they_reset() {
     ]);
     let e = client(t)
         .run_task("LIC", &crate::task::WHATIF, "q", "standard")
-        .unwrap_err();
+        .unwrap_err()
+        .error;
     assert_eq!(
         e,
         CloudError::CreditsUsedUp {
@@ -254,7 +256,8 @@ fn a_refused_session_is_a_licence_problem() {
     ))]);
     let e = client(t)
         .run_task("LIC", &crate::task::WHATIF, "q", "standard")
-        .unwrap_err();
+        .unwrap_err()
+        .error;
     assert_eq!(e.to_string(), "This licence was refunded.");
 }
 
@@ -277,4 +280,34 @@ fn usage_and_health() {
     assert_eq!(seen[1].method, "GET");
     assert_eq!(seen[1].body, "");
     assert!(seen[2].headers.is_empty());
+}
+
+#[test]
+fn answers_that_never_fit_count_their_credits_and_say_so() {
+    let t = Script::with(vec![Ok((200, SESSION)), Ok((200, BAD)), Ok((200, BAD))]);
+    let e = client(t)
+        .run_task("LIC", &crate::task::WHATIF, "q", "standard")
+        .unwrap_err();
+    assert_eq!(e.error.code(), "INVALID");
+    assert_eq!(e.credits_spent, 2);
+}
+
+#[test]
+fn a_failure_after_a_paid_attempt_keeps_the_credit_count() {
+    let t = Script::with(vec![
+        Ok((200, SESSION)),
+        Ok((200, BAD)),
+        Ok((429, r#"{"error_code":"RATE","error":"x"}"#)),
+    ]);
+    let e = client(t)
+        .run_task("LIC", &crate::task::WHATIF, "q", "standard")
+        .unwrap_err();
+    assert_eq!(e.error.code(), "RATE");
+    assert_eq!(e.credits_spent, 1);
+}
+
+#[test]
+fn huge_credit_numbers_saturate_instead_of_wrapping() {
+    let c = Credits::from_json(&json!({"used": 1u64 << 40, "limit": 5, "resetsAt": ""})).unwrap();
+    assert_eq!(c.used, u32::MAX);
 }

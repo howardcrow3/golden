@@ -3,13 +3,13 @@
 //! Requests are signed with the same per-install key "Send feedback" uses.
 use std::sync::{Arc, Mutex};
 
-use fin_ai::cloud::{CloudClient, CloudError, HttpRequest, HttpResponse, Signer, Transport, BASE_URL};
+use fin_ai::cloud::{CloudClient, CloudError, CloudRunError, HttpRequest, HttpResponse, Signer, Transport, BASE_URL};
 use fin_app::turtleai::{AiNotice, AiSettings, AiSettingsInput, CloudBackend, CloudFailure, CloudReply};
 use fin_app::App as Core;
 use tauri::Manager;
 
 /// How long one cloud request may take before the work goes back to this computer.
-const TIMEOUT_SECS: u64 = 45;
+const TIMEOUT_SECS: u64 = 20;
 
 struct HttpTransport;
 
@@ -21,6 +21,7 @@ impl Transport for HttpTransport {
         std::thread::spawn(move || {
             let client = reqwest::blocking::Client::builder()
                 .timeout(std::time::Duration::from_secs(TIMEOUT_SECS))
+                .connect_timeout(std::time::Duration::from_secs(5))
                 .build()
                 .map_err(|e| e.to_string())?;
             let url = format!("{BASE_URL}{}", req.path);
@@ -76,7 +77,8 @@ impl TurtleCloud {
     }
 }
 
-fn failure(e: CloudError) -> CloudFailure {
+fn failure(r: CloudRunError) -> CloudFailure {
+    let e = r.error;
     CloudFailure {
         code: e.code().to_string(),
         message: e.to_string(),
@@ -84,6 +86,7 @@ fn failure(e: CloudError) -> CloudFailure {
             CloudError::CreditsUsedUp { resets_at } => resets_at.clone(),
             _ => None,
         },
+        credits_spent: r.credits_spent,
     }
 }
 
@@ -93,6 +96,7 @@ impl CloudBackend for TurtleCloud {
             code: "REFUSED".into(),
             message: format!("unknown model task {task}"),
             resets_at: None,
+            credits_spent: 0,
         })?;
         let a = self.client.run_task(licence, spec, prompt, "standard").map_err(failure)?;
         Ok(CloudReply {

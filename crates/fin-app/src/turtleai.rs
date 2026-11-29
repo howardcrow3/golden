@@ -97,6 +97,8 @@ pub struct CloudFailure {
     pub message: String,
     /// When credits come back (RFC 3339), for CREDITS.
     pub resets_at: Option<String>,
+    /// Credits already spent on attempts before it failed (an answer that missed the schema).
+    pub credits_spent: u32,
 }
 
 /// Turtle AI cloud, as the desktop shell provides it (HTTP, the install key and the service
@@ -114,7 +116,8 @@ pub trait CloudBackend: Send + Sync {
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AiNotice {
-    /// "credits_low", "credits_used_up", "unreachable", "no_plan", "licence", "no_local".
+    /// "credits_low", "credits_used_up", "unreachable", "busy", "paused", "too_large",
+    /// "bad_answer", "no_plan", "licence", "no_local".
     pub kind: String,
     pub message: String,
     pub resets_at: Option<String>,
@@ -123,8 +126,8 @@ pub struct AiNotice {
 #[derive(Default)]
 struct RouterState {
     notice: Option<AiNotice>,
-    /// Credits are used up until this moment (RFC 3339 UTC); the cloud is skipped until then.
-    paused_until: Option<String>,
+    /// Credits are used up until this moment (unix seconds); the cloud is skipped until then.
+    paused_until: Option<i64>,
 }
 
 /// Shared between the router and the app, so settings screens can read what happened.
@@ -152,34 +155,32 @@ impl RouterShared {
             s.paused_until = None;
         }
     }
-    fn paused(&self, now: &str) -> bool {
+    fn paused(&self, now: i64) -> bool {
         self.state
             .lock()
             .ok()
-            .and_then(|s| s.paused_until.clone())
-            .is_some_and(|until| now < until.as_str())
+            .and_then(|s| s.paused_until)
+            .is_some_and(|until| now < until)
     }
-    fn pause_until(&self, until: Option<String>) {
+    /// Skip the cloud until `resets_at` (any RFC 3339 form). Without a usable date, or one in
+    /// the past, wait an hour before trying again.
+    fn pause_until(&self, resets_at: Option<&str>, now: i64) {
+        let until = resets_at
+            .and_then(|r| chrono::DateTime::parse_from_rfc3339(r.trim()).ok())
+            .map(|d| d.timestamp())
+            .filter(|t| *t > now)
+            .unwrap_or(now + 3600);
         if let Ok(mut s) = self.state.lock() {
-            // Without a reset date, wait an hour before trying the cloud again.
-            s.paused_until = until.or_else(|| Some(utc_after_secs(3600)));
+            s.paused_until = Some(until);
         }
     }
 }
 
-fn utc_now() -> String {
-    utc_after_secs(0)
-}
-
-fn utc_after_secs(secs: i64) -> String {
-    let t = std::time::SystemTime::now()
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
-        + secs;
-    chrono::DateTime::from_timestamp(t, 0)
-        .map(|d| d.format("%Y-%m-%dT%H:%M:%SZ").to_string())
-        .unwrap_or_default()
 }
 
 /// "1 Dec" from an RFC 3339 time, for banners.
@@ -189,44 +190,65 @@ pub fn short_date(rfc3339: &str) -> String {
         .unwrap_or_else(|_| "the start of next month".into())
 }
 
-const PLACEHOLDERS: &[&str] = &[
-    "Person A", "Person B", "Person C", "Person D", "Person E", "Person F", "Person G", "Person H",
-];
+/// "Person A" to "Person Z": none is the start of another, so they restore cleanly.
+fn placeholder(i: usize) -> Option<String> {
+    (b'A'..=b'Z')
+        .nth(i)
+        .map(|c| format!("Person {}", c as char))
+}
 
 fn is_word_char(c: char) -> bool {
     c.is_alphanumeric()
 }
 
-/// Replace whole-word, case-insensitive `from` with `to`.
-fn replace_word(text: &str, from: &str, to: &str) -> String {
-    if from.is_empty() {
-        return text.to_string();
-    }
-    let lower = text.to_lowercase();
-    let needle = from.to_lowercase();
-    // Lowercasing can change byte lengths for some scripts; only do the fast path when it doesn't.
-    if lower.len() != text.len() || needle.len() != from.len() {
-        return text.replace(from, to);
-    }
-    let mut out = String::with_capacity(text.len());
-    let mut i = 0;
-    while let Some(pos) = lower[i..].find(&needle) {
-        let start = i + pos;
-        let end = start + needle.len();
-        let before_ok = text[..start]
-            .chars()
-            .next_back()
-            .is_none_or(|c| !is_word_char(c));
-        let after_ok = text[end..].chars().next().is_none_or(|c| !is_word_char(c));
-        out.push_str(&text[i..start]);
-        if before_ok && after_ok {
-            out.push_str(to);
-        } else {
-            out.push_str(&text[start..end]);
+/// Byte length of `name` matched case-insensitively at the start of `text`, compared character
+/// by character on the original text (so lowercasing that changes lengths can't misalign it).
+fn match_at(text: &str, name: &str) -> Option<usize> {
+    let mut t = text.char_indices();
+    for n in name.chars() {
+        let (_, c) = t.next()?;
+        if !c.to_lowercase().eq(n.to_lowercase()) {
+            return None;
         }
-        i = end;
     }
-    out.push_str(&text[i..]);
+    Some(t.next().map(|(i, _)| i).unwrap_or(text.len()))
+}
+
+/// Replace whole-word mentions of `name`, in any case. Each exact spelling found ("Will", "will")
+/// gets its own placeholder, recorded in `map`, so the reply is put back exactly as it was
+/// written and labels the app checks still match.
+fn replace_name(text: &str, name: &str, map: &mut Vec<(String, String)>) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut prev: Option<char> = None;
+    let mut i = 0;
+    while i < text.len() {
+        let rest = &text[i..];
+        let c = rest.chars().next().unwrap_or(' ');
+        let boundary_before = prev.is_none_or(|p| !is_word_char(p));
+        if boundary_before {
+            if let Some(len) = match_at(rest, name) {
+                let after_ok = rest[len..].chars().next().is_none_or(|n| !is_word_char(n));
+                if after_ok {
+                    let found = &rest[..len];
+                    let p = match map.iter().find(|(_, orig)| orig == found) {
+                        Some((p, _)) => Some(p.clone()),
+                        None => placeholder(map.len()).inspect(|p| {
+                            map.push((p.clone(), found.to_string()));
+                        }),
+                    };
+                    if let Some(p) = p {
+                        out.push_str(&p);
+                        prev = found.chars().last();
+                        i += len;
+                        continue;
+                    }
+                }
+            }
+        }
+        out.push(c);
+        prev = Some(c);
+        i += c.len_utf8();
+    }
     out
 }
 
@@ -298,42 +320,38 @@ fn mask_numbers(text: &str) -> String {
     out
 }
 
-/// The prompt as it goes to the cloud with personal details kept out, plus the name map to put
-/// them back in the reply.
+/// The prompt as it goes to the cloud with personal details kept out, plus the map to put the
+/// names back in the reply. Each person's full name and first name are replaced (a surname on
+/// its own may be part of an account name, so it is left).
 pub fn minimize(prompt: &str, names: &[String]) -> (String, Vec<(String, String)>) {
     let mut text = mask_numbers(&mask_emails(prompt));
     let mut map = vec![];
-    let mut seen: Vec<String> = vec![];
-    for name in names
-        .iter()
-        .map(|n| n.trim())
-        .filter(|n| n.chars().count() >= 2)
-    {
-        if seen.iter().any(|s| s.eq_ignore_ascii_case(name)) {
-            continue;
+    let mut forms: Vec<String> = vec![];
+    for name in names.iter().map(|n| n.trim()) {
+        let first = name.split_whitespace().next().unwrap_or("");
+        for form in [name, first] {
+            if form.chars().count() >= 2 && !forms.iter().any(|f| f.eq_ignore_ascii_case(form)) {
+                forms.push(form.to_string());
+            }
         }
-        let Some(placeholder) = PLACEHOLDERS.get(map.len()) else {
-            break;
-        };
-        seen.push(name.to_string());
-        // Each word of a full name, so "Sam Lee" and a later "Sam" both go.
-        let replaced = replace_word(&text, name, placeholder);
-        let replaced = name
-            .split_whitespace()
-            .filter(|w| w.chars().count() >= 2)
-            .fold(replaced, |t, w| replace_word(&t, w, placeholder));
-        text = replaced;
-        map.push((placeholder.to_string(), name.to_string()));
+    }
+    // Longest first, so "Sam Lee" goes before "Sam".
+    forms.sort_by_key(|f| std::cmp::Reverse(f.chars().count()));
+    for form in &forms {
+        text = replace_name(&text, form, &mut map);
     }
     (text, map)
 }
 
 /// Put names back into a cloud reply.
 pub fn restore(reply: &str, map: &[(String, String)]) -> String {
-    map.iter().fold(reply.to_string(), |t, (p, name)| {
-        t.replace(p.as_str(), name)
+    map.iter().fold(reply.to_string(), |t, (p, found)| {
+        t.replace(p.as_str(), found)
     })
 }
+
+/// Above this much prompt text the service answers 413, so the cloud isn't asked at all.
+pub const MAX_CLOUD_PROMPT_BYTES: usize = 60_000;
 
 /// Sends each task to the engine its feature is set to, falling back to this computer.
 pub struct Router {
@@ -373,7 +391,7 @@ impl Router {
         if !self.cloud_features.iter().any(|f| f == feature_of(task)) {
             return None;
         }
-        if self.shared.paused(&utc_now()) {
+        if self.shared.paused(unix_now()) {
             return None;
         }
         let licence = self.shared.licence.lock().ok().and_then(|l| l.clone());
@@ -398,6 +416,14 @@ impl Router {
         } else {
             (prompt.to_string(), vec![])
         };
+        if sent.len() > MAX_CLOUD_PROMPT_BYTES {
+            return Some(Err(CloudFailure {
+                code: "TOO_LARGE".into(),
+                message: "That was too much to send to Turtle AI cloud.".into(),
+                resets_at: None,
+                credits_spent: 0,
+            }));
+        }
         let start = Instant::now();
         let res = self.cloud.complete_task(licence, task, &sent);
         let logged = res
@@ -410,12 +436,16 @@ impl Router {
             "cloud",
             start,
             &logged,
-            res.as_ref().ok().map(|r| r.credits_spent),
+            Some(match &res {
+                Ok(r) => r.credits_spent,
+                Err(f) => f.credits_spent,
+            })
+            .filter(|c| *c > 0),
         );
         Some(match res {
             Ok(r) => {
                 let low = match (r.credits_used, r.credits_limit) {
-                    (Some(u), Some(l)) if l > 0 && u * 5 >= l * 4 => Some(AiNotice {
+                    (Some(u), Some(l)) if l > 0 && u64::from(u) * 5 >= u64::from(l) * 4 => Some(AiNotice {
                         kind: "credits_low".into(),
                         message: format!(
                             "You've used {} of {} cloud credits this month. AI switches to this computer when they run out.",
@@ -431,7 +461,7 @@ impl Router {
             }
             Err(f) => {
                 if f.code == "CREDITS" {
-                    self.shared.pause_until(f.resets_at.clone());
+                    self.shared.pause_until(f.resets_at.as_deref(), unix_now());
                 }
                 Err(f)
             }
@@ -454,7 +484,12 @@ impl Router {
             ),
             "NO_PLAN" => ("no_plan", format!("The free cloud credits are used up. Add Turtle AI to keep using the cloud. {answered}")),
             "LICENCE" => ("licence", format!("{} {answered}", f.message)),
-            _ => ("unreachable", format!("Turtle AI cloud isn't reachable. {answered}")),
+            "RATE" => ("busy", format!("Turtle AI cloud is busy right now. {answered}")),
+            "PAUSED" => ("paused", format!("Turtle AI cloud is paused or not answering right now. {answered}")),
+            "TOO_LARGE" => ("too_large", format!("That was too much to send to Turtle AI cloud. {answered}")),
+            "INVALID" => ("bad_answer", format!("Turtle AI cloud's answer didn't fit what Golden asked for. {answered}")),
+            "OFFLINE" => ("unreachable", format!("Turtle AI cloud isn't reachable. {answered}")),
+            _ => ("unreachable", format!("Turtle AI cloud couldn't answer ({}). {answered}", f.message.trim_end_matches('.'))),
         };
         AiNotice {
             kind: if have_local {
@@ -517,7 +552,15 @@ impl App {
     }
 
     pub fn ai_settings(&self) -> Result<AiSettings, String> {
-        let mode = self.setting(MODE_KEY)?;
+        let mut mode = self.setting(MODE_KEY)?;
+        // Someone who already runs a model here (the built-in one, or a local address saved
+        // before this choice existed) has answered the question: keep AI on this computer and
+        // don't show the first-run step.
+        if mode.is_empty()
+            && (self.embedded.is_some() || !self.setting("model_endpoint")?.trim().is_empty())
+        {
+            mode = "local".into();
+        }
         let features = FEATURES
             .iter()
             .map(|(f, _)| {

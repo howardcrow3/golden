@@ -23,8 +23,14 @@ Optional cloud AI, beside the built-in llama.cpp model. The service is High Turt
 - `fin_app::turtleai::Router` picks the engine per task. Any cloud failure (402, 429, 5xx,
   network, timeout, licence) answers on this computer instead and leaves a notice for the banner.
   `402 CREDITS` keeps AI on this computer until the reset date; there is no top-up.
-- Personal details (on by default): household names become "Person A" and back in the reply;
-  email addresses, phone numbers and 12+ digit numbers are replaced. Money is left alone.
+- Personal details (on by default): each person's full name and first name become "Person A",
+  "Person B" (one per exact spelling) and are restored exactly in the reply; email addresses,
+  phone numbers and 12+ digit numbers are replaced. Money is left alone.
+- Prompts over 60,000 bytes are not sent (the service refuses about 64 KB with 413).
+- One task gets 30 seconds in the cloud across sign-in and retries (20 s per request), and the
+  commands that can reach a model (Ask, imports, What if, suggestions) run off the main thread.
+- Existing installs that already have a model (built-in or a local address) count as
+  "On this computer" and skip the first-run step.
 - The AI activity list (Privacy) shows where each run happened and the credits it cost.
 - Cloud signs in with the saved licence; without one, cloud is skipped with a notice.
 

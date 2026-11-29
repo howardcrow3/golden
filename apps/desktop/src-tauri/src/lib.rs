@@ -43,13 +43,27 @@ fn lock<'a>(s: &'a Shared<'_>) -> Result<std::sync::MutexGuard<'a, Core>, String
 }
 
 #[tauri::command]
-fn import_statement(state: Shared, bytes: Vec<u8>, account: String, kind: String) -> Result<ImportReport, String> {
-    lock(&state)?.import_statement(&bytes, &account, &kind)
+async fn import_statement(app: tauri::AppHandle, bytes: Vec<u8>, account: String, kind: String) -> Result<ImportReport, String> {
+    // Naming the statement may ask a model, so this runs off the main thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<Core>>();
+        let mut core = lock(&state)?;
+        core.import_statement(&bytes, &account, &kind)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn import_file(state: Shared, name: String, bytes: Vec<u8>, account: String, kind: String) -> Result<ImportReport, String> {
-    lock(&state)?.import_file(&name, &bytes, &account, &kind)
+async fn import_file(app: tauri::AppHandle, name: String, bytes: Vec<u8>, account: String, kind: String) -> Result<ImportReport, String> {
+    // Naming the statement may ask a model, so this runs off the main thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<Core>>();
+        let mut core = lock(&state)?;
+        core.import_file(&name, &bytes, &account, &kind)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Import every new statement in a folder (OFX/QFX name their own account; CSV uses `account`).
@@ -610,9 +624,17 @@ fn undo_make_plan(state: Shared) -> Result<Household, String> {
 }
 
 /// Answer a plain-words question about spending, income, savings, net worth or balances.
+/// Off the main thread: the question may go to a model, local or Turtle AI cloud, which can
+/// take seconds, and the window must keep responding meanwhile.
 #[tauri::command]
-fn ask(state: Shared, question: String) -> Result<fin_app::ask::Answer, String> {
-    lock(&state)?.ask(&question)
+async fn ask(app: tauri::AppHandle, question: String) -> Result<fin_app::ask::Answer, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<Core>>();
+        let core = lock(&state)?;
+        core.ask(&question)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
