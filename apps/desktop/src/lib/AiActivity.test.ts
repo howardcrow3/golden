@@ -26,8 +26,14 @@ describe("AiActivity", () => {
     open();
     const found = await screen.findAllByTestId("activity-row");
     expect(found.length).toBe(2);
-    expect(found[0].textContent).toMatch(/Explain results, worked, 1\.5s, 400 characters in, 120 out/);
-    expect(found[1].textContent).toMatch(/Categorize transactions, failed.*model crashed/);
+    expect(found[0].textContent).toMatch(/Explain results, on this computer, worked, 1\.5s, 400 characters in, 120 out/);
+    expect(found[1].textContent).toMatch(/Categorize transactions, on this computer, failed.*model crashed/);
+  });
+  it("says when an answer came from Turtle AI cloud and what it cost", async () => {
+    render(AiActivity, { invoke: async () => [{ ...rows[0], engine: "cloud", credits: 2 }] });
+    open();
+    const found = await screen.findAllByTestId("activity-row");
+    expect(found[0].textContent).toMatch(/Explain results, Turtle AI cloud, 2 credits, worked, 1\.5s, 400 characters sent/);
   });
   it("says so when the model has not run, and clears", async () => {
     const calls: string[] = [];

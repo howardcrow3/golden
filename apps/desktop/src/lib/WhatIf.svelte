@@ -8,6 +8,8 @@
   import AiActivity from "./AiActivity.svelte";
   import Explain from "./Explain.svelte";
   import Scenarios from "./Scenarios.svelte";
+  import EngineChip from "./EngineChip.svelte";
+  import AiNoticeBanner from "./AiNoticeBanner.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
   type Turn = { question: string; reply: WhatIfReply; state: "open" | "kept" | "dismissed" };
@@ -15,6 +17,7 @@
   let turns = $state<Turn[]>([]);
   let busy = $state(false);
   let error = $state("");
+  let asked = $state(0);
 
   const examples = ["What if I retire at 65?", "What if the market crashes?", "Spend $80k a year", "A bonus of $100k in 2028"];
 
@@ -31,6 +34,7 @@
       error = e instanceof Error ? e.message : String(e);
     } finally {
       busy = false;
+      asked++;
     }
   }
 
@@ -91,6 +95,8 @@
   {/if}
   <button type="submit" class="tb-send" disabled={busy || !text.trim()}>{busy ? "Thinking…" : "Ask"}</button>
 </form>
+<EngineChip {invoke} />
+{#if asked}<AiNoticeBanner {invoke} refresh={asked} />{/if}
 <div class="tb-sugs">
   {#each examples as ex}<button type="button" class="tb-sug" onclick={() => ask(ex)} disabled={busy}>{ex}</button>{/each}
 </div>

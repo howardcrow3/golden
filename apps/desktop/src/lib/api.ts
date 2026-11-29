@@ -975,6 +975,10 @@ export interface AiActivityEntry {
   millis: number;
   promptChars: number;
   replyChars: number;
+  /** "local" (this computer) or "cloud" (Turtle AI). */
+  engine?: string;
+  /** Turtle AI credits a cloud run cost. */
+  credits?: number | null;
   error: string | null;
 }
 export async function aiActivity(invoke?: Invoke): Promise<AiActivityEntry[]> {
@@ -1556,4 +1560,58 @@ export async function quitApp(): Promise<void> {
   if (!inTauri()) return;
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
   await getCurrentWindow().close();
+}
+
+/** Where AI runs: "" until chosen at setup, then "local", "cloud" or "off". */
+export type AiMode = "" | "local" | "cloud" | "off";
+export type AiFeature = "assistant" | "categorize" | "explain";
+export interface FeatureEngine {
+  feature: AiFeature;
+  engine: "local" | "cloud";
+}
+export interface AiSettings {
+  mode: AiMode;
+  features: FeatureEngine[];
+  consented: boolean;
+  /** Keep names, email addresses and phone numbers out of what goes to the cloud. */
+  minimize: boolean;
+}
+export interface AiSettingsInput {
+  mode: Exclude<AiMode, "">;
+  features?: FeatureEngine[];
+  /** True when the consent dialog was just accepted. */
+  consent?: boolean;
+  minimize?: boolean;
+}
+export interface AiNotice {
+  kind: "credits_low" | "credits_used_up" | "unreachable" | "busy" | "paused" | "too_large" | "bad_answer" | "no_plan" | "licence" | "no_local";
+  message: string;
+  resetsAt: string | null;
+}
+export interface Credits {
+  used: number;
+  limit: number;
+  resetsAt: string;
+}
+export interface CloudStatus {
+  /** "on", "paid-only", "off" or "unreachable". */
+  mode: string;
+  hasLicence: boolean;
+  /** "turtle-ai", "turtle-ai-ceevee", "trial" or "" when unknown. */
+  plan: string;
+  credits: Credits | null;
+  problem: string | null;
+  notice: AiNotice | null;
+}
+export async function aiSettings(invoke?: Invoke): Promise<AiSettings> {
+  return (await (await resolve(invoke))("ai_settings")) as AiSettings;
+}
+export async function setAiSettings(input: AiSettingsInput, invoke?: Invoke): Promise<AiSettings> {
+  return (await (await resolve(invoke))("set_ai_settings", { input: { features: [], consent: false, ...input } })) as AiSettings;
+}
+export async function aiNotice(invoke?: Invoke): Promise<AiNotice | null> {
+  return (await (await resolve(invoke))("ai_notice")) as AiNotice | null;
+}
+export async function aiCloudStatus(invoke?: Invoke): Promise<CloudStatus> {
+  return (await (await resolve(invoke))("ai_cloud_status")) as CloudStatus;
 }

@@ -18,7 +18,7 @@ describe("Ask", () => {
   });
   it("sends the question and shows the answer with the lines behind it", async () => {
     const calls: [string, Record<string, unknown> | undefined][] = [];
-    render(Ask, { invoke: async (c: string, a?: Record<string, unknown>) => (calls.push([c, a]), answer) });
+    render(Ask, { invoke: async (c: string, a?: Record<string, unknown>) => (c.startsWith("ai_") || calls.push([c, a]), answer) });
     await fireEvent.input(screen.getByLabelText("Question"), { target: { value: "How much did I spend last month?" } });
     await fireEvent.click(screen.getByRole("button", { name: "Ask" }));
     const card = await screen.findByTestId("answer");
@@ -28,7 +28,7 @@ describe("Ask", () => {
   });
   it("example questions run straight away", async () => {
     const calls: string[] = [];
-    render(Ask, { invoke: async (c: string, a?: Record<string, unknown>) => (calls.push(String(a?.question)), answer) });
+    render(Ask, { invoke: async (c: string, a?: Record<string, unknown>) => (c.startsWith("ai_") || calls.push(String(a?.question)), answer) });
     await fireEvent.click(screen.getByRole("button", { name: "What is my net worth?" }));
     await screen.findByTestId("answer");
     expect(calls).toEqual(["What is my net worth?"]);

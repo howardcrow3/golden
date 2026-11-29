@@ -2,13 +2,13 @@
   import type { LicenseStatus } from "./api";
   import { menuLicense, pillText } from "./licenseText";
 
-  type Tab = "Licence" | "Privacy" | "Terms" | "About" | "Feedback";
+  type Tab = "Licence" | "AI" | "Privacy" | "Terms" | "About" | "Feedback";
   let { lic, canFeedback = false, onsettings }: { lic: LicenseStatus | null; canFeedback?: boolean; onsettings: (tab: Tab) => void } = $props();
   let open = $state(false);
   let root: HTMLDivElement | undefined = $state();
   let pill = $derived(pillText(lic));
   let block = $derived(menuLicense(lic));
-  let tabs = $derived<Tab[]>(canFeedback ? ["Licence", "Privacy", "Terms", "About", "Feedback"] : ["Licence", "Privacy", "Terms", "About"]);
+  let tabs = $derived<Tab[]>(canFeedback ? ["Licence", "AI", "Privacy", "Terms", "About", "Feedback"] : ["Licence", "AI", "Privacy", "Terms", "About"]);
 
   type Theme = "system" | "light" | "dark";
   const THEME_KEY = "golden.theme";

@@ -723,7 +723,9 @@ impl App {
         h.state = h.state.to_ascii_uppercase();
         h.validate((self.clock)())?;
         let json = serde_json::to_string(&h).map_err(|e| e.to_string())?;
-        self.db.set_setting(KEY, &json).map_err(|e| e.to_string())
+        self.db.set_setting(KEY, &json).map_err(|e| e.to_string())?;
+        self.refresh_ai_names();
+        Ok(())
     }
 
     /// Choose an option for one assumption ("" goes back to the likeliest).

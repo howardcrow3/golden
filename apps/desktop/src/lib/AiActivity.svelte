@@ -11,7 +11,14 @@
     name_statement: "Name a statement",
     explain: "Explain results",
     suggest_assumptions: "Suggest assumptions",
+    ask_route: "Ask question",
   };
+  /** Where it ran, and what a cloud run cost. */
+  function where(e: AiActivityEntry): string {
+    if (e.engine !== "cloud") return "on this computer";
+    const c = e.credits ?? 0;
+    return c ? `Turtle AI cloud, ${c} ${c === 1 ? "credit" : "credits"}` : "Turtle AI cloud";
+  }
 
   async function load() {
     error = "";
@@ -43,7 +50,7 @@
     <ul>
       {#each entries as e}
         <li data-testid="activity-row">
-          {e.at}: {TASK[e.task] ?? e.task}, {e.ok ? "worked" : "failed"}, {(e.millis / 1000).toFixed(1)}s, {e.promptChars} characters in, {e.replyChars} out{#if e.error} ({e.error}){/if}
+          {e.at}: {TASK[e.task] ?? e.task}, {where(e)}, {e.ok ? "worked" : "failed"}, {(e.millis / 1000).toFixed(1)}s, {e.promptChars} characters {e.engine === "cloud" ? "sent" : "in"}, {e.replyChars} out{#if e.error} ({e.error}){/if}
         </li>
       {/each}
     </ul>

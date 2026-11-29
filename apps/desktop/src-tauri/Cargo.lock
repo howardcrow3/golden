@@ -1332,6 +1332,7 @@ dependencies = [
 name = "fin-ai"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "futures-util",
  "llama-cpp-2",
  "reqwest 0.12.28",
@@ -1389,6 +1390,7 @@ dependencies = [
  "chrono",
  "csv",
  "fin-core",
+ "flate2",
  "lopdf",
  "pdf-extract",
  "thiserror 2.0.21",
@@ -1409,6 +1411,7 @@ dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
  "fin-core",
+ "getrandom 0.3.4",
  "hmac",
  "serde",
  "serde_json",
@@ -1867,6 +1870,7 @@ name = "golden-desktop"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "ed25519-dalek",
  "fin-ai",
  "fin-app",
  "fin-db",

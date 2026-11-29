@@ -152,6 +152,8 @@ impl App {
                     .map_err(|e| e.to_string())?;
             }
         }
+        // Turtle AI cloud signs in with the licence, so a new one is used straight away.
+        self.refresh_ai_names();
         self.license_status(today)
     }
 

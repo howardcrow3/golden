@@ -46,6 +46,7 @@ pub mod suggest;
 pub mod terms;
 pub mod transactions;
 pub mod transfers;
+pub mod turtleai;
 pub mod vault;
 pub mod watch;
 pub mod watchlists;
@@ -124,6 +125,9 @@ pub struct App {
     /// Whichever model is in use (built-in, or a saved local address) for the AI helpers.
     pub(crate) ai: Option<std::sync::Arc<dyn model::Completer + Sync>>,
     pub(crate) embedded: Option<std::sync::Arc<dyn model::Completer + Sync>>,
+    /// Turtle AI cloud, when the desktop shell provides it. Used only if the person chose it.
+    pub(crate) cloud: Option<std::sync::Arc<dyn turtleai::CloudBackend>>,
+    pub(crate) ai_shared: turtleai::RouterShared,
     pub(crate) activity: activity::ActivityLog,
     /// Reads text out of pictures (scans, photos) on this computer, when the platform has one.
     pub(crate) ocr: Option<std::sync::Arc<dyn vault::Ocr>>,
@@ -193,6 +197,8 @@ impl App {
             interpreter: Box::new(chat::RuleInterpreter),
             ai: None,
             embedded: None,
+            cloud: None,
+            ai_shared: turtleai::RouterShared::default(),
             ocr: None,
             activity: activity::ActivityLog::default(),
             library_root: None,
