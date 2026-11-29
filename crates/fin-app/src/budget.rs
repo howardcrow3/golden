@@ -2,10 +2,13 @@
 //! shown against what was actually spent in any week, month, quarter or year.
 use crate::{grain_of, App};
 use fin_db::ledger::Metric;
+use fin_db::sides::Side;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 const KEY: &str = "budgets";
+/// The business's own budgets, used once "I have a business" is on.
+pub const BUSINESS_KEY: &str = "budgets.business";
 /// Key of the overall budget.
 pub const TOTAL: &str = "*";
 
@@ -53,7 +56,28 @@ pub fn convert_monthly(cents: i64, grain: &str) -> Result<i64, String> {
 
 impl App {
     pub fn budgets(&self) -> Result<Budgets, String> {
-        match self.db.get_setting(KEY).map_err(|e| e.to_string())? {
+        self.side_budgets(None)
+    }
+
+    /// The setting a side's budgets live in, and the side whose spending they're measured
+    /// against. Business budgets are kept apart so the business can have its own limits; with
+    /// the switch off, or for All, it is the household's budgets against all spending.
+    fn budget_scope(&self, side: Option<&str>) -> Result<(&'static str, Option<Side>), String> {
+        let side = crate::business::side_filter(side)?;
+        if !self.business_enabled() {
+            return Ok((KEY, None));
+        }
+        Ok(match side {
+            Some(Side::Business) => (BUSINESS_KEY, Some(Side::Business)),
+            Some(Side::Personal) => (KEY, Some(Side::Personal)),
+            None => (KEY, None),
+        })
+    }
+
+    /// Budgets for a side ("personal", "business", or None / "all").
+    pub fn side_budgets(&self, side: Option<&str>) -> Result<Budgets, String> {
+        let (key, _) = self.budget_scope(side)?;
+        match self.db.get_setting(key).map_err(|e| e.to_string())? {
             Some(s) => {
                 serde_json::from_str(&s).map_err(|e| format!("saved budgets are unreadable: {e}"))
             }
@@ -63,7 +87,17 @@ impl App {
 
     /// Set a category's monthly budget; zero removes it. Use `TOTAL` for the overall budget.
     pub fn set_budget(&self, category: &str, monthly_cents: i64) -> Result<Budgets, String> {
+        self.set_side_budget(category, monthly_cents, None)
+    }
+
+    pub fn set_side_budget(
+        &self,
+        category: &str,
+        monthly_cents: i64,
+        side: Option<&str>,
+    ) -> Result<Budgets, String> {
         self.require_edit()?;
+        let (key, _) = self.budget_scope(side)?;
         let category = category.trim();
         if category.is_empty() {
             return Err("choose a category for the budget".into());
@@ -71,22 +105,32 @@ impl App {
         if monthly_cents < 0 {
             return Err("a budget can't be negative".into());
         }
-        let mut b = self.budgets()?;
+        let mut b = self.side_budgets(side)?;
         if monthly_cents == 0 {
             b.monthly.remove(category);
         } else {
             b.monthly.insert(category.to_string(), monthly_cents);
         }
         let json = serde_json::to_string(&b).map_err(|e| e.to_string())?;
-        self.db.set_setting(KEY, &json).map_err(|e| e.to_string())?;
+        self.db.set_setting(key, &json).map_err(|e| e.to_string())?;
         Ok(b)
     }
 
     /// Turn rollover on or off for a category (or the overall budget).
     pub fn set_rollover(&self, category: &str, on: bool) -> Result<Budgets, String> {
+        self.set_side_rollover(category, on, None)
+    }
+
+    pub fn set_side_rollover(
+        &self,
+        category: &str,
+        on: bool,
+        side: Option<&str>,
+    ) -> Result<Budgets, String> {
         self.require_edit()?;
+        let (key, _) = self.budget_scope(side)?;
         let category = category.trim();
-        let mut b = self.budgets()?;
+        let mut b = self.side_budgets(side)?;
         if !b.monthly.contains_key(category) {
             return Err("Set a budget for that category first.".into());
         }
@@ -96,7 +140,7 @@ impl App {
             b.rollover.remove(category);
         }
         let json = serde_json::to_string(&b).map_err(|e| e.to_string())?;
-        self.db.set_setting(KEY, &json).map_err(|e| e.to_string())?;
+        self.db.set_setting(key, &json).map_err(|e| e.to_string())?;
         Ok(b)
     }
 
@@ -106,6 +150,7 @@ impl App {
         &self,
         p: fin_core::PeriodKey,
         b: &Budgets,
+        side: Option<Side>,
     ) -> Result<BTreeMap<String, i64>, String> {
         let mut carry: BTreeMap<String, i64> = BTreeMap::new();
         if p.grain != fin_core::Grain::Month || b.rollover.is_empty() {
@@ -122,7 +167,7 @@ impl App {
             }
             let spent: BTreeMap<String, i64> = self
                 .db
-                .category_totals(q, Metric::Spending)
+                .side_category_totals(q, Metric::Spending, side)
                 .map_err(|e| e.to_string())?
                 .into_iter()
                 .map(|(c, m)| (c, m.cents()))
@@ -146,17 +191,28 @@ impl App {
     /// Budget against spending for the period containing `day`. The overall row comes first
     /// when set; categories follow, most overspent first.
     pub fn budget_status(&self, day: &str, grain: &str) -> Result<Vec<BudgetRow>, String> {
+        self.side_budget_status(day, grain, None)
+    }
+
+    /// As `budget_status`, for one side's budgets against that side's spending.
+    pub fn side_budget_status(
+        &self,
+        day: &str,
+        grain: &str,
+        side: Option<&str>,
+    ) -> Result<Vec<BudgetRow>, String> {
         let g = grain_of(grain)?;
         let p = fin_core::PeriodKey::containing(g, crate::parse_day(day)?);
+        let (_, spend_side) = self.budget_scope(side)?;
         let spent: BTreeMap<String, i64> = self
             .db
-            .category_totals(p, Metric::Spending)
+            .side_category_totals(p, Metric::Spending, spend_side)
             .map_err(|e| e.to_string())?
             .into_iter()
             .map(|(c, m)| (c, m.cents()))
             .collect();
-        let b = self.budgets()?;
-        let carry = self.rollover_into(p, &b)?;
+        let b = self.side_budgets(side)?;
+        let carry = self.rollover_into(p, &b, spend_side)?;
         let mut rows = vec![];
         for (cat, monthly) in &b.monthly {
             if cat == TOTAL {

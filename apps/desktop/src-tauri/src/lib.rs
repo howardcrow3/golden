@@ -145,17 +145,29 @@ fn set_splits(
 
 /// Write a CSV of the transactions between two dates into the Exports folder and return its path.
 #[tauri::command]
-fn export_transactions(app: tauri::AppHandle, state: Shared, from: String, to: String) -> Result<String, String> {
+fn export_transactions(
+    app: tauri::AppHandle,
+    state: Shared,
+    from: String,
+    to: String,
+    side: Option<String>,
+) -> Result<String, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("Exports");
-    let path = lock(&state)?.export_transactions(&dir, &from, &to)?;
+    let path = lock(&state)?.export_side_transactions(&dir, &from, &to, side.as_deref())?;
     Ok(path.to_string_lossy().to_string())
 }
 
 /// Write an Excel workbook of the transactions between two dates into the Exports folder.
 #[tauri::command]
-fn export_transactions_xlsx(app: tauri::AppHandle, state: Shared, from: String, to: String) -> Result<String, String> {
+fn export_transactions_xlsx(
+    app: tauri::AppHandle,
+    state: Shared,
+    from: String,
+    to: String,
+    side: Option<String>,
+) -> Result<String, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("Exports");
-    let path = lock(&state)?.export_transactions_xlsx(&dir, &from, &to)?;
+    let path = lock(&state)?.export_side_transactions_xlsx(&dir, &from, &to, side.as_deref())?;
     Ok(path.to_string_lossy().to_string())
 }
 
@@ -684,13 +696,13 @@ fn side_suggestions(state: Shared) -> Result<Vec<fin_app::business::SideSuggesti
 }
 
 #[tauri::command]
-fn budget_status(state: Shared, day: String, grain: String) -> Result<Vec<BudgetRow>, String> {
-    lock(&state)?.budget_status(&day, &grain)
+fn budget_status(state: Shared, day: String, grain: String, side: Option<String>) -> Result<Vec<BudgetRow>, String> {
+    lock(&state)?.side_budget_status(&day, &grain, side.as_deref())
 }
 
 #[tauri::command]
-fn set_budget_rollover(state: Shared, category: String, on: bool) -> Result<(), String> {
-    lock(&state)?.set_rollover(&category, on).map(|_| ())
+fn set_budget_rollover(state: Shared, category: String, on: bool, side: Option<String>) -> Result<(), String> {
+    lock(&state)?.set_side_rollover(&category, on, side.as_deref()).map(|_| ())
 }
 
 #[tauri::command]
@@ -719,8 +731,8 @@ fn save_watch_lists(state: Shared, lists: Vec<fin_app::watchlists::WatchList>) -
 }
 
 #[tauri::command]
-fn set_budget(state: Shared, category: String, monthly_cents: i64) -> Result<(), String> {
-    lock(&state)?.set_budget(&category, monthly_cents).map(|_| ())
+fn set_budget(state: Shared, category: String, monthly_cents: i64, side: Option<String>) -> Result<(), String> {
+    lock(&state)?.set_side_budget(&category, monthly_cents, side.as_deref()).map(|_| ())
 }
 
 #[tauri::command]

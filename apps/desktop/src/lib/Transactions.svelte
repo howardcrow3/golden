@@ -3,6 +3,8 @@
   import { businessEnabled, categoryChoices, exportBackup, exportTransactions, exportTransactionsXlsx, listTransactions, restoreBackup, saveSplit, setCategory, setNoteTags, setSplits, setTxnSide, type Invoke, type Side, type SideFilter, type TxnRow } from "./api";
   import CategorySuggest from "./CategorySuggest.svelte";
   import SideSuggest from "./SideSuggest.svelte";
+  import SideSwitch from "./SideSwitch.svelte";
+  import { loadSideView, saveSideView } from "./sideView";
   import { formatCents } from "./money";
   import { splitLeftCents, splitToParts, type SplitDraft } from "./splitMath";
   import { filterBySide, filterTxns, groupByCategory, sumTxns } from "./txnFilter";
@@ -17,7 +19,7 @@
   let loaded = $state(false);
   let query = $state("");
   let business = $state(false);
-  let sideFilter = $state<SideFilter>("all");
+  let sideFilter = $state<SideFilter>(loadSideView());
   let shown = $derived(filterTxns(business ? filterBySide(rows, sideFilter) : rows, query));
   let totals = $derived(sumTxns(shown));
   let view = $state<"list" | "board">("list");
@@ -74,7 +76,9 @@
     note = "";
     try {
       const [from, to] = range();
-      const path = kind === "xlsx" ? await exportTransactionsXlsx(from, to, invoke) : await exportTransactions(from, to, invoke);
+      // With the Side filter on Business, the file holds only business money, for the accountant.
+      const side = business && sideFilter !== "all" ? sideFilter : undefined;
+      const path = kind === "xlsx" ? await exportTransactionsXlsx(from, to, invoke, side) : await exportTransactions(from, to, invoke, side);
       note = `Exported to ${path}`;
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -274,11 +278,7 @@
   <p class="muted" data-testid="shown">{shown.length} of {rows.length} lines · in {formatCents(totals.inCents)} · out {formatCents(totals.outCents)}</p>
   {#if shown.length === 0}<p class="empty">Nothing matches that search.</p>{/if}
   {#if business}
-    <div class="tb-seg" role="group" aria-label="Side">
-      {#each [["all", "All"], ["personal", "Personal"], ["business", "Business"]] as [v, label]}
-        <button type="button" aria-pressed={sideFilter === v} onclick={() => (sideFilter = v as SideFilter)}>{label}</button>
-      {/each}
-    </div>
+    <SideSwitch bind:value={sideFilter} onchange={saveSideView} />
   {/if}
   <div class="tb-seg" role="group" aria-label="View">
     <button type="button" aria-pressed={view === "list"} onclick={() => (view = "list")}>List</button>

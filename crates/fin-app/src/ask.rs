@@ -158,6 +158,25 @@ pub struct Query {
     pub category: Option<String>,
     /// An account that exists.
     pub account: Option<String>,
+    /// "business" or "personal" money only (with "I have a business" on); None for all.
+    pub side: Option<&'static str>,
+}
+
+/// The side a question names: "business spending", "personal income". Only with the business
+/// switch on; otherwise every question is about the whole household.
+fn side_of(q: &str) -> Option<&'static str> {
+    let words: Vec<String> = q
+        .to_ascii_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .map(String::from)
+        .collect();
+    if words.iter().any(|w| w == "business" || w == "businesses") {
+        Some("business")
+    } else if words.iter().any(|w| w == "personal" || w == "household") {
+        Some("personal")
+    } else {
+        None
+    }
 }
 
 fn grain_name(g: Grain) -> &'static str {
@@ -275,19 +294,26 @@ pub fn parse_route(
         label,
         category: pick("category", categories),
         account: pick("account", accounts),
+        side: None,
     })
 }
 
 impl App {
-    fn period_totals(&self, p: &PeriodKey) -> Result<(i64, i64), String> {
-        let rows = self.cash_flow(p.start, p.end(), grain_name(p.grain))?;
+    fn period_totals(&self, p: &PeriodKey, side: Option<&str>) -> Result<(i64, i64), String> {
+        let rows = self.side_cash_flow(p.start, p.end(), grain_name(p.grain), side)?;
         Ok(rows.iter().fold((0, 0), |(i, s), r| {
             (i + r.income_cents, s + r.spending_cents)
         }))
     }
 
     /// The biggest transactions in a period, optionally only one category.
-    fn behind(&self, p: &PeriodKey, category: Option<&str>, income: bool) -> Vec<TxnRow> {
+    fn behind(
+        &self,
+        p: &PeriodKey,
+        category: Option<&str>,
+        income: bool,
+        side: Option<&str>,
+    ) -> Vec<TxnRow> {
         let from = p.start.format("%Y-%m-%d").to_string();
         let to = p.end().format("%Y-%m-%d").to_string();
         // Every line in the period, so a year's biggest aren't cut off at the newest 500.
@@ -304,6 +330,7 @@ impl App {
                     t.amount_cents < 0
                 })
                 && category.is_none_or(|c| t.category.as_deref() == Some(c))
+                && side.is_none_or(|sd| t.side == sd)
         });
         rows.sort_by_key(|t| -t.amount_cents.abs());
         rows.truncate(MAX_BEHIND);
@@ -328,12 +355,18 @@ impl App {
             .map(|a| a.name)
             .filter(|n| lower.contains(&n.to_ascii_lowercase()))
             .max_by_key(|n| n.len());
+        let side = if self.business_enabled() {
+            side_of(q)
+        } else {
+            None
+        };
         Ok(Some(Query {
             intent,
             period,
             label,
             category,
             account,
+            side,
         }))
     }
 
@@ -369,7 +402,13 @@ impl App {
 
     pub fn answer_query(&self, query: &Query) -> Result<Answer, String> {
         let money = |c: i64| Money::from_cents(c).to_string();
-        let (period, label) = (&query.period, &query.label);
+        let (period, side) = (&query.period, query.side);
+        // "last month" becomes "for the business last month".
+        let label = &match side {
+            Some("business") => format!("for the business {}", query.label),
+            Some(_) => format!("on the personal side {}", query.label),
+            None => query.label.clone(),
+        };
         match query.intent {
             Intent::NetWorth => {
                 let b = self.balance_sheet()?;
@@ -441,7 +480,7 @@ impl App {
                 }
             }
             Intent::Saving => {
-                let (inc, spend) = self.period_totals(period)?;
+                let (inc, spend) = self.period_totals(period, side)?;
                 let net = inc - spend.abs();
                 let rate = if inc > 0 && net >= 0 {
                     format!(
@@ -481,7 +520,8 @@ impl App {
             }
             Intent::Income | Intent::Spending => {
                 let income = query.intent == Intent::Income;
-                let rows = self.categories(period.start, grain_name(period.grain), income)?;
+                let rows =
+                    self.side_categories(period.start, grain_name(period.grain), income, side)?;
                 let verb = if income { "earned" } else { "spent" };
                 if let Some(cat) = &query.category {
                     let cents = rows
@@ -505,10 +545,10 @@ impl App {
                             label: cat.clone(),
                             cents,
                         }],
-                        behind: self.behind(period, Some(cat), income),
+                        behind: self.behind(period, Some(cat), income, side),
                     });
                 }
-                let (inc, spend) = self.period_totals(period)?;
+                let (inc, spend) = self.period_totals(period, side)?;
                 let total = if income { inc } else { spend.abs() };
                 let mut top: Vec<_> = rows
                     .iter()
@@ -540,7 +580,7 @@ impl App {
                         format!("{} you {verb} {}.{detail}", cap(label), money(total))
                     },
                     facts,
-                    behind: self.behind(period, None, income),
+                    behind: self.behind(period, None, income, side),
                 })
             }
         }

@@ -22,9 +22,11 @@ pub struct Recurring {
     pub next_expected: String,
     /// What it adds up to over a year, same sign as `typical_cents`.
     pub yearly_cents: i64,
+    /// "personal" or "business": the side its latest line counts on.
+    pub side: String,
 }
 
-type Seen = (NaiveDate, i64, String);
+type Seen = (NaiveDate, i64, String, fin_db::sides::Side);
 
 const CADENCES: [(&str, i64, i64); 5] = [
     ("weekly", 7, 52),
@@ -84,6 +86,8 @@ impl App {
             .into_iter()
             .collect();
         skip.extend(self.db.refund_ids().map_err(|e| e.to_string())?);
+        let accounts = self.db.account_sides().map_err(|e| e.to_string())?;
+        let hand = self.db.txn_sides().map_err(|e| e.to_string())?;
         let mut groups: BTreeMap<(String, bool), Vec<Seen>> = BTreeMap::new();
         for t in rows {
             let k = key_of(&t.payee);
@@ -94,10 +98,16 @@ impl App {
             {
                 continue;
             }
+            let side = hand
+                .get(&t.id)
+                .or_else(|| accounts.get(&t.account.0))
+                .copied()
+                .unwrap_or(fin_db::sides::Side::Personal);
             groups.entry((k, t.amount.cents() > 0)).or_default().push((
                 t.day,
                 t.amount.cents(),
                 t.payee,
+                side,
             ));
         }
         let mut out = vec![];
@@ -132,6 +142,7 @@ impl App {
                     .format("%Y-%m-%d")
                     .to_string(),
                 yearly_cents: typical * per_year,
+                side: last.3.as_str().to_string(),
             });
         }
         out.sort_by(|a, b| {

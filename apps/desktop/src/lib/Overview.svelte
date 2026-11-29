@@ -17,9 +17,21 @@
   import Insights from "./Insights.svelte";
   import Goals from "./Goals.svelte";
   import MonthClose from "./MonthClose.svelte";
+  import SideSwitch from "./SideSwitch.svelte";
+  import { businessEnabled, type Invoke, type SideFilter } from "./api";
+  import { loadSideView, saveSideView } from "./sideView";
 
-  let { onnavigate }: { onnavigate?: (page: string) => void } = $props();
+  let { onnavigate, invoke }: { onnavigate?: (page: string) => void; invoke?: Invoke } = $props();
   let grain = $state<Grain>("month");
+  // Personal / Business / All, only once "I have a business" is on.
+  let business = $state(false);
+  let side = $state<SideFilter>(loadSideView());
+  let shownSide = $derived<SideFilter>(business ? side : "all");
+  $effect(() => {
+    businessEnabled(invoke)
+      .then((on) => (business = on))
+      .catch(() => (business = false));
+  });
 </script>
 
 <h1>Overview</h1>
@@ -30,6 +42,7 @@
     <button aria-pressed={grain === g} onclick={() => (grain = g)}>{GRAIN_LABEL[g]}</button>
   {/each}
 </div>
+{#if business}<div class="grain"><SideSwitch bind:value={side} onchange={saveSideView} /></div>{/if}
 
 {#if onnavigate}
   <nav class="quick" aria-label="Quick actions">
@@ -40,12 +53,12 @@
 {/if}
 
 <GettingStarted {onnavigate} />
-<ThisPeriod {grain} />
+<ThisPeriod {grain} side={shownSide} />
 
 <Insights />
 <MonthClose />
 <BalanceSheet />
-<SafeToSpend />
+<SafeToSpend personal={business} />
 <NextWeeks />
 <BillsCalendar />
 <RecurringList />
@@ -56,9 +69,9 @@
 <Equity />
 <Forecast />
 
-<Budgets {grain} />
+<Budgets {grain} side={shownSide} />
 
-<CashFlow {grain} />
+<CashFlow {grain} side={shownSide} />
 
 <style>
   .sub { color: var(--muted); margin: 0 0 20px; }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { localToday } from "./localDate";
-  import { budgetStatus, categories, getRecurring, categoryChoices, saveReport, setBudget, setBudgetRollover, TOTAL_BUDGET, type BudgetRow, type Invoke } from "./api";
+  import { budgetStatus, categories, getRecurring, categoryChoices, saveReport, setBudget, setBudgetRollover, sideCategories, TOTAL_BUDGET, type BudgetRow, type Invoke, type SideFilter } from "./api";
   import { type Grain } from "./grain";
   import { formatCents, parseDollars } from "./money";
   import { budgetCsv } from "./report";
@@ -8,7 +8,7 @@
   import { monthEnd } from "./spendToday";
   import { upcoming } from "./upcoming";
 
-  let { grain, today = localToday(), invoke }: { grain: Grain; today?: Date; invoke?: Invoke } = $props();
+  let { grain, side = "all", today = localToday(), invoke }: { grain: Grain; side?: SideFilter; today?: Date; invoke?: Invoke } = $props();
   let rows = $state<BudgetRow[]>([]);
   let choices = $state<string[]>([]);
   let available = $state(false);
@@ -24,14 +24,15 @@
 
   $effect(() => {
     const g = grain;
+    const sd = side;
     void version;
     (async () => {
       try {
-        rows = await budgetStatus(iso(today), g, invoke);
+        rows = await budgetStatus(iso(today), g, invoke, sd);
         choices = await categoryChoices(invoke);
         available = true;
         try {
-          const inc = g === "month" ? await categories(iso(today), "month", true, invoke) : [];
+          const inc = g === "month" ? (sd === "all" ? await categories(iso(today), "month", true, invoke) : await sideCategories(iso(today), "month", true, sd, invoke)) : [];
           const received = g === "month" && Array.isArray(inc) ? inc.reduce((n, c) => n + c.cents, 0) : null;
           let coming: ReturnType<typeof upcoming> = [];
           if (received !== null) {
@@ -64,7 +65,7 @@
   async function toggleRoll(r: BudgetRow, on: boolean) {
     error = "";
     try {
-      await setBudgetRollover(r.category === "Total" ? TOTAL_BUDGET : r.category, on, invoke);
+      await setBudgetRollover(r.category === "Total" ? TOTAL_BUDGET : r.category, on, invoke, side);
       version += 1;
     } catch (e) {
       error = String(e);
@@ -90,7 +91,7 @@
     }
     // The box is entered per month; show it per month regardless of the grain toggle.
     try {
-      await setBudget(category, dollars, invoke);
+      await setBudget(category, dollars, invoke, side);
       amount = "";
       version += 1;
     } catch (e) {
@@ -101,7 +102,7 @@
 
 {#if available}
   <section class="tb-section" data-testid="budgets">
-    <h2>Budgets this {grain}</h2>
+    <h2>{side === "business" ? "Business budgets" : side === "personal" ? "Personal budgets" : "Budgets"} this {grain}</h2>
     {#if rows.length === 0}
       <p class="muted">No budgets yet. Set one below, per month.</p>
     {/if}
