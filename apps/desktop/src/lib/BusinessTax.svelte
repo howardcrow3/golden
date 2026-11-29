@@ -1,0 +1,173 @@
+<script lang="ts">
+  import {
+    quarterlyEstimate,
+    scheduleC,
+    scheduleCLines,
+    setScheduleCLine,
+    type Invoke,
+    type LineChoice,
+    type QuarterlyEstimate,
+    type ScheduleC,
+    type TaxOnProfit,
+  } from "./api";
+  import { formatCents } from "./money";
+  import { untrack } from "svelte";
+
+  let { invoke, year: startYear }: { invoke?: Invoke; year?: number } = $props();
+  const thisYear = new Date().getFullYear();
+  let year = $state(untrack(() => startYear) ?? thisYear);
+  let sc = $state<ScheduleC | null>(null);
+  let est = $state<QuarterlyEstimate | null>(null);
+  let choices = $state<LineChoice[]>([]);
+  let error = $state("");
+  let basis = $state<"transactions" | "plan">(readBasis());
+
+  function readBasis(): "transactions" | "plan" {
+    try {
+      return localStorage.getItem("golden.taxBasis") === "plan" ? "plan" : "transactions";
+    } catch {
+      return "transactions";
+    }
+  }
+  function pick(b: "transactions" | "plan") {
+    basis = b;
+    try {
+      localStorage.setItem("golden.taxBasis", b);
+    } catch {
+      /* per-viewer convenience only */
+    }
+  }
+
+  async function load() {
+    error = "";
+    try {
+      const want = year;
+      const [s, q, c] = await Promise.all([scheduleC(want, invoke), quarterlyEstimate(invoke), choices.length ? choices : scheduleCLines(invoke)]);
+      if (want !== year) return;
+      sc = s;
+      est = q;
+      choices = c;
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+  $effect(() => {
+    void year;
+    untrack(load);
+  });
+
+  async function move(category: string, line: string) {
+    error = "";
+    try {
+      await setScheduleCLine(category, line, invoke);
+      await load();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  let chosen = $derived<TaxOnProfit | null>(est ? (basis === "plan" && est.fromPlan ? est.fromPlan : est.fromTransactions) : null);
+  const money = (c: number) => formatCents(c, { whole: true });
+  function due(day: string): string {
+    const [y, m, d] = day.split("-").map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  }
+</script>
+
+<section class="card" aria-label="Business taxes" data-testid="business-tax">
+  <div class="head">
+    <h2>Business taxes</h2>
+    <label>
+      <span class="sr">Tax year</span>
+      <select aria-label="Tax year" bind:value={year}>
+        <option value={thisYear}>{thisYear}</option>
+        <option value={thisYear - 1}>{thisYear - 1}</option>
+      </select>
+    </label>
+  </div>
+  {#if error}<p class="err" role="alert">{error}</p>{/if}
+
+  {#if est && chosen}
+    <div class="estimate" data-testid="quarterly-estimate">
+      <h3>Quarterly estimated tax</h3>
+      <p class="due" data-testid="next-payment">
+        Payment {est.nextPayment} of 4 is due {due(est.nextDue)}: about <b>{money(chosen.perQuarterCents)}</b>.
+      </p>
+      <div class="basis" role="radiogroup" aria-label="Business profit to use">
+        <label>
+          <input type="radio" name="basis" checked={basis === "transactions" || !est.fromPlan} onchange={() => pick("transactions")} />
+          From your business lines: {money(est.fromTransactions.profitCents)} a year
+          <span class="muted">({money(est.profitSoFarCents)} so far, over {est.daysCounted} days)</span>
+        </label>
+        {#if est.fromPlan}
+          <label>
+            <input type="radio" name="basis" checked={basis === "plan"} onchange={() => pick("plan")} />
+            From your plan: {money(est.fromPlan.profitCents)} a year
+          </label>
+        {/if}
+      </div>
+      <table>
+        <tbody>
+          <tr><td>Self-employment tax</td><td class="num">{money(chosen.seTaxCents)}</td></tr>
+          <tr><td>Federal income tax on the profit</td><td class="num">{money(chosen.federalCents)}</td></tr>
+          <tr><td>State income tax on the profit</td><td class="num">{money(chosen.stateCents)}</td></tr>
+          <tr class="total"><td>For the year</td><td class="num" data-testid="estimate-total">{money(chosen.totalCents)}</td></tr>
+        </tbody>
+      </table>
+      <p class="muted">
+        An estimate, not tax advice. It is the tax the business adds on top of {money(est.wagesCents)} of wages in your plan{est.stateIsEstimate ? ", and your state's schedule is approximate" : ""}.
+        If wage withholding already covers last year's tax, you may owe less each quarter.
+      </p>
+    </div>
+  {/if}
+
+  {#if sc}
+    <h3>Schedule C, {sc.year}</h3>
+    {#if sc.grossReceiptsCents === 0 && sc.lines.length === 0}
+      <p class="muted" data-testid="schedule-c-empty">No business lines this year yet. Put an account or a line on the Business side to see them here.</p>
+    {:else}
+      <table data-testid="schedule-c">
+        <tbody>
+          <tr><td>Line 1</td><td>Gross receipts</td><td class="num">{money(sc.grossReceiptsCents)}</td></tr>
+          {#each sc.lines as l (l.line)}
+            <tr class="line" data-testid="schedule-c-line">
+              <td>Line {l.line}</td>
+              <td>{l.label}{l.deductibleCents !== l.cents ? ` (half of ${money(l.cents)})` : ""}</td>
+              <td class="num">{money(l.deductibleCents)}</td>
+            </tr>
+            {#each l.categories as c (c.category)}
+              <tr class="cat">
+                <td></td>
+                <td>
+                  {c.category} <span class="muted">{money(c.cents)}</span>
+                  <select aria-label={`Schedule C line for ${c.category}`} value={l.line} onchange={(e) => move(c.category, (e.currentTarget as HTMLSelectElement).value)}>
+                    {#each choices as o (o.line)}<option value={o.line}>{o.line} {o.label}</option>{/each}
+                  </select>
+                </td>
+                <td></td>
+              </tr>
+            {/each}
+          {/each}
+          <tr><td>Line 28</td><td>Total expenses</td><td class="num">{money(sc.expensesCents)}</td></tr>
+          <tr class="total"><td>Line 31</td><td>Net profit</td><td class="num" data-testid="net-profit">{money(sc.netProfitCents)}</td></tr>
+        </tbody>
+      </table>
+      <p class="muted">Only Business lines count. Owner draws are transfers, and a split line counts only its business parts.</p>
+    {/if}
+  {/if}
+</section>
+
+<style>
+  .card { margin: 12px 0; }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0; }
+  td { padding: 3px 6px; vertical-align: middle; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .total td { font-weight: 600; border-top: 1px solid var(--tb-line, #e5e5e5); }
+  .cat td { font-size: 0.92em; }
+  .cat select { margin-left: 6px; }
+  .basis { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+  .muted { color: var(--muted); }
+  .err { color: var(--bad); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>

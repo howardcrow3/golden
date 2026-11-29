@@ -696,6 +696,26 @@ fn side_suggestions(state: Shared) -> Result<Vec<fin_app::business::SideSuggesti
 }
 
 #[tauri::command]
+fn schedule_c(state: Shared, year: i32) -> Result<fin_app::schedule_c::ScheduleC, String> {
+    lock(&state)?.schedule_c(year)
+}
+
+#[tauri::command]
+fn schedule_c_lines() -> Vec<fin_app::schedule_c::LineChoice> {
+    fin_app::schedule_c::line_choices()
+}
+
+#[tauri::command]
+fn set_schedule_c_line(state: Shared, category: String, line: Option<String>) -> Result<(), String> {
+    lock(&state)?.set_schedule_c_line(&category, line.as_deref())
+}
+
+#[tauri::command]
+fn quarterly_estimate(state: Shared) -> Result<fin_app::schedule_c::QuarterlyEstimate, String> {
+    lock(&state)?.quarterly_estimate()
+}
+
+#[tauri::command]
 fn budget_status(state: Shared, day: String, grain: String, side: Option<String>) -> Result<Vec<BudgetRow>, String> {
     lock(&state)?.side_budget_status(&day, &grain, side.as_deref())
 }
@@ -1374,6 +1394,10 @@ pub fn run() {
             set_account_side,
             set_txn_side,
             side_suggestions,
+            schedule_c,
+            schedule_c_lines,
+            set_schedule_c_line,
+            quarterly_estimate,
             categories,
             client_log,
             log_folder,
