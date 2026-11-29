@@ -69,10 +69,22 @@
    "brackets": [
     [
      0,
+     0
+    ],
+    [
+     560000,
      0.02
     ],
     [
-     460000,
+     1120000,
+     0.03
+    ],
+    [
+     1600000,
+     0.034
+    ],
+    [
+     2640000,
      0.037
     ]
    ],
@@ -80,7 +92,7 @@
    "std_joint": 494000,
    "joint_multiplier": 1.0,
    "approximate": true,
-   "notes": "Top rate is 3.7% (H.B. 1001, retroactive to Jan 1, 2026). Bracket widths use 2025 amounts; the Department of Finance's 2026 widths are not confirmed here. Arkansas excludes up to $6,000 of pension and retirement income per person. The cap is counted for every adult of that age, which may overstate it when one spouse has all the retirement income. Military retired pay is exempt (Act 141 of 2017) and uses up the $6,000 retirement exemption.",
+   "notes": "Top rate is 3.7% (H.B. 1001, retroactive to Jan 1, 2026). Bracket widths are the 2026 ones from the Department of Finance withholding formula (effective Jan 1, 2026: 0% to $5,599, 2%, 3% from $11,200, 3.4% from $16,000, top rate from $26,400). That formula still shows the old 3.9% top rate, so the 3.7% cut comes from the law, not the tables. The formula takes back the benefit of the lower brackets between $94,700 and $97,800 of net taxable income; Golden phases it in over the same band (measured on income before the $2,470 standard deduction) and then taxes everything at the top rate, which overstates tax by about $85 above $97,800 (Arkansas leaves an $89.30 adjustment at 3.9%). Arkansas excludes up to $6,000 of pension and retirement income per person. The cap is counted for every adult of that age, which may overstate it when one spouse has all the retirement income. Military retired pay is exempt (Act 141 of 2017) and uses up the $6,000 retirement exemption.",
    "credit_single": 2900,
    "credit_joint": 5800,
    "retirement": {
@@ -94,6 +106,17 @@
    },
    "military": {
     "reduces_retirement_caps": true
+   },
+   "recapture": {
+    "agi_over": 9717000,
+    "agi_full": 10027000,
+    "phase_width": 310000,
+    "tops_single": [
+     500000000
+    ],
+    "tops_joint": [
+     500000000
+    ]
    }
   },
   "AZ": {
@@ -2443,14 +2466,16 @@
    "std_joint": 3220000,
    "joint_multiplier": 1.0,
    "approximate": false,
-   "notes": "Iowa exempts retirement income for anyone 55 or older (2023 law). Iowa starts from federal taxable income, so the federal $16,100 / $32,200 standard deduction applies, plus a $40 personal credit per filer. 2026 figure from the Tax Foundation's 2026 state income tax table.",
+   "notes": "Iowa exempts retirement income for anyone 55 or older (2023 law), and military retirement pay at any age (2025 expanded instructions, line 4). Iowa starts from federal taxable income, so the federal $16,100 / $32,200 standard deduction applies, plus a $40 personal credit per filer and $20 more for each filer 65 or older. The 3.8% flat rate is confirmed by the 2025 expanded instructions and the Tax Foundation's 2026 table.",
    "retirement": {
     "pension_full": true,
     "distributions_full": true,
     "min_age": 55
    },
    "credit_single": 4000,
-   "credit_joint": 8000
+   "credit_joint": 8000,
+   "aged_credit": 2000,
+   "military": {}
   },
   "ID": {
    "name": "Idaho",
@@ -2648,7 +2673,15 @@
    "std_joint": 880000,
    "joint_multiplier": 1.0,
    "approximate": false,
-   "notes": "5% plus a 4% surtax over $1,083,150 (the 2025 indexed threshold; 2026 not confirmed); the $4,400 ($8,800 joint) personal exemption stands in for the standard deduction."
+   "notes": "5% plus a 4% surtax over $1,083,150 (2025 Form 1 instructions; 2026 not confirmed). The $4,400 ($8,800 joint, $6,800 head of household) personal exemption stands in for the standard deduction, plus $700 for each person 65 or older. Social Security is not taxed. Pensions from contributory US government and Massachusetts public plans and military retirement pay are exempt; private pensions and IRA withdrawals are taxed.",
+   "std_head": 680000,
+   "aged_extra_single": 70000,
+   "aged_extra_joint": 70000,
+   "retirement": {
+    "min_age": 0,
+    "public_pension_full": true
+   },
+   "military": {}
   },
   "MD": {
    "name": "Maryland",
@@ -4019,7 +4052,7 @@
    "std_joint": 2590000,
    "joint_multiplier": 1.0,
    "approximate": true,
-   "notes": "Brackets and standard deduction + exemption from the 2025 IN-111 instructions (2026 widths unpublished). Over $150,000 AGI, tax is at least 3% of AGI (the US-interest subtraction is not modelled). Checked against the 2025 Vermont income booklet (Retirement Income Exemption Worksheet): Social Security is fully exempt under $55,000 (single, head of household, separate) / $70,000 (joint) of Vermont AGI, and the exemption falls in a straight line to nothing at $65,000 / $80,000. The exemption is an either-or with the exemption for some government pensions, which is not modelled. Military retirement pay is exempt in full with AGI up to $125,000, falling to nothing at $175,000 (Military Retirement Income Exemption Worksheet). Adds $1,250 for each person 65 or older (2025 booklet).",
+   "notes": "Brackets and standard deduction + exemption from the 2025 IN-111 instructions and 2025 Vermont tax tables (2026 widths unpublished). Head of household uses its own brackets ($66,200 / $171,000 / $276,850) and a $16,750 standard deduction plus exemption. Over $150,000 AGI, tax is at least 3% of AGI (the US-interest subtraction is not modelled). Checked against the 2025 Vermont income booklet (Retirement Income Exemption Worksheet): Social Security is fully exempt under $55,000 (single, head of household, separate) / $70,000 (joint) of Vermont AGI, and the exemption falls in a straight line to nothing at $65,000 / $80,000. The exemption is an either-or with the exemption for some government pensions, which is not modelled. Military retirement pay is exempt in full with AGI up to $125,000, falling to nothing at $175,000 (Military Retirement Income Exemption Worksheet). Adds $1,250 for each person 65 or older (2025 booklet).",
    "joint_brackets": [
     [
      0,
@@ -4056,7 +4089,26 @@
     }
    },
    "aged_extra_single": 125000,
-   "aged_extra_joint": 125000
+   "aged_extra_joint": 125000,
+   "head_brackets": [
+    [
+     0,
+     0.0335
+    ],
+    [
+     6620000,
+     0.066
+    ],
+    [
+     17100000,
+     0.076
+    ],
+    [
+     27685000,
+     0.0875
+    ]
+   ],
+   "std_head": 1675000
   },
   "WA": {
    "name": "Washington",

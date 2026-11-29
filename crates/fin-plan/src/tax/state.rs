@@ -3006,6 +3006,83 @@ mod tests {
     }
 
     #[test]
+    fn arkansas_uses_the_2026_withholding_widths_and_takes_back_the_low_brackets() {
+        let y = StateTaxYear::y2026();
+        let single = FilingStatus::Single;
+        let tax = |inc: i64| y.income_tax("AR", single, m(inc)).unwrap();
+        let std = 2_470;
+        // 0% up to $5,600 of net taxable income, then 2%, less the $29 credit.
+        assert_eq!(tax(std + 5_600), Money::ZERO);
+        assert_eq!(tax(std + 11_200), m(5_600).mul_rate(0.02) - m(29));
+        // At $26,400: 2% on $5,600, 3% on $4,800, 3.4% on $10,400, less $29.
+        let at_top = m(112) + m(144) + m(10_400).mul_rate(0.034) - m(29);
+        assert_eq!(tax(std + 26_400), at_top);
+        // Over $97,800 the low brackets are gone: 3.7% on all of it.
+        assert_eq!(tax(std + 120_000), m(120_000).mul_rate(0.037) - m(29));
+        // Inside the $94,700 to $97,800 band the tax rises faster than 3.7%.
+        let band = tax(std + 97_000) - tax(std + 95_000);
+        assert!(band > m(2_000).mul_rate(0.037), "{band:?}");
+    }
+
+    #[test]
+    fn massachusetts_iowa_and_vermont_follow_the_2025_forms() {
+        let y = StateTaxYear::y2026();
+        let single = FilingStatus::Single;
+        let head = FilingStatus::HeadOfHousehold;
+        let plain = |c: &str, fs, inc: i64| y.income_tax(c, fs, m(inc)).unwrap();
+        let with = |c: &str, fs, agi: i64, r: &RetirementIncome| {
+            y.income_tax_with_retirement(c, fs, m(agi), Money::ZERO, r)
+                .unwrap()
+        };
+        // Massachusetts: the $6,800 head of household exemption, and $700 more at 65.
+        assert_eq!(plain("MA", head, 56_800), m(50_000).mul_rate(0.05));
+        assert_eq!(
+            with("MA", single, 55_100, &ret(0, 0, &[66])),
+            m(50_000).mul_rate(0.05)
+        );
+        // A government pension and military pay are out; a private pension is taxed.
+        let public = RetirementIncome {
+            public_pension: m(30_000),
+            ..ret(30_000, 0, &[60])
+        };
+        assert_eq!(
+            with("MA", single, 50_000, &public),
+            plain("MA", single, 20_000)
+        );
+        let mil = RetirementIncome {
+            military: vec![m(30_000)],
+            ..ret(30_000, 0, &[50])
+        };
+        assert_eq!(
+            with("MA", single, 50_000, &mil),
+            plain("MA", single, 20_000)
+        );
+        assert_eq!(
+            with("MA", single, 50_000, &ret(30_000, 0, &[60])),
+            plain("MA", single, 50_000)
+        );
+        // Iowa: $20 more credit at 65, and military pay is out before 55.
+        assert_eq!(
+            with("IA", single, 66_100, &ret(0, 0, &[66])),
+            m(50_000).mul_rate(0.038) - m(60)
+        );
+        let young = RetirementIncome {
+            military: vec![m(20_000)],
+            ..ret(20_000, 0, &[45])
+        };
+        assert_eq!(
+            with("IA", single, 66_100, &young),
+            plain("IA", single, 46_100)
+        );
+        // Vermont head of household: $16,750 off, then 3.35% up to $66,200.
+        assert_eq!(
+            plain("VT", head, 16_750 + 60_000),
+            m(60_000).mul_rate(0.0335)
+        );
+        assert!(plain("VT", head, 16_750 + 60_000) < plain("VT", single, 12_950 + 63_800));
+    }
+
+    #[test]
     fn minnesota_matches_the_department_of_revenue_2026_figures() {
         let y = StateTaxYear::y2026();
         let r = y.rules("MN").unwrap();
