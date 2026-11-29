@@ -557,12 +557,12 @@ export async function setSplits(id: number, parts: { category: string; cents: nu
 export async function saveSplit(id: number, parts: { category: string; cents: number; side?: string }[], remember: boolean, invoke?: Invoke): Promise<number> {
   return Number((await (await resolve(invoke))("set_splits", { id, parts, remember })) ?? 0);
 }
-export async function exportTransactions(from: string, to: string, invoke?: Invoke): Promise<string> {
-  return (await (await resolve(invoke))("export_transactions", { from, to })) as string;
+export async function exportTransactions(from: string, to: string, invoke?: Invoke, side?: Side): Promise<string> {
+  return (await (await resolve(invoke))("export_transactions", side ? { from, to, side } : { from, to })) as string;
 }
 /** An Excel workbook of the same lines, with amounts as numbers. */
-export async function exportTransactionsXlsx(from: string, to: string, invoke?: Invoke): Promise<string> {
-  return (await (await resolve(invoke))("export_transactions_xlsx", { from, to })) as string;
+export async function exportTransactionsXlsx(from: string, to: string, invoke?: Invoke, side?: Side): Promise<string> {
+  return (await (await resolve(invoke))("export_transactions_xlsx", side ? { from, to, side } : { from, to })) as string;
 }
 
 /** Save a report, table or data file into the Exports folder; returns where it went. */
@@ -585,14 +585,19 @@ export interface BudgetRow {
 }
 /** Monthly budget in cents by category; "*" is the overall budget. */
 export const TOTAL_BUDGET = "*";
-export async function budgetStatus(day: string, grain: string, invoke?: Invoke): Promise<BudgetRow[]> {
-  return (await (await resolve(invoke))("budget_status", { day, grain })) as BudgetRow[];
+/** Adds `side` to a command's arguments only for one side, so "all" calls look as before. */
+function withSide<T extends Record<string, unknown>>(args: T, side?: SideFilter): T & { side?: Side } {
+  return side && side !== "all" ? { ...args, side } : args;
 }
-export async function setBudgetRollover(category: string, on: boolean, invoke?: Invoke): Promise<void> {
-  await (await resolve(invoke))("set_budget_rollover", { category, on });
+/** With the business switch on, "business" shows the business's own budgets against business spending. */
+export async function budgetStatus(day: string, grain: string, invoke?: Invoke, side?: SideFilter): Promise<BudgetRow[]> {
+  return (await (await resolve(invoke))("budget_status", withSide({ day, grain }, side))) as BudgetRow[];
 }
-export async function setBudget(category: string, monthlyCents: number, invoke?: Invoke): Promise<void> {
-  await (await resolve(invoke))("set_budget", { category, monthlyCents });
+export async function setBudgetRollover(category: string, on: boolean, invoke?: Invoke, side?: SideFilter): Promise<void> {
+  await (await resolve(invoke))("set_budget_rollover", withSide({ category, on }, side));
+}
+export async function setBudget(category: string, monthlyCents: number, invoke?: Invoke, side?: SideFilter): Promise<void> {
+  await (await resolve(invoke))("set_budget", withSide({ category, monthlyCents }, side));
 }
 
 export async function exportBackup(invoke?: Invoke): Promise<string> {
@@ -743,6 +748,8 @@ export interface Recurring {
   lastSeen: string;
   nextExpected: string;
   yearlyCents: number;
+  /** The side its latest line counts on. */
+  side?: Side;
 }
 export interface WatchList {
   name: string;

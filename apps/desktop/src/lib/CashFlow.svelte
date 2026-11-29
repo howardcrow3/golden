@@ -1,11 +1,11 @@
 <script lang="ts">
   import { localToday } from "./localDate";
-  import { cashFlow, categories, type CategoryRow, type Invoke, type PeriodRow } from "./api";
+  import { cashFlow, categories, sideCashFlow, sideCategories, type CategoryRow, type Invoke, type PeriodRow, type SideFilter } from "./api";
   import type { Grain } from "./grain";
   import { formatCents } from "./money";
   import { columnsChart } from "./tbchart";
 
-  let { grain, today = localToday(), invoke }: { grain: Grain; today?: Date; invoke?: Invoke } = $props();
+  let { grain, side = "all", today = localToday(), invoke }: { grain: Grain; side?: SideFilter; today?: Date; invoke?: Invoke } = $props();
   let rows = $state<PeriodRow[]>([]);
   let cats = $state<CategoryRow[]>([]);
   let ready = $state(false);
@@ -22,12 +22,13 @@
 
   $effect(() => {
     const g = grain;
+    const sd = side;
     (async () => {
       try {
-        rows = await cashFlow(iso(windowStart(today, g)), iso(today), g, invoke);
+        rows = sd === "all" ? await cashFlow(iso(windowStart(today, g)), iso(today), g, invoke) : await sideCashFlow(iso(windowStart(today, g)), iso(today), g, sd, invoke);
         // Categories for the latest period that has activity.
         const last = [...rows].reverse().find((r) => r.count > 0);
-        cats = last ? await categories(iso(today), g, false, invoke) : [];
+        cats = last ? (sd === "all" ? await categories(iso(today), g, false, invoke) : await sideCategories(iso(today), g, false, sd, invoke)) : [];
         ready = true;
       } catch {
         rows = [];

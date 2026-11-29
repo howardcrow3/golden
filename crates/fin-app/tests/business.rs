@@ -424,3 +424,155 @@ fn a_remembered_percentage_split_splits_every_new_phone_bill() {
     app.save_split(phone, vec![], true).unwrap();
     assert!(app.split_rules().is_empty());
 }
+
+#[test]
+fn exports_gain_a_side_column_only_when_the_switch_is_on() {
+    let app = household();
+    let off = app.transactions_csv("2026-11-01", "2026-11-30").unwrap();
+    assert!(off.starts_with("Date,Account,Payee,Memo,Amount,Category\r\n"));
+    app.set_business_enabled(true).unwrap();
+    app.set_account_side(account_id(&app, "Biz card"), "business")
+        .unwrap();
+    let on = app.transactions_csv("2026-11-01", "2026-11-30").unwrap();
+    assert!(on.starts_with("Date,Account,Payee,Memo,Amount,Category,Side\r\n"));
+    assert!(on.contains("ADOBE CREATIVE CLOUD,,-59.99,"));
+    assert!(on
+        .lines()
+        .any(|l| l.contains("ADOBE") && l.ends_with(",Business")));
+    assert!(on
+        .lines()
+        .any(|l| l.contains("COSTCO") && l.ends_with(",Personal")));
+}
+
+#[test]
+fn a_business_only_export_adds_up_to_business_cash_flow() {
+    let mut app = household();
+    app.set_business_enabled(true).unwrap();
+    app.set_account_side(account_id(&app, "Biz card"), "business")
+        .unwrap();
+    // Part of the Costco run is office supplies for the business.
+    app.set_splits(
+        line_id(&app, "COSTCO"),
+        vec![
+            part("Groceries", -16_000, None),
+            part("Office supplies", -5_000, Some("business")),
+        ],
+    )
+    .unwrap();
+    let csv = app
+        .side_transactions_csv("2026-11-01", "2026-11-30", Some("business"))
+        .unwrap();
+    let cents: i64 = csv
+        .lines()
+        .skip(1)
+        .map(|l| {
+            let amount = l.split(',').nth(4).unwrap();
+            (amount.parse::<f64>().unwrap() * 100.0).round() as i64
+        })
+        .sum();
+    assert_eq!(-cents, totals(&app, Some("business")).1);
+    assert!(csv
+        .lines()
+        .any(|l| l.contains("COSTCO") && l.contains("Office supplies")));
+    assert!(!csv.contains("Groceries"));
+    assert!(!csv.contains("ACME PAYROLL"));
+    // The workbook and the file name follow the side too.
+    assert!(!app
+        .side_transactions_xlsx("2026-11-01", "2026-11-30", Some("business"))
+        .unwrap()
+        .is_empty());
+    let dir = tempfile::tempdir().unwrap();
+    let path = app
+        .export_side_transactions(dir.path(), "2026-11-01", "2026-11-30", Some("business"))
+        .unwrap();
+    assert!(path
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .starts_with("golden-business-transactions-"));
+}
+
+#[test]
+fn the_business_has_its_own_budgets_measured_against_business_spending() {
+    let app = household();
+    app.set_business_enabled(true).unwrap();
+    app.set_account_side(account_id(&app, "Biz card"), "business")
+        .unwrap();
+    app.set_side_budget("*", 10_000, Some("business")).unwrap();
+    app.set_side_budget("*", 300_000, Some("personal")).unwrap();
+    let total = |side: Option<&str>| {
+        app.side_budget_status("2026-11-10", "month", side)
+            .unwrap()
+            .into_iter()
+            .find(|r| r.category == "Total")
+            .unwrap()
+    };
+    let biz = total(Some("business"));
+    assert_eq!((biz.budget_cents, biz.spent_cents), (10_000, 5_999 + 1_240));
+    let home = total(Some("personal"));
+    assert_eq!((home.budget_cents, home.spent_cents), (300_000, 21_000));
+    // The household budget is the personal one; the business budget is kept apart.
+    assert_eq!(app.budgets().unwrap().monthly["*"], 300_000);
+    assert_eq!(
+        app.side_budgets(Some("business")).unwrap().monthly["*"],
+        10_000
+    );
+    // With the switch off there is one budget against all spending, as before.
+    app.set_business_enabled(false).unwrap();
+    let all = total(None);
+    assert_eq!(
+        (all.budget_cents, all.spent_cents),
+        (300_000, 21_000 + 7_239)
+    );
+}
+
+#[test]
+fn recurring_bills_carry_their_side() {
+    let mut app = App::in_memory().unwrap().with_clock(today);
+    app.import_statement(
+        b"Date,Description,Amount\n08/03/2026,ADOBE,-59.99\n09/03/2026,ADOBE,-59.99\n10/03/2026,ADOBE,-59.99\n11/03/2026,ADOBE,-59.99\n",
+        "Biz card",
+        "credit",
+    )
+    .unwrap();
+    app.import_statement(
+        b"Date,Description,Amount\n08/05/2026,NETFLIX,-15.49\n09/05/2026,NETFLIX,-15.49\n10/05/2026,NETFLIX,-15.49\n11/05/2026,NETFLIX,-15.49\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    app.set_business_enabled(true).unwrap();
+    app.set_account_side(account_id(&app, "Biz card"), "business")
+        .unwrap();
+    let r = app.recurring("2025-12-01", "2026-11-28").unwrap();
+    let side = |p: &str| r.iter().find(|x| x.payee == p).unwrap().side.clone();
+    assert_eq!(side("ADOBE"), "business");
+    assert_eq!(side("NETFLIX"), "personal");
+}
+
+#[test]
+fn ask_answers_for_the_business_or_the_household() {
+    let app = household();
+    app.set_business_enabled(true).unwrap();
+    app.set_account_side(account_id(&app, "Biz card"), "business")
+        .unwrap();
+    let a = app
+        .ask("How much was business spending this month?")
+        .unwrap();
+    assert!(a.understood);
+    assert!(a.text.starts_with("For the business"), "{}", a.text);
+    assert_eq!(a.facts[0].cents, 5_999 + 1_240);
+    assert!(a.behind.iter().all(|t| t.side == "business"));
+    let p = app
+        .ask("What did I spend on the personal side this month?")
+        .unwrap();
+    assert_eq!(p.facts[0].cents, 21_000);
+    let all = app.ask("What did I spend this month?").unwrap();
+    assert_eq!(all.facts[0].cents, 21_000 + 7_239);
+    // With the switch off, "business" changes nothing.
+    app.set_business_enabled(false).unwrap();
+    let off = app
+        .ask("How much was business spending this month?")
+        .unwrap();
+    assert_eq!(off.facts[0].cents, 21_000 + 7_239);
+}

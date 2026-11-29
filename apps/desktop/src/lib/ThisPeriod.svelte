@@ -1,21 +1,22 @@
 <script lang="ts">
   import { localToday } from "./localDate";
-  import { cashFlow, type Invoke, type PeriodRow } from "./api";
+  import { cashFlow, sideCashFlow, type Invoke, type PeriodRow, type SideFilter } from "./api";
   import type { Grain } from "./grain";
   import { formatCents } from "./money";
 
-  let { grain, today = localToday(), invoke }: { grain: Grain; today?: Date; invoke?: Invoke } = $props();
+  let { grain, side = "all", today = localToday(), invoke }: { grain: Grain; side?: SideFilter; today?: Date; invoke?: Invoke } = $props();
   let latest = $state<PeriodRow | null>(null);
 
   const iso = (d: Date) => d.toISOString().slice(0, 10);
 
   $effect(() => {
     const g = grain;
+    const sd = side;
     (async () => {
       try {
         const from = new Date(today);
         from.setUTCDate(from.getUTCDate() - { week: 14, month: 62, quarter: 190, year: 750 }[g]);
-        const rows = await cashFlow(iso(from), iso(today), g, invoke);
+        const rows = sd === "all" ? await cashFlow(iso(from), iso(today), g, invoke) : await sideCashFlow(iso(from), iso(today), g, sd, invoke);
         latest = [...rows].reverse().find((r) => r.count > 0) ?? null;
       } catch {
         latest = null;

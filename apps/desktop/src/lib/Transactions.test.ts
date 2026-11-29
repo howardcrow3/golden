@@ -1,8 +1,11 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import Transactions from "./Transactions.svelte";
 
 afterEach(cleanup);
+beforeEach(() => {
+  try { localStorage.clear(); } catch { /* ignore */ }
+});
 
 const row = { id: 7, day: "2026-10-06", payee: "Corner Cafe", memo: "", amountCents: -1050, category: "Food", account: "Checking", note: "", tags: [] as string[], splits: [] as { category: string; cents: number }[] };
 

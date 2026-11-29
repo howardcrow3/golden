@@ -5,7 +5,9 @@
   import { monthEnd, safeToSpend, type SafeToSpend } from "./spendToday";
   import { upcoming } from "./upcoming";
 
-  let { invoke, today = localToday() }: { invoke?: Invoke; today?: Date } = $props();
+  // With "I have a business" on, this is the household's money: personal budgets, personal
+  // spending, and only personal bills, so business bills don't eat into it.
+  let { invoke, today = localToday(), personal = false }: { invoke?: Invoke; today?: Date; personal?: boolean } = $props();
   const iso = (d: Date) => d.toISOString().slice(0, 10);
 
   let result = $state<SafeToSpend | null>(null);
@@ -15,8 +17,10 @@
     const day = iso(today);
     const from = new Date(today);
     from.setFullYear(from.getFullYear() - 1);
-    Promise.all([budgetStatus(day, "month", invoke), getRecurring(iso(from), day, invoke)])
-      .then(([rows, recurring]) => {
+    const own = personal;
+    Promise.all([budgetStatus(day, "month", invoke, own ? "personal" : "all"), getRecurring(iso(from), day, invoke)])
+      .then(([rows, all]) => {
+        const recurring = own ? all.filter((r) => r.side !== "business") : all;
         const total = rows.find((r) => r.category === "Total");
         if (!total) {
           noBudget = true;
@@ -39,7 +43,7 @@
 
 {#if result}
   <section class="tb-section" data-testid="safe-to-spend">
-    <h2>Safe to spend today</h2>
+    <h2>Safe to spend today{personal ? " (personal)" : ""}</h2>
     {#if result.over}
       <p data-testid="safe-to-spend-over">
         Bills still due this month are <b class="num">{formatCents(-result.leftCents, { whole: true })}</b> more than what is left of your budget.
