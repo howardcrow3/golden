@@ -144,6 +144,13 @@ const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE txn ADD COLUMN refund INTEGER NOT NULL DEFAULT 0;
     "#,
+    // Personal or business. An account has a side; a line or split part with no side of its
+    // own follows its account (or its line). Off unless the person turns on "I have a business".
+    r#"
+    ALTER TABLE account ADD COLUMN side TEXT NOT NULL DEFAULT 'personal' CHECK (side IN ('personal','business'));
+    ALTER TABLE txn ADD COLUMN side TEXT CHECK (side IN ('personal','business'));
+    ALTER TABLE split ADD COLUMN side TEXT CHECK (side IN ('personal','business'));
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> crate::Result<()> {

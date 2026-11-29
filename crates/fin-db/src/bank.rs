@@ -214,20 +214,20 @@ impl Db {
                 }
             }
             // A pending line that has posted: take over its category, then drop it.
-            let inherited: Option<i64> = match &t.replaces {
+            let (inherited, inherited_side): (Option<i64>, Option<String>) = match &t.replaces {
                 Some(old) => {
                     let c = tx
                         .query_row(
-                            "SELECT category_id FROM txn WHERE external_id=?1",
+                            "SELECT category_id, side FROM txn WHERE external_id=?1",
                             [old],
-                            |r| r.get::<_, Option<i64>>(0),
+                            |r| Ok((r.get::<_, Option<i64>>(0)?, r.get::<_, Option<String>>(1)?)),
                         )
                         .optional()?
-                        .flatten();
+                        .unwrap_or((None, None));
                     tx.execute("DELETE FROM txn WHERE external_id=?1", [old])?;
                     c
                 }
-                None => None,
+                None => (None, None),
             };
             let cat: Option<i64> = match &t.category {
                 _ if inherited.is_some() => inherited,
@@ -250,8 +250,8 @@ impl Db {
             };
             tx.execute(
                 "INSERT INTO txn(account_id, day, week_key, month_key, quarter_key, year_key, cents,
-                    payee, memo, category_id, dedupe_key, external_id, pending)
-                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+                    payee, memo, category_id, dedupe_key, external_id, pending, side)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
                 params![
                     t.account.0,
                     t.day,
@@ -265,7 +265,8 @@ impl Db {
                     cat,
                     bank_key(&t.item, &t.external_id),
                     t.external_id,
-                    t.pending
+                    t.pending,
+                    inherited_side
                 ],
             )?;
             sum.added += 1;
@@ -340,6 +341,7 @@ impl Db {
             tx.execute(
                 "UPDATE txn SET
                    category_id = COALESCE(category_id, (SELECT category_id FROM txn WHERE id=?2)),
+                   side = COALESCE(side, (SELECT side FROM txn WHERE id=?2)),
                    note = CASE WHEN note = '' THEN (SELECT note FROM txn WHERE id=?2) ELSE note END,
                    tags = CASE WHEN tags = '' THEN (SELECT tags FROM txn WHERE id=?2) ELSE tags END
                  WHERE id=?1",

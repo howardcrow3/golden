@@ -6,6 +6,7 @@ pub mod dupes;
 pub mod ledger;
 pub mod migrations;
 pub mod settings;
+pub mod sides;
 
 use rusqlite::Connection;
 use std::path::Path;

@@ -9,6 +9,7 @@ pub mod backup;
 pub mod balance;
 pub mod bank;
 pub mod budget;
+pub mod business;
 mod card_signs;
 pub mod chat;
 pub mod close;
@@ -96,6 +97,8 @@ pub struct AccountRow {
     /// Whether this account's CSV files print charges as positive amounts: None (detect from
     /// each file), true (always turn them round) or false (never).
     pub amounts_reversed: Option<bool>,
+    /// "personal" or "business": the side its lines count on unless moved by hand.
+    pub side: String,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -389,12 +392,19 @@ impl App {
             .into_iter()
             .map(|(id, r)| (id.0, r))
             .collect();
+        let sides = self.db.account_sides().map_err(|e| e.to_string())?;
         Ok(self
             .db
             .accounts()
             .map_err(|e| e.to_string())?
             .into_iter()
             .map(|(id, name, kind, bal)| AccountRow {
+                side: sides
+                    .get(&id.0)
+                    .copied()
+                    .unwrap_or(fin_db::sides::Side::Personal)
+                    .as_str()
+                    .to_string(),
                 id: id.0,
                 name,
                 kind,

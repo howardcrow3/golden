@@ -1,0 +1,171 @@
+//! The optional personal and business split: off by default, and when on, Personal plus
+//! Business equals the household total, to the cent.
+use fin_app::App;
+use fin_core::NaiveDate;
+
+fn d(y: i32, m: u32, day: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(y, m, day).unwrap()
+}
+fn today() -> NaiveDate {
+    d(2026, 11, 28)
+}
+
+fn totals(app: &App, side: Option<&str>) -> (i64, i64) {
+    let rows = app
+        .side_cash_flow(d(2026, 11, 1), today(), "month", side)
+        .unwrap();
+    (
+        rows.iter().map(|r| r.income_cents).sum(),
+        rows.iter().map(|r| r.spending_cents).sum(),
+    )
+}
+
+fn spending_by_category(app: &App, side: Option<&str>) -> i64 {
+    app.side_categories(d(2026, 11, 10), "month", false, side)
+        .unwrap()
+        .iter()
+        .map(|c| c.cents)
+        .sum()
+}
+
+/// Personal checking with pay and a mixed shop, and a business card with software.
+fn household() -> App {
+    let mut app = App::in_memory().unwrap().with_clock(today);
+    let home = "Date,Description,Amount\n\
+        11/01/2026,ACME PAYROLL,4000.00\n\
+        11/04/2026,COSTCO WHOLESALE,-210.00\n\
+        11/06/2026,CLIENT INVOICE 1042,1500.00\n";
+    let card = "Date,Description,Amount\n\
+        11/05/2026,ADOBE CREATIVE CLOUD,-59.99\n\
+        11/09/2026,AWS,-12.40\n";
+    app.import_statement(home.as_bytes(), "Checking", "checking")
+        .unwrap();
+    app.import_statement(card.as_bytes(), "Biz card", "credit")
+        .unwrap();
+    app
+}
+
+fn account_id(app: &App, name: &str) -> i64 {
+    app.accounts()
+        .unwrap()
+        .into_iter()
+        .find(|a| a.name == name)
+        .unwrap()
+        .id
+}
+
+fn line_id(app: &App, payee: &str) -> i64 {
+    app.all_transactions("2026-01-01", "2026-12-31")
+        .unwrap()
+        .into_iter()
+        .find(|t| t.payee.contains(payee))
+        .unwrap()
+        .id
+}
+
+fn assert_sides_add_up(app: &App) {
+    let all = totals(app, None);
+    let p = totals(app, Some("personal"));
+    let b = totals(app, Some("business"));
+    assert_eq!((p.0 + b.0, p.1 + b.1), all, "{p:?} + {b:?}");
+    assert_eq!(
+        spending_by_category(app, Some("personal")) + spending_by_category(app, Some("business")),
+        spending_by_category(app, None)
+    );
+}
+
+#[test]
+fn the_switch_is_off_by_default_and_a_side_changes_nothing_until_it_is_on() {
+    let app = household();
+    assert!(!app.business_enabled());
+    app.set_account_side(account_id(&app, "Biz card"), "business")
+        .unwrap();
+    // Switch off: every side filter shows the whole household, as before.
+    assert_eq!(totals(&app, Some("business")), totals(&app, None));
+    assert_eq!(totals(&app, None), {
+        let rows = app.cash_flow(d(2026, 11, 1), today(), "month").unwrap();
+        (rows[0].income_cents, rows[0].spending_cents)
+    });
+}
+
+#[test]
+fn a_business_account_and_a_moved_line_count_on_the_business_side() {
+    let app = household();
+    app.set_business_enabled(true).unwrap();
+    assert!(app.business_enabled());
+    let card = account_id(&app, "Biz card");
+    app.set_account_side(card, "business").unwrap();
+    let side = |name: &str| {
+        app.accounts()
+            .unwrap()
+            .into_iter()
+            .find(|a| a.name == name)
+            .unwrap()
+            .side
+    };
+    assert_eq!(side("Biz card"), "business");
+    assert_eq!(side("Checking"), "personal");
+    assert_eq!(totals(&app, Some("business")), (0, 5_999 + 1_240));
+    assert_sides_add_up(&app);
+    // The client's payment landed in personal checking; it is business income.
+    app.set_txn_side(line_id(&app, "CLIENT INVOICE"), "business")
+        .unwrap();
+    assert_eq!(totals(&app, Some("business")), (150_000, 7_239));
+    assert_eq!(totals(&app, Some("personal")), (400_000, 21_000));
+    assert_sides_add_up(&app);
+    // Back to following its account.
+    app.set_txn_side(line_id(&app, "CLIENT INVOICE"), "")
+        .unwrap();
+    assert_eq!(totals(&app, Some("business")).0, 0);
+}
+
+#[test]
+fn turning_the_switch_off_keeps_the_sides_for_later() {
+    let app = household();
+    app.set_business_enabled(true).unwrap();
+    app.set_account_side(account_id(&app, "Biz card"), "business")
+        .unwrap();
+    app.set_business_enabled(false).unwrap();
+    assert_eq!(totals(&app, Some("business")), totals(&app, None));
+    app.set_business_enabled(true).unwrap();
+    assert_eq!(totals(&app, Some("business")), (0, 7_239));
+}
+
+#[test]
+fn a_card_payment_from_personal_to_the_business_card_counts_on_neither_side() {
+    let mut app = household();
+    app.set_business_enabled(true).unwrap();
+    app.set_account_side(account_id(&app, "Biz card"), "business")
+        .unwrap();
+    let before = (
+        totals(&app, Some("personal")),
+        totals(&app, Some("business")),
+    );
+    let pay = "Date,Description,Amount\n11/20/2026,PAYMENT TO BIZ CARD,-72.39\n";
+    let credit = "Date,Description,Amount\n11/20/2026,PAYMENT THANK YOU,72.39\n";
+    app.import_statement(pay.as_bytes(), "Checking", "checking")
+        .unwrap();
+    app.import_statement(credit.as_bytes(), "Biz card", "credit")
+        .unwrap();
+    assert_eq!(
+        (
+            totals(&app, Some("personal")),
+            totals(&app, Some("business"))
+        ),
+        before
+    );
+    assert_sides_add_up(&app);
+}
+
+#[test]
+fn bad_sides_and_unknown_ids_are_refused() {
+    let app = household();
+    assert!(app
+        .set_account_side(account_id(&app, "Checking"), "both")
+        .is_err());
+    assert!(app.set_account_side(999_999, "business").is_err());
+    assert!(app.set_txn_side(999_999, "business").is_err());
+    assert!(app
+        .side_cash_flow(d(2026, 11, 1), today(), "month", Some("hobby"))
+        .is_err());
+}
