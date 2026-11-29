@@ -3,14 +3,16 @@
 use crate::{parse_day, App};
 use fin_core::Money;
 use fin_db::ledger::NewTxn;
+use fin_db::sides::Side;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 /// Everything the person entered. Left out: the licence and trial, bank sign-in tokens, and
 /// things that belong to one computer (folder paths, the local model, files already imported).
-const INCLUDED_SETTINGS: [&str; 13] = [
+const INCLUDED_SETTINGS: [&str; 14] = [
     "household",
+    "business_enabled",
     "budgets",
     "user_rules",
     "goals",
@@ -39,7 +41,7 @@ impl App {
         let accounts: Vec<Value> = self
             .accounts()?
             .into_iter()
-            .map(|a| json!({"name": a.name, "kind": a.kind, "balanceCents": a.balance_cents, "openingCents": a.opening_cents, "institution": institutions.get(&a.id)}))
+            .map(|a| json!({"name": a.name, "kind": a.kind, "balanceCents": a.balance_cents, "openingCents": a.opening_cents, "institution": institutions.get(&a.id), "side": a.side}))
             .collect();
         let mut txns = self
             .db
@@ -48,6 +50,7 @@ impl App {
         txns.sort_by(|a, b| a.day.cmp(&b.day).then(a.id.cmp(&b.id)));
         let extras = self.db.txn_extras().map_err(|e| e.to_string())?;
         let splits = self.db.all_splits().map_err(|e| e.to_string())?;
+        let sides = self.db.txn_sides().map_err(|e| e.to_string())?;
         let transactions: Vec<Value> = txns
             .into_iter()
             .map(|t| {
@@ -62,6 +65,9 @@ impl App {
                 if let Some((note, tags)) = extras.get(&t.id) {
                     row["note"] = json!(note);
                     row["tags"] = json!(tags);
+                }
+                if let Some(side) = sides.get(&t.id) {
+                    row["side"] = json!(side.as_str());
                 }
                 if let Some(parts) = splits.get(&t.id) {
                     row["splits"] = parts
@@ -152,6 +158,11 @@ impl App {
                 if let Some(c) = a["openingCents"].as_i64() {
                     self.db.set_opening(id, c).map_err(|e| e.to_string())?;
                 }
+                if let Some(side) = a["side"].as_str().and_then(|s| Side::parse(s).ok()) {
+                    self.db
+                        .set_account_side(id, side)
+                        .map_err(|e| e.to_string())?;
+                }
             }
             ids.insert(name.to_string(), id);
         }
@@ -222,11 +233,12 @@ impl App {
 }
 
 impl App {
-    /// Put back each restored transaction's note, tags and split. Like settings, they are only
+    /// Put back each restored transaction's note, tags, split and hand-set side. Like settings, they are only
     /// filled in where the transaction here has none, so restoring twice changes nothing.
     fn restore_txn_extras(&self, saved: &[&Value], rows: &[NewTxn]) -> Result<(), String> {
         let have_extras = self.db.txn_extras().map_err(|e| e.to_string())?;
         let have_splits = self.db.all_splits().map_err(|e| e.to_string())?;
+        let have_sides = self.db.txn_sides().map_err(|e| e.to_string())?;
         let mut copies: std::collections::HashMap<(i64, String, i64, &str, &str), usize> =
             Default::default();
         for (t, row) in saved.iter().zip(rows) {
@@ -249,7 +261,8 @@ impl App {
                 .flatten()
                 .filter_map(|p| Some((p["category"].as_str()?.to_string(), p["cents"].as_i64()?)))
                 .collect();
-            if note.is_empty() && tags.is_empty() && parts.is_empty() {
+            let side = t["side"].as_str().and_then(|s| Side::parse(s).ok());
+            if note.is_empty() && tags.is_empty() && parts.is_empty() && side.is_none() {
                 continue;
             }
             // A row matched to a differently described one already here keeps what it has.
@@ -266,6 +279,9 @@ impl App {
                 && parts.iter().all(|(c, _)| !c.trim().is_empty());
             if adds_up && !have_splits.contains_key(&id) {
                 self.db.set_splits(id, &parts).map_err(|e| e.to_string())?;
+            }
+            if side.is_some() && !have_sides.contains_key(&id) {
+                self.db.set_txn_side(id, side).map_err(|e| e.to_string())?;
             }
         }
         Ok(())

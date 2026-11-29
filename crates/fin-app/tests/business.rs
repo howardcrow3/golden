@@ -169,3 +169,53 @@ fn bad_sides_and_unknown_ids_are_refused() {
         .side_cash_flow(d(2026, 11, 1), today(), "month", Some("hobby"))
         .is_err());
 }
+
+#[test]
+fn the_transaction_list_shows_each_line_side_and_whether_it_was_moved_by_hand() {
+    let app = household();
+    app.set_business_enabled(true).unwrap();
+    app.set_account_side(account_id(&app, "Biz card"), "business")
+        .unwrap();
+    app.set_txn_side(line_id(&app, "CLIENT INVOICE"), "business")
+        .unwrap();
+    let rows = app.all_transactions("2026-01-01", "2026-12-31").unwrap();
+    let get = |p: &str| rows.iter().find(|t| t.payee.contains(p)).unwrap();
+    assert_eq!(
+        (get("ADOBE").side.as_str(), get("ADOBE").side_by_hand),
+        ("business", false)
+    );
+    assert_eq!(
+        (get("CLIENT").side.as_str(), get("CLIENT").side_by_hand),
+        ("business", true)
+    );
+    assert_eq!(
+        (get("COSTCO").side.as_str(), get("COSTCO").side_by_hand),
+        ("personal", false)
+    );
+    // The list split by side adds up to the cash flow of each side.
+    let sum = |side: &str| -> i64 {
+        rows.iter()
+            .filter(|t| t.side == side && t.amount_cents < 0)
+            .map(|t| -t.amount_cents)
+            .sum()
+    };
+    assert_eq!(sum("business"), totals(&app, Some("business")).1);
+    assert_eq!(sum("personal"), totals(&app, Some("personal")).1);
+}
+
+#[test]
+fn a_line_in_a_closed_month_cannot_change_side() {
+    let mut app = App::in_memory().unwrap().with_clock(|| d(2026, 12, 15));
+    app.import_statement(
+        b"Date,Description,Amount\n11/04/2026,COSTCO WHOLESALE,-210.00\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    app.set_business_enabled(true).unwrap();
+    app.close_month("2026-11").unwrap();
+    let err = app
+        .set_txn_side(line_id(&app, "COSTCO"), "business")
+        .unwrap_err();
+    assert!(err.contains("closed"), "{err}");
+}

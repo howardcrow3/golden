@@ -28,6 +28,10 @@ pub struct TxnRow {
     pub refunded: bool,
     /// Money back for part of a purchase: it lowers spending instead of counting as income.
     pub partial_refund: bool,
+    /// "personal" or "business": the side the line counts on.
+    pub side: String,
+    /// The side was set by hand on this line, rather than coming from its account.
+    pub side_by_hand: bool,
 }
 
 #[derive(Debug, Serialize, serde::Deserialize, Clone, PartialEq, Eq)]
@@ -156,6 +160,8 @@ impl App {
             .map_err(|e| e.to_string())?
             .into_iter()
             .collect();
+        let account_sides = self.db.account_sides().map_err(|e| e.to_string())?;
+        let hand_sides = self.db.txn_sides().map_err(|e| e.to_string())?;
         let mut rows = self
             .db
             .txns_between(parse_day(from)?, parse_day(to)?)
@@ -167,7 +173,13 @@ impl App {
             .take(limit.unwrap_or(usize::MAX))
             .map(|t| {
                 let (note, tags) = extras.get(&t.id).cloned().unwrap_or_default();
+                let hand = hand_sides.get(&t.id).copied();
+                let side = hand
+                    .or_else(|| account_sides.get(&t.account.0).copied())
+                    .unwrap_or(fin_db::sides::Side::Personal);
                 TxnRow {
+                    side: side.as_str().to_string(),
+                    side_by_hand: hand.is_some(),
                     refunded: netted.contains(&t.id),
                     partial_refund: partial.contains(&t.id),
                     id: t.id,

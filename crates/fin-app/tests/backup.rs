@@ -279,3 +279,42 @@ fn restore_leaves_closed_months_alone() {
     assert_eq!((r.added, r.skipped_closed), (1, 2));
     assert_eq!(parse(&dst)["transactions"].as_array().unwrap().len(), 1);
 }
+
+#[test]
+fn restore_brings_back_business_sides() {
+    let mut src = loaded();
+    src.import_statement(
+        b"Date,Description,Amount\n10/05/2026,ADOBE,-59.99\n",
+        "Biz card",
+        "credit",
+    )
+    .unwrap();
+    src.set_business_enabled(true).unwrap();
+    let biz = src
+        .accounts()
+        .unwrap()
+        .into_iter()
+        .find(|a| a.name == "Biz card")
+        .unwrap()
+        .id;
+    src.set_account_side(biz, "business").unwrap();
+    src.set_txn_side(smith(&src).id, "business").unwrap();
+    let text = src.backup_json().unwrap();
+    let mut fresh = blank();
+    let r = fresh.restore_backup(&text).unwrap();
+    assert!(r
+        .settings_restored
+        .contains(&"business_enabled".to_string()));
+    assert!(fresh.business_enabled());
+    let sides = |app: &App| -> Vec<_> {
+        app.all_transactions("2019-01-01", "2026-12-31")
+            .unwrap()
+            .into_iter()
+            .map(|t| (t.payee, t.side, t.side_by_hand))
+            .collect()
+    };
+    assert_eq!(sides(&fresh), sides(&src));
+    // Restoring again changes nothing.
+    fresh.restore_backup(&text).unwrap();
+    assert_eq!(sides(&fresh), sides(&src));
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterTxns, groupByCategory, sumTxns } from "./txnFilter";
+import { filterBySide, filterTxns, groupByCategory, sumTxns } from "./txnFilter";
 import type { TxnRow } from "./api";
 
 const row = (id: number, payee: string, amountCents: number, category: string | null = null, account = "Checking", day = "2026-10-01"): TxnRow =>
@@ -45,5 +45,18 @@ describe("groupByCategory", () => {
     expect(lanes.map((l) => l.category)).toEqual([null, "Salary", "Groceries"]);
     expect(lanes[1].totalCents).toBe(500_000);
     expect(lanes[0].rows.map((r) => r.id)).toEqual([3]);
+  });
+});
+
+describe("filterBySide", () => {
+  const lines = [{ ...row(1, "A", -100), side: "business" }, { ...row(2, "B", -200), side: "personal" }, row(3, "C", -300)] as TxnRow[];
+  it("keeps every line for all, and treats a line with no side as personal", () => {
+    expect(filterBySide(lines, "all").length).toBe(3);
+    expect(filterBySide(lines, "business").map((r) => r.id)).toEqual([1]);
+    expect(filterBySide(lines, "personal").map((r) => r.id)).toEqual([2, 3]);
+  });
+  it("splits the lines so the two sides add up to the whole", () => {
+    const total = (rs: TxnRow[]) => sumTxns(rs).netCents;
+    expect(total(filterBySide(lines, "business")) + total(filterBySide(lines, "personal"))).toBe(total(lines));
   });
 });
