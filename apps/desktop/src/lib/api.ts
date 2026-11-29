@@ -288,6 +288,26 @@ export async function setScheduleCLine(category: string, line: string, invoke?: 
 export async function quarterlyEstimate(invoke?: Invoke): Promise<QuarterlyEstimate> {
   return (await (await resolve(invoke))("quarterly_estimate")) as QuarterlyEstimate;
 }
+export interface PlanFromBooks {
+  from: string;
+  to: string;
+  monthsWithData: number;
+  spendingCents: number | null;
+  planSpendingCents: number;
+  businessProfitCents: number | null;
+  planBusinessCents: number | null;
+  business: boolean;
+}
+/** What the last 12 full months of statements say the plan's spending and business income are. */
+export async function planFromBooks(invoke?: Invoke): Promise<PlanFromBooks> {
+  return (await (await resolve(invoke))("plan_from_books")) as PlanFromBooks;
+}
+export async function useBooksSpending(invoke?: Invoke): Promise<number> {
+  return Number(await (await resolve(invoke))("use_books_spending"));
+}
+export async function useBooksBusiness(invoke?: Invoke): Promise<number> {
+  return Number(await (await resolve(invoke))("use_books_business"));
+}
 
 export interface LicenseStatus {
   state: "trial" | "licensed" | "expired";

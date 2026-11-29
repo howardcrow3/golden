@@ -19,6 +19,7 @@
   import Alerts from "./Alerts.svelte";
   import CareCostPicker from "./CareCostPicker.svelte";
   import SelfEmployedRoom from "./SelfEmployedRoom.svelte";
+  import PlanFromBooks from "./PlanFromBooks.svelte";
   import Backtest from "./Backtest.svelte";
   import Sepp from "./Sepp.svelte";
   import Daf from "./Daf.svelte";
@@ -304,6 +305,7 @@
   </section>
 {/if}
 
+<PlanFromBooks {invoke} onused={reloadHousehold} />
 <Progress {invoke} />
 
 <Assumptions {invoke} onchange={rerun} />

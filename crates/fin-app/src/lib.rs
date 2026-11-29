@@ -32,6 +32,7 @@ pub mod mcp;
 pub mod model;
 pub mod offset;
 pub mod paystub;
+pub mod plan_link;
 pub mod planfile;
 pub mod progress;
 pub mod receipts;
