@@ -716,6 +716,21 @@ fn quarterly_estimate(state: Shared) -> Result<fin_app::schedule_c::QuarterlyEst
 }
 
 #[tauri::command]
+fn plan_from_books(state: Shared) -> Result<fin_app::plan_link::PlanFromBooks, String> {
+    lock(&state)?.plan_from_books()
+}
+
+#[tauri::command]
+fn use_books_spending(state: Shared) -> Result<i64, String> {
+    lock(&state)?.use_books_spending()
+}
+
+#[tauri::command]
+fn use_books_business(state: Shared) -> Result<i64, String> {
+    lock(&state)?.use_books_business()
+}
+
+#[tauri::command]
 fn budget_status(state: Shared, day: String, grain: String, side: Option<String>) -> Result<Vec<BudgetRow>, String> {
     lock(&state)?.side_budget_status(&day, &grain, side.as_deref())
 }
@@ -1398,6 +1413,9 @@ pub fn run() {
             schedule_c_lines,
             set_schedule_c_line,
             quarterly_estimate,
+            plan_from_books,
+            use_books_spending,
+            use_books_business,
             categories,
             client_log,
             log_folder,
