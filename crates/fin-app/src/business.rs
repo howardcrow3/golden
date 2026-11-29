@@ -5,9 +5,75 @@ use chrono::NaiveDate;
 use fin_core::PeriodKey;
 use fin_db::ledger::{AccountId, Metric};
 use fin_db::sides::Side;
+use fin_ledger::normalize::{merchant_key, merchant_stem};
+use serde::Serialize;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Setting key for the "I have a business" switch.
 pub const BUSINESS_KEY: &str = "business_enabled";
+/// Setting key for merchants remembered on a side: `{merchant stem: "business" | "personal"}`.
+pub const SIDE_RULES_KEY: &str = "side_rules";
+const MAX_SUGGESTIONS: usize = 200;
+
+/// Categories that are usually business costs (Schedule C style).
+const BUSINESS_CATEGORIES: [&str; 12] = [
+    "software",
+    "advertising",
+    "office supplies",
+    "contractors",
+    "contract labor",
+    "business income",
+    "business meals",
+    "business travel",
+    "legal and professional",
+    "postage and shipping",
+    "web hosting",
+    "merchant fees",
+];
+
+pub fn is_business_category(c: &str) -> bool {
+    let c = c.trim().to_lowercase();
+    BUSINESS_CATEGORIES.contains(&c.as_str())
+}
+
+/// A line that may be business, waiting for a yes or no.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SideSuggestion {
+    pub id: i64,
+    pub day: String,
+    pub payee: String,
+    pub amount_cents: i64,
+    pub account: String,
+    pub reason: String,
+}
+
+/// A line's merchant key is the remembered stem, or starts with it as whole words: "zoom.us"
+/// covers "zoom.us ca".
+fn same_merchant(key: &str, stem: &str) -> bool {
+    !stem.is_empty()
+        && (key == stem
+            || key
+                .strip_prefix(stem)
+                .is_some_and(|rest| rest.starts_with(' ')))
+}
+
+/// The side remembered for a payee: the longest remembered stem it matches.
+fn rule_for<'a>(rules: &'a BTreeMap<String, String>, payee: &str) -> Option<&'a String> {
+    let key = merchant_key(payee);
+    rules
+        .iter()
+        .filter(|(stem, _)| same_merchant(&key, stem))
+        .max_by_key(|(stem, _)| stem.len())
+        .map(|(_, side)| side)
+}
+
+fn far_past() -> NaiveDate {
+    NaiveDate::from_ymd_opt(1900, 1, 1).expect("valid date")
+}
+fn far_future() -> NaiveDate {
+    NaiveDate::from_ymd_opt(2200, 1, 1).expect("valid date")
+}
 
 /// `"personal"`, `"business"`, or empty / `"all"` for everything.
 pub fn side_filter(side: Option<&str>) -> Result<Option<Side>, String> {
@@ -44,6 +110,13 @@ impl App {
 
     /// Put one line on a side by hand; an empty side makes it follow its account again.
     pub fn set_txn_side(&self, txn_id: i64, side: &str) -> Result<(), String> {
+        self.move_txn_side(txn_id, side, false).map(|_| ())
+    }
+
+    /// As `set_txn_side`; with `remember`, the merchant goes on that side from now on, and
+    /// its other lines that have no side of their own (in open months) move too. Returns how
+    /// many other lines moved.
+    pub fn move_txn_side(&self, txn_id: i64, side: &str, remember: bool) -> Result<usize, String> {
         self.require_edit()?;
         let side = side_filter(Some(side))?;
         let txn = self
@@ -53,7 +126,143 @@ impl App {
         self.ensure_open(txn.day)?;
         self.db
             .set_txn_side(txn_id, side)
-            .map_err(|_| "No such transaction.".to_string())
+            .map_err(|_| "No such transaction.".to_string())?;
+        let mut also = 0;
+        if remember {
+            let stem = merchant_stem(&txn.payee);
+            if !stem.is_empty() {
+                let mut rules = self.side_rules();
+                match side {
+                    Some(s) => rules.insert(stem, s.as_str().to_string()),
+                    None => rules.remove(&stem),
+                };
+                self.save_side_rules(&rules)?;
+                also = self.apply_side_rules()?;
+            }
+        }
+        // A partial refund follows the purchase it returns.
+        self.mark_refunds()?;
+        Ok(also)
+    }
+
+    /// Merchants the person put on a side "from now on", by merchant stem.
+    pub fn side_rules(&self) -> BTreeMap<String, String> {
+        self.db
+            .get_setting(SIDE_RULES_KEY)
+            .ok()
+            .flatten()
+            .and_then(|j| serde_json::from_str(&j).ok())
+            .unwrap_or_default()
+    }
+
+    fn save_side_rules(&self, rules: &BTreeMap<String, String>) -> Result<(), String> {
+        let json = serde_json::to_string(rules).map_err(|e| e.to_string())?;
+        self.db
+            .set_setting(SIDE_RULES_KEY, &json)
+            .map_err(|e| e.to_string())
+    }
+
+    /// Put lines with no side of their own on the side their merchant was remembered for,
+    /// where that differs from their account's. A line moved by hand, and a line in a closed
+    /// month, is left alone. Returns how many lines moved.
+    pub(crate) fn apply_side_rules(&self) -> Result<usize, String> {
+        let rules = self.side_rules();
+        if rules.is_empty() {
+            return Ok(0);
+        }
+        let accounts = self.db.account_sides().map_err(|e| e.to_string())?;
+        let hand = self.db.txn_sides().map_err(|e| e.to_string())?;
+        let all = self
+            .db
+            .txns_between(far_past(), far_future())
+            .map_err(|e| e.to_string())?;
+        let mut moved = 0;
+        for t in all.iter().filter(|t| !hand.contains_key(&t.id)) {
+            let Some(want) = rule_for(&rules, &t.payee).and_then(|s| Side::parse(s).ok()) else {
+                continue;
+            };
+            let has = accounts
+                .get(&t.account.0)
+                .copied()
+                .unwrap_or(Side::Personal);
+            if want == has || self.is_month_closed(t.day)? {
+                continue;
+            }
+            self.db
+                .set_txn_side(t.id, Some(want))
+                .map_err(|e| e.to_string())?;
+            moved += 1;
+        }
+        Ok(moved)
+    }
+
+    /// Lines that look like business spending or income but count as Personal: a merchant
+    /// filed as Business before, or a business-type category. Each waits for a yes (Business)
+    /// or no (Personal); until then it counts as Personal. Empty with the switch off.
+    pub fn side_suggestions(&self) -> Result<Vec<SideSuggestion>, String> {
+        if !self.business_enabled() {
+            return Ok(vec![]);
+        }
+        let accounts = self.db.account_sides().map_err(|e| e.to_string())?;
+        let hand = self.db.txn_sides().map_err(|e| e.to_string())?;
+        let netted: HashSet<i64> = self
+            .db
+            .netted_ids()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .collect();
+        let names: HashMap<i64, String> = self
+            .db
+            .accounts()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|(id, n, _, _)| (id.0, n))
+            .collect();
+        let all = self
+            .db
+            .txns_between(far_past(), far_future())
+            .map_err(|e| e.to_string())?;
+        let side_of = |t: &fin_db::ledger::Txn| {
+            hand.get(&t.id)
+                .or_else(|| accounts.get(&t.account.0))
+                .copied()
+                .unwrap_or(Side::Personal)
+        };
+        let business_merchants: HashSet<String> = all
+            .iter()
+            .filter(|t| side_of(t) == Side::Business)
+            .map(|t| merchant_stem(&t.payee))
+            .filter(|s| !s.is_empty())
+            .collect();
+        let mut out: Vec<SideSuggestion> = all
+            .iter()
+            .filter(|t| {
+                !hand.contains_key(&t.id)
+                    && side_of(t) == Side::Personal
+                    && !netted.contains(&t.id)
+                    && t.category.as_deref() != Some("Transfer")
+            })
+            .filter_map(|t| {
+                let key = merchant_key(&t.payee);
+                let reason = if business_merchants.iter().any(|m| same_merchant(&key, m)) {
+                    "You filed this merchant as Business before.".to_string()
+                } else {
+                    let c = t.category.as_deref().filter(|c| is_business_category(c))?;
+                    format!("{c} is usually a business cost.")
+                };
+                Some(SideSuggestion {
+                    id: t.id,
+                    day: t.day.format("%Y-%m-%d").to_string(),
+                    payee: t.payee.clone(),
+                    amount_cents: t.amount.cents(),
+                    account: names.get(&t.account.0).cloned().unwrap_or_default(),
+                    reason,
+                })
+            })
+            .collect();
+        out.sort_by(|a, b| b.day.cmp(&a.day).then(b.id.cmp(&a.id)));
+        out.truncate(MAX_SUGGESTIONS);
+        Ok(out)
     }
 
     /// As `cash_flow`, for one side. With the switch off the side is ignored.

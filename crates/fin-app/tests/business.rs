@@ -219,3 +219,120 @@ fn a_line_in_a_closed_month_cannot_change_side() {
         .unwrap_err();
     assert!(err.contains("closed"), "{err}");
 }
+
+#[test]
+fn remembering_a_merchant_moves_its_other_lines_and_future_imports() {
+    let mut app = household();
+    app.set_business_enabled(true).unwrap();
+    app.import_statement(
+        b"Date,Description,Amount\n11/12/2026,ZOOM.US 888-799,-15.99\n11/13/2026,ZOOM.US 888-799,-15.99\n11/14/2026,SHELL OIL,-40.00\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    let zooms: Vec<i64> = app
+        .all_transactions("2026-01-01", "2026-12-31")
+        .unwrap()
+        .into_iter()
+        .filter(|t| t.payee.starts_with("ZOOM"))
+        .map(|t| t.id)
+        .collect();
+    assert_eq!(zooms.len(), 2);
+    // Keep one of them personal by hand first: a remembered rule never overrides that.
+    app.set_txn_side(zooms[1], "personal").unwrap();
+    let also = app.move_txn_side(zooms[0], "business", true).unwrap();
+    assert_eq!(also, 0, "the other one was set by hand");
+    assert_eq!(app.side_rules().len(), 1);
+    // A new month's statement files Zoom as Business on import.
+    app.import_statement(
+        b"Date,Description,Amount\n11/20/2026,ZOOM.US 888-799 CA,-15.99\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    let rows = app.all_transactions("2026-01-01", "2026-12-31").unwrap();
+    let new = rows.iter().find(|t| t.day == "2026-11-20").unwrap();
+    assert_eq!(new.side, "business");
+    assert_eq!(totals(&app, Some("business")).1, 1_599 * 2);
+    assert_sides_add_up(&app);
+    // Forgetting it (back to "as its account") stops it for future lines.
+    app.move_txn_side(zooms[0], "", true).unwrap();
+    assert!(app.side_rules().is_empty());
+}
+
+#[test]
+fn a_remembered_business_merchant_in_a_business_account_changes_nothing() {
+    let app = household();
+    app.set_business_enabled(true).unwrap();
+    app.set_account_side(account_id(&app, "Biz card"), "business")
+        .unwrap();
+    let also = app
+        .move_txn_side(line_id(&app, "AWS"), "business", true)
+        .unwrap();
+    assert_eq!(also, 0);
+    assert_sides_add_up(&app);
+}
+
+#[test]
+fn suggestions_offer_business_looking_lines_and_go_away_once_answered() {
+    let mut app = household();
+    // Off: nothing is suggested.
+    assert!(app.side_suggestions().unwrap().is_empty());
+    app.set_business_enabled(true).unwrap();
+    app.set_account_side(account_id(&app, "Biz card"), "business")
+        .unwrap();
+    app.import_statement(
+        b"Date,Description,Amount\n11/15/2026,ADOBE CREATIVE CLOUD,-59.99\n11/16/2026,STAPLES 0042,-31.20\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    let staples = line_id(&app, "STAPLES");
+    app.set_category(staples, "Office supplies", false).unwrap();
+    let got = app.side_suggestions().unwrap();
+    let payees: Vec<&str> = got.iter().map(|s| s.payee.as_str()).collect();
+    assert!(payees.contains(&"ADOBE CREATIVE CLOUD"), "{payees:?}");
+    assert!(payees.contains(&"STAPLES 0042"), "{payees:?}");
+    assert!(!payees.iter().any(|p| p.contains("COSTCO")));
+    let adobe = got.iter().find(|s| s.payee.starts_with("ADOBE")).unwrap();
+    assert!(adobe.reason.contains("filed this merchant as Business"));
+    // Until answered they count as Personal.
+    let personal_before = totals(&app, Some("personal")).1;
+    assert!(personal_before >= 5_999 + 3_120);
+    app.set_txn_side(adobe.id, "business").unwrap();
+    app.set_txn_side(staples, "personal").unwrap();
+    assert!(app.side_suggestions().unwrap().is_empty());
+    assert_eq!(totals(&app, Some("personal")).1, personal_before - 5_999);
+    assert_sides_add_up(&app);
+}
+
+#[test]
+fn money_back_for_a_business_purchase_lowers_business_spending() {
+    let mut app = household();
+    app.set_business_enabled(true).unwrap();
+    app.import_statement(
+        b"Date,Description,Amount\n11/18/2026,BEST BUY 00123,-400.00\n11/22/2026,BEST BUY 00123,100.00\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    let rows = app.all_transactions("2026-01-01", "2026-12-31").unwrap();
+    let buy = rows
+        .iter()
+        .find(|t| t.payee.starts_with("BEST BUY") && t.amount_cents < 0)
+        .unwrap();
+    let back = rows
+        .iter()
+        .find(|t| t.payee.starts_with("BEST BUY") && t.amount_cents > 0)
+        .unwrap();
+    assert!(back.partial_refund);
+    app.set_txn_side(buy.id, "business").unwrap();
+    let rows = app.all_transactions("2026-01-01", "2026-12-31").unwrap();
+    assert_eq!(
+        rows.iter().find(|t| t.id == back.id).unwrap().side,
+        "business"
+    );
+    // $400 less the $100 back: $300 of business spending, and none of it on the personal side.
+    assert_eq!(totals(&app, Some("business")).1, 30_000);
+    assert_sides_add_up(&app);
+}

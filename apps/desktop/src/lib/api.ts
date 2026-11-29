@@ -219,9 +219,24 @@ export async function setBusinessEnabled(on: boolean, invoke?: Invoke): Promise<
 export async function setAccountSide(accountId: number, side: Side, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("set_account_side", { accountId, side });
 }
-/** Put a line on a side by hand; "" makes it follow its account again. */
-export async function setTxnSide(id: number, side: Side | "", invoke?: Invoke): Promise<void> {
-  await (await resolve(invoke))("set_txn_side", { id, side });
+/**
+ * Put a line on a side by hand; "" makes it follow its account again. With `remember`, the
+ * merchant goes on that side from now on; returns how many of its other lines moved too.
+ */
+export async function setTxnSide(id: number, side: Side | "", remember = false, invoke?: Invoke): Promise<number> {
+  return Number((await (await resolve(invoke))("set_txn_side", { id, side, remember })) ?? 0);
+}
+export interface SideSuggestion {
+  id: number;
+  day: string;
+  payee: string;
+  amountCents: number;
+  account: string;
+  reason: string;
+}
+/** Lines that look like business but count as Personal until you answer. */
+export async function sideSuggestions(invoke?: Invoke): Promise<SideSuggestion[]> {
+  return ((await (await resolve(invoke))("side_suggestions")) ?? []) as SideSuggestion[];
 }
 
 export interface LicenseStatus {

@@ -89,12 +89,12 @@ describe("Transactions personal and business sides", () => {
     const pick = (await screen.findByLabelText("Side for Corner Cafe on 2026-10-06")) as HTMLSelectElement;
     expect(pick.value).toBe("");
     await fireEvent.change(pick, { target: { value: "business" } });
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("set_txn_side", { id: 7, side: "business" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("set_txn_side", { id: 7, side: "business", remember: true }));
     await fireEvent.change(screen.getByLabelText("Side for Corner Cafe on 2026-10-06"), { target: { value: "" } });
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("set_txn_side", { id: 7, side: "" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("set_txn_side", { id: 7, side: "", remember: false }));
     await fireEvent.click(screen.getByLabelText("Select Adobe on 2026-10-06"));
     await fireEvent.click(screen.getByText("Move to Personal"));
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("set_txn_side", { id: 9, side: "personal" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("set_txn_side", { id: 9, side: "personal", remember: false }));
     expect((await screen.findByRole("status")).textContent).toMatch(/Moved 1 line to Personal/);
   });
 });

@@ -309,6 +309,7 @@ impl App {
             report.reconciled += self.db.reconcile_bank(acct).map_err(|e| e.to_string())?;
         }
         self.mark_transfers()?;
+        self.apply_side_rules()?;
         self.mark_refunds()?;
         // Only move the saved position once everything above is stored.
         items[at].cursor = changes.cursor;

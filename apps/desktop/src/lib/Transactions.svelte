@@ -2,6 +2,7 @@
   import { localToday } from "./localDate";
   import { businessEnabled, categoryChoices, exportBackup, exportTransactions, exportTransactionsXlsx, listTransactions, restoreBackup, setCategory, setNoteTags, setSplits, setTxnSide, type Invoke, type Side, type SideFilter, type TxnRow } from "./api";
   import CategorySuggest from "./CategorySuggest.svelte";
+  import SideSuggest from "./SideSuggest.svelte";
   import { formatCents } from "./money";
   import { splitLeftCents, splitToParts, type SplitDraft } from "./splitMath";
   import { filterBySide, filterTxns, groupByCategory, sumTxns } from "./txnFilter";
@@ -157,7 +158,8 @@
     note = "";
     error = "";
     try {
-      await setTxnSide(row.id, value, invoke);
+      const also = await setTxnSide(row.id, value, remember && value !== "", invoke);
+      if (value) note = `Moved to ${value === "business" ? "Business" : "Personal"}${also > 0 ? `, and ${also} more from the same merchant` : ""}.`;
       await load();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -169,7 +171,7 @@
     error = "";
     try {
       const ids = [...selected];
-      for (const id of ids) await setTxnSide(id, side, invoke);
+      for (const id of ids) await setTxnSide(id, side, false, invoke);
       note = `Moved ${ids.length} ${ids.length === 1 ? "line" : "lines"} to ${side === "business" ? "Business" : "Personal"}.`;
       selected = new Set();
       lastIdx = null;
@@ -256,6 +258,7 @@
 </div>
 
 {#if onlyTodo && rows.length > 0}<CategorySuggest {invoke} ondone={load} />{/if}
+{#if business}<SideSuggest {invoke} ondone={load} />{/if}
 
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 {#if note}<p role="status">{note}</p>{/if}
