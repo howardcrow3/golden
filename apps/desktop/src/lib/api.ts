@@ -521,7 +521,7 @@ export interface TxnRow {
   account: string;
   note: string;
   tags: string[];
-  splits: { category: string; cents: number }[];
+  splits: { category: string; cents: number; side?: string }[];
   /** A purchase and its full refund are paired and both left out of spending and income. */
   refunded?: boolean;
   partialRefund?: boolean;
@@ -550,8 +550,12 @@ export async function setCategory(id: number, category: string, remember: boolea
 export async function setNoteTags(id: number, note: string, tags: string, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("set_note_tags", { id, note, tags });
 }
-export async function setSplits(id: number, parts: { category: string; cents: number }[], invoke?: Invoke): Promise<void> {
+export async function setSplits(id: number, parts: { category: string; cents: number; side?: string }[], invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("set_splits", { id, parts });
+}
+/** As setSplits; with `remember`, the merchant's new lines are split the same way (by share). Returns how many other lines were split. */
+export async function saveSplit(id: number, parts: { category: string; cents: number; side?: string }[], remember: boolean, invoke?: Invoke): Promise<number> {
+  return Number((await (await resolve(invoke))("set_splits", { id, parts, remember })) ?? 0);
 }
 export async function exportTransactions(from: string, to: string, invoke?: Invoke): Promise<string> {
   return (await (await resolve(invoke))("export_transactions", { from, to })) as string;

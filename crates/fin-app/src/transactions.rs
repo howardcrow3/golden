@@ -40,6 +40,9 @@ pub struct SplitPart {
     pub category: String,
     /// Same sign as the transaction.
     pub cents: i64,
+    /// "personal" or "business" for this part; empty or missing follows the line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<String>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -102,11 +105,14 @@ impl App {
                 ));
             }
         }
-        let list: Vec<(String, i64)> = parts
-            .into_iter()
-            .map(|p| (p.category.trim().to_string(), p.cents))
-            .collect();
-        self.db.set_splits(id, &list).map_err(|e| e.to_string())
+        let mut list: Vec<(String, i64, Option<fin_db::sides::Side>)> = vec![];
+        for p in parts {
+            let side = crate::business::side_filter(p.side.as_deref())?;
+            list.push((p.category.trim().to_string(), p.cents, side));
+        }
+        self.db
+            .set_sided_splits(id, &list)
+            .map_err(|e| e.to_string())
     }
 
     pub(crate) fn load_saved_rules(&mut self) {
@@ -146,7 +152,7 @@ impl App {
             .into_iter()
             .map(|(id, n, _, _)| (id.0, n))
             .collect();
-        let all_splits = self.db.all_splits().map_err(|e| e.to_string())?;
+        let all_splits = self.db.all_sided_splits().map_err(|e| e.to_string())?;
         let extras = self.db.txn_extras().map_err(|e| e.to_string())?;
         let netted: std::collections::HashSet<i64> = self
             .db
@@ -195,9 +201,10 @@ impl App {
                         .get(&t.id)
                         .map(|v| {
                             v.iter()
-                                .map(|(c, n)| SplitPart {
+                                .map(|(c, n, side)| SplitPart {
                                     category: c.clone(),
                                     cents: *n,
+                                    side: side.map(|s| s.as_str().to_string()),
                                 })
                                 .collect()
                         })

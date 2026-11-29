@@ -209,10 +209,12 @@ fn restore_brings_back_notes_tags_and_splits() {
         SplitPart {
             category: "Legal".into(),
             cents: -800,
+            side: None,
         },
         SplitPart {
             category: "Postage".into(),
             cents: -250,
+            side: None,
         },
     ];
     src.set_splits(id, parts.clone()).unwrap();
@@ -317,4 +319,30 @@ fn restore_brings_back_business_sides() {
     // Restoring again changes nothing.
     fresh.restore_backup(&text).unwrap();
     assert_eq!(sides(&fresh), sides(&src));
+}
+
+#[test]
+fn restore_keeps_the_side_of_each_split_part() {
+    let mut src = loaded();
+    let id = smith(&src).id;
+    src.set_splits(
+        id,
+        vec![
+            fin_app::transactions::SplitPart {
+                category: "Legal".into(),
+                cents: -800,
+                side: Some("business".into()),
+            },
+            fin_app::transactions::SplitPart {
+                category: "Postage".into(),
+                cents: -250,
+                side: None,
+            },
+        ],
+    )
+    .unwrap();
+    let mut fresh = blank();
+    fresh.restore_backup(&src.backup_json().unwrap()).unwrap();
+    assert_eq!(smith(&fresh).splits, smith(&src).splits);
+    assert_eq!(smith(&fresh).splits[0].side.as_deref(), Some("business"));
 }

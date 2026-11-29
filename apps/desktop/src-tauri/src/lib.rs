@@ -134,8 +134,13 @@ fn set_note_tags(state: Shared, id: i64, note: String, tags: String) -> Result<(
 }
 
 #[tauri::command]
-fn set_splits(state: Shared, id: i64, parts: Vec<fin_app::transactions::SplitPart>) -> Result<(), String> {
-    lock(&state)?.set_splits(id, parts)
+fn set_splits(
+    state: Shared,
+    id: i64,
+    parts: Vec<fin_app::transactions::SplitPart>,
+    remember: Option<bool>,
+) -> Result<usize, String> {
+    lock(&state)?.save_split(id, parts, remember.unwrap_or(false))
 }
 
 /// Write a CSV of the transactions between two dates into the Exports folder and return its path.

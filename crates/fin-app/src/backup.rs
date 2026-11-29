@@ -10,10 +10,11 @@ use std::path::{Path, PathBuf};
 
 /// Everything the person entered. Left out: the licence and trial, bank sign-in tokens, and
 /// things that belong to one computer (folder paths, the local model, files already imported).
-const INCLUDED_SETTINGS: [&str; 15] = [
+const INCLUDED_SETTINGS: [&str; 16] = [
     "household",
     "business_enabled",
     "side_rules",
+    "split_rules",
     "budgets",
     "user_rules",
     "goals",
@@ -50,7 +51,7 @@ impl App {
             .map_err(|e| e.to_string())?;
         txns.sort_by(|a, b| a.day.cmp(&b.day).then(a.id.cmp(&b.id)));
         let extras = self.db.txn_extras().map_err(|e| e.to_string())?;
-        let splits = self.db.all_splits().map_err(|e| e.to_string())?;
+        let splits = self.db.all_sided_splits().map_err(|e| e.to_string())?;
         let sides = self.db.txn_sides().map_err(|e| e.to_string())?;
         let transactions: Vec<Value> = txns
             .into_iter()
@@ -73,7 +74,10 @@ impl App {
                 if let Some(parts) = splits.get(&t.id) {
                     row["splits"] = parts
                         .iter()
-                        .map(|(c, n)| json!({"category": c, "cents": n}))
+                        .map(|(c, n, side)| match side {
+                            Some(s) => json!({"category": c, "cents": n, "side": s.as_str()}),
+                            None => json!({"category": c, "cents": n}),
+                        })
                         .collect();
                 }
                 row
@@ -256,11 +260,17 @@ impl App {
             *n += 1;
             let note = t["note"].as_str().unwrap_or_default();
             let tags = t["tags"].as_str().unwrap_or_default();
-            let parts: Vec<(String, i64)> = t["splits"]
+            let parts: Vec<(String, i64, Option<Side>)> = t["splits"]
                 .as_array()
                 .into_iter()
                 .flatten()
-                .filter_map(|p| Some((p["category"].as_str()?.to_string(), p["cents"].as_i64()?)))
+                .filter_map(|p| {
+                    Some((
+                        p["category"].as_str()?.to_string(),
+                        p["cents"].as_i64()?,
+                        p["side"].as_str().and_then(|s| Side::parse(s).ok()),
+                    ))
+                })
                 .collect();
             let side = t["side"].as_str().and_then(|s| Side::parse(s).ok());
             if note.is_empty() && tags.is_empty() && parts.is_empty() && side.is_none() {
@@ -276,10 +286,12 @@ impl App {
                     .map_err(|e| e.to_string())?;
             }
             let adds_up = parts.len() >= 2
-                && parts.iter().map(|(_, c)| *c).sum::<i64>() == row.amount.cents()
-                && parts.iter().all(|(c, _)| !c.trim().is_empty());
+                && parts.iter().map(|(_, c, _)| *c).sum::<i64>() == row.amount.cents()
+                && parts.iter().all(|(c, _, _)| !c.trim().is_empty());
             if adds_up && !have_splits.contains_key(&id) {
-                self.db.set_splits(id, &parts).map_err(|e| e.to_string())?;
+                self.db
+                    .set_sided_splits(id, &parts)
+                    .map_err(|e| e.to_string())?;
             }
             if side.is_some() && !have_sides.contains_key(&id) {
                 self.db.set_txn_side(id, side).map_err(|e| e.to_string())?;

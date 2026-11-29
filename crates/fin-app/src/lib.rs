@@ -41,6 +41,7 @@ pub mod report;
 pub mod retire_when;
 pub mod scenarios;
 pub mod setup;
+pub mod split_rules;
 pub mod ssa;
 pub mod subscriptions;
 pub mod suggest;
@@ -297,6 +298,7 @@ impl App {
         self.db.reconcile_bank(acct).map_err(|e| e.to_string())?;
         self.mark_transfers()?;
         self.apply_side_rules()?;
+        self.apply_split_rules()?;
         self.mark_refunds()?;
         let printed = fin_ingest::statement_balance(bytes);
         let balance_after = self

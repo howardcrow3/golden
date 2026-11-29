@@ -50,7 +50,7 @@ pub struct SideSuggestion {
 
 /// A line's merchant key is the remembered stem, or starts with it as whole words: "zoom.us"
 /// covers "zoom.us ca".
-fn same_merchant(key: &str, stem: &str) -> bool {
+pub(crate) fn same_merchant(key: &str, stem: &str) -> bool {
     !stem.is_empty()
         && (key == stem
             || key
@@ -68,10 +68,10 @@ fn rule_for<'a>(rules: &'a BTreeMap<String, String>, payee: &str) -> Option<&'a 
         .map(|(_, side)| side)
 }
 
-fn far_past() -> NaiveDate {
+pub(crate) fn far_past() -> NaiveDate {
     NaiveDate::from_ymd_opt(1900, 1, 1).expect("valid date")
 }
-fn far_future() -> NaiveDate {
+pub(crate) fn far_future() -> NaiveDate {
     NaiveDate::from_ymd_opt(2200, 1, 1).expect("valid date")
 }
 

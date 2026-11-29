@@ -254,10 +254,12 @@ fn spending_by_category_always_adds_up_to_the_month_total() {
             fin_app::transactions::SplitPart {
                 category: "Groceries".into(),
                 cents: -20_000,
+                side: None,
             },
             fin_app::transactions::SplitPart {
                 category: "Household".into(),
                 cents: -10_000,
+                side: None,
             },
         ],
     )
