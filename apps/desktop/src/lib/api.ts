@@ -155,7 +155,12 @@ export interface AccountRow {
   openingCents: number;
   /** CSV files print charges as positive amounts: null detects it per file. */
   amountsReversed: boolean | null;
+  /** The side its lines count on unless moved by hand. */
+  side: Side;
 }
+export type Side = "personal" | "business";
+/** A side, or "all" for the whole household. */
+export type SideFilter = Side | "all";
 export interface PeriodRow {
   period: string;
   incomeCents: number;
@@ -197,6 +202,26 @@ export async function cashFlow(from: string, to: string, grain: string, invoke?:
 }
 export async function categories(day: string, grain: string, income: boolean, invoke?: Invoke): Promise<CategoryRow[]> {
   return (await (await resolve(invoke))("categories", { day, grain, income })) as CategoryRow[];
+}
+/** Cash flow for one side; with the business switch off every side shows the whole household. */
+export async function sideCashFlow(from: string, to: string, grain: string, side: SideFilter, invoke?: Invoke): Promise<PeriodRow[]> {
+  return (await (await resolve(invoke))("cash_flow", { from, to, grain, side })) as PeriodRow[];
+}
+export async function sideCategories(day: string, grain: string, income: boolean, side: SideFilter, invoke?: Invoke): Promise<CategoryRow[]> {
+  return (await (await resolve(invoke))("categories", { day, grain, income, side })) as CategoryRow[];
+}
+export async function businessEnabled(invoke?: Invoke): Promise<boolean> {
+  return Boolean(await (await resolve(invoke))("business_enabled"));
+}
+export async function setBusinessEnabled(on: boolean, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_business_enabled", { on });
+}
+export async function setAccountSide(accountId: number, side: Side, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_account_side", { accountId, side });
+}
+/** Put a line on a side by hand; "" makes it follow its account again. */
+export async function setTxnSide(id: number, side: Side | "", invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_txn_side", { id, side });
 }
 
 export interface LicenseStatus {

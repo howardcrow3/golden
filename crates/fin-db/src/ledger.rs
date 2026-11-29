@@ -1,3 +1,4 @@
+use crate::sides::{Side, PART_SIDE, TXN_SIDE};
 use crate::{Db, DbError, Result};
 use chrono::NaiveDate;
 use fin_core::{Grain, Money, PeriodKey};
@@ -636,6 +637,17 @@ impl Db {
     /// Income, spending and net per period of `grain` for periods overlapping [from, to].
     /// Periods with no activity are returned as zeros so charts have no gaps.
     pub fn totals(&self, from: NaiveDate, to: NaiveDate, grain: Grain) -> Result<Vec<PeriodTotal>> {
+        self.side_totals(from, to, grain, None)
+    }
+
+    /// As `totals`, counting only lines (and split parts) on `side`; `None` counts everything.
+    pub fn side_totals(
+        &self,
+        from: NaiveDate,
+        to: NaiveDate,
+        grain: Grain,
+        side: Option<Side>,
+    ) -> Result<Vec<PeriodTotal>> {
         let col = grain_col(grain);
         // A split line counts by its parts, as in `category_totals`: Transfer parts are money
         // moved between your own accounts and count for nothing, the rest count.
@@ -645,10 +657,12 @@ impl Db {
                SELECT t.id AS id, t.{col} AS k, t.cents AS cents, t.refund AS refund FROM txn t
                 WHERE t.day BETWEEN ?1 AND ?2 AND {NOT_TRANSFER}
                   AND NOT EXISTS (SELECT 1 FROM split s WHERE s.txn_id=t.id)
+                  AND (?3 IS NULL OR {TXN_SIDE} = ?3)
                UNION ALL
                SELECT t.id, t.{col}, s.cents, t.refund FROM split s JOIN txn t ON t.id=s.txn_id
                 JOIN category c ON c.id=s.category_id
                 WHERE t.day BETWEEN ?1 AND ?2 AND t.netted = 0 AND c.name <> 'Transfer'
+                  AND (?3 IS NULL OR {PART_SIDE} = ?3)
              ) GROUP BY k"
         );
         let mut st = self.conn.prepare(&sql)?;
@@ -656,14 +670,17 @@ impl Db {
         let first = PeriodKey::containing(grain, from);
         let last = PeriodKey::containing(grain, to);
         // Query whole periods so partial first/last periods are complete.
-        let rows = st.query_map(params![first.start, last.end()], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, i64>(1)?,
-                r.get::<_, i64>(2)?,
-                r.get::<_, i64>(3)?,
-            ))
-        })?;
+        let rows = st.query_map(
+            params![first.start, last.end(), side.map(Side::as_str)],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                ))
+            },
+        )?;
         for r in rows {
             let (k, inc, sp, n) = r?;
             found.insert(k, (inc, sp, n));
@@ -690,6 +707,16 @@ impl Db {
         period: PeriodKey,
         metric: Metric,
     ) -> Result<Vec<(String, Money)>> {
+        self.side_category_totals(period, metric, None)
+    }
+
+    /// As `category_totals`, counting only lines (and split parts) on `side`.
+    pub fn side_category_totals(
+        &self,
+        period: PeriodKey,
+        metric: Metric,
+        side: Option<Side>,
+    ) -> Result<Vec<(String, Money)>> {
         let col = grain_col(period.grain);
         // A partial refund counts against spending in its category, never as income.
         let (cmp, sign) = match metric {
@@ -700,13 +727,15 @@ impl Db {
             "SELECT name, sum(cents) FROM (
                SELECT coalesce(c.name,'Uncategorized') AS name, t.cents AS cents FROM txn t LEFT JOIN category c ON c.id=t.category_id
                 WHERE t.{col}=?1 AND {cmp} AND t.netted=0 AND NOT EXISTS (SELECT 1 FROM split s WHERE s.txn_id=t.id)
+                  AND (?2 IS NULL OR {TXN_SIDE} = ?2)
                UNION ALL
                SELECT c.name, s.cents FROM split s JOIN txn t ON t.id=s.txn_id JOIN category c ON c.id=s.category_id
                 WHERE t.{col}=?1 AND {cmp} AND t.netted=0
+                  AND (?2 IS NULL OR {PART_SIDE} = ?2)
              ) WHERE name <> 'Transfer' GROUP BY 1 ORDER BY sum(cents) * {sign} DESC, 1"
         );
         let mut st = self.conn.prepare(&sql)?;
-        let rows = st.query_map([period.to_string()], |r| {
+        let rows = st.query_map(params![period.to_string(), side.map(Side::as_str)], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
         })?;
         let mut out = vec![];

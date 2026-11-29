@@ -12,8 +12,8 @@ const sheet = {
 };
 
 const accountsRows = [
-  { id: 1, name: "Checking", kind: "checking", balanceCents: 200000, openingCents: 0, amountsReversed: null },
-  { id: 2, name: "Visa", kind: "credit", balanceCents: -30000, openingCents: 0, amountsReversed: null },
+  { id: 1, name: "Checking", kind: "checking", balanceCents: 200000, openingCents: 0, amountsReversed: null, side: "personal" },
+  { id: 2, name: "Visa", kind: "credit", balanceCents: -30000, openingCents: 0, amountsReversed: null, side: "personal" },
 ];
 
 const history = [

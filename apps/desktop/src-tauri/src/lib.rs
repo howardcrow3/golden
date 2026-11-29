@@ -643,8 +643,34 @@ fn accounts(state: Shared) -> Result<Vec<AccountRow>, String> {
 }
 
 #[tauri::command]
-fn cash_flow(state: Shared, from: String, to: String, grain: String) -> Result<Vec<PeriodRow>, String> {
-    lock(&state)?.cash_flow_str(&from, &to, &grain)
+fn cash_flow(
+    state: Shared,
+    from: String,
+    to: String,
+    grain: String,
+    side: Option<String>,
+) -> Result<Vec<PeriodRow>, String> {
+    lock(&state)?.side_cash_flow_str(&from, &to, &grain, side.as_deref())
+}
+
+#[tauri::command]
+fn business_enabled(state: Shared) -> Result<bool, String> {
+    Ok(lock(&state)?.business_enabled())
+}
+
+#[tauri::command]
+fn set_business_enabled(state: Shared, on: bool) -> Result<(), String> {
+    lock(&state)?.set_business_enabled(on)
+}
+
+#[tauri::command]
+fn set_account_side(state: Shared, account_id: i64, side: String) -> Result<(), String> {
+    lock(&state)?.set_account_side(account_id, &side)
+}
+
+#[tauri::command]
+fn set_txn_side(state: Shared, id: i64, side: String) -> Result<(), String> {
+    lock(&state)?.set_txn_side(id, &side)
 }
 
 #[tauri::command]
@@ -1054,8 +1080,14 @@ fn forecast(state: Shared, months: u32) -> Result<fin_app::forecast::Forecast, S
 }
 
 #[tauri::command]
-fn categories(state: Shared, day: String, grain: String, income: bool) -> Result<Vec<CategoryRow>, String> {
-    lock(&state)?.categories_str(&day, &grain, income)
+fn categories(
+    state: Shared,
+    day: String,
+    grain: String,
+    income: bool,
+    side: Option<String>,
+) -> Result<Vec<CategoryRow>, String> {
+    lock(&state)?.side_categories_str(&day, &grain, income, side.as_deref())
 }
 
 use fin_plan::estimate::{estimate, TaxEstimate, TaxRequest};
@@ -1315,6 +1347,10 @@ pub fn run() {
             activate_license,
             accounts,
             cash_flow,
+            business_enabled,
+            set_business_enabled,
+            set_account_side,
+            set_txn_side,
             categories,
             client_log,
             log_folder,
