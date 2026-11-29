@@ -336,3 +336,91 @@ fn money_back_for_a_business_purchase_lowers_business_spending() {
     assert_eq!(totals(&app, Some("business")).1, 30_000);
     assert_sides_add_up(&app);
 }
+
+fn part(c: &str, cents: i64, side: Option<&str>) -> fin_app::transactions::SplitPart {
+    fin_app::transactions::SplitPart {
+        category: c.into(),
+        cents,
+        side: side.map(String::from),
+    }
+}
+
+#[test]
+fn a_split_part_can_sit_on_its_own_side() {
+    let mut app = household();
+    app.set_business_enabled(true).unwrap();
+    let costco = line_id(&app, "COSTCO");
+    // $210 at Costco: $160 of groceries and $50 of office supplies for the business.
+    app.set_splits(
+        costco,
+        vec![
+            part("Groceries", -16_000, None),
+            part("Office supplies", -5_000, Some("business")),
+        ],
+    )
+    .unwrap();
+    assert_eq!(totals(&app, Some("business")).1, 5_000);
+    assert_sides_add_up(&app);
+    let row = app
+        .all_transactions("2026-01-01", "2026-12-31")
+        .unwrap()
+        .into_iter()
+        .find(|t| t.id == costco)
+        .unwrap();
+    assert_eq!(row.splits[1].side.as_deref(), Some("business"));
+    assert_eq!(row.splits[0].side, None);
+    // A bad side is refused.
+    assert!(app
+        .set_splits(
+            costco,
+            vec![part("A", -10_000, Some("hobby")), part("B", -11_000, None)]
+        )
+        .is_err());
+}
+
+#[test]
+fn a_remembered_percentage_split_splits_every_new_phone_bill() {
+    let mut app = household();
+    app.set_business_enabled(true).unwrap();
+    app.import_statement(
+        b"Date,Description,Amount\n11/08/2026,VERIZON WIRELESS,-89.99\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    let phone = line_id(&app, "VERIZON");
+    let also = app
+        .save_split(
+            phone,
+            vec![
+                part("Phone", -5_399, Some("business")),
+                part("Phone", -3_600, None),
+            ],
+            true,
+        )
+        .unwrap();
+    assert_eq!(also, 0);
+    assert_eq!(app.split_rules().len(), 1);
+    // December's bill is a different amount; it is split 60/40 on import, to the cent.
+    app.import_statement(
+        b"Date,Description,Amount\n11/27/2026,VERIZON WIRELESS,-91.37\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    let next = app
+        .all_transactions("2026-01-01", "2026-12-31")
+        .unwrap()
+        .into_iter()
+        .find(|t| t.day == "2026-11-27")
+        .unwrap();
+    assert_eq!(next.splits.len(), 2);
+    assert_eq!(next.splits.iter().map(|p| p.cents).sum::<i64>(), -9_137);
+    assert_eq!(next.splits[0].cents, -5_482);
+    assert_eq!(next.splits[0].side.as_deref(), Some("business"));
+    assert_eq!(totals(&app, Some("business")).1, 5_399 + 5_482);
+    assert_sides_add_up(&app);
+    // Removing the split with remember forgets it.
+    app.save_split(phone, vec![], true).unwrap();
+    assert!(app.split_rules().is_empty());
+}

@@ -61,6 +61,7 @@ fn part(c: &str, cents: i64) -> SplitPart {
     SplitPart {
         category: c.into(),
         cents,
+        side: None,
     }
 }
 

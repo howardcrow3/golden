@@ -1,6 +1,6 @@
 <script lang="ts">
   import { localToday } from "./localDate";
-  import { businessEnabled, categoryChoices, exportBackup, exportTransactions, exportTransactionsXlsx, listTransactions, restoreBackup, setCategory, setNoteTags, setSplits, setTxnSide, type Invoke, type Side, type SideFilter, type TxnRow } from "./api";
+  import { businessEnabled, categoryChoices, exportBackup, exportTransactions, exportTransactionsXlsx, listTransactions, restoreBackup, saveSplit, setCategory, setNoteTags, setSplits, setTxnSide, type Invoke, type Side, type SideFilter, type TxnRow } from "./api";
   import CategorySuggest from "./CategorySuggest.svelte";
   import SideSuggest from "./SideSuggest.svelte";
   import { formatCents } from "./money";
@@ -185,22 +185,25 @@
   let splitting = $state<number | null>(null);
   let drafts = $state<SplitDraft[]>([]);
   let splitError = $state("");
+  let rememberSplit = $state(false);
   function openSplit(r: TxnRow) {
     splitting = r.id;
     splitError = "";
     drafts = r.splits.length
-      ? r.splits.map((p) => ({ category: p.category, amount: (Math.abs(p.cents) / 100).toFixed(2) }))
-      : [{ category: r.category ?? "", amount: (Math.abs(r.amountCents) / 100).toFixed(2) }, { category: "", amount: "" }];
+      ? r.splits.map((p) => ({ category: p.category, amount: (Math.abs(p.cents) / 100).toFixed(2), side: p.side ?? "" }))
+      : [{ category: r.category ?? "", amount: (Math.abs(r.amountCents) / 100).toFixed(2), side: "" }, { category: "", amount: "", side: "" }];
   }
-  async function saveSplit(r: TxnRow) {
+  async function saveSplitFor(r: TxnRow) {
     const res = splitToParts(r.amountCents, drafts);
     if (!res.ok) {
       splitError = res.error;
       return;
     }
     try {
-      await setSplits(r.id, res.parts, invoke);
+      const also = rememberSplit ? await saveSplit(r.id, res.parts, true, invoke) : (await setSplits(r.id, res.parts, invoke), 0);
+      if (rememberSplit) note = `Saved. New lines from ${r.payee} will be split the same way${also > 0 ? `, and ${also} more were split now` : ""}.`;
       splitting = null;
+      rememberSplit = false;
       await load();
     } catch (e) {
       splitError = e instanceof Error ? e.message : String(e);
@@ -343,12 +346,20 @@
                 <div class="part">
                   <input list="categories" bind:value={p.category} placeholder="Category" aria-label={`Part ${i + 1} category`} />
                   <input bind:value={p.amount} placeholder="0.00" inputmode="decimal" aria-label={`Part ${i + 1} amount`} />
+                  {#if business}
+                    <select bind:value={p.side} aria-label={`Part ${i + 1} side`}>
+                      <option value="">As the line</option>
+                      <option value="personal">Personal</option>
+                      <option value="business">Business</option>
+                    </select>
+                  {/if}
                 </div>
               {/each}
               <div class="part">
-                <button type="button" onclick={() => (drafts = [...drafts, { category: "", amount: "" }])}>Add a part</button>
+                <button type="button" onclick={() => (drafts = [...drafts, { category: "", amount: "", side: "" }])}>Add a part</button>
                 <span class="muted" data-testid="split-left">{formatCents(splitLeftCents(r.amountCents, drafts))} left</span>
-                <button type="button" onclick={() => saveSplit(r)}>Save split</button>
+                <label class="check"><input type="checkbox" bind:checked={rememberSplit} /> Split {r.payee} this way from now on</label>
+                <button type="button" onclick={() => saveSplitFor(r)}>Save split</button>
                 {#if (r.splits ?? []).length}<button type="button" onclick={() => clearSplit(r)}>Remove split</button>{/if}
                 <button type="button" onclick={() => (splitting = null)}>Cancel</button>
               </div>

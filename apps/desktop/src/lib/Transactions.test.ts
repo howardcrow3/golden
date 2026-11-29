@@ -98,3 +98,41 @@ describe("Transactions personal and business sides", () => {
     expect((await screen.findByRole("status")).textContent).toMatch(/Moved 1 line to Personal/);
   });
 });
+
+describe("Transactions split sides", () => {
+  const phone = { ...row, id: 11, payee: "VERIZON WIRELESS", amountCents: -8999, category: "Phone", side: "personal", sideByHand: false };
+  function on() {
+    return vi.fn(async (cmd: string) =>
+      cmd === "transactions" ? [phone] : cmd === "category_choices" ? ["Phone"] : cmd === "business_enabled" ? true : cmd === "set_splits" ? 0 : undefined,
+    );
+  }
+
+  it("puts a part on the business side and remembers the split for the merchant", async () => {
+    const invoke = on();
+    render(Transactions, { invoke });
+    await screen.findByText("VERIZON WIRELESS");
+    await waitFor(() => expect(screen.getByLabelText("Side for VERIZON WIRELESS on 2026-10-06")).toBeTruthy());
+    await fireEvent.click(screen.getByLabelText("Split VERIZON WIRELESS on 2026-10-06"));
+    await fireEvent.input(screen.getByLabelText("Part 1 amount"), { target: { value: "53.99" } });
+    await fireEvent.change(screen.getByLabelText("Part 1 side"), { target: { value: "business" } });
+    await fireEvent.input(screen.getByLabelText("Part 2 category"), { target: { value: "Phone" } });
+    await fireEvent.input(screen.getByLabelText("Part 2 amount"), { target: { value: "36.00" } });
+    await fireEvent.click(screen.getByLabelText("Split VERIZON WIRELESS this way from now on"));
+    await fireEvent.click(screen.getByText("Save split"));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("set_splits", {
+        id: 11,
+        parts: [{ category: "Phone", cents: -5399, side: "business" }, { category: "Phone", cents: -3600 }],
+        remember: true,
+      }),
+    );
+    expect((await screen.findByRole("status")).textContent).toMatch(/split the same way/);
+  });
+
+  it("has no side picker on parts while the switch is off", async () => {
+    render(Transactions, { invoke: mock([row]) });
+    await fireEvent.click(await screen.findByLabelText("Split Corner Cafe on 2026-10-06"));
+    await screen.findByTestId("split-editor");
+    expect(screen.queryByLabelText("Part 1 side")).toBeNull();
+  });
+});

@@ -310,6 +310,7 @@ impl App {
         }
         self.mark_transfers()?;
         self.apply_side_rules()?;
+        self.apply_split_rules()?;
         self.mark_refunds()?;
         // Only move the saved position once everything above is stored.
         items[at].cursor = changes.cursor;

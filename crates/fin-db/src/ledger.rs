@@ -464,18 +464,55 @@ impl Db {
 
     /// Replace the split of a transaction. An empty list removes the split.
     pub fn set_splits(&self, txn_id: i64, parts: &[(String, i64)]) -> Result<()> {
+        let sided: Vec<(String, i64, Option<Side>)> =
+            parts.iter().map(|(c, n)| (c.clone(), *n, None)).collect();
+        self.set_sided_splits(txn_id, &sided)
+    }
+
+    /// As `set_splits`, each part with its own side (`None` follows the line).
+    pub fn set_sided_splits(
+        &self,
+        txn_id: i64,
+        parts: &[(String, i64, Option<Side>)],
+    ) -> Result<()> {
         // All or nothing: a failure part-way must not leave a half-written split.
         let tx = self.conn.unchecked_transaction()?;
         tx.execute("DELETE FROM split WHERE txn_id=?1", [txn_id])?;
-        for (cat, cents) in parts {
+        for (cat, cents, side) in parts {
             let cid = self.category_id(cat.trim())?;
             tx.execute(
-                "INSERT INTO split(txn_id, category_id, cents) VALUES (?1,?2,?3)",
-                params![txn_id, cid, cents],
+                "INSERT INTO split(txn_id, category_id, cents, side) VALUES (?1,?2,?3,?4)",
+                params![txn_id, cid, cents, side.map(Side::as_str)],
             )?;
         }
         tx.commit()?;
         Ok(())
+    }
+
+    /// Every split part with its own side (if any) by transaction id, in the order saved.
+    #[allow(clippy::type_complexity)]
+    pub fn all_sided_splits(
+        &self,
+    ) -> Result<std::collections::HashMap<i64, Vec<(String, i64, Option<Side>)>>> {
+        let mut st = self.conn.prepare(
+            "SELECT s.txn_id, c.name, s.cents, s.side FROM split s JOIN category c ON c.id=s.category_id ORDER BY s.id",
+        )?;
+        let rows = st.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, Option<String>>(3)?,
+            ))
+        })?;
+        let mut out: std::collections::HashMap<i64, Vec<(String, i64, Option<Side>)>> =
+            Default::default();
+        for r in rows {
+            let (id, n, c, side) = r?;
+            let side = side.map(|s| Side::parse(&s)).transpose()?;
+            out.entry(id).or_default().push((n, c, side));
+        }
+        Ok(out)
     }
 
     /// Every split part by transaction id, in the order saved.
