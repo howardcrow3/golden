@@ -80,6 +80,7 @@ impl App {
             .map_err(|e| e.to_string())?
             .into_iter()
             .collect();
+        let hand_sides = self.db.txn_sides().map_err(|e| e.to_string())?;
         let mut left: std::collections::HashMap<i64, i64> = Default::default();
         let mut refunds: Vec<&fin_db::ledger::Txn> = txns
             .iter()
@@ -112,6 +113,14 @@ impl App {
                 .max_by_key(|p| (p.day, p.id));
             let Some(p) = hit else { continue };
             *left.entry(p.id).or_insert(-p.amount.cents()) -= refund.amount.cents();
+            // Money back counts on the side of the purchase it returns, so a returned business
+            // purchase lowers business spending, not personal spending.
+            let side = hand_sides.get(&p.id).copied();
+            if hand_sides.get(&refund.id).copied() != side {
+                self.db
+                    .set_txn_side(refund.id, side)
+                    .map_err(|e| e.to_string())?;
+            }
             if !already.contains(&refund.id) {
                 partial.push(refund.id);
                 // File it with the purchase so the category's spending goes down.

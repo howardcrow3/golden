@@ -669,8 +669,13 @@ fn set_account_side(state: Shared, account_id: i64, side: String) -> Result<(), 
 }
 
 #[tauri::command]
-fn set_txn_side(state: Shared, id: i64, side: String) -> Result<(), String> {
-    lock(&state)?.set_txn_side(id, &side)
+fn set_txn_side(state: Shared, id: i64, side: String, remember: Option<bool>) -> Result<usize, String> {
+    lock(&state)?.move_txn_side(id, &side, remember.unwrap_or(false))
+}
+
+#[tauri::command]
+fn side_suggestions(state: Shared) -> Result<Vec<fin_app::business::SideSuggestion>, String> {
+    lock(&state)?.side_suggestions()
 }
 
 #[tauri::command]
@@ -1351,6 +1356,7 @@ pub fn run() {
             set_business_enabled,
             set_account_side,
             set_txn_side,
+            side_suggestions,
             categories,
             client_log,
             log_folder,

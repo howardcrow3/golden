@@ -296,6 +296,7 @@ impl App {
         // next sync, so nothing is counted twice in between.
         self.db.reconcile_bank(acct).map_err(|e| e.to_string())?;
         self.mark_transfers()?;
+        self.apply_side_rules()?;
         self.mark_refunds()?;
         let printed = fin_ingest::statement_balance(bytes);
         let balance_after = self

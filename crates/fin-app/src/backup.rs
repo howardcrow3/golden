@@ -10,9 +10,10 @@ use std::path::{Path, PathBuf};
 
 /// Everything the person entered. Left out: the licence and trial, bank sign-in tokens, and
 /// things that belong to one computer (folder paths, the local model, files already imported).
-const INCLUDED_SETTINGS: [&str; 14] = [
+const INCLUDED_SETTINGS: [&str; 15] = [
     "household",
     "business_enabled",
+    "side_rules",
     "budgets",
     "user_rules",
     "goals",
