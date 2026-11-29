@@ -1,10 +1,10 @@
 <script lang="ts">
   import { localToday } from "./localDate";
-  import { categoryChoices, exportBackup, exportTransactions, exportTransactionsXlsx, listTransactions, restoreBackup, setCategory, setNoteTags, setSplits, type Invoke, type TxnRow } from "./api";
+  import { businessEnabled, categoryChoices, exportBackup, exportTransactions, exportTransactionsXlsx, listTransactions, restoreBackup, setCategory, setNoteTags, setSplits, setTxnSide, type Invoke, type Side, type SideFilter, type TxnRow } from "./api";
   import CategorySuggest from "./CategorySuggest.svelte";
   import { formatCents } from "./money";
   import { splitLeftCents, splitToParts, type SplitDraft } from "./splitMath";
-  import { filterTxns, groupByCategory, sumTxns } from "./txnFilter";
+  import { filterBySide, filterTxns, groupByCategory, sumTxns } from "./txnFilter";
 
   let { invoke, today = localToday() }: { invoke?: Invoke; today?: Date } = $props();
   let rows = $state<TxnRow[]>([]);
@@ -15,7 +15,9 @@
   let note = $state("");
   let loaded = $state(false);
   let query = $state("");
-  let shown = $derived(filterTxns(rows, query));
+  let business = $state(false);
+  let sideFilter = $state<SideFilter>("all");
+  let shown = $derived(filterTxns(business ? filterBySide(rows, sideFilter) : rows, query));
   let totals = $derived(sumTxns(shown));
   let view = $state<"list" | "board">("list");
   let lanes = $derived(groupByCategory(shown));
@@ -38,14 +40,25 @@
     return [fromDay, toDay];
   }
 
+  // Each load gets a number, so an older load that finishes late can't overwrite a newer one.
+  let loads = 0;
   async function load() {
+    const mine = ++loads;
     try {
       const [from, to] = range();
-      rows = await listTransactions(from, to, onlyTodo, invoke);
-      choices = await categoryChoices(invoke);
+      const got = await listTransactions(from, to, onlyTodo, invoke);
+      if (mine !== loads) return;
+      rows = got;
+      const cats = await categoryChoices(invoke);
+      if (mine !== loads) return;
+      choices = cats;
       loaded = true;
       error = "";
+      // The business split is optional; if the setting can't be read, show the plain list.
+      const biz = await businessEnabled(invoke).catch(() => false);
+      if (mine === loads) business = biz;
     } catch (e) {
+      if (mine !== loads) return;
       error = e instanceof Error ? e.message : String(e);
     }
   }
@@ -132,6 +145,33 @@
       note = `Filed ${ids.length} ${ids.length === 1 ? "line" : "lines"} under ${v}.`;
       selected = new Set();
       bulkCategory = "";
+      lastIdx = null;
+      await load();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  // Personal or business: "" follows the account's side again.
+  async function moveSide(row: TxnRow, value: Side | "") {
+    note = "";
+    error = "";
+    try {
+      await setTxnSide(row.id, value, invoke);
+      await load();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+  async function moveSelected(side: Side) {
+    if (selected.size === 0) return;
+    note = "";
+    error = "";
+    try {
+      const ids = [...selected];
+      for (const id of ids) await setTxnSide(id, side, invoke);
+      note = `Moved ${ids.length} ${ids.length === 1 ? "line" : "lines"} to ${side === "business" ? "Business" : "Personal"}.`;
+      selected = new Set();
       lastIdx = null;
       await load();
     } catch (e) {
@@ -227,6 +267,13 @@
 {:else if rows.length > 0}
   <p class="muted" data-testid="shown">{shown.length} of {rows.length} lines · in {formatCents(totals.inCents)} · out {formatCents(totals.outCents)}</p>
   {#if shown.length === 0}<p class="empty">Nothing matches that search.</p>{/if}
+  {#if business}
+    <div class="tb-seg" role="group" aria-label="Side">
+      {#each [["all", "All"], ["personal", "Personal"], ["business", "Business"]] as [v, label]}
+        <button type="button" aria-pressed={sideFilter === v} onclick={() => (sideFilter = v as SideFilter)}>{label}</button>
+      {/each}
+    </div>
+  {/if}
   <div class="tb-seg" role="group" aria-label="View">
     <button type="button" aria-pressed={view === "list"} onclick={() => (view = "list")}>List</button>
     <button type="button" aria-pressed={view === "board"} onclick={() => (view = "board")}>By category</button>
@@ -248,17 +295,21 @@
       <b>{selected.size} selected</b>
       <input list="categories" bind:value={bulkCategory} placeholder="Category for all…" aria-label="Category for selected" />
       <button type="button" onclick={applyBulk} disabled={!bulkCategory.trim()}>File under this</button>
+      {#if business}
+        <button type="button" onclick={() => moveSelected("business")}>Move to Business</button>
+        <button type="button" onclick={() => moveSelected("personal")}>Move to Personal</button>
+      {/if}
       <button type="button" onclick={() => toggleAll(false)}>Clear</button>
     </div>
   {/if}
   <table class="card">
-    <thead><tr><th class="sel"><input type="checkbox" aria-label="Select all shown" checked={allShown} onchange={(e) => toggleAll(e.currentTarget.checked)} /></th><th>Date</th><th>Payee</th><th>Account</th><th class="r">Amount</th><th>Category</th><th>Note and tags</th><th>Split</th></tr></thead>
+    <thead><tr><th class="sel"><input type="checkbox" aria-label="Select all shown" checked={allShown} onchange={(e) => toggleAll(e.currentTarget.checked)} /></th><th>Date</th><th>Payee</th><th>Account</th><th class="r">Amount</th><th>Category</th><th>Note and tags</th><th>Split</th>{#if business}<th>Side</th>{/if}</tr></thead>
     <tbody>
       {#each shown as r, i (r.id)}
         <tr class:sel={selected.has(r.id)}>
           <td class="sel"><input type="checkbox" aria-label={`Select ${r.payee} on ${r.day}`} checked={selected.has(r.id)} onclick={(e) => toggle(i, e.currentTarget.checked, e.shiftKey)} /></td>
           <td class="num">{r.day}</td>
-          <td>{r.payee}{#if r.refunded} <span class="badge" title="This purchase and its refund cancel out, so neither counts in spending or income.">Refunded</span>{/if}{#if r.partialRefund} <span class="badge" title="Money back for part of an earlier purchase from this shop. It lowers spending instead of counting as income.">Part refund</span>{/if}</td>
+          <td>{r.payee}{#if r.refunded} <span class="badge" title="This purchase and its refund cancel out, so neither counts in spending or income.">Refunded</span>{/if}{#if r.partialRefund} <span class="badge" title="Money back for part of an earlier purchase from this shop. It lowers spending instead of counting as income.">Part refund</span>{/if}{#if business && r.side === "business"} <span class="badge biz" data-testid="business-tag">Business</span>{/if}</td>
           <td class="muted">{r.account}</td>
           <td class="r num" class:neg={r.amountCents < 0}>{formatCents(r.amountCents)}</td>
           <td>
@@ -271,11 +322,20 @@
           <td>
             <button type="button" aria-label={`Split ${r.payee} on ${r.day}`} onclick={() => openSplit(r)}>{(r.splits ?? []).length ? `Split ${r.splits.length} ways` : "Split"}</button>
           </td>
+          {#if business}
+            <td>
+              <select aria-label={`Side for ${r.payee} on ${r.day}`} value={r.sideByHand ? r.side : ""} onchange={(e) => moveSide(r, e.currentTarget.value as Side | "")}>
+                <option value="">{r.sideByHand ? "As its account" : `As its account (${r.side === "business" ? "Business" : "Personal"})`}</option>
+                <option value="personal">Personal</option>
+                <option value="business">Business</option>
+              </select>
+            </td>
+          {/if}
         </tr>
         {#if splitting === r.id}
           <tr data-testid="split-editor">
             <td></td>
-            <td colspan="7">
+            <td colspan={business ? 8 : 7}>
               {#each drafts as p, i}
                 <div class="part">
                   <input list="categories" bind:value={p.category} placeholder="Category" aria-label={`Part ${i + 1} category`} />
@@ -301,6 +361,7 @@
 
 <style>
   .badge { font-size: 11px; color: var(--muted); border: 1px solid var(--border, currentColor); border-radius: var(--r-sm); padding: 1px 6px; margin-left: 6px; white-space: nowrap; }
+  .badge.biz { color: var(--accent); border-color: var(--accent); }
   .sub { color: var(--muted); margin: 0 0 16px; }
   .bar { display: flex; gap: 24px; margin-bottom: 12px; flex-wrap: wrap; }
   .check { display: flex; gap: 6px; align-items: center; font-size: 13px; }

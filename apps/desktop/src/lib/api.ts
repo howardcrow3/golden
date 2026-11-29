@@ -510,6 +510,10 @@ export interface TxnRow {
   /** A purchase and its full refund are paired and both left out of spending and income. */
   refunded?: boolean;
   partialRefund?: boolean;
+  /** The side the line counts on. */
+  side?: Side;
+  /** The side was set by hand on this line rather than coming from its account. */
+  sideByHand?: boolean;
 }
 export interface Recategorized {
   category: string;

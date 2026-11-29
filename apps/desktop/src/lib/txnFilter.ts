@@ -1,4 +1,4 @@
-import type { TxnRow } from "./api";
+import type { SideFilter, TxnRow } from "./api";
 
 /** Lines whose payee, memo, note, tag, category, account or amount contain every word typed. */
 export function filterTxns(rows: TxnRow[], query: string): TxnRow[] {
@@ -34,4 +34,10 @@ export function groupByCategory(rows: TxnRow[]): Lane[] {
     lanes.set(key, lane);
   }
   return [...lanes.values()].sort((a, b) => (a.category === null ? -1 : b.category === null ? 1 : Math.abs(b.totalCents) - Math.abs(a.totalCents)));
+}
+
+/** Lines on one side; "all" keeps every line. A line without a side counts as Personal. */
+export function filterBySide(rows: TxnRow[], side: SideFilter): TxnRow[] {
+  if (side === "all") return rows;
+  return rows.filter((r) => (r.side ?? "personal") === side);
 }

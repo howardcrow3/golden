@@ -46,6 +46,11 @@ impl App {
     pub fn set_txn_side(&self, txn_id: i64, side: &str) -> Result<(), String> {
         self.require_edit()?;
         let side = side_filter(Some(side))?;
+        let txn = self
+            .db
+            .get_txn(txn_id)
+            .map_err(|_| "No such transaction.".to_string())?;
+        self.ensure_open(txn.day)?;
         self.db
             .set_txn_side(txn_id, side)
             .map_err(|_| "No such transaction.".to_string())

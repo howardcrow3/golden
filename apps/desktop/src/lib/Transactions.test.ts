@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import Transactions from "./Transactions.svelte";
 
 afterEach(cleanup);
@@ -51,5 +51,50 @@ describe("Transactions notes and tags", () => {
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("set_splits", { id: 7, parts: [{ category: "Food", cents: -750 }, { category: "Fun", cents: -300 }] }),
     );
+  });
+});
+
+describe("Transactions personal and business sides", () => {
+  const biz = { ...row, id: 9, payee: "Adobe", account: "Biz card", side: "business", sideByHand: false };
+  const home = { ...row, side: "personal", sideByHand: false };
+  function sides(on: boolean) {
+    return vi.fn(async (cmd: string) =>
+      cmd === "transactions" ? [home, biz] : cmd === "category_choices" ? ["Food"] : cmd === "business_enabled" ? on : undefined,
+    );
+  }
+
+  it("shows nothing about sides while the business switch is off", async () => {
+    render(Transactions, { invoke: sides(false) });
+    await screen.findByText("Adobe");
+    expect(screen.queryByRole("group", { name: "Side" })).toBeNull();
+    expect(screen.queryByTestId("business-tag")).toBeNull();
+    expect(screen.queryByLabelText("Side for Adobe on 2026-10-06")).toBeNull();
+  });
+
+  it("tags business lines and filters by side", async () => {
+    render(Transactions, { invoke: sides(true) });
+    await screen.findByText("Adobe");
+    expect((await screen.findAllByTestId("business-tag")).length).toBe(1);
+    await fireEvent.click(within(screen.getByRole("group", { name: "Side" })).getByText("Business"));
+    await waitFor(() => expect(screen.queryByText("Corner Cafe")).toBeNull());
+    expect(screen.getByText("Adobe")).toBeTruthy();
+    await fireEvent.click(within(screen.getByRole("group", { name: "Side" })).getByText("Personal"));
+    await waitFor(() => expect(screen.queryByText("Adobe")).toBeNull());
+    expect(screen.getByText("Corner Cafe")).toBeTruthy();
+  });
+
+  it("moves one line, puts it back on its account's side, and moves a selection", async () => {
+    const invoke = sides(true);
+    render(Transactions, { invoke });
+    const pick = (await screen.findByLabelText("Side for Corner Cafe on 2026-10-06")) as HTMLSelectElement;
+    expect(pick.value).toBe("");
+    await fireEvent.change(pick, { target: { value: "business" } });
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("set_txn_side", { id: 7, side: "business" }));
+    await fireEvent.change(screen.getByLabelText("Side for Corner Cafe on 2026-10-06"), { target: { value: "" } });
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("set_txn_side", { id: 7, side: "" }));
+    await fireEvent.click(screen.getByLabelText("Select Adobe on 2026-10-06"));
+    await fireEvent.click(screen.getByText("Move to Personal"));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("set_txn_side", { id: 9, side: "personal" }));
+    expect((await screen.findByRole("status")).textContent).toMatch(/Moved 1 line to Personal/);
   });
 });
