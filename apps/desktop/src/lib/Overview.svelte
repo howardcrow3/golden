@@ -18,6 +18,7 @@
   import Goals from "./Goals.svelte";
   import MonthClose from "./MonthClose.svelte";
   import SideSwitch from "./SideSwitch.svelte";
+  import BusinessTax from "./BusinessTax.svelte";
   import { businessEnabled, type Invoke, type SideFilter } from "./api";
   import { loadSideView, saveSideView } from "./sideView";
 
@@ -70,6 +71,8 @@
 <Forecast />
 
 <Budgets {grain} side={shownSide} />
+
+{#if business && shownSide !== "personal"}<BusinessTax {invoke} />{/if}
 
 <CashFlow {grain} side={shownSide} />
 

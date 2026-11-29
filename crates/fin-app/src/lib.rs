@@ -40,6 +40,7 @@ pub mod refunds;
 pub mod report;
 pub mod retire_when;
 pub mod scenarios;
+pub mod schedule_c;
 pub mod setup;
 pub mod split_rules;
 pub mod ssa;

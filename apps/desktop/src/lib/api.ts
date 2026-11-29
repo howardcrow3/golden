@@ -239,6 +239,56 @@ export async function sideSuggestions(invoke?: Invoke): Promise<SideSuggestion[]
   return ((await (await resolve(invoke))("side_suggestions")) ?? []) as SideSuggestion[];
 }
 
+export interface ScheduleCLine {
+  line: string;
+  label: string;
+  cents: number;
+  deductibleCents: number;
+  categories: CategoryRow[];
+}
+export interface ScheduleC {
+  year: number;
+  grossReceiptsCents: number;
+  income: CategoryRow[];
+  lines: ScheduleCLine[];
+  expensesCents: number;
+  netProfitCents: number;
+}
+export interface LineChoice { line: string; label: string }
+export interface TaxOnProfit {
+  profitCents: number;
+  seTaxCents: number;
+  federalCents: number;
+  stateCents: number;
+  totalCents: number;
+  perQuarterCents: number;
+}
+export interface QuarterlyEstimate {
+  year: number;
+  daysCounted: number;
+  profitSoFarCents: number;
+  fromTransactions: TaxOnProfit;
+  fromPlan: TaxOnProfit | null;
+  wagesCents: number;
+  nextDue: string;
+  nextPayment: number;
+  stateIsEstimate: boolean;
+}
+/** Business income and spending for a year, on Schedule C lines. */
+export async function scheduleC(year: number, invoke?: Invoke): Promise<ScheduleC> {
+  return (await (await resolve(invoke))("schedule_c", { year })) as ScheduleC;
+}
+export async function scheduleCLines(invoke?: Invoke): Promise<LineChoice[]> {
+  return ((await (await resolve(invoke))("schedule_c_lines")) ?? []) as LineChoice[];
+}
+/** Put a category on a Schedule C line; an empty line goes back to the one its name suggests. */
+export async function setScheduleCLine(category: string, line: string, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_schedule_c_line", { category, line: line || null });
+}
+export async function quarterlyEstimate(invoke?: Invoke): Promise<QuarterlyEstimate> {
+  return (await (await resolve(invoke))("quarterly_estimate")) as QuarterlyEstimate;
+}
+
 export interface LicenseStatus {
   state: "trial" | "licensed" | "expired";
   daysLeft: number | null;

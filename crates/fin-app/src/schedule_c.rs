@@ -1,0 +1,532 @@
+//! Schedule C summary and quarterly estimated tax for the business side.
+//!
+//! Business income and spending for a year are grouped onto the Schedule C lines a tax
+//! preparer fills in. Each category goes to a line by its name (Advertising to line 8, Meals to
+//! line 24b and so on); anything unknown goes to line 27a Other, and the person can move a
+//! category to another line. Meals count at 50%, as the IRS allows.
+//!
+//! The quarterly estimate takes the year's business profit so far, stretches it over the whole
+//! year, and works out the extra tax the business adds on top of the household's wages:
+//! self-employment tax, federal income tax (less the QBI deduction) and state income tax. It
+//! shows the plan's typed business income beside it, so the person can pick the number they
+//! trust. It reads only lines on the Business side, so nothing is counted twice: transfers
+//! (owner draws) are on neither side, and split lines count only their business parts.
+use crate::household::{Household, StreamRow};
+use crate::{App, CategoryRow};
+use chrono::{Datelike, NaiveDate};
+use fin_core::{Grain, Money, PeriodKey};
+use fin_db::ledger::Metric;
+use fin_db::sides::Side;
+use fin_plan::tax::federal::qbi_deduction;
+use fin_plan::tax::{FederalInput, FederalTaxYear, FilingStatus, StateTaxYear};
+use serde::Serialize;
+use std::collections::BTreeMap;
+
+pub const SCHEDULE_C_MAP_KEY: &str = "schedule_c_map";
+
+/// Schedule C expense lines: code, name, and the share that is deductible (in percent).
+pub const LINES: [(&str, &str, i64); 17] = [
+    ("8", "Advertising", 100),
+    ("9", "Car and truck expenses", 100),
+    ("10", "Commissions and fees", 100),
+    ("11", "Contract labor", 100),
+    ("15", "Insurance (other than health)", 100),
+    ("16b", "Interest (other)", 100),
+    ("17", "Legal and professional services", 100),
+    ("18", "Office expense", 100),
+    ("20b", "Rent or lease (other business property)", 100),
+    ("21", "Repairs and maintenance", 100),
+    ("22", "Supplies", 100),
+    ("23", "Taxes and licenses", 100),
+    ("24a", "Travel", 100),
+    ("24b", "Deductible meals", 50),
+    ("25", "Utilities", 100),
+    ("26", "Wages", 100),
+    ("27a", "Other expenses", 100),
+];
+
+/// Words in a category name that point at a line, checked in order (first match wins).
+const KEYWORDS: [(&str, &[&str]); 16] = [
+    (
+        "24b",
+        &["meal", "meals", "dining", "restaurant", "restaurants"],
+    ),
+    ("8", &["advertising", "marketing", "ads"]),
+    (
+        "9",
+        &[
+            "car", "truck", "vehicle", "auto", "gas", "fuel", "mileage", "parking", "tolls",
+        ],
+    ),
+    (
+        "10",
+        &["commission", "commissions", "merchant", "processing"],
+    ),
+    (
+        "11",
+        &[
+            "contractor",
+            "contractors",
+            "contract",
+            "freelancer",
+            "freelancers",
+        ],
+    ),
+    ("15", &["insurance"]),
+    ("16b", &["interest"]),
+    (
+        "17",
+        &[
+            "legal",
+            "professional",
+            "accounting",
+            "accountant",
+            "bookkeeping",
+            "lawyer",
+        ],
+    ),
+    (
+        "18",
+        &[
+            "office",
+            "software",
+            "postage",
+            "shipping",
+            "hosting",
+            "subscriptions",
+            "saas",
+        ],
+    ),
+    ("20b", &["rent", "lease", "coworking"]),
+    ("21", &["repair", "repairs", "maintenance"]),
+    ("22", &["supplies", "materials", "equipment"]),
+    ("23", &["taxes", "licenses", "license", "permits", "fees"]),
+    (
+        "24a",
+        &["travel", "airfare", "flights", "hotel", "hotels", "lodging"],
+    ),
+    (
+        "25",
+        &[
+            "utilities",
+            "phone",
+            "internet",
+            "electric",
+            "electricity",
+            "mobile",
+        ],
+    ),
+    ("26", &["wages", "payroll", "salaries"]),
+];
+
+/// The line a category goes to by its name alone.
+pub fn default_line(category: &str) -> &'static str {
+    let lower = category.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    for (line, keys) in KEYWORDS {
+        if words.iter().any(|w| keys.contains(w)) {
+            return line;
+        }
+    }
+    "27a"
+}
+
+/// A line the person can put a category on.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LineChoice {
+    pub line: String,
+    pub label: String,
+}
+
+pub fn line_choices() -> Vec<LineChoice> {
+    LINES
+        .iter()
+        .map(|(line, label, _)| LineChoice {
+            line: line.to_string(),
+            label: label.to_string(),
+        })
+        .collect()
+}
+
+fn line_info(code: &str) -> Option<(&'static str, &'static str, i64)> {
+    LINES.iter().copied().find(|(c, _, _)| *c == code)
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduleCLine {
+    pub line: String,
+    pub label: String,
+    /// What was spent on the line.
+    pub cents: i64,
+    /// What can be deducted (half of meals; all of the rest).
+    pub deductible_cents: i64,
+    pub categories: Vec<CategoryRow>,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduleC {
+    pub year: i32,
+    /// Line 1: business income in the year.
+    pub gross_receipts_cents: i64,
+    pub income: Vec<CategoryRow>,
+    pub lines: Vec<ScheduleCLine>,
+    /// Line 28: total deductible expenses.
+    pub expenses_cents: i64,
+    /// Line 31: gross receipts less deductible expenses.
+    pub net_profit_cents: i64,
+}
+
+/// The extra tax a year of business profit adds to the household's tax.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TaxOnProfit {
+    pub profit_cents: i64,
+    pub se_tax_cents: i64,
+    pub federal_cents: i64,
+    pub state_cents: i64,
+    pub total_cents: i64,
+    pub per_quarter_cents: i64,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct QuarterlyEstimate {
+    pub year: i32,
+    /// Days of the year counted so far (the whole year for a past year).
+    pub days_counted: i64,
+    pub profit_so_far_cents: i64,
+    /// From the Business transactions, stretched to a full year.
+    pub from_transactions: TaxOnProfit,
+    /// From the plan's self-employed income for the year; None when the plan has none.
+    pub from_plan: Option<TaxOnProfit>,
+    /// The household wages the business profit is stacked on.
+    pub wages_cents: i64,
+    /// Next IRS due date for a 1040-ES payment, and which payment it is (1 to 4).
+    pub next_due: String,
+    pub next_payment: u8,
+    pub state_is_estimate: bool,
+}
+
+/// The 1040-ES due dates for a tax year (weekend and holiday shifts not applied).
+pub fn due_dates(year: i32) -> [NaiveDate; 4] {
+    let d = |y, m, day| NaiveDate::from_ymd_opt(y, m, day).expect("valid date");
+    [
+        d(year, 4, 15),
+        d(year, 6, 15),
+        d(year, 9, 15),
+        d(year + 1, 1, 15),
+    ]
+}
+
+fn active_in(s: &StreamRow, year: i32) -> bool {
+    s.annual_cents > 0
+        && s.start_year.is_none_or(|y| y <= year)
+        && s.end_year.is_none_or(|y| y >= year)
+}
+
+fn is_wages(s: &StreamRow) -> bool {
+    let kind = s.kind.as_deref().unwrap_or("").trim().to_ascii_lowercase();
+    matches!(kind.as_str(), "" | "wages") && !s.self_employed
+}
+
+/// Household taxable wages in `year` (gross less pre-tax saving).
+fn plan_wages(h: &Household, year: i32) -> i64 {
+    h.streams
+        .iter()
+        .filter(|s| active_in(s, year) && is_wages(s))
+        .map(|s| (s.annual_cents - s.contribution_cents - s.hsa_cents).max(0))
+        .sum()
+}
+
+/// The plan's self-employed income in `year`, if it has any.
+fn plan_business(h: &Household, year: i32) -> Option<i64> {
+    let v: Vec<i64> = h
+        .streams
+        .iter()
+        .filter(|s| active_in(s, year) && s.self_employed)
+        .map(|s| s.annual_cents)
+        .collect();
+    (!v.is_empty()).then(|| v.iter().sum())
+}
+
+/// The tax `profit` adds on top of `wages` for a household filing `fs` in `state`.
+pub fn tax_on_profit(
+    fs: FilingStatus,
+    state: &str,
+    wages: Money,
+    profit: Money,
+) -> Result<TaxOnProfit, String> {
+    let fed = FederalTaxYear::y2026();
+    let states = StateTaxYear::y2026();
+    let state_tax = |agi: Money| {
+        states
+            .income_tax(state, fs, agi)
+            .ok_or_else(|| format!("unknown state {state}"))
+    };
+    let base = fed.income_tax(
+        fs,
+        FederalInput {
+            ordinary_income: wages,
+            ..Default::default()
+        },
+    );
+    let base_state = state_tax(base.agi)?;
+    let profit = profit.max(Money::ZERO);
+    let se = fed.self_employment_tax(fs, profit, wages);
+    let before_qbi = fed.income_tax(
+        fs,
+        FederalInput {
+            ordinary_income: wages + profit,
+            adjustments: se.deduction,
+            ..Default::default()
+        },
+    );
+    let qbi = qbi_deduction(fs, profit - se.deduction, before_qbi.taxable_income);
+    let with = fed.income_tax(
+        fs,
+        FederalInput {
+            ordinary_income: wages + profit - qbi,
+            adjustments: se.deduction,
+            ..Default::default()
+        },
+    );
+    let federal = (with.income_tax - base.income_tax).max(Money::ZERO);
+    let st = (state_tax(before_qbi.agi)? - base_state).max(Money::ZERO);
+    let total = se.tax + federal + st;
+    Ok(TaxOnProfit {
+        profit_cents: profit.cents(),
+        se_tax_cents: se.tax.cents(),
+        federal_cents: federal.cents(),
+        state_cents: st.cents(),
+        total_cents: total.cents(),
+        per_quarter_cents: (total.cents() + 3) / 4,
+    })
+}
+
+impl App {
+    /// Category -> line choices the person made.
+    pub fn schedule_c_map(&self) -> BTreeMap<String, String> {
+        self.db
+            .get_setting(SCHEDULE_C_MAP_KEY)
+            .ok()
+            .flatten()
+            .and_then(|j| serde_json::from_str(&j).ok())
+            .unwrap_or_default()
+    }
+
+    /// Put `category` on Schedule C `line`; None goes back to the line its name suggests.
+    pub fn set_schedule_c_line(&self, category: &str, line: Option<&str>) -> Result<(), String> {
+        self.require_edit()?;
+        let category = category.trim();
+        if category.is_empty() {
+            return Err("Choose a category.".into());
+        }
+        let mut map = self.schedule_c_map();
+        match line.map(str::trim).filter(|l| !l.is_empty()) {
+            Some(l) => {
+                if line_info(l).is_none() {
+                    return Err(format!("There is no Schedule C line {l}."));
+                }
+                map.insert(category.to_string(), l.to_string());
+            }
+            None => {
+                map.remove(category);
+            }
+        }
+        let json = serde_json::to_string(&map).map_err(|e| e.to_string())?;
+        self.db
+            .set_setting(SCHEDULE_C_MAP_KEY, &json)
+            .map_err(|e| e.to_string())
+    }
+
+    /// Business income and spending in `year`, on Schedule C lines.
+    pub fn schedule_c(&self, year: i32) -> Result<ScheduleC, String> {
+        let start = NaiveDate::from_ymd_opt(year, 1, 1).ok_or("Choose a year.")?;
+        let p = PeriodKey::containing(Grain::Year, start);
+        let totals = |m| {
+            self.db
+                .side_category_totals(p, m, Some(Side::Business))
+                .map_err(|e| e.to_string())
+        };
+        let income: Vec<CategoryRow> = totals(Metric::Income)?
+            .into_iter()
+            .filter(|(_, m)| !m.is_zero())
+            .map(|(category, m)| CategoryRow {
+                category,
+                cents: m.cents(),
+            })
+            .collect();
+        let map = self.schedule_c_map();
+        let mut by_line: BTreeMap<&'static str, Vec<CategoryRow>> = BTreeMap::new();
+        for (category, m) in totals(Metric::Spending)? {
+            if m.is_zero() {
+                continue;
+            }
+            let line = map
+                .get(&category)
+                .and_then(|l| line_info(l))
+                .map(|(c, _, _)| c)
+                .unwrap_or_else(|| default_line(&category));
+            by_line.entry(line).or_default().push(CategoryRow {
+                category,
+                cents: m.cents(),
+            });
+        }
+        let lines: Vec<ScheduleCLine> = LINES
+            .iter()
+            .filter_map(|(code, label, pct)| {
+                let cats = by_line.remove(code)?;
+                let cents: i64 = cats.iter().map(|c| c.cents).sum();
+                Some(ScheduleCLine {
+                    line: code.to_string(),
+                    label: label.to_string(),
+                    cents,
+                    deductible_cents: cents * pct / 100,
+                    categories: cats,
+                })
+            })
+            .collect();
+        let gross: i64 = income.iter().map(|c| c.cents).sum();
+        let expenses: i64 = lines.iter().map(|l| l.deductible_cents).sum();
+        Ok(ScheduleC {
+            year,
+            gross_receipts_cents: gross,
+            income,
+            lines,
+            expenses_cents: expenses,
+            net_profit_cents: gross - expenses,
+        })
+    }
+
+    /// The quarterly estimated tax for this year's business profit.
+    pub fn quarterly_estimate(&self) -> Result<QuarterlyEstimate, String> {
+        let today = (self.clock)();
+        let year = today.year();
+        let h = self.household()?;
+        let fs: FilingStatus = serde_json::from_value(serde_json::Value::String(h.filing.clone()))
+            .map_err(|_| "Choose a filing status.".to_string())?;
+        let sc = self.schedule_c(year)?;
+        let days_in_year = if NaiveDate::from_ymd_opt(year, 2, 29).is_some() {
+            366
+        } else {
+            365
+        };
+        let days = i64::from(today.ordinal());
+        let so_far = sc.net_profit_cents;
+        let annual = (so_far as i128 * days_in_year as i128 / days as i128) as i64;
+        let wages = Money::from_cents(plan_wages(&h, year));
+        let from_transactions = tax_on_profit(fs, &h.state, wages, Money::from_cents(annual))?;
+        let from_plan = plan_business(&h, year)
+            .map(|c| tax_on_profit(fs, &h.state, wages, Money::from_cents(c)))
+            .transpose()?;
+        let (next_payment, next_due) = due_dates(year)
+            .into_iter()
+            .enumerate()
+            .find(|(_, d)| *d >= today)
+            .map(|(i, d)| (i as u8 + 1, d))
+            .unwrap_or((4, due_dates(year)[3]));
+        Ok(QuarterlyEstimate {
+            year,
+            days_counted: days,
+            profit_so_far_cents: so_far,
+            from_transactions,
+            from_plan,
+            wages_cents: wages.cents(),
+            next_due: next_due.to_string(),
+            next_payment,
+            state_is_estimate: StateTaxYear::y2026()
+                .rules(&h.state)
+                .map(|s| s.approximate)
+                .unwrap_or(false),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn categories_find_their_line_by_name() {
+        assert_eq!(default_line("Advertising"), "8");
+        assert_eq!(default_line("Business meals"), "24b");
+        assert_eq!(default_line("Business travel"), "24a");
+        assert_eq!(default_line("Software"), "18");
+        assert_eq!(default_line("Contract labor"), "11");
+        assert_eq!(default_line("Legal and professional"), "17");
+        assert_eq!(default_line("Phone"), "25");
+        assert_eq!(default_line("Merchant fees"), "10");
+        assert_eq!(default_line("Car insurance"), "9");
+        // "Card" is not "car".
+        assert_eq!(default_line("Gift cards"), "27a");
+        assert_eq!(default_line("Uncategorized"), "27a");
+    }
+
+    #[test]
+    fn every_keyword_line_exists() {
+        for (line, _) in KEYWORDS {
+            assert!(line_info(line).is_some(), "{line}");
+        }
+    }
+
+    #[test]
+    fn due_dates_run_into_next_january() {
+        let d = due_dates(2026);
+        assert_eq!(d[0].to_string(), "2026-04-15");
+        assert_eq!(d[3].to_string(), "2027-01-15");
+    }
+
+    #[test]
+    fn profit_adds_se_tax_and_income_tax() {
+        let t = tax_on_profit(
+            FilingStatus::Single,
+            "TX",
+            Money::ZERO,
+            Money::from_dollars(50_000),
+        )
+        .unwrap();
+        // 15.3% of 92.35% of $50,000.
+        assert_eq!(t.se_tax_cents, 706_478);
+        assert_eq!(t.state_cents, 0);
+        assert!(t.federal_cents > 0);
+        assert_eq!(t.total_cents, t.se_tax_cents + t.federal_cents);
+        assert!(t.per_quarter_cents * 4 >= t.total_cents);
+    }
+
+    #[test]
+    fn no_profit_no_tax() {
+        let t = tax_on_profit(
+            FilingStatus::MarriedJoint,
+            "CA",
+            Money::from_dollars(90_000),
+            Money::from_dollars(-5_000),
+        )
+        .unwrap();
+        assert_eq!(t.total_cents, 0);
+    }
+
+    #[test]
+    fn wages_push_profit_into_a_higher_bracket() {
+        let alone = tax_on_profit(
+            FilingStatus::Single,
+            "TX",
+            Money::ZERO,
+            Money::from_dollars(40_000),
+        )
+        .unwrap();
+        let on_top = tax_on_profit(
+            FilingStatus::Single,
+            "TX",
+            Money::from_dollars(120_000),
+            Money::from_dollars(40_000),
+        )
+        .unwrap();
+        assert!(on_top.federal_cents > alone.federal_cents);
+    }
+}

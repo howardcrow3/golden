@@ -1,0 +1,172 @@
+//! Schedule C summary and quarterly estimate: only Business lines count, each category lands on
+//! one line, meals count at half, and the estimate shows both profit numbers.
+use fin_app::App;
+use fin_core::NaiveDate;
+
+fn d(y: i32, m: u32, day: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(y, m, day).unwrap()
+}
+fn today() -> NaiveDate {
+    d(2026, 7, 1)
+}
+
+fn line_id(app: &App, payee: &str) -> i64 {
+    app.all_transactions("2026-01-01", "2026-12-31")
+        .unwrap()
+        .into_iter()
+        .find(|t| t.payee.contains(payee))
+        .unwrap()
+        .id
+}
+
+/// A personal checking account, and a business card and business checking.
+fn business() -> App {
+    let mut app = App::in_memory().unwrap().with_clock(today);
+    let home = "Date,Description,Amount\n\
+        03/01/2026,ACME PAYROLL,4000.00\n\
+        03/04/2026,COSTCO WHOLESALE,-210.00\n\
+        03/08/2026,OLIVE GARDEN,-80.00\n";
+    let biz = "Date,Description,Amount\n\
+        02/06/2026,CLIENT INVOICE 1042,9000.00\n\
+        05/06/2026,CLIENT INVOICE 1077,6000.00\n\
+        02/10/2026,OWNER DRAW,-2000.00\n";
+    let card = "Date,Description,Amount\n\
+        02/05/2026,ADOBE CREATIVE CLOUD,-59.99\n\
+        03/09/2026,GOOGLE ADS,-300.00\n\
+        04/12/2026,CLIENT LUNCH BISTRO,-120.00\n\
+        06/01/2026,DELTA AIR LINES,-450.00\n";
+    app.import_statement(home.as_bytes(), "Checking", "checking")
+        .unwrap();
+    app.import_statement(biz.as_bytes(), "Biz checking", "checking")
+        .unwrap();
+    app.import_statement(card.as_bytes(), "Biz card", "credit")
+        .unwrap();
+    app.set_business_enabled(true).unwrap();
+    for a in app.accounts().unwrap() {
+        if a.name.starts_with("Biz") {
+            app.set_account_side(a.id, "business").unwrap();
+        }
+    }
+    for (payee, c) in [
+        ("CLIENT INVOICE 1042", "Business income"),
+        ("CLIENT INVOICE 1077", "Business income"),
+        ("OWNER DRAW", "Transfer"),
+        ("ADOBE", "Software"),
+        ("GOOGLE ADS", "Advertising"),
+        ("CLIENT LUNCH", "Business meals"),
+        ("DELTA", "Business travel"),
+        ("OLIVE GARDEN", "Dining"),
+    ] {
+        let id = line_id(&app, payee);
+        app.set_category(id, c, false).unwrap();
+    }
+    app
+}
+
+#[test]
+fn business_lines_land_on_schedule_c_lines_and_meals_count_half() {
+    let app = business();
+    let sc = app.schedule_c(2026).unwrap();
+    assert_eq!(sc.gross_receipts_cents, 1_500_000);
+    let line = |code: &str| sc.lines.iter().find(|l| l.line == code).unwrap();
+    assert_eq!(line("8").cents, 30_000);
+    assert_eq!(line("18").cents, 5_999);
+    assert_eq!(line("24a").cents, 45_000);
+    assert_eq!(line("24b").cents, 12_000);
+    assert_eq!(line("24b").deductible_cents, 6_000);
+    // Personal dining and the owner draw (a transfer) are not business costs.
+    assert!(sc
+        .lines
+        .iter()
+        .all(|l| l.categories.iter().all(|c| c.category != "Dining")));
+    assert_eq!(sc.expenses_cents, 30_000 + 5_999 + 45_000 + 6_000);
+    assert_eq!(sc.net_profit_cents, 1_500_000 - sc.expenses_cents);
+}
+
+#[test]
+fn schedule_c_spending_matches_the_business_side_to_the_cent() {
+    let app = business();
+    let sc = app.schedule_c(2026).unwrap();
+    let side: i64 = app
+        .side_categories(d(2026, 3, 1), "year", false, Some("business"))
+        .unwrap()
+        .iter()
+        .map(|c| c.cents)
+        .sum();
+    assert_eq!(sc.lines.iter().map(|l| l.cents).sum::<i64>(), side);
+    let income: i64 = app
+        .side_categories(d(2026, 3, 1), "year", true, Some("business"))
+        .unwrap()
+        .iter()
+        .map(|c| c.cents)
+        .sum();
+    assert_eq!(sc.gross_receipts_cents, income);
+}
+
+#[test]
+fn a_category_can_be_moved_to_another_line_and_back() {
+    let app = business();
+    app.set_schedule_c_line("Software", Some("22")).unwrap();
+    let sc = app.schedule_c(2026).unwrap();
+    assert!(sc.lines.iter().all(|l| l.line != "18"));
+    assert_eq!(
+        sc.lines.iter().find(|l| l.line == "22").unwrap().cents,
+        5_999
+    );
+    app.set_schedule_c_line("Software", None).unwrap();
+    let sc = app.schedule_c(2026).unwrap();
+    assert!(sc.lines.iter().any(|l| l.line == "18"));
+    assert!(app.set_schedule_c_line("Software", Some("99")).is_err());
+    assert!(app.set_schedule_c_line(" ", Some("18")).is_err());
+}
+
+#[test]
+fn the_line_choices_survive_a_backup() {
+    let app = business();
+    app.set_schedule_c_line("Software", Some("22")).unwrap();
+    let json = app.backup_json().unwrap();
+    assert!(json.contains("schedule_c_map"));
+    let mut fresh = App::in_memory().unwrap().with_clock(today);
+    fresh.restore_backup(&json).unwrap();
+    assert_eq!(
+        fresh.schedule_c_map().get("Software").map(String::as_str),
+        Some("22")
+    );
+}
+
+#[test]
+fn the_quarterly_estimate_stretches_profit_to_a_year_and_shows_the_plan_beside_it() {
+    let app = business();
+    let q = app.quarterly_estimate().unwrap();
+    assert_eq!(q.year, 2026);
+    assert_eq!(q.days_counted, 182);
+    let sc = app.schedule_c(2026).unwrap();
+    assert_eq!(q.profit_so_far_cents, sc.net_profit_cents);
+    assert_eq!(
+        q.from_transactions.profit_cents,
+        sc.net_profit_cents * 365 / 182
+    );
+    assert!(q.from_transactions.se_tax_cents > 0);
+    assert!(q.from_transactions.federal_cents > 0);
+    // Texas has no income tax.
+    assert_eq!(q.from_transactions.state_cents, 0);
+    assert_eq!((q.next_payment, q.next_due.as_str()), (3, "2026-09-15"));
+    // The sample plan has no business income.
+    assert!(q.from_plan.is_none());
+
+    let mut h = app.household().unwrap();
+    let mut s = h.streams[0].clone();
+    s.label = "Studio".into();
+    s.annual_cents = 4_000_000;
+    s.self_employed = true;
+    s.contribution_cents = 0;
+    s.hsa_cents = 0;
+    h.streams.push(s);
+    app.save_household(&h).unwrap();
+    let q = app.quarterly_estimate().unwrap();
+    let plan = q.from_plan.unwrap();
+    assert_eq!(plan.profit_cents, 4_000_000);
+    assert!(plan.total_cents > 0);
+    // Business income in the plan is not counted again as wages.
+    assert_eq!(q.wages_cents, 18_000_000 - 2_350_000);
+}
