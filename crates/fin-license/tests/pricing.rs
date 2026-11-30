@@ -7,7 +7,7 @@ fn standard_prices_match_the_data_file() {
     assert_eq!(p.core_cents, 3999); // $39.99
     assert_eq!(p.plaid_cents, 997); // $9.97 a month
     assert_eq!(p.plaid_interval, "month");
-    assert_eq!(p.plaid_yearly_cents, 10_000); // or $100 a year
+    assert_eq!(p.plaid_yearly_cents, 9_997); // or $99.97 a year
 }
 
 #[test]

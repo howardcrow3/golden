@@ -737,7 +737,7 @@ export const DEFAULT_PRICING: Pricing = {
   coreCents: 3999,
   plaidCents: 997,
   plaidInterval: "month",
-  plaidYearlyCents: 10000,
+  plaidYearlyCents: 9997,
   corePriceId: null,
   plaidPriceId: null,
   coreCheckoutUrl: null,

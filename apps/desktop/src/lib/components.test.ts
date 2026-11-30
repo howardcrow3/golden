@@ -159,7 +159,7 @@ describe("License prices", () => {
   it("shows $39.99 once and $5 a month by default", () => {
     render(License);
     expect(screen.getByTestId("prices").textContent).toBe(
-      "Golden is $39.99. Automatic bank updates are a separate add-on, not included in that price: $9.97 a month, or $100.00 a year, on top of Golden.",
+      "Golden is $39.99. Automatic bank updates are a separate add-on, not included in that price: $9.97 a month, or $99.97 a year, on top of Golden.",
     );
   });
   it("uses the prices the app reports and shows a bad price ID warning", async () => {
@@ -177,7 +177,7 @@ describe("License prices", () => {
 
 describe("License buy buttons", () => {
   const priced = (url: string | null) => ({
-    currency: "USD", coreCents: 3999, plaidCents: 997, plaidInterval: "month", plaidYearlyCents: 10000,
+    currency: "USD", coreCents: 3999, plaidCents: 997, plaidInterval: "month", plaidYearlyCents: 9997,
     corePriceId: "pri_a", plaidPriceId: "pri_b", coreCheckoutUrl: url, plaidCheckoutUrl: url, warning: null,
   });
   it("are off until a checkout page is configured", async () => {
