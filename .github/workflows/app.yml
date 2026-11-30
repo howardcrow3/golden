@@ -4,6 +4,9 @@ on:
     paths: ["apps/desktop/**", "crates/**", ".github/workflows/app.yml"]
   push:
     branches: [main]
+    # A version tag (v0.1.0) builds that exact version, signed and notarized, into its own
+    # GitHub Release instead of the nightly one.
+    tags: ["v*"]
   workflow_dispatch:
 concurrency:
   group: app-${{ github.ref }}
@@ -54,7 +57,13 @@ jobs:
         # names and the app's own metadata, and the app shows it on its About page.
         shell: bash
         run: |
-          V="0.1.${{ github.run_number }}" node -e '
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            V="${GITHUB_REF_NAME#v}"
+            echo "RELEASE_TAG=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+          else
+            V="0.1.${{ github.run_number }}"
+          fi
+          V="$V" node -e '
             const fs = require("fs");
             const f = "apps/desktop/src-tauri/tauri.conf.json";
             const c = JSON.parse(fs.readFileSync(f, "utf8"));
@@ -67,7 +76,7 @@ jobs:
         # Only for push or manual runs on main (never pull requests), on the macOS runner.
         # Exports the Tauri signing variables only when their secrets exist, so builds stay
         # unsigned (not broken) without them.
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && runner.os == 'macOS'
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && runner.os == 'macOS'
         env:
           S_CERT: ${{ secrets.APPLE_CERTIFICATE }}
           S_CERT_PW: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -113,7 +122,7 @@ jobs:
         working-directory: apps/desktop
         run: npm run tauri -- build ${{ matrix.args }}
       - name: Build and publish nightly release
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v')
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -128,6 +137,24 @@ jobs:
           releaseBody: "Latest main, build ${{ github.run_number }} (version 0.1.${{ github.run_number }}). macOS is signed and notarized when Apple credentials are configured; if it is not, right-click, Open the first time. Windows: choose More info, then Run anyway."
           releaseDraft: false
           prerelease: true
+      - name: Build and attach to the version release
+        # The release starts as a draft; the publish job below makes it public once every
+        # platform has attached its installer.
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GOLDEN_PRICE_ID: ${{ secrets.GOLDEN_PRICE_ID }}
+          GOLDEN_PLAID_PRICE_ID: ${{ secrets.GOLDEN_PLAID_PRICE_ID }}
+          GOLDEN_CHECKOUT_URL: ${{ vars.GOLDEN_CHECKOUT_URL }}
+        with:
+          projectPath: apps/desktop
+          args: ${{ matrix.args }}
+          tagName: ${{ github.ref_name }}
+          releaseName: "Golden ${{ github.ref_name }}"
+          releaseBody: "Release notes are added when the release is published."
+          releaseDraft: true
+          prerelease: false
       - name: Notarize and staple the disk image
         # Tauri notarizes the app inside; this does the .dmg itself too so Gatekeeper accepts the
         # download without a network check, then replaces the release's copy with the stapled one.
@@ -150,11 +177,11 @@ jobs:
             spctl -a -vv -t exec "$app"
             xcrun stapler validate "$app"
             hdiutil detach "$mnt" >/dev/null
-            gh release upload nightly "$dmg" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "${RELEASE_TAG:-nightly}" "$dmg" --repo "$GITHUB_REPOSITORY" --clobber
           done
       - name: Remove installers from older builds
         # Installer names carry the build number, so old ones would pile up on the release.
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -179,3 +206,22 @@ jobs:
             apps/desktop/src-tauri/target/**/release/bundle/dmg/*.dmg
             apps/desktop/src-tauri/target/release/bundle/msi/*.msi
             apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+  publish:
+    name: Publish the version release
+    # Runs only for a version tag, after both platforms attached their installers.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add the notes and publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          notes="docs/releases/${GITHUB_REF_NAME}.md"
+          args=()
+          if [ -f "$notes" ]; then args=(--notes-file "$notes"); fi
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "${args[@]}" --draft=false --latest
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
