@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     quarterlyEstimate,
+    setPriorYearTax,
     scheduleC,
     scheduleCLines,
     setScheduleCLine,
@@ -11,6 +12,7 @@
     type TaxOnProfit,
   } from "./api";
   import { formatCents } from "./money";
+  import { dollarsToCents } from "./splitMath";
   import { untrack } from "svelte";
   import EstPayments from "./EstPayments.svelte";
 
@@ -56,6 +58,47 @@
     void year;
     untrack(load);
   });
+
+  let priorTax = $state("");
+  let priorAgi = $state("");
+  let priorShown = false;
+  $effect(() => {
+    // Fill the form once from what is saved.
+    if (est && !priorShown) {
+      priorShown = true;
+      if (est.priorYear) {
+        priorTax = (est.priorYear.totalTaxCents / 100).toFixed(2);
+        priorAgi = (est.priorYear.agiCents / 100).toFixed(2);
+      }
+    }
+  });
+  async function savePrior(e: Event) {
+    e.preventDefault();
+    const t = dollarsToCents(priorTax.replace(/,/g, ""));
+    const a = dollarsToCents(priorAgi.replace(/,/g, ""));
+    if (t === null || a === null) {
+      error = "Enter last year's total tax and AGI, like 18500.00.";
+      return;
+    }
+    error = "";
+    try {
+      await setPriorYearTax({ totalTaxCents: t, agiCents: a }, invoke);
+      await load();
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+    }
+  }
+  async function clearPrior() {
+    error = "";
+    try {
+      await setPriorYearTax(null, invoke);
+      priorTax = "";
+      priorAgi = "";
+      await load();
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+    }
+  }
 
   async function move(category: string, line: string) {
     error = "";
@@ -124,10 +167,25 @@
           {/if}
         </tbody>
       </table>
-      <p class="muted">
-        An estimate, not tax advice. It is the tax the business adds on top of {money(est.wagesCents)} of wages in your plan{est.stateIsEstimate ? ", and your state's schedule is approximate" : ""}.
-        If wage withholding already covers last year's tax, you may owe less each quarter.
+      <p class="muted" data-testid="federal-basis">
+        {#if est.withheldFederalCents === null}
+          The IRS part is the tax the business adds on top of {money(est.wagesCents)} of wages in your plan, assuming paychecks cover the rest. Read a paystub for each job to count withholding.
+        {:else if chosen.under1000}
+          Withholding of {money(est.withheldFederalCents)} leaves under $1,000 owed, so no estimated payment to the IRS is needed.
+        {:else if chosen.safeHarborUsed}
+          The IRS part uses the safe harbor: {est.safeHarborRate}% of last year's tax, less {money(est.withheldFederalCents)} withheld from pay, which is less than 90% of this year's {money(chosen.householdFederalCents)}.
+        {:else}
+          The IRS part is 90% of this year's federal tax of {money(chosen.householdFederalCents)}, less {money(est.withheldFederalCents)} withheld from pay{est.priorYear ? ", which is less than the safe harbor from last year's tax" : ""}.
+        {/if}
+        An estimate, not tax advice{est.stateIsEstimate ? ", and your state's schedule is approximate" : ""}.
       </p>
+      <form class="prior" onsubmit={savePrior} aria-label="Last year's federal return">
+        <span>Last year's return:</span>
+        <input aria-label="Last year's total tax" placeholder="Total tax (line 24)" bind:value={priorTax} />
+        <input aria-label="Last year's AGI" placeholder="AGI (line 11)" bind:value={priorAgi} />
+        <button type="submit">Save</button>
+        {#if est.priorYear}<button type="button" onclick={clearPrior}>Forget</button>{/if}
+      </form>
       <EstPayments {invoke} year={est.year} onchange={load} />
     </div>
   {/if}
@@ -180,5 +238,6 @@
   .basis { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
   .muted { color: var(--muted); }
   .err { color: var(--bad); }
+  .prior { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 </style>

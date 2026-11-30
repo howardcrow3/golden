@@ -20,10 +20,11 @@ use fin_db::ledger::Metric;
 use fin_db::sides::Side;
 use fin_plan::tax::federal::qbi_deduction;
 use fin_plan::tax::{FederalInput, FederalTaxYear, FilingStatus, StateTaxYear};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub const SCHEDULE_C_MAP_KEY: &str = "schedule_c_map";
+pub const PRIOR_YEAR_TAX_KEY: &str = "prior_year_tax";
 
 /// Schedule C expense lines: code, name, and the share that is deductible (in percent).
 pub const LINES: [(&str, &str, i64); 17] = [
@@ -199,6 +200,48 @@ pub struct TaxOnProfit {
     pub next_state_cents: i64,
     /// What is left to pay for the year after the payments made.
     pub left_cents: i64,
+    /// The household's whole federal tax for the year (income tax and self-employment tax).
+    pub household_federal_cents: i64,
+    /// What the year's estimated payments to the IRS need to add up to.
+    pub required_federal_cents: i64,
+    /// True when last year's tax (the safe harbor) asks for less than 90% of this year's.
+    pub safe_harbor_used: bool,
+    /// True when withholding leaves under $1,000 owed, so no estimated payment is needed.
+    pub under_1000: bool,
+}
+
+/// Last year's federal return, for the safe harbor.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PriorYearTax {
+    /// Total tax (Form 1040 line 24).
+    pub total_tax_cents: i64,
+    /// Adjusted gross income (Form 1040 line 11).
+    pub agi_cents: i64,
+}
+
+/// What the IRS needs paid in a year to avoid an underpayment penalty, after withholding:
+/// the smaller of 90% of this year's tax and 100% of last year's (110% when last year's AGI
+/// was over $150,000, or $75,000 married filing separately). Nothing is needed when withholding
+/// leaves under $1,000 owed. Source: IRS Form 1040-ES instructions and IRC section 6654(d), (e).
+pub struct FederalPlan {
+    pub fs: FilingStatus,
+    /// Federal tax withheld from pay this year; None when it isn't known yet.
+    pub withheld: Option<i64>,
+    pub prior: Option<PriorYearTax>,
+}
+
+/// The safe-harbor share of last year's tax, in percent.
+pub fn safe_harbor_rate(fs: FilingStatus, prior_agi: i64) -> i64 {
+    let line = match fs {
+        FilingStatus::MarriedSeparate => 7_500_000,
+        _ => 15_000_000,
+    };
+    if prior_agi > line {
+        110
+    } else {
+        100
+    }
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -220,12 +263,42 @@ pub struct QuarterlyEstimate {
     /// Estimated payments made for the year so far.
     pub paid_federal_cents: i64,
     pub paid_state_cents: i64,
+    /// Federal tax withheld from pay for the year; None when a job has no paystub yet.
+    pub withheld_federal_cents: Option<i64>,
+    pub prior_year: Option<PriorYearTax>,
+    /// 100 or 110 when last year's tax is known.
+    pub safe_harbor_rate: Option<i64>,
     pub state_is_estimate: bool,
 }
 
-/// Fill in what is due next on `t`, given payment `k` and what is paid.
-fn apply_payments(t: &mut TaxOnProfit, k: u8, paid_federal: i64, paid_state: i64) {
-    let federal = t.se_tax_cents + t.federal_cents;
+/// Fill in what is due next on `t`, given payment `k`, what is paid, and the federal plan.
+/// Without known withholding the federal part is the tax the business adds, as before.
+fn apply_payments(
+    t: &mut TaxOnProfit,
+    k: u8,
+    paid_federal: i64,
+    paid_state: i64,
+    plan: &FederalPlan,
+) {
+    let business_federal = t.se_tax_cents + t.federal_cents;
+    if let Some(withheld) = plan.withheld {
+        let total = t.household_federal_cents;
+        let ninety = (total * 9 + 9) / 10;
+        let harbor = plan
+            .prior
+            .map(|p| p.total_tax_cents.max(0) * safe_harbor_rate(plan.fs, p.agi_cents) / 100);
+        let target = harbor.map_or(ninety, |h| h.min(ninety));
+        t.safe_harbor_used = harbor.is_some_and(|h| h < ninety);
+        t.under_1000 = total - withheld < 100_000;
+        t.required_federal_cents = if t.under_1000 {
+            0
+        } else {
+            (target - withheld).max(0)
+        };
+    } else {
+        t.required_federal_cents = business_federal;
+    }
+    let federal = t.required_federal_cents;
     t.next_federal_cents = due_by(federal, k, paid_federal);
     t.next_state_cents = due_by(t.state_cents, k, paid_state);
     t.left_cents = (federal - paid_federal).max(0) + (t.state_cents - paid_state).max(0);
@@ -362,10 +435,36 @@ pub fn tax_on_profit(
         next_federal_cents: 0,
         next_state_cents: 0,
         left_cents: total.cents(),
+        household_federal_cents: (with.income_tax + se.tax).cents(),
+        required_federal_cents: (se.tax + federal).cents(),
+        safe_harbor_used: false,
+        under_1000: false,
     })
 }
 
 impl App {
+    /// Last year's federal total tax and AGI, if entered.
+    pub fn prior_year_tax(&self) -> Option<PriorYearTax> {
+        self.db
+            .get_setting(PRIOR_YEAR_TAX_KEY)
+            .ok()
+            .flatten()
+            .and_then(|j| serde_json::from_str::<Option<PriorYearTax>>(&j).ok())
+            .flatten()
+    }
+
+    /// Save last year's total tax and AGI; None forgets them.
+    pub fn set_prior_year_tax(&self, prior: Option<PriorYearTax>) -> Result<(), String> {
+        self.require_edit()?;
+        if prior.is_some_and(|p| p.total_tax_cents < 0 || p.agi_cents < 0) {
+            return Err("Enter last year's total tax and AGI as amounts of zero or more.".into());
+        }
+        let json = serde_json::to_string(&prior).map_err(|e| e.to_string())?;
+        self.db
+            .set_setting(PRIOR_YEAR_TAX_KEY, &json)
+            .map_err(|e| e.to_string())
+    }
+
     /// Category -> line choices the person made.
     pub fn schedule_c_map(&self) -> BTreeMap<String, String> {
         self.db
@@ -489,14 +588,29 @@ impl App {
             .map(|(i, d)| (i as u8 + 1, d))
             .unwrap_or((4, due_dates(year)[3]));
         let (paid_federal, paid_state) = self.paid_for_year(year);
+        let withheld = if wages.is_zero() {
+            Some(0)
+        } else {
+            self.withholding_check()
+                .ok()
+                .filter(|c| c.missing.is_empty())
+                .map(|c| c.federal.withheld_cents)
+        };
+        let prior = self.prior_year_tax();
+        let plan = FederalPlan {
+            fs,
+            withheld,
+            prior,
+        };
         apply_payments(
             &mut from_transactions,
             next_payment,
             paid_federal,
             paid_state,
+            &plan,
         );
         if let Some(p) = from_plan.as_mut() {
-            apply_payments(p, next_payment, paid_federal, paid_state);
+            apply_payments(p, next_payment, paid_federal, paid_state, &plan);
         }
         Ok(QuarterlyEstimate {
             year,
@@ -509,6 +623,9 @@ impl App {
             next_payment,
             paid_federal_cents: paid_federal,
             paid_state_cents: paid_state,
+            withheld_federal_cents: withheld,
+            prior_year: prior,
+            safe_harbor_rate: prior.map(|p| safe_harbor_rate(fs, p.agi_cents)),
             state_is_estimate: StateTaxYear::y2026()
                 .rules(&h.state)
                 .map(|s| s.approximate)
@@ -560,6 +677,74 @@ mod tests {
         assert_eq!(d[3].to_string(), "2029-01-16");
         // September 15, 2029 is a Saturday.
         assert_eq!(due_dates(2029)[2].to_string(), "2029-09-17");
+    }
+
+    fn sample(total: i64) -> TaxOnProfit {
+        let mut t = tax_on_profit(
+            FilingStatus::MarriedJoint,
+            "TX",
+            Money::from_dollars(100_000),
+            Money::from_dollars(50_000),
+        )
+        .unwrap();
+        t.household_federal_cents = total;
+        t
+    }
+
+    #[test]
+    fn the_safe_harbor_asks_for_the_smaller_of_two_amounts() {
+        let plan = |withheld, prior| FederalPlan {
+            fs: FilingStatus::MarriedJoint,
+            withheld: Some(withheld),
+            prior,
+        };
+        // No last year: 90% of this year's $30,000, less $10,000 withheld.
+        let mut t = sample(3_000_000);
+        apply_payments(&mut t, 1, 0, 0, &plan(1_000_000, None));
+        assert_eq!(t.required_federal_cents, 1_700_000);
+        assert!(!t.safe_harbor_used);
+        // Last year's $20,000 at 100% is less than $27,000.
+        let low = PriorYearTax {
+            total_tax_cents: 2_000_000,
+            agi_cents: 14_000_000,
+        };
+        apply_payments(&mut t, 1, 0, 0, &plan(1_000_000, Some(low)));
+        assert_eq!(t.required_federal_cents, 1_000_000);
+        assert_eq!(t.next_federal_cents, 250_000);
+        assert!(t.safe_harbor_used);
+        // Over $150,000 AGI last year means 110%.
+        let high = PriorYearTax {
+            total_tax_cents: 2_000_000,
+            agi_cents: 16_000_000,
+        };
+        apply_payments(&mut t, 1, 0, 0, &plan(1_000_000, Some(high)));
+        assert_eq!(t.required_federal_cents, 1_200_000);
+        // Withholding leaving under $1,000 owed needs no estimates.
+        apply_payments(&mut t, 1, 0, 0, &plan(2_950_000, None));
+        assert!(t.under_1000);
+        assert_eq!(t.required_federal_cents, 0);
+    }
+
+    #[test]
+    fn without_known_withholding_the_business_tax_is_used() {
+        let mut t = sample(3_000_000);
+        let plan = FederalPlan {
+            fs: FilingStatus::Single,
+            withheld: None,
+            prior: None,
+        };
+        apply_payments(&mut t, 4, 0, 0, &plan);
+        assert_eq!(t.required_federal_cents, t.se_tax_cents + t.federal_cents);
+    }
+
+    #[test]
+    fn married_separate_hits_110_percent_sooner() {
+        assert_eq!(
+            safe_harbor_rate(FilingStatus::MarriedSeparate, 8_000_000),
+            110
+        );
+        assert_eq!(safe_harbor_rate(FilingStatus::Single, 8_000_000), 100);
+        assert_eq!(safe_harbor_rate(FilingStatus::Single, 15_000_000), 100);
     }
 
     #[test]

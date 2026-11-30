@@ -265,6 +265,15 @@ export interface TaxOnProfit {
   nextFederalCents: number;
   nextStateCents: number;
   leftCents: number;
+  householdFederalCents: number;
+  requiredFederalCents: number;
+  safeHarborUsed: boolean;
+  under1000: boolean;
+}
+export interface PriorYearTax { totalTaxCents: number; agiCents: number }
+/** Last year's total tax and AGI, for the safe harbor; null forgets them. */
+export async function setPriorYearTax(prior: PriorYearTax | null, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_prior_year_tax", { prior });
 }
 export interface QuarterlyEstimate {
   year: number;
@@ -277,6 +286,9 @@ export interface QuarterlyEstimate {
   nextPayment: number;
   paidFederalCents: number;
   paidStateCents: number;
+  withheldFederalCents: number | null;
+  priorYear: PriorYearTax | null;
+  safeHarborRate: number | null;
   stateIsEstimate: boolean;
 }
 export type TaxKind = "federal" | "state";

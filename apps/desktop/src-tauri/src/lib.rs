@@ -743,6 +743,16 @@ fn found_estimated_payments(state: Shared, year: i32) -> Result<Vec<fin_app::est
 }
 
 #[tauri::command]
+fn prior_year_tax(state: Shared) -> Result<Option<fin_app::schedule_c::PriorYearTax>, String> {
+    Ok(lock(&state)?.prior_year_tax())
+}
+
+#[tauri::command]
+fn set_prior_year_tax(state: Shared, prior: Option<fin_app::schedule_c::PriorYearTax>) -> Result<(), String> {
+    lock(&state)?.set_prior_year_tax(prior)
+}
+
+#[tauri::command]
 fn plan_from_books(state: Shared) -> Result<fin_app::plan_link::PlanFromBooks, String> {
     lock(&state)?.plan_from_books()
 }
@@ -1441,6 +1451,8 @@ pub fn run() {
             set_schedule_c_line,
             quarterly_estimate,
             plan_from_books,
+            prior_year_tax,
+            set_prior_year_tax,
             estimated_payments,
             add_estimated_payment,
             remove_estimated_payment,
