@@ -11,6 +11,7 @@
 //! shows the plan's typed business income beside it, so the person can pick the number they
 //! trust. It reads only lines on the Business side, so nothing is counted twice: transfers
 //! (owner draws) are on neither side, and split lines count only their business parts.
+use crate::est_payments::is_tax_payment_category;
 use crate::household::{Household, StreamRow};
 use crate::{App, CategoryRow};
 use chrono::{Datelike, NaiveDate};
@@ -192,6 +193,12 @@ pub struct TaxOnProfit {
     pub state_cents: i64,
     pub total_cents: i64,
     pub per_quarter_cents: i64,
+    /// Federal (self-employment plus income tax) due by the next payment, less what is paid.
+    pub next_federal_cents: i64,
+    /// State income tax due by the next payment, less what is paid.
+    pub next_state_cents: i64,
+    /// What is left to pay for the year after the payments made.
+    pub left_cents: i64,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -210,18 +217,64 @@ pub struct QuarterlyEstimate {
     /// Next IRS due date for a 1040-ES payment, and which payment it is (1 to 4).
     pub next_due: String,
     pub next_payment: u8,
+    /// Estimated payments made for the year so far.
+    pub paid_federal_cents: i64,
+    pub paid_state_cents: i64,
     pub state_is_estimate: bool,
 }
 
-/// The 1040-ES due dates for a tax year (weekend and holiday shifts not applied).
+/// Fill in what is due next on `t`, given payment `k` and what is paid.
+fn apply_payments(t: &mut TaxOnProfit, k: u8, paid_federal: i64, paid_state: i64) {
+    let federal = t.se_tax_cents + t.federal_cents;
+    t.next_federal_cents = due_by(federal, k, paid_federal);
+    t.next_state_cents = due_by(t.state_cents, k, paid_state);
+    t.left_cents = (federal - paid_federal).max(0) + (t.state_cents - paid_state).max(0);
+}
+
+/// Martin Luther King Jr. Day (third Monday of January) and DC Emancipation Day (April 16,
+/// observed on the Friday or Monday next to a weekend), the holidays that can move a due date.
+fn is_holiday(d: NaiveDate) -> bool {
+    use chrono::Weekday;
+    match d.month() {
+        1 => d.weekday() == Weekday::Mon && (15..=21).contains(&d.day()),
+        4 => {
+            let e = NaiveDate::from_ymd_opt(d.year(), 4, 16).expect("valid date");
+            let observed = match e.weekday() {
+                Weekday::Sat => e - chrono::Duration::days(1),
+                Weekday::Sun => e + chrono::Duration::days(1),
+                _ => e,
+            };
+            d == observed
+        }
+        _ => false,
+    }
+}
+
+/// A due date that falls on a weekend or holiday moves to the next business day.
+fn next_business_day(mut d: NaiveDate) -> NaiveDate {
+    use chrono::Weekday;
+    while matches!(d.weekday(), Weekday::Sat | Weekday::Sun) || is_holiday(d) {
+        d += chrono::Duration::days(1);
+    }
+    d
+}
+
+/// The 1040-ES due dates for a tax year, moved off weekends and holidays.
 pub fn due_dates(year: i32) -> [NaiveDate; 4] {
-    let d = |y, m, day| NaiveDate::from_ymd_opt(y, m, day).expect("valid date");
+    let d = |y, m, day| next_business_day(NaiveDate::from_ymd_opt(y, m, day).expect("valid date"));
     [
         d(year, 4, 15),
         d(year, 6, 15),
         d(year, 9, 15),
         d(year + 1, 1, 15),
     ]
+}
+
+/// What is due by payment `k` (1 to 4) of a year's `total`, less what is `paid`: the IRS
+/// expects a quarter of the year's tax by each due date, so an early overpayment carries on.
+pub fn due_by(total: i64, k: u8, paid: i64) -> i64 {
+    let k = i64::from(k.clamp(1, 4));
+    ((total.max(0) * k + 3) / 4 - paid).max(0)
 }
 
 fn active_in(s: &StreamRow, year: i32) -> bool {
@@ -306,6 +359,9 @@ pub fn tax_on_profit(
         state_cents: st.cents(),
         total_cents: total.cents(),
         per_quarter_cents: (total.cents() + 3) / 4,
+        next_federal_cents: 0,
+        next_state_cents: 0,
+        left_cents: total.cents(),
     })
 }
 
@@ -365,7 +421,8 @@ impl App {
         let map = self.schedule_c_map();
         let mut by_line: BTreeMap<&'static str, Vec<CategoryRow>> = BTreeMap::new();
         for (category, m) in totals(Metric::Spending)? {
-            if m.is_zero() {
+            // Income tax paid (estimated payments) is not a business cost.
+            if m.is_zero() || is_tax_payment_category(&category) {
                 continue;
             }
             let line = map
@@ -421,8 +478,8 @@ impl App {
         let so_far = sc.net_profit_cents;
         let annual = (so_far as i128 * days_in_year as i128 / days as i128) as i64;
         let wages = Money::from_cents(plan_wages(&h, year));
-        let from_transactions = tax_on_profit(fs, &h.state, wages, Money::from_cents(annual))?;
-        let from_plan = plan_business(&h, year)
+        let mut from_transactions = tax_on_profit(fs, &h.state, wages, Money::from_cents(annual))?;
+        let mut from_plan = plan_business(&h, year)
             .map(|c| tax_on_profit(fs, &h.state, wages, Money::from_cents(c)))
             .transpose()?;
         let (next_payment, next_due) = due_dates(year)
@@ -431,6 +488,16 @@ impl App {
             .find(|(_, d)| *d >= today)
             .map(|(i, d)| (i as u8 + 1, d))
             .unwrap_or((4, due_dates(year)[3]));
+        let (paid_federal, paid_state) = self.paid_for_year(year);
+        apply_payments(
+            &mut from_transactions,
+            next_payment,
+            paid_federal,
+            paid_state,
+        );
+        if let Some(p) = from_plan.as_mut() {
+            apply_payments(p, next_payment, paid_federal, paid_state);
+        }
         Ok(QuarterlyEstimate {
             year,
             days_counted: days,
@@ -440,6 +507,8 @@ impl App {
             wages_cents: wages.cents(),
             next_due: next_due.to_string(),
             next_payment,
+            paid_federal_cents: paid_federal,
+            paid_state_cents: paid_state,
             state_is_estimate: StateTaxYear::y2026()
                 .rules(&h.state)
                 .map(|s| s.approximate)
@@ -480,6 +549,26 @@ mod tests {
         let d = due_dates(2026);
         assert_eq!(d[0].to_string(), "2026-04-15");
         assert_eq!(d[3].to_string(), "2027-01-15");
+    }
+
+    #[test]
+    fn due_dates_move_off_weekends_and_holidays() {
+        let d = due_dates(2028);
+        // April 15, 2028 is a Saturday and Emancipation Day is observed Monday the 17th.
+        assert_eq!(d[0].to_string(), "2028-04-18");
+        // January 15, 2029 is Martin Luther King Jr. Day.
+        assert_eq!(d[3].to_string(), "2029-01-16");
+        // September 15, 2029 is a Saturday.
+        assert_eq!(due_dates(2029)[2].to_string(), "2029-09-17");
+    }
+
+    #[test]
+    fn what_is_due_counts_payments_already_made() {
+        assert_eq!(due_by(800_000, 1, 0), 200_000);
+        assert_eq!(due_by(800_000, 3, 200_000), 400_000);
+        // Paid ahead: nothing more is due yet.
+        assert_eq!(due_by(800_000, 2, 500_000), 0);
+        assert_eq!(due_by(-5, 4, 0), 0);
     }
 
     #[test]

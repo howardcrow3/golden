@@ -170,3 +170,87 @@ fn the_quarterly_estimate_stretches_profit_to_a_year_and_shows_the_plan_beside_i
     // Business income in the plan is not counted again as wages.
     assert_eq!(q.wages_cents, 18_000_000 - 2_350_000);
 }
+
+#[test]
+fn estimated_payments_count_once_come_off_what_is_due_and_are_not_a_business_cost() {
+    let mut app = business();
+    let before = app.schedule_c(2026).unwrap();
+    let q0 = app.quarterly_estimate().unwrap();
+    let pay = "Date,Description,Amount\n04/15/2026,IRS USATAXPYMT 2706,-1500.00\n";
+    app.import_statement(pay.as_bytes(), "Biz checking", "checking")
+        .unwrap();
+
+    let found = app.found_estimated_payments(2026).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        (found[0].cents, found[0].kind.as_str()),
+        (150_000, "federal")
+    );
+    app.add_estimated_payment(
+        2026,
+        &found[0].day,
+        found[0].cents,
+        "federal",
+        Some(found[0].txn_id),
+    )
+    .unwrap();
+    // Counted once only, and no longer offered.
+    assert!(app
+        .add_estimated_payment(
+            2026,
+            "2026-04-15",
+            150_000,
+            "federal",
+            Some(found[0].txn_id)
+        )
+        .is_err());
+    assert!(app.found_estimated_payments(2026).unwrap().is_empty());
+    // Filed as Estimated tax, which Schedule C leaves out.
+    let after = app.schedule_c(2026).unwrap();
+    assert_eq!(after.net_profit_cents, before.net_profit_cents);
+
+    let typed = app
+        .add_estimated_payment(2026, "2026-06-15", 20_000, "state", None)
+        .unwrap();
+    assert_eq!(app.paid_for_year(2026), (150_000, 20_000));
+    let q = app.quarterly_estimate().unwrap();
+    assert_eq!(
+        (q.paid_federal_cents, q.paid_state_cents),
+        (150_000, 20_000)
+    );
+    let t = &q.from_transactions;
+    let federal = t.se_tax_cents + t.federal_cents;
+    assert_eq!(
+        t.next_federal_cents,
+        ((federal * 3 + 3) / 4 - 150_000).max(0)
+    );
+    assert!(t.next_federal_cents < q0.from_transactions.next_federal_cents);
+    assert_eq!(
+        t.left_cents,
+        (federal - 150_000).max(0) + (t.state_cents - 20_000).max(0)
+    );
+
+    // Payments survive a backup, and one can be taken back.
+    let json = app.backup_json().unwrap();
+    let mut fresh = App::in_memory().unwrap().with_clock(today);
+    fresh.restore_backup(&json).unwrap();
+    assert_eq!(fresh.estimated_payments(2026).len(), 2);
+    app.remove_estimated_payment(typed.id).unwrap();
+    assert_eq!(app.paid_for_year(2026), (150_000, 0));
+    assert!(app.remove_estimated_payment(typed.id).is_err());
+}
+
+#[test]
+fn bad_payments_are_refused() {
+    let app = business();
+    assert!(app
+        .add_estimated_payment(2026, "04/15/2026", 100, "federal", None)
+        .is_err());
+    assert!(app
+        .add_estimated_payment(2026, "2026-04-15", 0, "federal", None)
+        .is_err());
+    assert!(app
+        .add_estimated_payment(2026, "2026-04-15", 100, "city", None)
+        .is_err());
+    assert!(app.estimated_payments(2026).is_empty());
+}

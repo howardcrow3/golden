@@ -12,6 +12,9 @@ const tax = (profit: number, total: number) => ({
   stateCents: 0,
   totalCents: total,
   perQuarterCents: Math.ceil(total / 4),
+  nextFederalCents: Math.ceil(total / 4) - 50_000,
+  nextStateCents: 50_000,
+  leftCents: total,
 });
 
 function fake(withPlan = true) {
@@ -30,6 +33,7 @@ function fake(withPlan = true) {
         expensesCents: 36_000,
         netProfitCents: 1_464_000,
       };
+    if (cmd === "estimated_payments" || cmd === "found_estimated_payments") return [];
     if (cmd === "schedule_c_lines") return [{ line: "8", label: "Advertising" }, { line: "22", label: "Supplies" }, { line: "24b", label: "Deductible meals" }];
     if (cmd === "quarterly_estimate")
       return {
@@ -41,6 +45,8 @@ function fake(withPlan = true) {
         wagesCents: 15_650_000,
         nextDue: "2026-09-15",
         nextPayment: 3,
+        paidFederalCents: 0,
+        paidStateCents: 0,
         stateIsEstimate: false,
       };
     return null;
