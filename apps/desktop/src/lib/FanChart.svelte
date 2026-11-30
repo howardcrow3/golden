@@ -15,12 +15,21 @@
     zero: true,
     label: "Range of possible balances by year",
   });
+  let plain = $derived({
+    cats: result.years.map((y) => String(y.year)),
+    heads: result.years.map((y) => `${y.year}, age ${y.age}`),
+    series: [{ name: "Balance", color: "var(--s1)", values: result.years.map((y) => dollars(y.balanceCents)) }],
+    height: 220,
+    zero: true,
+    label: "Projected balance by year",
+  });
   let bins = $derived(result.histogram ?? []);
   let hist = $derived({
     cats: bins.map((b) => formatCents(b.fromCents, { whole: true })),
     heads: bins.map((b) => `${formatCents(b.fromCents, { whole: true })} to ${formatCents(b.toCents, { whole: true })}`),
     series: [{ name: "Futures", color: "var(--s1)", values: bins.map((b) => b.count) }],
     height: 160,
+    format: "count" as const,
     label: "How many simulated futures end at each balance",
   });
 </script>
@@ -34,11 +43,16 @@
       {#if result.runs}{result.runs.toLocaleString()} simulated futures, seed {result.seed}; the same inputs always give the same result.{/if}
     </figcaption>
   </figure>
+{:else if result.years.length}
+  <figure>
+    <div use:lineChart={plain} data-testid="balance-chart"></div>
+    <figcaption>Projected balance by year on the average path.</figcaption>
+  </figure>
 {/if}
 {#if bins.length}
   <figure>
     <div use:columnsChart={hist} data-testid="hist-chart"></div>
-    <figcaption>Final balances, from {formatCents(bins[0].fromCents, { whole: true })} to {formatCents(bins[bins.length - 1].toCents, { whole: true })}. A tall first bar means many futures run out of money.</figcaption>
+    <figcaption>How many simulated futures end at each final balance, from {formatCents(bins[0].fromCents, { whole: true })} to {formatCents(bins[bins.length - 1].toCents, { whole: true })}. A tall first bar means many futures run out of money.</figcaption>
   </figure>
 {/if}
 

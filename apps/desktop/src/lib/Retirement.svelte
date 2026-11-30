@@ -1,7 +1,7 @@
 <script lang="ts">
   import Explain from "./Explain.svelte";
   import { getHousehold, LOCALITIES, runPlan, saveHousehold, type Household, type Invoke, type QuickPlanResult } from "./api";
-  import { linePoints, verdict } from "./chart";
+  import { verdict } from "./chart";
   import { formatCents, formatPercent } from "./money";
   import { fromForm, newChild, newHome, newPerson, newStream, removePerson, toForm, yearHints, type Form } from "./household";
   import Assumptions from "./Assumptions.svelte";
@@ -87,7 +87,6 @@
     }
   });
   let v = $derived(result ? verdict(result.successRate) : null);
-  let points = $derived(result ? linePoints(result.years.map((y) => y.balanceCents), 640, 180) : "");
 </script>
 
 <h1>Retirement</h1>
@@ -271,7 +270,6 @@
       a good decade {formatCents(result.p90Cents, { whole: true })}.
       {#if result.depletedYear}On the average path the money runs out in {result.depletedYear}.{/if}
     </p>
-    <svg viewBox="0 0 640 180" role="img" aria-label="Projected balance by year"><polyline fill="none" stroke="var(--gold)" stroke-width="2" {points} /></svg>
     <FanChart {result} />
     <label class="trials">Simulated futures
       <select bind:value={trials} onchange={rerun} aria-label="Simulated futures">
@@ -323,6 +321,5 @@
   .big span { font-size: 14px; font-weight: 500; margin-left: 8px; }
   .good { color: var(--good); } .ok { color: var(--muted); } .bad { color: var(--bad); }
   .range, .assumptions { color: var(--muted); font-size: 13px; }
-  svg { width: 100%; height: 180px; border: 1px solid var(--line); margin: 12px 0; background: var(--surface); border-radius: var(--r-md); }
   .err { color: var(--bad); }
 </style>

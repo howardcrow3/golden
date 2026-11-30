@@ -38,6 +38,10 @@
   }
   /* One style per axis: full numbers under 10,000, compact on an axis that reaches it. */
   function axisFmt(top) { return top >= 1e4 ? compact : function (v) { return '$' + Math.round(v).toLocaleString('en-US'); }; }
+  /* format: 'count' draws plain numbers (how many), for charts that are not dollars. */
+  function count(v) { return Math.round(v).toLocaleString('en-US'); }
+  function valFmt(o) { return o.format === 'count' ? count : money; }
+  function axisFor(o, top) { return o.format === 'count' ? count : axisFmt(top); }
 
   function mount(root, draw) {
     root.classList.add('tb-chart');
@@ -113,7 +117,7 @@
     }
   }
 
-  /* Grouped columns. o: cats[], series[{name,color,values}], height, label */
+  /* Grouped columns. o: cats[], series[{name,color,values}], height, label, format ('count' for plain numbers; dollars otherwise) */
   function columns(root, o) {
     var H = o.height || 220;
     return mount(root, function (W) {
@@ -124,7 +128,7 @@
       var tk = ticks(0, max, 4), top = tk[tk.length - 1] || 1;
       var y = function (v) { return pt + ih - v / top * ih; };
       var svg = se('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': o.label || 'Chart' });
-      frame(svg, { pl: pl, pr: pr, pt: pt, ih: ih, W: W, tk: tk, y: y, af: axisFmt(top) });
+      frame(svg, { pl: pl, pr: pr, pt: pt, ih: ih, W: W, tk: tk, y: y, af: axisFor(o, top) });
       var n = o.cats.length, band = iw / n, S = o.series.length;
       var hl = se('rect', { y: pt, height: ih, width: band, style: 'fill:var(--hover);opacity:.7', visibility: 'hidden' });
       svg.appendChild(hl);
@@ -144,7 +148,7 @@
       ov.addEventListener('pointermove', function (e) {
         var b = svg.getBoundingClientRect(), px = e.clientX - b.left, i = Math.max(0, Math.min(n - 1, Math.floor((px - pl) / band)));
         hl.setAttribute('x', pl + i * band); hl.setAttribute('visibility', 'visible');
-        tip.show(pl + i * band + band / 2, e.clientY - b.top + 0, (o.heads || o.cats)[i], o.series.map(function (s) { return { name: s.name, color: s.color, value: money(s.values[i]) }; }));
+        tip.show(pl + i * band + band / 2, e.clientY - b.top + 0, (o.heads || o.cats)[i], o.series.map(function (s) { return { name: s.name, color: s.color, value: valFmt(o)(s.values[i]) }; }));
       });
       ov.addEventListener('pointerleave', function () { hl.setAttribute('visibility', 'hidden'); tip.hide(); });
       svg.appendChild(ov);
@@ -168,7 +172,7 @@
       var y = function (v) { return pt + ih - (v - lo) / (top - lo) * ih; };
       var x = function (i) { return pl + (n > 1 ? i / (n - 1) : 0.5) * iw; };
       var svg = se('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': o.label || 'Chart' });
-      frame(svg, { pl: pl, pr: pr, pt: pt, ih: ih, W: W, tk: tk, y: y, af: axisFmt(Math.max(Math.abs(lo), Math.abs(top))) });
+      frame(svg, { pl: pl, pr: pr, pt: pt, ih: ih, W: W, tk: tk, y: y, af: axisFor(o, Math.max(Math.abs(lo), Math.abs(top))) });
       svg.appendChild(se('line', { x1: pl, x2: W - pr, y1: y(lo), y2: y(lo), style: 'stroke:var(--axis);stroke-width:1' }));
       (o.bands || []).forEach(function (b) {
         var d = 'M' + x(0) + ',' + y(b.hi[0]);
@@ -200,7 +204,7 @@
         var i = Math.max(0, Math.min(n - 1, Math.round((px - pl) / iw * (n - 1))));
         cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible');
         dots.forEach(function (c, si) { c.setAttribute('cx', x(i)); c.setAttribute('cy', y(o.series[si].values[i])); c.setAttribute('visibility', 'visible'); });
-        var t = o.tip ? o.tip(i) : { head: (o.heads || o.cats)[i], rows: o.series.map(function (s) { return { name: s.name, color: s.color, value: money(s.values[i]) }; }) };
+        var t = o.tip ? o.tip(i) : { head: (o.heads || o.cats)[i], rows: o.series.map(function (s) { return { name: s.name, color: s.color, value: valFmt(o)(s.values[i]) }; }) };
         tip.show(x(i), e.clientY - b.top, t.head, t.rows);
       });
       ov.addEventListener('pointerleave', function () { cross.setAttribute('visibility', 'hidden'); dots.forEach(function (c) { c.setAttribute('visibility', 'hidden'); }); tip.hide(); });
