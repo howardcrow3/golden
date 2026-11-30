@@ -254,3 +254,56 @@ fn bad_payments_are_refused() {
         .is_err());
     assert!(app.estimated_payments(2026).is_empty());
 }
+
+#[test]
+fn last_years_tax_sets_a_safe_harbor_for_a_household_with_no_wages() {
+    let app = business();
+    let mut h = app.household().unwrap();
+    h.streams.retain(|s| s.self_employed);
+    app.save_household(&h).unwrap();
+
+    let q = app.quarterly_estimate().unwrap();
+    assert_eq!(q.withheld_federal_cents, Some(0));
+    assert_eq!(q.safe_harbor_rate, None);
+    let t = &q.from_transactions;
+    // With no wages, the business is the whole federal tax: 90% of it is due.
+    assert_eq!(t.household_federal_cents, t.se_tax_cents + t.federal_cents);
+    assert_eq!(
+        t.required_federal_cents,
+        (t.household_federal_cents * 9 + 9) / 10
+    );
+
+    app.set_prior_year_tax(Some(fin_app::schedule_c::PriorYearTax {
+        total_tax_cents: 200_000,
+        agi_cents: 4_000_000,
+    }))
+    .unwrap();
+    let q = app.quarterly_estimate().unwrap();
+    assert_eq!(q.safe_harbor_rate, Some(100));
+    let t = &q.from_transactions;
+    assert!(t.safe_harbor_used);
+    assert_eq!(t.required_federal_cents, 200_000);
+    // Payment 3 of 4: three quarters of $2,000.
+    assert_eq!(t.next_federal_cents, 150_000);
+
+    // Kept in a backup, and can be forgotten.
+    assert!(app.backup_json().unwrap().contains("prior_year_tax"));
+    assert!(app
+        .set_prior_year_tax(Some(fin_app::schedule_c::PriorYearTax {
+            total_tax_cents: -1,
+            agi_cents: 0
+        }))
+        .is_err());
+    app.set_prior_year_tax(None).unwrap();
+    assert_eq!(app.prior_year_tax(), None);
+}
+
+#[test]
+fn without_a_paystub_the_estimate_stays_on_the_business_tax() {
+    let app = business();
+    let q = app.quarterly_estimate().unwrap();
+    // The sample plan has a job with no paystub read, so withholding isn't known.
+    assert_eq!(q.withheld_federal_cents, None);
+    let t = &q.from_transactions;
+    assert_eq!(t.required_federal_cents, t.se_tax_cents + t.federal_cents);
+}

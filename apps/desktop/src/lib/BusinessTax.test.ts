@@ -15,10 +15,15 @@ const tax = (profit: number, total: number) => ({
   nextFederalCents: Math.ceil(total / 4) - 50_000,
   nextStateCents: 50_000,
   leftCents: total,
+  householdFederalCents: total,
+  requiredFederalCents: total,
+  safeHarborUsed: false,
+  under1000: false,
 });
 
 function fake(withPlan = true) {
   const calls: [string, Record<string, unknown> | undefined][] = [];
+  let prior: { totalTaxCents: number; agiCents: number } | null = null;
   const invoke = async (cmd: string, args?: Record<string, unknown>) => {
     calls.push([cmd, args]);
     if (cmd === "schedule_c")
@@ -33,6 +38,7 @@ function fake(withPlan = true) {
         expensesCents: 36_000,
         netProfitCents: 1_464_000,
       };
+    if (cmd === "set_prior_year_tax") { prior = (args?.prior as typeof prior) ?? null; return null; }
     if (cmd === "estimated_payments" || cmd === "found_estimated_payments") return [];
     if (cmd === "schedule_c_lines") return [{ line: "8", label: "Advertising" }, { line: "22", label: "Supplies" }, { line: "24b", label: "Deductible meals" }];
     if (cmd === "quarterly_estimate")
@@ -47,6 +53,9 @@ function fake(withPlan = true) {
         nextPayment: 3,
         paidFederalCents: 0,
         paidStateCents: 0,
+        withheldFederalCents: prior ? 1_000_000 : null,
+        priorYear: prior,
+        safeHarborRate: prior ? 110 : null,
         stateIsEstimate: false,
       };
     return null;
@@ -91,6 +100,19 @@ describe("Business taxes", () => {
     await fireEvent.change(pick, { target: { value: "22" } });
     await waitFor(() => expect(calls).toContainEqual(["set_schedule_c_line", { category: "Advertising", line: "22" }]));
     await waitFor(() => expect(calls.filter(([c]) => c === "schedule_c").length).toBe(2));
+  });
+
+  it("saves last year's return for the safe harbor and can forget it", async () => {
+    const { invoke, calls } = fake();
+    render(BusinessTax, { invoke, year: 2026 });
+    expect((await screen.findByTestId("federal-basis")).textContent).toMatch(/Read a paystub/);
+    await fireEvent.input(screen.getByLabelText("Last year's total tax"), { target: { value: "18,500" } });
+    await fireEvent.input(screen.getByLabelText("Last year's AGI"), { target: { value: "160000" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls).toContainEqual(["set_prior_year_tax", { prior: { totalTaxCents: 1_850_000, agiCents: 16_000_000 } }]));
+    await waitFor(() => expect(screen.getByTestId("federal-basis").textContent).toMatch(/90% of this year's/));
+    await fireEvent.click(screen.getByRole("button", { name: "Forget" }));
+    await waitFor(() => expect(calls).toContainEqual(["set_prior_year_tax", { prior: null }]));
   });
 
   it("shows an error it is given", async () => {
