@@ -716,6 +716,33 @@ fn quarterly_estimate(state: Shared) -> Result<fin_app::schedule_c::QuarterlyEst
 }
 
 #[tauri::command]
+fn estimated_payments(state: Shared, year: i32) -> Result<Vec<fin_app::est_payments::EstPayment>, String> {
+    Ok(lock(&state)?.estimated_payments(year))
+}
+
+#[tauri::command]
+fn add_estimated_payment(
+    state: Shared,
+    year: i32,
+    day: String,
+    cents: i64,
+    kind: String,
+    txn_id: Option<i64>,
+) -> Result<fin_app::est_payments::EstPayment, String> {
+    lock(&state)?.add_estimated_payment(year, &day, cents, &kind, txn_id)
+}
+
+#[tauri::command]
+fn remove_estimated_payment(state: Shared, id: i64) -> Result<(), String> {
+    lock(&state)?.remove_estimated_payment(id)
+}
+
+#[tauri::command]
+fn found_estimated_payments(state: Shared, year: i32) -> Result<Vec<fin_app::est_payments::FoundPayment>, String> {
+    lock(&state)?.found_estimated_payments(year)
+}
+
+#[tauri::command]
 fn plan_from_books(state: Shared) -> Result<fin_app::plan_link::PlanFromBooks, String> {
     lock(&state)?.plan_from_books()
 }
@@ -1414,6 +1441,10 @@ pub fn run() {
             set_schedule_c_line,
             quarterly_estimate,
             plan_from_books,
+            estimated_payments,
+            add_estimated_payment,
+            remove_estimated_payment,
+            found_estimated_payments,
             use_books_spending,
             use_books_business,
             categories,

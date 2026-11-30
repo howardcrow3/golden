@@ -262,6 +262,9 @@ export interface TaxOnProfit {
   stateCents: number;
   totalCents: number;
   perQuarterCents: number;
+  nextFederalCents: number;
+  nextStateCents: number;
+  leftCents: number;
 }
 export interface QuarterlyEstimate {
   year: number;
@@ -272,7 +275,26 @@ export interface QuarterlyEstimate {
   wagesCents: number;
   nextDue: string;
   nextPayment: number;
+  paidFederalCents: number;
+  paidStateCents: number;
   stateIsEstimate: boolean;
+}
+export type TaxKind = "federal" | "state";
+export interface EstPayment { id: number; year: number; day: string; cents: number; kind: TaxKind; txnId?: number }
+export interface FoundPayment { txnId: number; day: string; payee: string; cents: number; kind: TaxKind }
+export async function estimatedPayments(year: number, invoke?: Invoke): Promise<EstPayment[]> {
+  return ((await (await resolve(invoke))("estimated_payments", { year })) ?? []) as EstPayment[];
+}
+/** Record a payment for the tax year; with txnId, count that statement line (once only). */
+export async function addEstimatedPayment(year: number, day: string, cents: number, kind: TaxKind, txnId: number | null = null, invoke?: Invoke): Promise<EstPayment> {
+  return (await (await resolve(invoke))("add_estimated_payment", { year, day, cents, kind, txnId })) as EstPayment;
+}
+export async function removeEstimatedPayment(id: number, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("remove_estimated_payment", { id });
+}
+/** Statement lines that look like tax payments and are not counted yet. */
+export async function foundEstimatedPayments(year: number, invoke?: Invoke): Promise<FoundPayment[]> {
+  return ((await (await resolve(invoke))("found_estimated_payments", { year })) ?? []) as FoundPayment[];
 }
 /** Business income and spending for a year, on Schedule C lines. */
 export async function scheduleC(year: number, invoke?: Invoke): Promise<ScheduleC> {

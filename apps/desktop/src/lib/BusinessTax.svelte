@@ -12,6 +12,7 @@
   } from "./api";
   import { formatCents } from "./money";
   import { untrack } from "svelte";
+  import EstPayments from "./EstPayments.svelte";
 
   let { invoke, year: startYear }: { invoke?: Invoke; year?: number } = $props();
   const thisYear = new Date().getFullYear();
@@ -91,7 +92,12 @@
     <div class="estimate" data-testid="quarterly-estimate">
       <h3>Quarterly estimated tax</h3>
       <p class="due" data-testid="next-payment">
-        Payment {est.nextPayment} of 4 is due {due(est.nextDue)}: about <b>{money(chosen.perQuarterCents)}</b>.
+        {#if chosen.nextFederalCents + chosen.nextStateCents === 0}
+          Payment {est.nextPayment} of 4 is due {due(est.nextDue)}, and what you've paid already covers it.
+        {:else}
+          Payment {est.nextPayment} of 4 is due {due(est.nextDue)}: about <b>{money(chosen.nextFederalCents + chosen.nextStateCents)}</b>
+          ({money(chosen.nextFederalCents)} to the IRS, {money(chosen.nextStateCents)} to your state).
+        {/if}
       </p>
       <div class="basis" role="radiogroup" aria-label="Business profit to use">
         <label>
@@ -112,12 +118,17 @@
           <tr><td>Federal income tax on the profit</td><td class="num">{money(chosen.federalCents)}</td></tr>
           <tr><td>State income tax on the profit</td><td class="num">{money(chosen.stateCents)}</td></tr>
           <tr class="total"><td>For the year</td><td class="num" data-testid="estimate-total">{money(chosen.totalCents)}</td></tr>
+          {#if est.paidFederalCents + est.paidStateCents > 0}
+            <tr><td>Paid so far</td><td class="num">{money(est.paidFederalCents + est.paidStateCents)}</td></tr>
+            <tr class="total"><td>Left to pay</td><td class="num" data-testid="estimate-left">{money(chosen.leftCents)}</td></tr>
+          {/if}
         </tbody>
       </table>
       <p class="muted">
         An estimate, not tax advice. It is the tax the business adds on top of {money(est.wagesCents)} of wages in your plan{est.stateIsEstimate ? ", and your state's schedule is approximate" : ""}.
         If wage withholding already covers last year's tax, you may owe less each quarter.
       </p>
+      <EstPayments {invoke} year={est.year} onchange={load} />
     </div>
   {/if}
 

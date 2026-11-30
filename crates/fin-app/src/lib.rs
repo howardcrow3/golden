@@ -15,6 +15,7 @@ pub mod chat;
 pub mod close;
 pub mod connections;
 pub mod debts;
+pub mod est_payments;
 pub mod explain;
 pub mod export;
 pub mod folder;
