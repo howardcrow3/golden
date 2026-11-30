@@ -39,6 +39,7 @@ describe("FanChart", () => {
     expect(l.bands[0].lo).toEqual([3, 2]);
     expect(l.bands[0].hi).toEqual([8, 11]);
     expect(columns.mock.calls[0][1].series[0].values[0]).toBe(20);
+    expect(columns.mock.calls[0][1].format).toBe("count");
     expect(document.body.textContent).toContain("100 simulated futures, seed 20260101");
     delete (globalThis as { TBChart?: unknown }).TBChart;
   });
@@ -46,5 +47,16 @@ describe("FanChart", () => {
     const plain = { ...base, histogram: undefined, years: base.years.map((y) => ({ ...y, p10Cents: undefined, p50Cents: undefined, p90Cents: undefined })) };
     render(FanChart, { result: plain });
     expect(screen.queryByTestId("fan-chart")).toBeNull();
+  });
+  it("draws a labelled balance line when there are no percentiles", () => {
+    const line = vi.fn();
+    (globalThis as { TBChart?: unknown }).TBChart = { line, columns: vi.fn() };
+    const plain = { ...base, histogram: undefined, years: base.years.map((y) => ({ ...y, p10Cents: undefined, p50Cents: undefined, p90Cents: undefined })) };
+    render(FanChart, { result: plain });
+    expect(screen.getByTestId("balance-chart")).toBeTruthy();
+    const l = line.mock.calls[0][1];
+    expect(l.series[0].values).toEqual([5, 6]);
+    expect(l.label).toBe("Projected balance by year");
+    delete (globalThis as { TBChart?: unknown }).TBChart;
   });
 });

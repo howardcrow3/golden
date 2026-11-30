@@ -1,6 +1,6 @@
 # turtlebox
 
-Vendored copy of the shared Turtlebox UI framework (https://github.com/howardcrow3/turtlebox-ui, commit 59d15ec).
+Vendored copy of the shared Turtlebox UI framework (https://github.com/howardcrow3/turtlebox-ui, commit 59d15ec; tb-charts.js from commit ff7235c).
 Do not edit tokens.css, base.css, shell.css, extensions.css, charts.css or tb-charts.js here. Change them in turtlebox-ui and copy them over.
 Golden-only styles live in ../app.css. Golden's extensions are documented in turtlebox-ui/docs/GOLDEN.md.
 

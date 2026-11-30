@@ -1,7 +1,9 @@
 import "../turtlebox/tb-charts.js";
 
 type Series = { name: string; color: string; values: number[] };
-export type ColumnsOptions = { cats: string[]; heads?: string[]; series: Series[]; height?: number; label?: string };
+/** format "count" shows plain numbers instead of dollars on the axis and in the tooltip. */
+type Format = "dollars" | "count";
+export type ColumnsOptions = { cats: string[]; heads?: string[]; series: Series[]; height?: number; label?: string; format?: Format };
 
 export type LineOptions = {
   cats: string[];
@@ -11,6 +13,7 @@ export type LineOptions = {
   height?: number;
   label?: string;
   zero?: boolean;
+  format?: Format;
 };
 
 type Kit = {
