@@ -38,7 +38,7 @@ pub struct CompareReply {
     pub columns: Vec<CompareColumn>,
 }
 
-type Plan = (fin_plan::projection::PlanInput, BTreeMap<String, String>);
+pub(crate) type Plan = (fin_plan::projection::PlanInput, BTreeMap<String, String>);
 
 /// Everything needed to compare scenarios without holding the app lock.
 pub struct ComparePrep {
@@ -205,6 +205,32 @@ impl App {
         list.insert(to, item);
         self.store_scenarios(&list)?;
         Ok(list)
+    }
+
+    /// The current plan, then every saved scenario that still works with the household (a
+    /// scenario that no longer applies is left out, with its name and why in the second list).
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn all_plans(
+        &self,
+        today: NaiveDate,
+    ) -> Result<(Vec<(String, Vec<String>, Plan)>, Vec<String>), String> {
+        let h = self.household()?;
+        let mut out = vec![(
+            "Current plan".to_string(),
+            vec![],
+            (h.plan_input(today)?, h.picks.clone()),
+        )];
+        let mut skipped = vec![];
+        for s in self.list_scenarios()? {
+            match apply_all(&h, &s.changes).and_then(|alt| {
+                let plan = alt.plan_input(today)?;
+                Ok((plan, alt.picks.clone()))
+            }) {
+                Ok(plan) => out.push((s.name.clone(), s.descriptions.clone(), plan)),
+                Err(e) => skipped.push(format!("{}: {e}", s.name)),
+            }
+        }
+        Ok((out, skipped))
     }
 
     /// Set up a side-by-side of the current plan and up to three saved scenarios.

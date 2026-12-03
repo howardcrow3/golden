@@ -783,6 +783,27 @@ impl Db {
         Ok(out)
     }
 
+    /// Lines that are netted out (a matched transfer, duplicate or cancelled pair) or marked as
+    /// a refund, by id: `(netted, refund)`. Lines with neither are left out.
+    pub fn txn_flags(&self) -> Result<std::collections::HashMap<i64, (bool, bool)>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT id, netted, refund FROM txn WHERE netted <> 0 OR refund <> 0")?;
+        let rows = st.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, i64>(1)? != 0,
+                r.get::<_, i64>(2)? != 0,
+            ))
+        })?;
+        let mut out = std::collections::HashMap::new();
+        for r in rows {
+            let (id, n, f) = r?;
+            out.insert(id, (n, f));
+        }
+        Ok(out)
+    }
+
     pub fn add_person(&self, name: &str, birth: NaiveDate, dependent: bool) -> Result<i64> {
         if name.trim().is_empty() {
             return Err(DbError::Invalid("name is empty".into()));

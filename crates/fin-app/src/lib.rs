@@ -57,6 +57,7 @@ pub mod vault;
 pub mod watch;
 pub mod watchlists;
 pub mod withholding;
+pub mod workbook;
 pub mod xlsx;
 
 use chrono::NaiveDate;
