@@ -84,7 +84,10 @@ fn make_plan_changes_the_household_and_undo_restores_it() {
         serde_json::to_string(&after).unwrap()
     );
     assert_eq!(a.undoable_plan().unwrap().as_deref(), Some("Retire at 58"));
-    let back = a.undo_make_plan().unwrap();
+    let mut back = a.undo_make_plan().unwrap();
+    // The person keeps the id they were given when first saved; the unsaved sample had none.
+    assert_eq!(back.people[0].id, after.people[0].id);
+    back.people[0].id.clear();
     assert_eq!(
         serde_json::to_string(&before).unwrap(),
         serde_json::to_string(&back).unwrap()

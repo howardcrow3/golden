@@ -20,6 +20,7 @@ fn run(app: &App) -> quickplan::QuickPlanResult {
 
 fn second_person() -> PersonRow {
     PersonRow {
+        id: String::new(),
         name: "Sam".into(),
         birth_date: "1983-02-10".into(),
         retire_age: 60,

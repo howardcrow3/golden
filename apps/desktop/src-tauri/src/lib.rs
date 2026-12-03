@@ -691,6 +691,26 @@ fn set_txn_side(state: Shared, id: i64, side: String, remember: Option<bool>) ->
 }
 
 #[tauri::command]
+fn owner_choices(state: Shared) -> Result<Vec<fin_app::owners::OwnerChoice>, String> {
+    lock(&state)?.owner_choices()
+}
+
+#[tauri::command]
+fn set_account_owner(state: Shared, account_id: i64, owner: String) -> Result<(), String> {
+    lock(&state)?.set_account_owner(account_id, &owner)
+}
+
+#[tauri::command]
+fn set_txn_owner(state: Shared, id: i64, owner: Option<String>) -> Result<(), String> {
+    lock(&state)?.set_txn_owner(id, owner.as_deref())
+}
+
+#[tauri::command]
+fn set_split_owners(state: Shared, id: i64, owners: Vec<Option<String>>) -> Result<(), String> {
+    lock(&state)?.set_split_owners(id, &owners)
+}
+
+#[tauri::command]
 fn side_suggestions(state: Shared) -> Result<Vec<fin_app::business::SideSuggestion>, String> {
     lock(&state)?.side_suggestions()
 }
@@ -1445,6 +1465,10 @@ pub fn run() {
             set_business_enabled,
             set_account_side,
             set_txn_side,
+            owner_choices,
+            set_account_owner,
+            set_txn_owner,
+            set_split_owners,
             side_suggestions,
             schedule_c,
             schedule_c_lines,

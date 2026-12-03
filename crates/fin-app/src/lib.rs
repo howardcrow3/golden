@@ -32,6 +32,7 @@ pub mod localmodel;
 pub mod mcp;
 pub mod model;
 pub mod offset;
+pub mod owners;
 pub mod paystub;
 pub mod plan_link;
 pub mod planfile;
@@ -103,6 +104,8 @@ pub struct AccountRow {
     pub amounts_reversed: Option<bool>,
     /// "personal" or "business": the side its lines count on unless moved by hand.
     pub side: String,
+    /// "joint" or the id of the household person whose account it is.
+    pub owner: String,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -399,12 +402,14 @@ impl App {
             .map(|(id, r)| (id.0, r))
             .collect();
         let sides = self.db.account_sides().map_err(|e| e.to_string())?;
+        let owners = self.owners()?;
         Ok(self
             .db
             .accounts()
             .map_err(|e| e.to_string())?
             .into_iter()
             .map(|(id, name, kind, bal)| AccountRow {
+                owner: owners.account(id.0).as_str().to_string(),
                 side: sides
                     .get(&id.0)
                     .copied()

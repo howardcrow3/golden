@@ -3,6 +3,7 @@
 use crate::{parse_day, App};
 use fin_core::Money;
 use fin_db::ledger::NewTxn;
+use fin_db::owners::Owner;
 use fin_db::sides::Side;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -47,7 +48,7 @@ impl App {
         let accounts: Vec<Value> = self
             .accounts()?
             .into_iter()
-            .map(|a| json!({"name": a.name, "kind": a.kind, "balanceCents": a.balance_cents, "openingCents": a.opening_cents, "institution": institutions.get(&a.id), "side": a.side}))
+            .map(|a| json!({"name": a.name, "kind": a.kind, "balanceCents": a.balance_cents, "openingCents": a.opening_cents, "institution": institutions.get(&a.id), "side": a.side, "owner": a.owner}))
             .collect();
         let mut txns = self
             .db
@@ -57,6 +58,8 @@ impl App {
         let extras = self.db.txn_extras().map_err(|e| e.to_string())?;
         let splits = self.db.all_sided_splits().map_err(|e| e.to_string())?;
         let sides = self.db.txn_sides().map_err(|e| e.to_string())?;
+        let line_owners = self.db.txn_owners().map_err(|e| e.to_string())?;
+        let part_owners = self.db.split_owners().map_err(|e| e.to_string())?;
         let transactions: Vec<Value> = txns
             .into_iter()
             .map(|t| {
@@ -75,12 +78,23 @@ impl App {
                 if let Some(side) = sides.get(&t.id) {
                     row["side"] = json!(side.as_str());
                 }
+                if let Some(o) = line_owners.get(&t.id) {
+                    row["owner"] = json!(o.as_str());
+                }
                 if let Some(parts) = splits.get(&t.id) {
+                    let owners = part_owners.get(&t.id);
                     row["splits"] = parts
                         .iter()
-                        .map(|(c, n, side)| match side {
-                            Some(s) => json!({"category": c, "cents": n, "side": s.as_str()}),
-                            None => json!({"category": c, "cents": n}),
+                        .enumerate()
+                        .map(|(i, (c, n, side))| {
+                            let mut p = match side {
+                                Some(s) => json!({"category": c, "cents": n, "side": s.as_str()}),
+                                None => json!({"category": c, "cents": n}),
+                            };
+                            if let Some(Some(o)) = owners.and_then(|o| o.get(i)) {
+                                p["owner"] = json!(o.as_str());
+                            }
+                            p
                         })
                         .collect();
                 }
@@ -172,6 +186,11 @@ impl App {
                         .set_account_side(id, side)
                         .map_err(|e| e.to_string())?;
                 }
+                if let Some(o) = a["owner"].as_str().and_then(|s| Owner::parse(s).ok()) {
+                    self.db
+                        .set_account_owner(id, &o)
+                        .map_err(|e| e.to_string())?;
+                }
             }
             ids.insert(name.to_string(), id);
         }
@@ -242,12 +261,13 @@ impl App {
 }
 
 impl App {
-    /// Put back each restored transaction's note, tags, split and hand-set side. Like settings, they are only
+    /// Put back each restored transaction's note, tags, split, hand-set side and owner. Like settings, they are only
     /// filled in where the transaction here has none, so restoring twice changes nothing.
     fn restore_txn_extras(&self, saved: &[&Value], rows: &[NewTxn]) -> Result<(), String> {
         let have_extras = self.db.txn_extras().map_err(|e| e.to_string())?;
         let have_splits = self.db.all_splits().map_err(|e| e.to_string())?;
         let have_sides = self.db.txn_sides().map_err(|e| e.to_string())?;
+        let have_owners = self.db.txn_owners().map_err(|e| e.to_string())?;
         let mut copies: std::collections::HashMap<(i64, String, i64, &str, &str), usize> =
             Default::default();
         for (t, row) in saved.iter().zip(rows) {
@@ -277,7 +297,20 @@ impl App {
                 })
                 .collect();
             let side = t["side"].as_str().and_then(|s| Side::parse(s).ok());
-            if note.is_empty() && tags.is_empty() && parts.is_empty() && side.is_none() {
+            let owner = t["owner"].as_str().and_then(|s| Owner::parse(s).ok());
+            let part_owners: Vec<Option<Owner>> = t["splits"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|p| p["category"].is_string() && p["cents"].is_i64())
+                .map(|p| p["owner"].as_str().and_then(|s| Owner::parse(s).ok()))
+                .collect();
+            if note.is_empty()
+                && tags.is_empty()
+                && parts.is_empty()
+                && side.is_none()
+                && owner.is_none()
+            {
                 continue;
             }
             // A row matched to a differently described one already here keeps what it has.
@@ -295,6 +328,16 @@ impl App {
             if adds_up && !have_splits.contains_key(&id) {
                 self.db
                     .set_sided_splits(id, &parts)
+                    .map_err(|e| e.to_string())?;
+                if part_owners.iter().any(Option::is_some) {
+                    self.db
+                        .set_split_owners(id, &part_owners)
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+            if owner.is_some() && !have_owners.contains_key(&id) {
+                self.db
+                    .set_txn_owner(id, owner.as_ref())
                     .map_err(|e| e.to_string())?;
             }
             if side.is_some() && !have_sides.contains_key(&id) {
