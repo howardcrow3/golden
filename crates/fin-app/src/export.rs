@@ -172,11 +172,14 @@ impl App {
         let mut out = vec![head.iter().map(|h| text(h)).collect::<Vec<_>>()];
         for r in rows {
             let mut row = vec![
-                Cell::Text(r.day),
+                match chrono::NaiveDate::parse_from_str(&r.day, "%Y-%m-%d") {
+                    Ok(d) => Cell::Date(d),
+                    Err(_) => Cell::Text(r.day),
+                },
                 text(&r.account),
                 text(&r.payee),
                 text(&r.memo),
-                Cell::Number(r.cents as f64 / 100.0),
+                Cell::Money(r.cents),
                 text(&r.category),
             ];
             if business {
@@ -184,10 +187,7 @@ impl App {
             }
             out.push(row);
         }
-        Ok(workbook(&[Sheet {
-            name: "Transactions".into(),
-            rows: out,
-        }]))
+        Ok(workbook(&[Sheet::new("Transactions", out).with_filter()]))
     }
 
     /// Write the CSV into `dir` and return the file's path.
