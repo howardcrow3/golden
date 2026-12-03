@@ -31,3 +31,4 @@ fin-ai = { path = "../../../crates/fin-ai", features = ["llama"] }
 fin-license = { path = "../../../crates/fin-license" }
 chrono = "0.4"
 tauri-plugin-notification = "2"
+tauri-plugin-dialog = "2"

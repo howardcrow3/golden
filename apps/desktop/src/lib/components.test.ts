@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import Overview from "./Overview.svelte";
 import TaxCalculator from "./TaxCalculator.svelte";
 
@@ -634,6 +634,27 @@ describe("Transactions", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Export Excel" }));
     expect((await screen.findByRole("status")).textContent).toBe("Exported to /data/Exports/golden-transactions.xlsx");
     expect(log.find(([c]) => c === "export_transactions_xlsx")![1]).toEqual({ from: "2025-11-16", to: "2026-11-16" });
+  });
+  it("saves the household workbook where the person picks, for the same dates", async () => {
+    const log: [string, Record<string, unknown> | undefined][] = [];
+    const base = fake(log);
+    const invoke = async (cmd: string, args?: Record<string, unknown>) =>
+      cmd === "export_household_workbook" ? (log.push([cmd, args]), "/Users/a/Documents/golden-household-2026-11-16.xlsx") : base(cmd, args);
+    render(Transactions, { invoke, today: new Date("2026-11-16T00:00:00Z") });
+    await screen.findByText("ACME PAYROLL");
+    await fireEvent.click(screen.getByRole("button", { name: "Household workbook" }));
+    expect((await screen.findByRole("status")).textContent).toBe("Household workbook saved to /Users/a/Documents/golden-household-2026-11-16.xlsx");
+    expect(log.find(([c]) => c === "export_household_workbook")![1]).toEqual({ from: "2025-11-16", to: "2026-11-16" });
+  });
+  it("says nothing when the household workbook save is cancelled", async () => {
+    const base = fake([]);
+    const invoke = async (cmd: string, args?: Record<string, unknown>) => (cmd === "export_household_workbook" ? null : base(cmd, args));
+    render(Transactions, { invoke, today: new Date("2026-11-16T00:00:00Z") });
+    await screen.findByText("ACME PAYROLL");
+    await fireEvent.click(screen.getByRole("button", { name: "Household workbook" }));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Household workbook" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
   it("lists and exports the dates the person picked", async () => {
     const log: [string, Record<string, unknown> | undefined][] = [];

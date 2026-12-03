@@ -727,6 +727,13 @@ export async function setBudget(category: string, monthlyCents: number, invoke?:
   await (await resolve(invoke))("set_budget", withSide({ category, monthlyCents }, side));
 }
 
+/**
+ * Ask where to save the household workbook (accounts, transactions, mine/yours/ours, budgets,
+ * plan and scenarios) and write it there. Returns the saved path, or null if cancelled.
+ */
+export async function exportHouseholdWorkbook(from: string, to: string, invoke?: Invoke): Promise<string | null> {
+  return ((await (await resolve(invoke))("export_household_workbook", { from, to })) ?? null) as string | null;
+}
 export async function exportBackup(invoke?: Invoke): Promise<string> {
   return (await (await resolve(invoke))("export_backup")) as string;
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { localToday } from "./localDate";
-  import { businessEnabled, categoryChoices, exportBackup, exportTransactions, exportTransactionsXlsx, listTransactions, restoreBackup, saveSplit, setCategory, setNoteTags, setSplits, setTxnSide, type Invoke, type Side, type SideFilter, type TxnRow } from "./api";
+  import { businessEnabled, categoryChoices, exportBackup, exportHouseholdWorkbook, exportTransactions, exportTransactionsXlsx, listTransactions, restoreBackup, saveSplit, setCategory, setNoteTags, setSplits, setTxnSide, type Invoke, type Side, type SideFilter, type TxnRow } from "./api";
   import CategorySuggest from "./CategorySuggest.svelte";
   import SideSuggest from "./SideSuggest.svelte";
   import SideSwitch from "./SideSwitch.svelte";
@@ -82,6 +82,21 @@
       note = `Exported to ${path}`;
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  let saving = $state(false);
+  async function workbook() {
+    note = "";
+    saving = true;
+    try {
+      const [from, to] = range();
+      const path = await exportHouseholdWorkbook(from, to, invoke);
+      if (path) note = `Household workbook saved to ${path}`;
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      saving = false;
     }
   }
 
@@ -260,6 +275,7 @@
   <label class="check">Search <input type="search" bind:value={query} placeholder="payee, category, amount…" aria-label="Search transactions" /></label>
   <button type="button" onclick={() => exportCsv()}>Export CSV</button>
   <button type="button" onclick={() => exportCsv("xlsx")}>Export Excel</button>
+  <button type="button" onclick={workbook} disabled={saving} title="Everything in one formatted Excel file: accounts, transactions, mine/yours/ours, budgets, plan and scenarios. Saved only where you choose.">{saving ? "Saving workbook…" : "Household workbook"}</button>
   <button type="button" onclick={backup}>Back up everything</button>
   <label class="check">Restore from backup <input type="file" accept=".json" aria-label="Backup file" onchange={restore} /></label>
 </div>

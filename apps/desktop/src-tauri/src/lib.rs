@@ -171,6 +171,38 @@ fn export_transactions_xlsx(
     Ok(path.to_string_lossy().to_string())
 }
 
+/// Ask where to save the household workbook, then write it there. Nothing is written anywhere
+/// else, and nothing leaves the computer. Returns the saved path, or None when the person
+/// cancels.
+#[tauri::command]
+async fn export_household_workbook(
+    app: tauri::AppHandle,
+    state: Shared<'_>,
+    from: String,
+    to: String,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let name = fin_app::workbook::workbook_file_name(today());
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title("Save household workbook")
+        .set_file_name(&name)
+        .add_filter("Excel workbook", &["xlsx"]);
+    if let Ok(dir) = app.path().document_dir() {
+        dialog = dialog.set_directory(dir);
+    }
+    let Some(picked) = dialog.blocking_save_file() else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    let prep = lock(&state)?.prepare_workbook(&from, &to)?;
+    let saved = tauri::async_runtime::spawn_blocking(move || fin_app::App::save_workbook(prep, &path))
+        .await
+        .map_err(|e| e.to_string())??;
+    Ok(Some(saved.to_string_lossy().to_string()))
+}
+
 /// Write a full JSON copy of everything the person has entered into the Exports folder.
 #[tauri::command]
 fn export_backup(app: tauri::AppHandle, state: Shared) -> Result<String, String> {
@@ -1270,6 +1302,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             let dir = app.path().app_data_dir()?;
@@ -1372,6 +1405,7 @@ pub fn run() {
             export_transactions,
             export_transactions_xlsx,
             export_backup,
+            export_household_workbook,
             save_report,
             restore_backup,
             transactions,
