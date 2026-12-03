@@ -33,6 +33,8 @@ pub enum Cell {
     /// A totals cell: a live formula (such as "SUM(E2:E9)") with its value worked out here,
     /// so the number shows even in apps that don't recalculate.
     Total { formula: String, cents: i64 },
+    /// A money cell worked out by a live formula inside a table row (no totals banding).
+    Formula { formula: String, cents: i64 },
     /// Nothing.
     Empty,
 }
@@ -189,7 +191,7 @@ fn shown_width(cell: &Cell) -> usize {
         }
         Cell::Number(n) => format!("{n}").len(),
         Cell::Int(n) => format!("{n}").len() + format!("{n}").len() / 3,
-        Cell::Money(c) | Cell::Total { cents: c, .. } => {
+        Cell::Money(c) | Cell::Total { cents: c, .. } | Cell::Formula { cents: c, .. } => {
             let digits = (c.unsigned_abs() / 100).to_string().len();
             digits + (digits - 1) / 3 + 5
         }
@@ -245,7 +247,7 @@ fn filter_range(sheet: &Sheet) -> Option<String> {
 fn sheet_xml(sheet: &Sheet) -> String {
     let mut x = String::from(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">"#,
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0">"#,
     );
     if let Some(h) = sheet.header {
         x.push_str(&format!(
@@ -317,6 +319,11 @@ fn sheet_xml(sheet: &Sheet) -> String {
                 Cell::Percent(_) => String::new(),
                 Cell::Total { formula, cents } => format!(
                     "<c r=\"{at}\" s=\"{S_TOTAL_MONEY}\"><f>{}</f><v>{}</v></c>",
+                    esc(formula),
+                    decimal(*cents)
+                ),
+                Cell::Formula { formula, cents } => format!(
+                    "<c r=\"{at}\" s=\"{S_MONEY}\"><f>{}</f><v>{}</v></c>",
                     esc(formula),
                     decimal(*cents)
                 ),
@@ -629,6 +636,18 @@ mod tests {
             "the whole totals row is banded"
         );
         assert!(x.contains("<autoFilter ref=\"A1:B3\"/>"));
+        let row = sheet_xml(
+            &Sheet::new(
+                "T",
+                vec![vec![Cell::Formula {
+                    formula: "A1+B1".into(),
+                    cents: 5,
+                }]],
+            )
+            .no_header(),
+        );
+        assert!(row.contains("<c r=\"A1\" s=\"2\"><f>A1+B1</f><v>0.05</v></c>"));
+        assert!(x.contains("<pageSetUpPr fitToPage=\"1\"/>"));
         assert_eq!(absolute("Bob's", "A1:B3"), "'Bob''s'!$A$1:$B$3");
     }
 
