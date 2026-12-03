@@ -32,6 +32,10 @@ pub struct TxnRow {
     pub side: String,
     /// The side was set by hand on this line, rather than coming from its account.
     pub side_by_hand: bool,
+    /// "joint" or the household person id this line belongs to.
+    pub owner: String,
+    /// The owner was set by hand on this line, rather than coming from its account.
+    pub owner_by_hand: bool,
 }
 
 #[derive(Debug, Serialize, serde::Deserialize, Clone, PartialEq, Eq)]
@@ -168,6 +172,8 @@ impl App {
             .collect();
         let account_sides = self.db.account_sides().map_err(|e| e.to_string())?;
         let hand_sides = self.db.txn_sides().map_err(|e| e.to_string())?;
+        let owners = self.owners()?;
+        let hand_owners = self.db.txn_owners().map_err(|e| e.to_string())?;
         let mut rows = self
             .db
             .txns_between(parse_day(from)?, parse_day(to)?)
@@ -184,6 +190,8 @@ impl App {
                     .or_else(|| account_sides.get(&t.account.0).copied())
                     .unwrap_or(fin_db::sides::Side::Personal);
                 TxnRow {
+                    owner: owners.line(t.id, t.account.0).as_str().to_string(),
+                    owner_by_hand: hand_owners.contains_key(&t.id),
                     side: side.as_str().to_string(),
                     side_by_hand: hand.is_some(),
                     refunded: netted.contains(&t.id),

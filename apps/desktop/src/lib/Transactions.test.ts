@@ -139,3 +139,31 @@ describe("Transactions split sides", () => {
     expect(screen.queryByLabelText("Part 1 side")).toBeNull();
   });
 });
+
+describe("Transactions mine, yours and ours", () => {
+  const couple = [{ id: "a1", label: "Ana" }, { id: "b2", label: "Ben" }, { id: "joint", label: "Joint" }];
+  const line = { ...row, owner: "a1", ownerByHand: false };
+  function who(choices: unknown) {
+    return vi.fn(async (cmd: string) =>
+      cmd === "transactions" ? [line] : cmd === "category_choices" ? ["Food"] : cmd === "owner_choices" ? choices : undefined,
+    );
+  }
+
+  it("hides the owner column for a one-person household", async () => {
+    render(Transactions, { invoke: who([{ id: "a1", label: "Ana" }, { id: "joint", label: "Joint" }]) });
+    await screen.findByText("Corner Cafe");
+    expect(screen.queryByText("Whose")).toBeNull();
+  });
+
+  it("shows whose each line is and lets a line follow someone else or its account", async () => {
+    const invoke = who(couple);
+    render(Transactions, { invoke });
+    const pick = (await screen.findByLabelText("Whose is Corner Cafe on 2026-10-06")) as HTMLSelectElement;
+    expect(pick.value).toBe("");
+    expect(pick.options[0].textContent).toBe("As its account (Ana)");
+    await fireEvent.change(pick, { target: { value: "b2" } });
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("set_txn_owner", { id: 7, owner: "b2" }));
+    await fireEvent.change(screen.getByLabelText("Whose is Corner Cafe on 2026-10-06"), { target: { value: "" } });
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("set_txn_owner", { id: 7, owner: null }));
+  });
+});

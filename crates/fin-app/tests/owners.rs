@@ -158,3 +158,23 @@ fn owners_are_read_only_after_the_trial() {
     let acct = app.accounts().unwrap()[0].id;
     assert!(app.set_account_owner(acct, &ana).is_err());
 }
+
+#[test]
+fn the_transaction_list_shows_each_lines_owner() {
+    let (app, ana, ben) = couple();
+    let acct = app.accounts().unwrap()[0].id;
+    app.set_account_owner(acct, &ana).unwrap();
+    app.set_txn_owner(txn_id(&app, "BOOKSHOP"), Some(&ben))
+        .unwrap();
+    let rows = app.transactions("2026-01-01", "2026-12-31", false).unwrap();
+    let book = rows.iter().find(|t| t.payee == "BOOKSHOP").unwrap();
+    assert_eq!(
+        (book.owner.as_str(), book.owner_by_hand),
+        (ben.as_str(), true)
+    );
+    let pay = rows.iter().find(|t| t.payee == "ACME PAYROLL").unwrap();
+    assert_eq!(
+        (pay.owner.as_str(), pay.owner_by_hand),
+        (ana.as_str(), false)
+    );
+}

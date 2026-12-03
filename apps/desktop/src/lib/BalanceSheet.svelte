@@ -1,6 +1,7 @@
 <script lang="ts">
   import { addHolding, getBalanceSheet, HOLDING_KINDS, getNetWorthHistory, listAccounts, setAmountsReversed, setOpeningBalance, type AccountRow, type BalanceSheet, type NetWorthPoint, type Invoke } from "./api";
   import { formatCents, parseDollars } from "./money";
+  import AccountOwners from "./AccountOwners.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
   let data = $state<BalanceSheet | null>(null);
@@ -148,6 +149,7 @@
     {:else}
       <p class="muted">Based on activity you've imported plus any starting balances. <button class="link" onclick={startEditing}>Set starting balances</button></p>
     {/if}
+    <AccountOwners {invoke} />
   </section>
 {/if}
 
