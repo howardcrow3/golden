@@ -85,8 +85,16 @@ fn the_excel_export_has_number_amounts_and_safe_text() {
     // Parts are stored uncompressed, so the sheet's XML can be read straight from the bytes.
     let text = String::from_utf8_lossy(&book);
     assert!(text.contains("<sheet name=\"Transactions\""));
-    assert!(text.contains("<v>5000</v>"), "amounts are numbers");
+    assert!(
+        text.contains("s=\"2\"><v>5000.00</v>"),
+        "amounts are money numbers"
+    );
     assert!(text.contains("<v>-15.49</v>"));
+    assert!(text.contains("s=\"3\"><v>"), "dates are real dates");
+    assert!(
+        text.contains("<autoFilter ref=\"A1:"),
+        "the header has filters"
+    );
     assert!(
         text.contains(">=HYPERLINK(&quot;evil&quot;)</t>"),
         "kept as text"

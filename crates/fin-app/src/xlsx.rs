@@ -1,21 +1,118 @@
-//! A small Excel workbook writer: plain sheets of text and numbers, no dependencies.
+//! A small Excel workbook writer with no dependencies: styled headers, money, dates and
+//! percents with real number formats, fitted column widths, filters and live total formulas.
 //!
 //! The file is a zip of a few XML parts, each stored without compression, which every
 //! spreadsheet app opens. Text is written as inline strings, so a payee like "=cmd()" is never
 //! read as a formula.
 
-/// One cell.
+use chrono::NaiveDate;
+
+/// One cell. Each kind carries its own look, so callers never deal with style numbers.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cell {
+    /// Plain text (bold and filled when it sits in the sheet's header row).
     Text(String),
+    /// A plain number with no format.
     Number(f64),
+    /// A whole number shown with thousands separators.
+    Int(i64),
+    /// Money in cents, shown as dollars with negatives in red.
+    Money(i64),
+    /// A real date, so the spreadsheet can sort and filter by it.
+    Date(NaiveDate),
+    /// A fraction shown as a percent: 0.05 is "5.0%".
+    Percent(f64),
+    /// Bold text.
+    Bold(String),
+    /// A large heading, for the top of a sheet.
+    Title(String),
+    /// Small grey italic text, for notes and sources.
+    Note(String),
+    /// The label at the start of a totals row.
+    TotalLabel(String),
+    /// A totals cell: a live formula (such as "SUM(E2:E9)") with its value worked out here,
+    /// so the number shows even in apps that don't recalculate.
+    Total { formula: String, cents: i64 },
+    /// Nothing.
+    Empty,
 }
 
-/// A named sheet: the first row is the header.
+impl Cell {
+    pub fn text(s: impl Into<String>) -> Cell {
+        Cell::Text(s.into())
+    }
+}
+
+/// A named sheet. By default its first row is a header: bold, filled, and frozen in place.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Sheet {
     pub name: String,
     pub rows: Vec<Vec<Cell>>,
+    /// The header row (0-based), or None for a sheet with no header.
+    pub header: Option<usize>,
+    /// Put sort and filter buttons on the header.
+    pub filter: bool,
+    /// Column widths in characters; columns not given are sized to fit what they hold.
+    pub widths: Vec<f64>,
 }
+
+impl Sheet {
+    pub fn new(name: impl Into<String>, rows: Vec<Vec<Cell>>) -> Sheet {
+        Sheet {
+            name: name.into(),
+            rows,
+            header: Some(0),
+            filter: false,
+            widths: vec![],
+        }
+    }
+
+    /// The header is on row `row` (0-based); rows above it are titles and notes.
+    pub fn header_at(mut self, row: usize) -> Sheet {
+        self.header = Some(row);
+        self
+    }
+
+    pub fn no_header(mut self) -> Sheet {
+        self.header = None;
+        self
+    }
+
+    pub fn with_filter(mut self) -> Sheet {
+        self.filter = true;
+        self
+    }
+
+    pub fn with_widths(mut self, widths: Vec<f64>) -> Sheet {
+        self.widths = widths;
+        self
+    }
+}
+
+/// A formula that adds up column `col` (0-based) over rows `first..=last` (0-based), or "0"
+/// when the range is empty.
+pub fn sum(col: usize, first: usize, last: usize) -> String {
+    if last < first {
+        return "0".into();
+    }
+    let c = column(col);
+    format!("SUM({c}{}:{c}{})", first + 1, last + 1)
+}
+
+// Style numbers, matching the order of `cellXfs` in `STYLES`.
+const S_HEADER: u32 = 1;
+const S_MONEY: u32 = 2;
+const S_DATE: u32 = 3;
+const S_PERCENT: u32 = 4;
+const S_BOLD: u32 = 5;
+const S_TOTAL_MONEY: u32 = 6;
+const S_TOTAL_TEXT: u32 = 7;
+const S_TITLE: u32 = 8;
+const S_NOTE: u32 = 9;
+const S_INT: u32 = 10;
+
+const STYLES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="&quot;$&quot;#,##0.00;[Red]\-&quot;$&quot;#,##0.00"/><numFmt numFmtId="165" formatCode="yyyy\-mm\-dd"/><numFmt numFmtId="166" formatCode="0.0%"/></numFmts><fonts count="5"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="16"/><color rgb="FF1C1C1C"/><name val="Calibri"/><family val="2"/></font><font><i/><sz val="10"/><color rgb="FF6B6B6B"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1C1C1C"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF7F3EA"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="medium"><color rgb="FFD4A853"/></bottom><diagonal/></border><border><left/><right/><top style="thin"><color rgb="FFD4A853"/></top><bottom style="double"><color rgb="FFD4A853"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="11"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="2" fillId="3" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="2" fillId="3" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>"#;
 
 fn esc(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -35,7 +132,7 @@ fn esc(s: &str) -> String {
 }
 
 /// "A", "B", ..., "Z", "AA", ...
-fn column(mut i: usize) -> String {
+pub fn column(mut i: usize) -> String {
     let mut s = Vec::new();
     loop {
         s.push(b'A' + (i % 26) as u8);
@@ -71,30 +168,189 @@ fn sheet_name(raw: &str, taken: &[String]) -> String {
     name
 }
 
-fn sheet_xml(rows: &[Vec<Cell>]) -> String {
+/// Cents as an exact decimal, so 0.1 + 0.2 style float noise never reaches the file.
+fn decimal(cents: i64) -> String {
+    let sign = if cents < 0 { "-" } else { "" };
+    let a = cents.unsigned_abs();
+    format!("{sign}{}.{:02}", a / 100, a % 100)
+}
+
+/// Excel's day number: days since 1899-12-30 (right for every date after February 1900).
+fn serial(d: NaiveDate) -> i64 {
+    let epoch = NaiveDate::from_ymd_opt(1899, 12, 30).expect("valid epoch");
+    (d - epoch).num_days()
+}
+
+/// How many characters wide a cell looks, for sizing its column.
+fn shown_width(cell: &Cell) -> usize {
+    match cell {
+        Cell::Text(t) | Cell::Bold(t) | Cell::TotalLabel(t) => {
+            t.lines().map(|l| l.chars().count()).max().unwrap_or(0)
+        }
+        Cell::Number(n) => format!("{n}").len(),
+        Cell::Int(n) => format!("{n}").len() + format!("{n}").len() / 3,
+        Cell::Money(c) | Cell::Total { cents: c, .. } => {
+            let digits = (c.unsigned_abs() / 100).to_string().len();
+            digits + (digits - 1) / 3 + 5
+        }
+        Cell::Date(_) => 11,
+        Cell::Percent(_) => 7,
+        // Titles and notes run on over empty neighbours, so they don't size a column.
+        Cell::Title(_) | Cell::Note(_) | Cell::Empty => 0,
+    }
+}
+
+fn widths(sheet: &Sheet) -> Vec<f64> {
+    let cols = sheet.rows.iter().map(Vec::len).max().unwrap_or(0);
+    (0..cols)
+        .map(|c| {
+            if let Some(w) = sheet.widths.get(c) {
+                return *w;
+            }
+            let most = sheet
+                .rows
+                .iter()
+                .filter_map(|r| r.get(c))
+                .map(shown_width)
+                .max()
+                .unwrap_or(0);
+            (most.clamp(6, 60) + 2) as f64
+        })
+        .collect()
+}
+
+/// The rows the filter covers: the header down to the last row before any totals row.
+fn filter_range(sheet: &Sheet) -> Option<String> {
+    let h = sheet.header?;
+    if !sheet.filter {
+        return None;
+    }
+    let cols = sheet.rows.get(h)?.len();
+    if cols == 0 {
+        return None;
+    }
+    let mut last = h;
+    for (i, row) in sheet.rows.iter().enumerate().skip(h + 1) {
+        if row
+            .iter()
+            .any(|c| matches!(c, Cell::TotalLabel(_) | Cell::Total { .. }))
+        {
+            break;
+        }
+        last = i;
+    }
+    Some(format!("A{}:{}{}", h + 1, column(cols - 1), last + 1))
+}
+
+fn sheet_xml(sheet: &Sheet) -> String {
     let mut x = String::from(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>"#,
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">"#,
     );
-    for (r, row) in rows.iter().enumerate() {
-        x.push_str(&format!("<row r=\"{}\">", r + 1));
+    if let Some(h) = sheet.header {
+        x.push_str(&format!(
+            "<pane ySplit=\"{}\" topLeftCell=\"A{}\" activePane=\"bottomLeft\" state=\"frozen\"/>",
+            h + 1,
+            h + 2
+        ));
+    }
+    x.push_str("</sheetView></sheetViews>");
+    let w = widths(sheet);
+    if !w.is_empty() {
+        x.push_str("<cols>");
+        for (i, w) in w.iter().enumerate() {
+            x.push_str(&format!(
+                "<col min=\"{n}\" max=\"{n}\" width=\"{w}\" customWidth=\"1\"/>",
+                n = i + 1
+            ));
+        }
+        x.push_str("</cols>");
+    }
+    x.push_str("<sheetData>");
+    for (r, row) in sheet.rows.iter().enumerate() {
+        let header = sheet.header == Some(r);
+        let totals = row
+            .iter()
+            .any(|c| matches!(c, Cell::TotalLabel(_) | Cell::Total { .. }));
+        if header {
+            x.push_str(&format!(
+                "<row r=\"{}\" ht=\"20\" customHeight=\"1\">",
+                r + 1
+            ));
+        } else if row.iter().any(|c| matches!(c, Cell::Title(_))) {
+            x.push_str(&format!(
+                "<row r=\"{}\" ht=\"24\" customHeight=\"1\">",
+                r + 1
+            ));
+        } else {
+            x.push_str(&format!("<row r=\"{}\">", r + 1));
+        }
         for (c, cell) in row.iter().enumerate() {
             let at = format!("{}{}", column(c), r + 1);
-            match cell {
-                Cell::Text(t) => x.push_str(&format!(
+            let text = |t: &str, s: u32| {
+                format!(
+                    "<c r=\"{at}\" s=\"{s}\" t=\"inlineStr\"><is><t xml:space=\"preserve\">{}</t></is></c>",
+                    esc(t)
+                )
+            };
+            let s = match cell {
+                Cell::Text(t) if header => text(t, S_HEADER),
+                Cell::Text(t) => format!(
                     "<c r=\"{at}\" t=\"inlineStr\"><is><t xml:space=\"preserve\">{}</t></is></c>",
                     esc(t)
-                )),
-                Cell::Number(n) if n.is_finite() => {
-                    x.push_str(&format!("<c r=\"{at}\"><v>{n}</v></c>"))
+                ),
+                Cell::Bold(t) => text(t, if header { S_HEADER } else { S_BOLD }),
+                Cell::Title(t) => text(t, S_TITLE),
+                Cell::Note(t) => text(t, S_NOTE),
+                Cell::TotalLabel(t) => text(t, S_TOTAL_TEXT),
+                Cell::Number(n) if n.is_finite() => format!("<c r=\"{at}\"><v>{n}</v></c>"),
+                Cell::Number(_) => String::new(),
+                Cell::Int(n) => format!("<c r=\"{at}\" s=\"{S_INT}\"><v>{n}</v></c>"),
+                Cell::Money(cents) => format!(
+                    "<c r=\"{at}\" s=\"{S_MONEY}\"><v>{}</v></c>",
+                    decimal(*cents)
+                ),
+                Cell::Date(d) => format!("<c r=\"{at}\" s=\"{S_DATE}\"><v>{}</v></c>", serial(*d)),
+                Cell::Percent(p) if p.is_finite() => {
+                    format!("<c r=\"{at}\" s=\"{S_PERCENT}\"><v>{p}</v></c>")
                 }
-                Cell::Number(_) => {}
-            }
+                Cell::Percent(_) => String::new(),
+                Cell::Total { formula, cents } => format!(
+                    "<c r=\"{at}\" s=\"{S_TOTAL_MONEY}\"><f>{}</f><v>{}</v></c>",
+                    esc(formula),
+                    decimal(*cents)
+                ),
+                Cell::Empty if header => format!("<c r=\"{at}\" s=\"{S_HEADER}\"/>"),
+                Cell::Empty if totals => format!("<c r=\"{at}\" s=\"{S_TOTAL_TEXT}\"/>"),
+                Cell::Empty => String::new(),
+            };
+            x.push_str(&s);
         }
         x.push_str("</row>");
     }
-    x.push_str("</sheetData></worksheet>");
+    x.push_str("</sheetData>");
+    if let Some(range) = filter_range(sheet) {
+        x.push_str(&format!("<autoFilter ref=\"{range}\"/>"));
+    }
+    x.push_str(
+        "<pageMargins left=\"0.5\" right=\"0.5\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/>",
+    );
+    x.push_str("<pageSetup orientation=\"landscape\" fitToWidth=\"1\" fitToHeight=\"0\"/>");
+    x.push_str("</worksheet>");
     x
+}
+
+/// `'Sheet name'!$A$1:$G$9`, as a defined name needs it.
+fn absolute(name: &str, range: &str) -> String {
+    let abs: String = range
+        .split(':')
+        .map(|r| {
+            let split = r.find(|c: char| c.is_ascii_digit()).unwrap_or(r.len());
+            format!("${}${}", &r[..split], &r[split..])
+        })
+        .collect::<Vec<_>>()
+        .join(":");
+    format!("'{}'!{abs}", name.replace('\'', "''"))
 }
 
 /// The workbook's bytes.
@@ -109,7 +365,7 @@ pub fn workbook(sheets: &[Sheet]) -> Vec<u8> {
     }
     let mut types = String::from(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>"#,
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>"#,
     );
     let mut book = String::from(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -120,6 +376,8 @@ pub fn workbook(sheets: &[Sheet]) -> Vec<u8> {
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#,
     );
     let mut parts: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut defined = String::new();
+    let empty = Sheet::new("Sheet", vec![]).no_header();
     for (i, name) in names.iter().enumerate() {
         let n = i + 1;
         types.push_str(&format!(
@@ -132,14 +390,29 @@ pub fn workbook(sheets: &[Sheet]) -> Vec<u8> {
         rels.push_str(&format!(
             "<Relationship Id=\"rId{n}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet{n}.xml\"/>"
         ));
-        let rows = sheets.get(i).map(|s| s.rows.as_slice()).unwrap_or(&[]);
+        let sheet = sheets.get(i).unwrap_or(&empty);
+        if let Some(range) = filter_range(sheet) {
+            defined.push_str(&format!(
+                "<definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"{i}\" hidden=\"1\">{}</definedName>",
+                esc(&absolute(name, &range))
+            ));
+        }
         parts.push((
             format!("xl/worksheets/sheet{n}.xml"),
-            sheet_xml(rows).into_bytes(),
+            sheet_xml(sheet).into_bytes(),
         ));
     }
+    let styles_id = names.len() + 1;
+    rels.push_str(&format!(
+        "<Relationship Id=\"rId{styles_id}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>"
+    ));
     types.push_str("</Types>");
-    book.push_str("</sheets></workbook>");
+    book.push_str("</sheets>");
+    if !defined.is_empty() {
+        book.push_str(&format!("<definedNames>{defined}</definedNames>"));
+    }
+    // Totals are live formulas: work them out again on open in case the file was edited.
+    book.push_str("<calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>");
     rels.push_str("</Relationships>");
     let root_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#;
@@ -148,6 +421,7 @@ pub fn workbook(sheets: &[Sheet]) -> Vec<u8> {
         ("_rels/.rels".to_string(), root_rels.as_bytes().to_vec()),
         ("xl/workbook.xml".to_string(), book.into_bytes()),
         ("xl/_rels/workbook.xml.rels".to_string(), rels.into_bytes()),
+        ("xl/styles.xml".to_string(), STYLES.as_bytes().to_vec()),
     ];
     all.extend(parts);
     zip_stored(&all)
@@ -254,11 +528,14 @@ mod tests {
 
     #[test]
     fn text_is_escaped_and_never_a_formula() {
-        let x = sheet_xml(&[vec![
-            Cell::Text("=cmd()&<b>\u{1}".into()),
-            Cell::Number(-12.5),
-            Cell::Number(f64::NAN),
-        ]]);
+        let x = sheet_xml(&Sheet::new(
+            "T",
+            vec![vec![
+                Cell::Text("=cmd()&<b>\u{1}".into()),
+                Cell::Number(-12.5),
+                Cell::Number(f64::NAN),
+            ]],
+        ));
         assert!(x.contains("<t xml:space=\"preserve\">=cmd()&amp;&lt;b&gt;</t>"));
         assert!(x.contains("<c r=\"B1\"><v>-12.5</v></c>"));
         assert!(!x.contains("C1"));
@@ -266,16 +543,127 @@ mod tests {
     }
 
     #[test]
+    fn money_is_an_exact_decimal_with_the_money_format() {
+        assert_eq!(decimal(0), "0.00");
+        assert_eq!(decimal(-5), "-0.05");
+        assert_eq!(decimal(123_456_789), "1234567.89");
+        assert_eq!(decimal(i64::MIN + 1).chars().next(), Some('-'));
+        let x = sheet_xml(&Sheet::new("T", vec![vec![], vec![Cell::Money(-1999)]]));
+        assert!(x.contains("<c r=\"A2\" s=\"2\"><v>-19.99</v></c>"), "{x}");
+    }
+
+    #[test]
+    fn dates_are_real_excel_day_numbers() {
+        let d = |y, m, dd| NaiveDate::from_ymd_opt(y, m, dd).unwrap();
+        assert_eq!(serial(d(1900, 3, 1)), 61);
+        assert_eq!(serial(d(2026, 1, 1)), 46023);
+        let x = sheet_xml(&Sheet::new(
+            "T",
+            vec![vec![], vec![Cell::Date(d(2026, 1, 1))]],
+        ));
+        assert!(x.contains("<c r=\"A2\" s=\"3\"><v>46023</v></c>"));
+    }
+
+    #[test]
+    fn the_header_is_styled_and_frozen_below_any_title_rows() {
+        let sheet = Sheet::new(
+            "T",
+            vec![
+                vec![Cell::Title("Accounts".into())],
+                vec![Cell::Note("As of today".into())],
+                vec![
+                    Cell::text("Name"),
+                    Cell::Empty,
+                    Cell::Bold("Balance".into()),
+                ],
+            ],
+        )
+        .header_at(2);
+        let x = sheet_xml(&sheet);
+        assert!(x.contains("<pane ySplit=\"3\" topLeftCell=\"A4\""));
+        assert!(x.contains("<c r=\"A1\" s=\"8\""));
+        assert!(x.contains("<c r=\"A2\" s=\"9\""));
+        assert!(x.contains("<c r=\"A3\" s=\"1\""));
+        assert!(x.contains("<c r=\"B3\" s=\"1\"/>"));
+        assert!(x.contains("<c r=\"C3\" s=\"1\""));
+        let none = sheet_xml(&Sheet::new("T", vec![vec![Cell::text("a")]]).no_header());
+        assert!(!none.contains("pane"));
+        assert!(!none.contains("s=\"1\""));
+    }
+
+    #[test]
+    fn totals_are_live_formulas_with_their_value_and_stay_out_of_the_filter() {
+        assert_eq!(sum(4, 1, 8), "SUM(E2:E9)");
+        assert_eq!(sum(0, 3, 2), "0");
+        let sheet = Sheet::new(
+            "T",
+            vec![
+                vec![Cell::text("Payee"), Cell::text("Amount")],
+                vec![Cell::text("a"), Cell::Money(150)],
+                vec![Cell::text("b"), Cell::Money(250)],
+                vec![
+                    Cell::TotalLabel("Total".into()),
+                    Cell::Total {
+                        formula: sum(1, 1, 2),
+                        cents: 400,
+                    },
+                ],
+            ],
+        )
+        .with_filter();
+        let x = sheet_xml(&sheet);
+        assert!(
+            x.contains("<c r=\"B4\" s=\"6\"><f>SUM(B2:B3)</f><v>4.00</v></c>"),
+            "{x}"
+        );
+        assert!(x.contains("<c r=\"A4\" s=\"7\""));
+        let banded = sheet_xml(
+            &Sheet::new(
+                "T",
+                vec![vec![Cell::TotalLabel("Total".into()), Cell::Empty]],
+            )
+            .no_header(),
+        );
+        assert!(
+            banded.contains("<c r=\"B1\" s=\"7\"/>"),
+            "the whole totals row is banded"
+        );
+        assert!(x.contains("<autoFilter ref=\"A1:B3\"/>"));
+        assert_eq!(absolute("Bob's", "A1:B3"), "'Bob''s'!$A$1:$B$3");
+    }
+
+    #[test]
+    fn columns_are_sized_to_fit_unless_given() {
+        let sheet = Sheet::new(
+            "T",
+            vec![
+                vec![
+                    Cell::text("Name"),
+                    Cell::text("Amount"),
+                    Cell::Title("A very long title that spans".into()),
+                ],
+                vec![
+                    Cell::text("x".repeat(100)),
+                    Cell::Money(123_456_789),
+                    Cell::Empty,
+                ],
+            ],
+        );
+        assert_eq!(widths(&sheet), vec![62.0, 16.0, 8.0]);
+        assert_eq!(
+            widths(&sheet.clone().with_widths(vec![30.0])),
+            vec![30.0, 16.0, 8.0]
+        );
+    }
+
+    #[test]
     fn the_zip_lists_every_part_with_its_size_and_crc() {
-        let book = workbook(&[Sheet {
-            name: "T".into(),
-            rows: vec![vec![Cell::Text("a".into())]],
-        }]);
+        let book = workbook(&[Sheet::new("T", vec![vec![Cell::Text("a".into())]])]);
         assert_eq!(&book[..4], b"PK\x03\x04");
-        // End of central directory: 5 entries.
+        // End of central directory: 6 entries.
         let end = book.len() - 22;
         assert_eq!(&book[end..end + 4], b"PK\x05\x06");
-        assert_eq!(u16::from_le_bytes([book[end + 10], book[end + 11]]), 5);
+        assert_eq!(u16::from_le_bytes([book[end + 10], book[end + 11]]), 6);
         // Walk the local headers and check each stored entry's CRC.
         let mut at = 0;
         let mut names = Vec::new();
@@ -314,6 +702,7 @@ mod tests {
                 "_rels/.rels",
                 "xl/workbook.xml",
                 "xl/_rels/workbook.xml.rels",
+                "xl/styles.xml",
                 "xl/worksheets/sheet1.xml"
             ]
         );
