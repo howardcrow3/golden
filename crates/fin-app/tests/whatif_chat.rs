@@ -122,6 +122,7 @@ fn one_time_income_needs_an_amount_and_a_future_year() {
 fn several_changes_in_one_sentence_and_named_people() {
     let mut h = Household::sample();
     h.people.push(fin_app::household::PersonRow {
+        id: String::new(),
         name: "Sam".into(),
         birth_date: "1983-02-10".into(),
         retire_age: 60,

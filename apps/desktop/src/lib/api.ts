@@ -157,6 +157,8 @@ export interface AccountRow {
   amountsReversed: boolean | null;
   /** The side its lines count on unless moved by hand. */
   side: Side;
+  /** "joint" or the id of the household person whose account it is. */
+  owner?: string;
 }
 export type Side = "personal" | "business";
 /** A side, or "all" for the whole household. */
@@ -225,6 +227,25 @@ export async function setAccountSide(accountId: number, side: Side, invoke?: Inv
  */
 export async function setTxnSide(id: number, side: Side | "", remember = false, invoke?: Invoke): Promise<number> {
   return Number((await (await resolve(invoke))("set_txn_side", { id, side, remember })) ?? 0);
+}
+/** Someone who can own an account or transaction: a household person, or "joint". */
+export interface OwnerChoice {
+  id: string;
+  label: string;
+}
+export async function ownerChoices(invoke?: Invoke): Promise<OwnerChoice[]> {
+  return ((await (await resolve(invoke))("owner_choices")) ?? []) as OwnerChoice[];
+}
+export async function setAccountOwner(accountId: number, owner: string, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_account_owner", { accountId, owner });
+}
+/** Give a line its own owner; null makes it follow its account again. */
+export async function setTxnOwner(id: number, owner: string | null, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_txn_owner", { id, owner });
+}
+/** One owner per split part, in order; null follows the line. */
+export async function setSplitOwners(id: number, owners: (string | null)[], invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_split_owners", { id, owners });
 }
 export interface SideSuggestion {
   id: number;
@@ -372,6 +393,8 @@ export async function activateLicense(token: string, invoke?: Invoke): Promise<L
 }
 
 export interface PersonRow {
+  /** Stable id (given on first save); accounts and transactions name their owner by it. */
+  id?: string;
   name: string;
   birthDate: string;
   retireAge: number;

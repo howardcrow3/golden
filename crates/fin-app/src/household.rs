@@ -16,6 +16,10 @@ const KEY: &str = "household";
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonRow {
+    /// A stable random id, so accounts and transactions can name their owner even if the
+    /// person is renamed or the list is reordered. Filled in when missing.
+    #[serde(default)]
+    pub id: String,
     pub name: String,
     pub birth_date: String,
     pub retire_age: i32,
@@ -230,6 +234,7 @@ impl From<LegacyHousehold> for Household {
     fn from(l: LegacyHousehold) -> Household {
         Household {
             people: vec![PersonRow {
+                id: String::new(),
                 name: "You".into(),
                 birth_date: l.birth_date,
                 retire_age: l.retire_age,
@@ -287,7 +292,7 @@ fn age_of(birth: &str, today: NaiveDate) -> Result<(NaiveDate, i32), String> {
 impl Household {
     /// A placeholder household so a first-time user sees a working plan to edit.
     pub fn sample() -> Household {
-        LegacyHousehold {
+        let mut h: Household = LegacyHousehold {
             birth_date: "1981-06-15".into(),
             retire_age: 62,
             filing: "married_joint".into(),
@@ -302,7 +307,10 @@ impl Household {
             ss_annual_cents: 3_800_000,
             picks: BTreeMap::new(),
         }
-        .into()
+        .into();
+        // No id until saved: a sample id would be the same on every computer.
+        h.people[0].id = String::new();
+        h
     }
 
     pub fn from_json(json: &str) -> Result<Household, String> {
@@ -703,7 +711,15 @@ pub struct AssumptionRow {
 impl App {
     pub fn household(&self) -> Result<Household, String> {
         match self.db.get_setting(KEY).map_err(|e| e.to_string())? {
-            Some(json) => Household::from_json(&json),
+            Some(json) => {
+                let mut h = Household::from_json(&json)?;
+                // Households saved before people had ids get them once, for good.
+                if give_ids(&mut h, None) {
+                    let json = serde_json::to_string(&h).map_err(|e| e.to_string())?;
+                    self.db.set_setting(KEY, &json).map_err(|e| e.to_string())?;
+                }
+                Ok(h)
+            }
             None => Ok(Household::sample()),
         }
     }
@@ -722,6 +738,11 @@ impl App {
         let mut h = h.clone();
         h.state = h.state.to_ascii_uppercase();
         h.validate((self.clock)())?;
+        let before = match self.db.get_setting(KEY).map_err(|e| e.to_string())? {
+            Some(json) => Household::from_json(&json).ok(),
+            None => None,
+        };
+        give_ids(&mut h, before.as_ref());
         let json = serde_json::to_string(&h).map_err(|e| e.to_string())?;
         self.db.set_setting(KEY, &json).map_err(|e| e.to_string())?;
         self.refresh_ai_names();
@@ -776,5 +797,85 @@ impl App {
     pub fn plan(&self, today: NaiveDate) -> Result<(PlanInput, BTreeMap<String, String>), String> {
         let h = self.household()?;
         Ok((h.plan_input(today)?, h.picks))
+    }
+}
+
+/// A new random person id: 12 hex digits.
+fn new_person_id() -> String {
+    let mut b = [0u8; 6];
+    getrandom::getrandom(&mut b).expect("system randomness");
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// Give every person a usable, unique id. A person sent without one (a screen that dropped
+/// it) keeps the id of whoever stood in the same place before, if that id is still free.
+/// Returns whether anything changed.
+fn give_ids(h: &mut Household, before: Option<&Household>) -> bool {
+    let mut changed = false;
+    let mut seen: Vec<String> = vec![];
+    for i in 0..h.people.len() {
+        let id = h.people[i].id.trim().to_string();
+        let usable = fin_db::owners::Owner::parse(&id)
+            .map(|o| o != fin_db::owners::Owner::Joint)
+            .unwrap_or(false);
+        if usable && !seen.contains(&id) {
+            seen.push(id);
+            continue;
+        }
+        let taken_later = |c: &str| h.people.iter().skip(i + 1).any(|p| p.id == c);
+        let reuse = before
+            .and_then(|b| b.people.get(i))
+            .map(|p| p.id.clone())
+            .filter(|c| !c.is_empty() && !seen.contains(c) && !taken_later(c));
+        let id = reuse.unwrap_or_else(new_person_id);
+        h.people[i].id = id.clone();
+        seen.push(id);
+        changed = true;
+    }
+    changed
+}
+
+#[cfg(test)]
+mod id_tests {
+    use super::*;
+
+    fn people(ids: &[&str]) -> Household {
+        let mut h = Household::sample();
+        let p = h.people[0].clone();
+        h.people = ids
+            .iter()
+            .map(|id| PersonRow {
+                id: id.to_string(),
+                ..p.clone()
+            })
+            .collect();
+        h
+    }
+
+    #[test]
+    fn missing_bad_and_repeated_ids_are_replaced() {
+        let mut h = people(&["", "joint", "a1", "a1"]);
+        assert!(give_ids(&mut h, None));
+        let ids: Vec<_> = h.people.iter().map(|p| p.id.clone()).collect();
+        assert_eq!(ids[2], "a1");
+        assert!(ids.iter().all(|i| i.len() == 12 || i == "a1"), "{ids:?}");
+        let mut unique = ids.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), 4);
+        assert!(!give_ids(&mut h, None), "nothing more to do");
+    }
+
+    #[test]
+    fn a_person_sent_without_an_id_keeps_the_one_they_had() {
+        let before = people(&["aaa", "bbb"]);
+        let mut h = people(&["aaa", ""]);
+        give_ids(&mut h, Some(&before));
+        assert_eq!(h.people[1].id, "bbb");
+        // Not when someone else now holds it.
+        let mut h = people(&["", "aaa"]);
+        give_ids(&mut h, Some(&before));
+        assert_ne!(h.people[0].id, "aaa");
+        assert_eq!(h.people[1].id, "aaa");
     }
 }

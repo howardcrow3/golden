@@ -151,6 +151,14 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE txn ADD COLUMN side TEXT CHECK (side IN ('personal','business'));
     ALTER TABLE split ADD COLUMN side TEXT CHECK (side IN ('personal','business'));
     "#,
+    // Whose money: mine, yours or ours. An owner is a household person's id, or 'joint'. An
+    // account with no owner is joint; a line or split part with none follows its account (or
+    // its line). Like sides, owners are only labels and never add or remove money.
+    r#"
+    ALTER TABLE account ADD COLUMN owner TEXT;
+    ALTER TABLE txn ADD COLUMN owner TEXT;
+    ALTER TABLE split ADD COLUMN owner TEXT;
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> crate::Result<()> {
