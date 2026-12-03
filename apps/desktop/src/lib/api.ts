@@ -656,6 +656,10 @@ export interface TxnRow {
   side?: Side;
   /** The side was set by hand on this line rather than coming from its account. */
   sideByHand?: boolean;
+  /** "joint" or the household person id this line belongs to. */
+  owner?: string;
+  /** The owner was set on this line by hand rather than coming from its account. */
+  ownerByHand?: boolean;
 }
 export interface Recategorized {
   category: string;

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { localToday } from "./localDate";
-  import { businessEnabled, categoryChoices, exportBackup, exportHouseholdWorkbook, exportTransactions, exportTransactionsXlsx, listTransactions, restoreBackup, saveSplit, setCategory, setNoteTags, setSplits, setTxnSide, type Invoke, type Side, type SideFilter, type TxnRow } from "./api";
+  import { businessEnabled, categoryChoices, exportBackup, exportHouseholdWorkbook, exportTransactions, exportTransactionsXlsx, listTransactions, ownerChoices, setTxnOwner, restoreBackup, saveSplit, setCategory, setNoteTags, setSplits, setTxnSide, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow } from "./api";
   import CategorySuggest from "./CategorySuggest.svelte";
   import SideSuggest from "./SideSuggest.svelte";
   import SideSwitch from "./SideSwitch.svelte";
@@ -60,6 +60,9 @@
       // The business split is optional; if the setting can't be read, show the plain list.
       const biz = await businessEnabled(invoke).catch(() => false);
       if (mine === loads) business = biz;
+      // Mine, yours and ours only matters with two or more people in the household.
+      const who = await ownerChoices(invoke).catch(() => [] as OwnerChoice[]);
+      if (mine === loads) owners = who;
     } catch (e) {
       if (mine !== loads) return;
       error = e instanceof Error ? e.message : String(e);
@@ -166,6 +169,22 @@
       selected = new Set();
       bulkCategory = "";
       lastIdx = null;
+      await load();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  let owners = $state<OwnerChoice[]>([]);
+  let couple = $derived(owners.length > 2);
+  const ownerName = (id: string | undefined) => owners.find((o) => o.id === id)?.label ?? "Joint";
+
+  // Whose line: "" follows the account's owner again.
+  async function moveOwner(row: TxnRow, value: string) {
+    note = "";
+    error = "";
+    try {
+      await setTxnOwner(row.id, value || null, invoke);
       await load();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -325,7 +344,7 @@
     </div>
   {/if}
   <table class="card">
-    <thead><tr><th class="sel"><input type="checkbox" aria-label="Select all shown" checked={allShown} onchange={(e) => toggleAll(e.currentTarget.checked)} /></th><th>Date</th><th>Payee</th><th>Account</th><th class="r">Amount</th><th>Category</th><th>Note and tags</th><th>Split</th>{#if business}<th>Side</th>{/if}</tr></thead>
+    <thead><tr><th class="sel"><input type="checkbox" aria-label="Select all shown" checked={allShown} onchange={(e) => toggleAll(e.currentTarget.checked)} /></th><th>Date</th><th>Payee</th><th>Account</th><th class="r">Amount</th><th>Category</th><th>Note and tags</th><th>Split</th>{#if couple}<th>Whose</th>{/if}{#if business}<th>Side</th>{/if}</tr></thead>
     <tbody>
       {#each shown as r, i (r.id)}
         <tr class:sel={selected.has(r.id)}>
@@ -344,6 +363,14 @@
           <td>
             <button type="button" aria-label={`Split ${r.payee} on ${r.day}`} onclick={() => openSplit(r)}>{(r.splits ?? []).length ? `Split ${r.splits.length} ways` : "Split"}</button>
           </td>
+          {#if couple}
+            <td>
+              <select aria-label={`Whose is ${r.payee} on ${r.day}`} value={r.ownerByHand ? r.owner : ""} onchange={(e) => moveOwner(r, e.currentTarget.value)}>
+                <option value="">{r.ownerByHand ? "As its account" : `As its account (${ownerName(r.owner)})`}</option>
+                {#each owners as o (o.id)}<option value={o.id}>{o.label}</option>{/each}
+              </select>
+            </td>
+          {/if}
           {#if business}
             <td>
               <select aria-label={`Side for ${r.payee} on ${r.day}`} value={r.sideByHand ? r.side : ""} onchange={(e) => moveSide(r, e.currentTarget.value as Side | "")}>
@@ -357,7 +384,7 @@
         {#if splitting === r.id}
           <tr data-testid="split-editor">
             <td></td>
-            <td colspan={business ? 8 : 7}>
+            <td colspan={7 + (business ? 1 : 0) + (couple ? 1 : 0)}>
               {#each drafts as p, i}
                 <div class="part">
                   <input list="categories" bind:value={p.category} placeholder="Category" aria-label={`Part ${i + 1} category`} />
