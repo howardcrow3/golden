@@ -477,13 +477,14 @@ pub fn tax_on_profit(
     let with = fed.income_tax(
         fs,
         FederalInput {
-            ordinary_income: wages + profit - qbi,
+            ordinary_income: wages + profit,
             adjustments: se.deduction,
+            qbi,
             ..Default::default()
         },
     );
     let federal = (with.income_tax - base.income_tax).max(Money::ZERO);
-    let st = (state_tax(before_qbi.agi)? - base_state).max(Money::ZERO);
+    let st = (state_tax(with.agi)? - base_state).max(Money::ZERO);
     let total = se.tax + federal + st;
     Ok(TaxOnProfit {
         profit_cents: profit.cents(),
