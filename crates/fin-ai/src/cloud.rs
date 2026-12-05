@@ -10,6 +10,7 @@
 //! one "Send feedback" already uses), and the licence buys a one-hour bearer token bound to that
 //! key. HTTP and signing are passed in, so this module is tested without a network or a keychain.
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -28,6 +29,9 @@ pub struct HttpRequest {
     pub path: &'static str,
     pub headers: Vec<(String, String)>,
     pub body: String,
+    /// The most this request may take, when it is part of a task with a time budget. The
+    /// transport uses the shorter of this and its own limit.
+    pub timeout: Option<Duration>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -224,6 +228,7 @@ pub struct CloudClient {
     app_version: String,
     platform: String,
     clock: fn() -> i64,
+    budget: Duration,
     session: Mutex<Option<Session>>,
     credits: Mutex<Option<Credits>>,
 }
@@ -248,6 +253,7 @@ impl CloudClient {
             app_version: app_version.to_string(),
             platform: platform.to_string(),
             clock: now_unix,
+            budget: TASK_BUDGET,
             session: Mutex::new(None),
             credits: Mutex::new(None),
         }
@@ -256,6 +262,12 @@ impl CloudClient {
     /// Replace the clock (tests).
     pub fn with_clock(mut self, clock: fn() -> i64) -> CloudClient {
         self.clock = clock;
+        self
+    }
+
+    /// Replace the time budget of one task (tests).
+    pub fn with_budget(mut self, budget: Duration) -> CloudClient {
+        self.budget = budget;
         self
     }
 
@@ -270,6 +282,7 @@ impl CloudClient {
         path: &'static str,
         body: String,
         token: Option<&str>,
+        deadline: Option<Instant>,
     ) -> HttpRequest {
         let ts = (self.clock)();
         let (install, sig) = self.signer.sign(ts, &body);
@@ -288,10 +301,14 @@ impl CloudClient {
             path,
             headers,
             body,
+            timeout: deadline.map(|d| d.saturating_duration_since(Instant::now())),
         }
     }
 
     fn send(&self, req: &HttpRequest) -> Result<HttpResponse, CloudError> {
+        if req.timeout.is_some_and(|t| t.is_zero()) {
+            return Err(CloudError::Offline);
+        }
         self.transport.send(req).map_err(|_| CloudError::Offline)
     }
 
@@ -304,7 +321,11 @@ impl CloudClient {
     }
 
     /// A token for `licence`, from the cache while it has more than five minutes left.
-    fn token(&self, licence: &str) -> Result<(String, String), CloudError> {
+    fn token(
+        &self,
+        licence: &str,
+        deadline: Option<Instant>,
+    ) -> Result<(String, String), CloudError> {
         let now = (self.clock)();
         if let Ok(slot) = self.session.lock() {
             if let Some(s) = slot.as_ref() {
@@ -319,7 +340,7 @@ impl CloudClient {
             "platform": self.platform,
         })
         .to_string();
-        let res = self.send(&self.signed("POST", "/v1/session", body, None))?;
+        let res = self.send(&self.signed("POST", "/v1/session", body, None, deadline))?;
         if res.status != 200 {
             return Err(CloudError::from_response(res.status, &res.body));
         }
@@ -375,10 +396,12 @@ impl CloudClient {
         method: &'static str,
         path: &'static str,
         body: &str,
+        deadline: Option<Instant>,
     ) -> Result<Value, CloudError> {
         for attempt in 0..2 {
-            let (token, _) = self.token(licence)?;
-            let res = self.send(&self.signed(method, path, body.to_string(), Some(&token)))?;
+            let (token, _) = self.token(licence, deadline)?;
+            let res =
+                self.send(&self.signed(method, path, body.to_string(), Some(&token), deadline))?;
             if res.status == 401 && attempt == 0 {
                 self.forget_session();
                 continue;
@@ -406,9 +429,22 @@ impl CloudClient {
         schema: &Value,
         quality: &str,
     ) -> Result<(String, u32), CloudError> {
+        self.task_by(licence, task, prompt, schema, quality, None)
+    }
+
+    /// [`Self::task_once`], with every request finished by `deadline`.
+    fn task_by(
+        &self,
+        licence: &str,
+        task: &str,
+        prompt: &str,
+        schema: &Value,
+        quality: &str,
+        deadline: Option<Instant>,
+    ) -> Result<(String, u32), CloudError> {
         let body = json!({ "task": task, "prompt": prompt, "schema": schema, "quality": quality })
             .to_string();
-        let v = self.authed(licence, "POST", "/v1/task", &body)?;
+        let v = self.authed(licence, "POST", "/v1/task", &body, deadline)?;
         self.remember_credits(&v);
         let text = v
             .get("text")
@@ -446,15 +482,16 @@ impl CloudClient {
         let name = format!("{APP_ID}.{}", spec.id);
         let mut spent = 0u32;
         let mut cloud_err: Option<CloudError> = None;
-        let started = std::time::Instant::now();
+        // Each request gets only the time left, so sign-in and retries together stay within it.
+        let deadline = Instant::now() + self.budget;
         let out = run_with(spec, &[("input", input)], |prompt| {
-            if started.elapsed() > TASK_BUDGET {
+            if Instant::now() >= deadline {
                 cloud_err = Some(CloudError::Offline);
                 return Err(crate::Error::Other(
                     "Turtle AI cloud is too slow right now.".into(),
                 ));
             }
-            match self.task_once(licence, &name, prompt, &schema, quality) {
+            match self.task_by(licence, &name, prompt, &schema, quality, Some(deadline)) {
                 Ok((text, c)) => {
                     spent += c;
                     Ok(text)
@@ -489,7 +526,7 @@ impl CloudClient {
 
     /// `GET /v1/usage`, for the credit meter.
     pub fn usage(&self, licence: &str) -> Result<Usage, CloudError> {
-        let v = self.authed(licence, "GET", "/v1/usage", "")?;
+        let v = self.authed(licence, "GET", "/v1/usage", "", None)?;
         let credits = self.remember_credits(&v);
         let plan = v
             .get("plan")
@@ -512,6 +549,7 @@ impl CloudClient {
             path: "/v1/health",
             headers: vec![],
             body: String::new(),
+            timeout: None,
         })?;
         if res.status != 200 {
             return Err(CloudError::from_response(res.status, &res.body));

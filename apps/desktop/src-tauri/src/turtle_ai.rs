@@ -16,12 +16,15 @@ struct HttpTransport;
 impl Transport for HttpTransport {
     fn send(&self, req: &HttpRequest) -> Result<HttpResponse, String> {
         let req = req.clone();
+        // A task's request gets only what is left of the task's time budget.
+        let limit = std::time::Duration::from_secs(TIMEOUT_SECS);
+        let timeout = req.timeout.map_or(limit, |t| t.min(limit));
         // reqwest's blocking client may not run on an async runtime thread, and some callers are
         // on one, so each request gets its own short-lived thread.
         std::thread::spawn(move || {
             let client = reqwest::blocking::Client::builder()
-                .timeout(std::time::Duration::from_secs(TIMEOUT_SECS))
-                .connect_timeout(std::time::Duration::from_secs(5))
+                .timeout(timeout)
+                .connect_timeout(std::time::Duration::from_secs(5).min(timeout))
                 .build()
                 .map_err(|e| e.to_string())?;
             let url = format!("{BASE_URL}{}", req.path);
