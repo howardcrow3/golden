@@ -89,26 +89,66 @@ fn parse_money(tok: &str) -> Option<Amount> {
 }
 
 const MONTHS: [&str; 12] = [
-    "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
 ];
+
+/// The month a word names: the full name or its three-letter abbreviation (plus "Sept"), with
+/// an optional trailing dot. "Declined" and "Market" are not months.
+fn month_named(word: &str) -> Option<u32> {
+    let w = word.strip_suffix('.').unwrap_or(word).to_ascii_lowercase();
+    if w == "sept" {
+        return Some(9);
+    }
+    MONTHS
+        .iter()
+        .position(|m| w == *m || (w.len() == 3 && m.starts_with(w.as_str())))
+        .map(|i| i as u32 + 1)
+}
+
+/// Lines a statement prints to sum up an account rather than record a transaction.
+fn is_summary_line(payee: &str) -> bool {
+    let l = payee.to_ascii_lowercase();
+    let l = l.trim();
+    [
+        "previous balance",
+        "beginning balance",
+        "opening balance",
+        "ending balance",
+        "closing balance",
+        "new balance",
+        "balance forward",
+        "balance brought forward",
+        "balance carried forward",
+    ]
+    .iter()
+    .any(|label| l.starts_with(label))
+        || l == "balance"
+}
 
 /// A leading date, how many whitespace-separated tokens it used, and whether it was written
 /// without a year (so `year` was assumed).
 fn leading_date(tokens: &[&str], year: i32) -> Option<(NaiveDate, usize, bool)> {
     let first = *tokens.first()?;
     // Month names: "Oct 17" or "Oct 17, 2026".
-    let lower = first.to_ascii_lowercase();
-    if let Some(m) = MONTHS.iter().position(|m| lower.starts_with(m)) {
-        if lower.len() <= 9 && lower.chars().all(|c| c.is_ascii_alphabetic() || c == '.') {
-            let day: u32 = tokens.get(1)?.trim_end_matches(',').parse().ok()?;
-            if let Some(y) = tokens.get(2).and_then(|t| t.parse::<i32>().ok()) {
-                if (1990..=2100).contains(&y) {
-                    return NaiveDate::from_ymd_opt(y, m as u32 + 1, day).map(|d| (d, 3, false));
-                }
+    if let Some(m) = month_named(first) {
+        let day: u32 = tokens.get(1)?.trim_end_matches(',').parse().ok()?;
+        if let Some(y) = tokens.get(2).and_then(|t| t.parse::<i32>().ok()) {
+            if (1990..=2100).contains(&y) {
+                return NaiveDate::from_ymd_opt(y, m, day).map(|d| (d, 3, false));
             }
-            return NaiveDate::from_ymd_opt(year, m as u32 + 1, day).map(|d| (d, 2, true));
         }
-        return None;
+        return NaiveDate::from_ymd_opt(year, m, day).map(|d| (d, 2, true));
     }
     if let Some(d) = parse_date(first) {
         return Some((d, 1, false));
@@ -198,8 +238,7 @@ fn rows(text: &str, year: i32) -> Vec<Row> {
         if payee.is_empty() {
             continue;
         }
-        let low = payee.to_ascii_lowercase();
-        if low.contains("balance") && !low.contains("transfer") {
+        if is_summary_line(&payee) {
             continue; // "Beginning balance" and friends are not transactions.
         }
         out.push(Row {
@@ -444,6 +483,27 @@ mod tests {
         // An ordinary month is untouched.
         let t = parse_text("Card 2026\nNew balance\n10/02 COFFEE 4.50\n10/30 GAS 3.00\n").unwrap();
         assert_eq!(t[1].day, d(2026, 10, 30));
+    }
+
+    #[test]
+    fn only_real_month_names_start_a_date() {
+        let text = "Savings 2026\nDeclined 2 45.00\nMarket 12 OPEN 3.00\nMayor 4 FUND 1.00\n\
+            Sept 5 BOOKS 4.00\nOct. 6 FEE (1.00)\nOctober 7 INTEREST 0.50\nDEC 8 GIFT 2.00\n";
+        let t = parse_text(text).unwrap();
+        let days: Vec<_> = t.iter().map(|t| (t.day.month(), t.day.day())).collect();
+        assert_eq!(days, vec![(9, 5), (10, 6), (10, 7), (12, 8)]);
+        assert_eq!(t[0].payee, "BOOKS");
+    }
+
+    #[test]
+    fn a_payee_named_balance_is_kept_but_summary_lines_are_not() {
+        let text = "Card statement 2026\nNew balance $95.00\n\
+            10/01 Previous balance 50.00\n10/02 BALANCE GYM 45.00\n10/03 Balance forward 50.00\n\
+            10/04 BALANCE TRANSFER 10.00\n10/31 New Balance 95.00\n10/31 Closing balance 95.00\n";
+        let t = parse_text(text).unwrap();
+        let payees: Vec<_> = t.iter().map(|t| t.payee.as_str()).collect();
+        assert_eq!(payees, vec!["BALANCE GYM", "BALANCE TRANSFER"]);
+        assert_eq!(cents(&t), vec![-4_500, -1_000]);
     }
 
     #[test]
