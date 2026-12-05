@@ -21,7 +21,11 @@ fn line_id(app: &App, payee: &str) -> i64 {
 
 /// A personal checking account, and a business card and business checking.
 fn business() -> App {
-    let mut app = App::in_memory().unwrap().with_clock(today);
+    business_on(today)
+}
+
+fn business_on(clock: fn() -> NaiveDate) -> App {
+    let mut app = App::in_memory().unwrap().with_clock(clock);
     let home = "Date,Description,Amount\n\
         03/01/2026,ACME PAYROLL,4000.00\n\
         03/04/2026,COSTCO WHOLESALE,-210.00\n\
@@ -385,4 +389,58 @@ fn a_401k_deferral_is_still_a_social_security_wage() {
     // $55,410 of earnings; Social Security only on the $39,500 left under the $184,500 base
     // after $145,000 of payroll wages (12.4% is $4,898); Medicare (2.9%) on all of it.
     assert_eq!(plan.se_tax_cents, 489_800 + 160_689);
+}
+
+#[test]
+fn before_the_january_payment_the_estimate_is_still_for_last_year() {
+    let app = business_on(|| d(2027, 1, 10));
+    let q = app.quarterly_estimate().unwrap();
+    assert_eq!(q.year, 2026);
+    assert_eq!((q.next_payment, q.next_due.as_str()), (4, "2027-01-15"));
+    // The whole of last year is in, so nothing is stretched.
+    assert_eq!(q.days_counted, 365);
+    let sc = app.schedule_c(2026).unwrap();
+    assert_eq!(q.profit_so_far_cents, sc.net_profit_cents);
+    assert_eq!(q.from_transactions.profit_cents, sc.net_profit_cents);
+}
+
+#[test]
+fn a_moved_january_due_date_keeps_last_year_on_screen() {
+    // January 15, 2028 is a Saturday and the 17th is Martin Luther King Jr. Day, so the last
+    // 2027 payment is due on the 18th.
+    let app = business_on(|| d(2028, 1, 17));
+    let q = app.quarterly_estimate().unwrap();
+    assert_eq!(q.year, 2027);
+    assert_eq!((q.next_payment, q.next_due.as_str()), (4, "2028-01-18"));
+    let app = business_on(|| d(2028, 1, 19));
+    let q = app.quarterly_estimate().unwrap();
+    assert_eq!(q.year, 2028);
+    assert_eq!(q.next_payment, 1);
+}
+
+#[test]
+fn withholding_from_a_job_with_an_end_year_counts_toward_the_safe_harbor() {
+    let app = business();
+    let mut h = app.household().unwrap();
+    h.streams.clear();
+    app.save_household(&h).unwrap();
+    let stub = "Employer: Acme Corp
+Pay Period Beginning: 10/01/2026
+Pay Period Ending: 10/15/2026
+Gross Pay 4,000.00
+Federal Income Tax 420.00
+State Income Tax 0.00
+Social Security 248.00
+Medicare 58.00
+401(k) 320.00
+Net Pay 2,954.00
+";
+    app.apply_paystub(stub, 0).unwrap();
+    let mut h = app.household().unwrap();
+    // The job ends in 2030 (a planned retirement).
+    h.streams[0].end_year = Some(2030);
+    app.save_household(&h).unwrap();
+    let q = app.quarterly_estimate().unwrap();
+    assert!(q.wages_cents > 0);
+    assert_eq!(q.withheld_federal_cents, Some(42_000 * 24));
 }

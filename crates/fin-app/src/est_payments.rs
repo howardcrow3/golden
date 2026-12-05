@@ -87,12 +87,18 @@ pub fn payment_kind(payee: &str) -> Option<&'static str> {
     None
 }
 
-/// The payment window for a tax year: payments from Jan 16 of the year to Jan 15 of the next
-/// (a payment in early January is the last one for the year before).
+/// The last 1040-ES due date for `year`: January 15 of the next year, moved to the next
+/// business day when it falls on a weekend or holiday.
+fn last_due(year: i32) -> NaiveDate {
+    crate::schedule_c::due_dates(year)[3]
+}
+
+/// The payment window for a tax year: from the day after the year before's last due date to
+/// this year's last due date (a payment in early January is the last one for the year before).
 fn window(year: i32) -> (NaiveDate, NaiveDate) {
     (
-        NaiveDate::from_ymd_opt(year, 1, 16).expect("valid date"),
-        NaiveDate::from_ymd_opt(year + 1, 1, 15).expect("valid date"),
+        last_due(year - 1) + chrono::Duration::days(1),
+        last_due(year),
     )
 }
 
@@ -238,9 +244,10 @@ impl App {
     }
 }
 
-/// The tax year a payment made on `day` most likely belongs to.
+/// The tax year a payment made on `day` most likely belongs to: up to the (moved) January due
+/// date, the year before.
 pub fn year_for(day: NaiveDate) -> i32 {
-    if day.month() == 1 && day.day() <= 15 {
+    if day <= last_due(day.year() - 1) {
         day.year() - 1
     } else {
         day.year()
@@ -270,6 +277,18 @@ mod tests {
         assert_eq!(year_for(d(2027, 1, 14)), 2026);
         assert_eq!(year_for(d(2027, 1, 16)), 2027);
         assert_eq!(year_for(d(2026, 9, 15)), 2026);
+    }
+
+    #[test]
+    fn a_due_date_moved_past_january_15_still_belongs_to_the_year_before() {
+        let d = |y, m, day| NaiveDate::from_ymd_opt(y, m, day).unwrap();
+        // The last 2027 payment is due January 18, 2028 (the 15th is a Saturday and the 17th
+        // is Martin Luther King Jr. Day).
+        assert_eq!(year_for(d(2028, 1, 17)), 2027);
+        assert_eq!(year_for(d(2028, 1, 18)), 2027);
+        assert_eq!(year_for(d(2028, 1, 19)), 2028);
+        assert_eq!(window(2027), (d(2027, 1, 16), d(2028, 1, 18)));
+        assert_eq!(window(2028), (d(2028, 1, 19), d(2029, 1, 16)));
     }
 
     #[test]

@@ -11,7 +11,7 @@
 //! shows the plan's typed business income beside it, so the person can pick the number they
 //! trust. It reads only lines on the Business side, so nothing is counted twice: transfers
 //! (owner draws) are on neither side, and split lines count only their business parts.
-use crate::est_payments::is_tax_payment_category;
+use crate::est_payments::{is_tax_payment_category, year_for};
 use crate::household::{Household, StreamRow};
 use crate::{App, CategoryRow};
 use chrono::{Datelike, NaiveDate};
@@ -350,13 +350,13 @@ pub fn due_by(total: i64, k: u8, paid: i64) -> i64 {
     ((total.max(0) * k + 3) / 4 - paid).max(0)
 }
 
-fn active_in(s: &StreamRow, year: i32) -> bool {
+pub(crate) fn active_in(s: &StreamRow, year: i32) -> bool {
     s.annual_cents > 0
         && s.start_year.is_none_or(|y| y <= year)
         && s.end_year.is_none_or(|y| y >= year)
 }
 
-fn is_wages(s: &StreamRow) -> bool {
+pub(crate) fn is_wages(s: &StreamRow) -> bool {
     let kind = s.kind.as_deref().unwrap_or("").trim().to_ascii_lowercase();
     matches!(kind.as_str(), "" | "wages") && !s.self_employed
 }
@@ -620,10 +620,11 @@ impl App {
         })
     }
 
-    /// The quarterly estimated tax for this year's business profit.
+    /// The quarterly estimated tax for this year's business profit. Until the last payment for
+    /// a year is due (January 15, or the next business day), it is still that year's estimate.
     pub fn quarterly_estimate(&self) -> Result<QuarterlyEstimate, String> {
         let today = (self.clock)();
-        let year = today.year();
+        let year = year_for(today);
         let h = self.household()?;
         let fs: FilingStatus = serde_json::from_value(serde_json::Value::String(h.filing.clone()))
             .map_err(|_| "Choose a filing status.".to_string())?;
@@ -633,7 +634,11 @@ impl App {
         } else {
             365
         };
-        let days = i64::from(today.ordinal());
+        let days = if year < today.year() {
+            days_in_year
+        } else {
+            i64::from(today.ordinal())
+        };
         let so_far = sc.net_profit_cents;
         let annual = (so_far as i128 * days_in_year as i128 / days as i128) as i64;
         let pay = Wages::of_plan(&h, year);
@@ -652,7 +657,7 @@ impl App {
         let withheld = if wages.is_zero() {
             Some(0)
         } else {
-            self.withholding_check()
+            self.withholding_check_for(year)
                 .ok()
                 .filter(|c| c.missing.is_empty())
                 .map(|c| c.federal.withheld_cents)

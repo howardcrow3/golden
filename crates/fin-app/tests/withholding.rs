@@ -187,3 +187,29 @@ fn it_updates_when_a_newer_paystub_for_the_same_job_is_applied() {
         50_000 * 24
     );
 }
+
+#[test]
+fn a_job_with_years_counts_while_it_runs_and_not_before_it_starts() {
+    let a = single_person_app(0, "TX")
+        .with_clock(|| fin_core::NaiveDate::from_ymd_opt(2026, 7, 1).unwrap());
+    let job = |label: &str, start: Option<i32>, end: Option<i32>| fin_app::household::StreamRow {
+        self_employed: false,
+        kind: None,
+        employer_match_cents: 0,
+        hsa_cents: 0,
+        label: label.into(),
+        person: 0,
+        annual_cents: 2_000_000,
+        start_year: start,
+        end_year: end,
+        contribution_cents: 0,
+    };
+    let mut h = a.household().unwrap();
+    h.streams
+        .push(job("Until retirement", Some(2026), Some(2030)));
+    h.streams.push(job("Next job", Some(2031), None));
+    a.save_household(&h).unwrap();
+    let c = a.withholding_check().unwrap();
+    assert_eq!(c.missing, vec!["Until retirement".to_string()]);
+    assert_eq!(c.taxable_wages_cents, 2_000_000);
+}

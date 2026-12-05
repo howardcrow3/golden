@@ -5,7 +5,10 @@
 //! pre-tax retirement and HSA saving), so a person can fix a W-4 before April instead of after. It
 //! checks every ongoing income source; if any lacks a paystub it says which, rather than
 //! guessing. It looks at wages only, so other income (interest, gains) is not in the estimate.
+use crate::household::StreamRow;
+use crate::schedule_c::{active_in, is_wages};
 use crate::App;
+use chrono::Datelike;
 use fin_plan::estimate::{estimate, TaxRequest};
 use serde::{Deserialize, Serialize};
 
@@ -75,19 +78,24 @@ fn load(app: &App) -> Result<Vec<Withheld>, String> {
 }
 
 impl App {
+    /// The check for this calendar year's pay.
     pub fn withholding_check(&self) -> Result<WithholdingCheck, String> {
+        self.withholding_check_for((self.clock)().year())
+    }
+
+    /// The check for the pay of `year`: every job running that year, the same streams the
+    /// quarterly estimate counts as wages.
+    pub fn withholding_check_for(&self, year: i32) -> Result<WithholdingCheck, String> {
         let h = self.household()?;
         let recorded = load(self)?;
-        // Ongoing pay from a job only: one-time amounts (a bonus) have their own withholding
-        // rules, and pensions, rent and business income come with no paystub.
+        // Pay from a job only: one-time amounts (a bonus) have their own withholding rules,
+        // and pensions, rent and business income come with no paystub.
+        let one_time = |s: &&StreamRow| s.start_year.is_some() && s.start_year == s.end_year;
         let jobs: Vec<_> = h
             .streams
             .iter()
-            .filter(|s| s.start_year.is_none() && s.end_year.is_none() && s.annual_cents > 0)
-            .filter(|s| {
-                let kind = s.kind.as_deref().unwrap_or("").trim().to_ascii_lowercase();
-                matches!(kind.as_str(), "" | "wages") && !s.self_employed
-            })
+            .filter(|s| active_in(s, year) && is_wages(s))
+            .filter(|s| !one_time(s))
             .collect();
         let wages: i64 = jobs
             .iter()
