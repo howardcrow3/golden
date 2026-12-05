@@ -198,6 +198,18 @@ fn saves_where_chosen_with_an_xlsx_name_even_after_the_trial() {
     let path = App::save_workbook(prep, &dir.path().join("for our accountant")).unwrap();
     assert_eq!(path, dir.path().join("for our accountant.xlsx"));
     assert_eq!(&std::fs::read(&path).unwrap()[..2], b"PK");
+    // A name with a dot in it keeps all of it; one already ending in .xlsx (any case) is kept.
+    std::fs::write(dir.path().join("Taxes 2026.xlsx"), b"keep me").unwrap();
+    let prep = app.prepare_workbook("2026-10-01", "2026-10-31").unwrap();
+    let path = App::save_workbook(prep, &dir.path().join("Taxes 2026.v2")).unwrap();
+    assert_eq!(path, dir.path().join("Taxes 2026.v2.xlsx"));
+    assert_eq!(
+        std::fs::read(dir.path().join("Taxes 2026.xlsx")).unwrap(),
+        b"keep me"
+    );
+    let prep = app.prepare_workbook("2026-10-01", "2026-10-31").unwrap();
+    let path = App::save_workbook(prep, &dir.path().join("Budget.XLSX")).unwrap();
+    assert_eq!(path, dir.path().join("Budget.XLSX"));
     assert_eq!(
         fin_app::workbook::workbook_file_name(d(2026, 12, 3)),
         "golden-household-2026-12-03.xlsx"
