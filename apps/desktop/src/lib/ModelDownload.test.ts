@@ -12,10 +12,11 @@ afterEach(() => {
 const status = { ramGb: 16, id: "qwen3-4b", name: "Qwen3 4B", sizeMb: 2500, installed: false, path: "/m/q.gguf" };
 const idle = { running: false, downloadedMb: 0, totalMb: 0, error: "" };
 
-function fake(log: string[], opts: { status?: typeof status; progress?: () => typeof idle; startFail?: string } = {}) {
+function fake(log: string[], opts: { status?: typeof status; progress?: () => typeof idle; startFail?: string; args?: Record<string, unknown>[] } = {}) {
   let st = opts.status ?? status;
-  return async (cmd: string) => {
+  return async (cmd: string, args?: Record<string, unknown>) => {
     log.push(cmd);
+    opts.args?.push({ cmd, ...args });
     if (cmd === "model_status") return st;
     if (cmd === "model_progress") return opts.progress ? opts.progress() : idle;
     if (cmd === "start_model_download" && opts.startFail) throw new Error(opts.startFail);
@@ -46,6 +47,14 @@ describe("ModelDownload", () => {
     render(ModelDownload, { invoke: fake(log, { progress: () => ({ running: true, downloadedMb: 10, totalMb: 2500, error: "" }) }), pollMs: 5 });
     await fireEvent.click(await screen.findByRole("button", { name: /^Cancel/ }));
     expect(log).toContain("cancel_model_download");
+  });
+  it("cancel deletes the unfinished file and pause keeps it", async () => {
+    const args: Record<string, unknown>[] = [];
+    render(ModelDownload, { invoke: fake([], { args, progress: () => ({ running: true, downloadedMb: 10, totalMb: 2500, error: "" }) }), pollMs: 5 });
+    await fireEvent.click(await screen.findByRole("button", { name: /^Pause/ }));
+    expect(args.filter((a) => a.cmd === "cancel_model_download")).toEqual([{ cmd: "cancel_model_download", discard: false }]);
+    await fireEvent.click(await screen.findByRole("button", { name: /^Cancel/ }));
+    expect(args.filter((a) => a.cmd === "cancel_model_download").at(-1)).toEqual({ cmd: "cancel_model_download", discard: true });
   });
   it("shows installed and removes", async () => {
     const log: string[] = [];

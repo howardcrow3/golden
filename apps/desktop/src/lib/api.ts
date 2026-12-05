@@ -1118,8 +1118,10 @@ export async function startModelDownload(id: string, invoke?: Invoke): Promise<v
 export async function modelProgress(invoke?: Invoke): Promise<ModelProgress> {
   return (await (await resolve(invoke))("model_progress")) as ModelProgress;
 }
-export async function cancelModelDownload(invoke?: Invoke): Promise<void> {
-  await (await resolve(invoke))("cancel_model_download");
+/** Stop the model download. `discard` deletes the unfinished file; without it the download is
+ * paused and the next start resumes. */
+export async function cancelModelDownload(invoke?: Invoke, discard = false): Promise<void> {
+  await (await resolve(invoke))("cancel_model_download", { discard });
 }
 export async function removeModel(id: string, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("remove_model", { id });

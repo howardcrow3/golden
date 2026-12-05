@@ -14,6 +14,10 @@ pub struct DownloadState {
     total: AtomicU64,
     running: AtomicBool,
     cancel: AtomicBool,
+    /// The stop asked for is a cancel: the partial file is deleted, not kept to resume.
+    discard: AtomicBool,
+    /// The partial file of the last download started, so a paused one can be cancelled.
+    partial: Mutex<Option<PathBuf>>,
     error: Mutex<String>,
 }
 
@@ -75,8 +79,31 @@ impl DownloadState {
     }
 
     /// Ask a running download to stop. The partial file is kept so the next start resumes.
-    pub fn cancel(&self) {
+    pub fn pause(&self) {
         self.cancel.store(true, Ordering::SeqCst);
+    }
+
+    /// Stop a running download and delete its partial file. Cancelling a paused download
+    /// deletes the partial it left.
+    pub fn cancel(&self) {
+        self.discard.store(true, Ordering::SeqCst);
+        self.cancel.store(true, Ordering::SeqCst);
+        if !self.running.load(Ordering::SeqCst) {
+            self.remove_partial();
+        }
+    }
+
+    fn remove_partial(&self) {
+        let path = self.partial.lock().ok().and_then(|mut p| p.take());
+        if let Some(p) = path {
+            if let Err(e) = std::fs::remove_file(&p) {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    if let Ok(mut m) = self.error.lock() {
+                        *m = format!("Couldn't remove the unfinished download: {e}");
+                    }
+                }
+            }
+        }
     }
 
     /// Claim the download slot and reset the counters. Err if one is already running.
@@ -85,6 +112,7 @@ impl DownloadState {
             return Err("A download is already running.".into());
         }
         self.cancel.store(false, Ordering::SeqCst);
+        self.discard.store(false, Ordering::SeqCst);
         self.downloaded.store(0, Ordering::SeqCst);
         self.total.store(entry.size_bytes, Ordering::SeqCst);
         if let Ok(mut e) = self.error.lock() {
@@ -96,6 +124,9 @@ impl DownloadState {
     /// Do the download. Call `begin` first, then run this on any async runtime. Always releases
     /// the slot when it ends; a failure (not a cancel) is left in `progress().error`.
     pub async fn run(&self, entry: &ModelEntry, dir: &Path) {
+        if let Ok(mut p) = self.partial.lock() {
+            *p = Some(dir.join(format!("{}.partial", entry.file)));
+        }
         let result = download::download(entry, dir, &self.cancel, |p| {
             self.downloaded.store(p.downloaded, Ordering::Relaxed);
             self.total.store(p.total, Ordering::Relaxed);
@@ -107,6 +138,9 @@ impl DownloadState {
                     *m = e.to_string();
                 }
             }
+        }
+        if self.discard.load(Ordering::SeqCst) {
+            self.remove_partial();
         }
         self.running.store(false, Ordering::SeqCst);
     }
