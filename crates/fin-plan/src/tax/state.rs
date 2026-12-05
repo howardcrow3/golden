@@ -1706,6 +1706,33 @@ mod tests {
     }
 
     #[test]
+    fn south_carolina_starts_from_federal_taxable_income() {
+        // 2025 SC1040 instructions, line 1: federal taxable income, so the federal standard
+        // deduction (2026: $16,100 / $32,200 / $24,150, plus the extra amount at 65) applies.
+        let y = StateTaxYear::y2026();
+        let r = y.rules("SC").unwrap();
+        let on = |inc: i64| r.brackets.tax(m(inc));
+        assert_eq!(
+            y.income_tax("SC", FilingStatus::Single, m(60_000)).unwrap(),
+            on(60_000 - 16_100)
+        );
+        assert_eq!(
+            y.income_tax("SC", FilingStatus::MarriedJoint, m(60_000))
+                .unwrap(),
+            on(60_000 - 32_200)
+        );
+        assert_eq!(
+            y.income_tax("SC", FilingStatus::HeadOfHousehold, m(60_000))
+                .unwrap(),
+            on(60_000 - 24_150)
+        );
+        assert_eq!(
+            (r.aged_extra_single, r.aged_extra_joint),
+            (m(2_050), m(1_650))
+        );
+    }
+
+    #[test]
     fn montana_subtracts_5660_for_each_filer_65_or_older() {
         // 2025 Form 2 line 6 and instructions: $5,660 for taxpayers 65 and older, $11,320 when
         // married filing jointly and both are; on top of the federal additional deduction.
@@ -2627,12 +2654,13 @@ mod tests {
         let plain = |inc: i64| y.income_tax("SC", single, m(inc)).unwrap();
         // Under 65: $3,000 of retirement income.
         assert_eq!(go(20_000, 0, 60), plain(77_000));
-        // At 65 with no retirement income: $15,000 against wages.
-        assert_eq!(go(0, 0, 66), plain(65_000));
+        // At 65 with no retirement income: $15,000 against wages (and the federal $2,050
+        // additional standard deduction, carried in federal taxable income).
+        assert_eq!(go(0, 0, 66), plain(65_000 - 2_050));
         // $10,000 retirement deduction, topped up to $15,000.
-        assert_eq!(go(20_000, 0, 66), plain(65_000));
+        assert_eq!(go(20_000, 0, 66), plain(65_000 - 2_050));
         // Military pay of $30,000 is out in full and leaves no top-up.
-        assert_eq!(go(30_000, 30_000, 66), plain(50_000));
+        assert_eq!(go(30_000, 30_000, 66), plain(50_000 - 2_050));
     }
 
     #[test]
