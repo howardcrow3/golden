@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Household } from "./api";
-import { fromForm, newChild, toForm, yearHints } from "./household";
+import { fromForm, newChild, newPerson, removePerson, toForm, yearHints } from "./household";
 
 const base: Household = {
   people: [{ name: "You", birthDate: "1981-06-15", retireAge: 62, ssAnnualCents: 0 }],
@@ -90,5 +90,28 @@ describe("year hints for each income type", () => {
     expect(yearHints("public_pension")).toEqual({ start: "retirement", end: "for life" });
     expect(yearHints("military_pension")).toEqual({ start: "now", end: "for life" });
     expect(yearHints("other")).toEqual({ start: "now", end: "for life" });
+  });
+});
+
+describe("people in the household form", () => {
+  it("keeps each person's id, so removing one never hands their accounts to the next", () => {
+    const h: Household = {
+      ...base,
+      people: [
+        { id: "aaaaaaaaaaaa", name: "Ana", birthDate: "1980-01-01", retireAge: 65, ssAnnualCents: 0 },
+        { id: "bbbbbbbbbbbb", name: "Bob", birthDate: "1981-01-01", retireAge: 65, ssAnnualCents: 0 },
+        { id: "cccccccccccc", name: "Cat", birthDate: "1982-01-01", retireAge: 65, ssAnnualCents: 0 },
+      ],
+    };
+    expect(fromForm(toForm(h)).people.map((p) => p.id)).toEqual(["aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc"]);
+    const back = fromForm(removePerson(toForm(h), 1));
+    expect(back.people.map((p) => [p.name, p.id])).toEqual([["Ana", "aaaaaaaaaaaa"], ["Cat", "cccccccccccc"]]);
+  });
+
+  it("sends a new person and an older save without an id", () => {
+    expect("id" in fromForm(toForm(base)).people[0]).toBe(false);
+    const f = toForm(base);
+    f.people.push(newPerson());
+    expect("id" in fromForm(f).people[1]).toBe(false);
   });
 });

@@ -8,7 +8,7 @@ use std::collections::HashMap;
 const RULES_KEY: &str = "user_rules";
 const MAX_ROWS: usize = 500;
 
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TxnRow {
     pub id: i64,
@@ -172,6 +172,7 @@ impl App {
             .collect();
         let account_sides = self.db.account_sides().map_err(|e| e.to_string())?;
         let hand_sides = self.db.txn_sides().map_err(|e| e.to_string())?;
+        let side_by = self.db.txn_side_by().map_err(|e| e.to_string())?;
         let owners = self.owners()?;
         let hand_owners = self.db.txn_owners().map_err(|e| e.to_string())?;
         let mut rows = self
@@ -193,7 +194,7 @@ impl App {
                     owner: owners.line(t.id, t.account.0).as_str().to_string(),
                     owner_by_hand: hand_owners.contains_key(&t.id),
                     side: side.as_str().to_string(),
-                    side_by_hand: hand.is_some(),
+                    side_by_hand: hand.is_some() && !side_by.contains_key(&t.id),
                     refunded: netted.contains(&t.id),
                     partial_refund: partial.contains(&t.id),
                     id: t.id,

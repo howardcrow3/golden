@@ -6,9 +6,13 @@
 //! the plan from counting business costs twice: they are already taken out of the profit. With
 //! the switch off, spending is the whole household's and no business income is offered.
 //! Nothing changes until the person accepts an offer.
+use crate::est_payments::is_tax_payment_category;
 use crate::household::StreamRow;
 use crate::App;
 use chrono::{Datelike, Duration, NaiveDate};
+use fin_core::{Grain, PeriodKey};
+use fin_db::ledger::Metric;
+use fin_db::sides::Side;
 use serde::Serialize;
 
 /// The plan's stream that holds business profit taken from the statements.
@@ -44,6 +48,27 @@ fn yearly(total: i64, months: i64) -> i64 {
 }
 
 impl App {
+    /// Business-side spending filed as income tax paid, month by month over `from..=to`.
+    fn business_tax_paid(&self, from: NaiveDate, to: NaiveDate) -> Result<i64, String> {
+        let mut total = 0;
+        let mut day = from;
+        while day <= to {
+            let p = PeriodKey::containing(Grain::Month, day);
+            total += self
+                .db
+                .side_category_totals(p, Metric::Spending, Some(Side::Business))
+                .map_err(|e| e.to_string())?
+                .into_iter()
+                .filter(|(c, _)| is_tax_payment_category(c))
+                .map(|(_, m)| m.cents())
+                .sum::<i64>();
+            day = day
+                .checked_add_months(chrono::Months::new(1))
+                .expect("valid date");
+        }
+        Ok(total)
+    }
+
     pub fn plan_from_books(&self) -> Result<PlanFromBooks, String> {
         let (from, to) = window((self.clock)());
         let business = self.business_enabled();
@@ -59,7 +84,13 @@ impl App {
                 .map(|r| r.spending_cents)
                 .sum();
             let biz = rows(Some("business"))?;
-            let profit: i64 = biz.iter().map(|r| r.income_cents - r.spending_cents).sum();
+            // Income tax paid from the business is not a business cost (as on Schedule C).
+            let tax = self.business_tax_paid(from, to)?;
+            let profit: i64 = biz
+                .iter()
+                .map(|r| r.income_cents - r.spending_cents)
+                .sum::<i64>()
+                + tax;
             (Some(yearly(personal, months)), Some(yearly(profit, months)))
         } else {
             let s: i64 = all.iter().map(|r| r.spending_cents).sum();

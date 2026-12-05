@@ -125,3 +125,40 @@ fn money_from_one_person_does_not_cancel_money_sent_to_another() {
     let m = month(&a);
     assert_eq!((m.income_cents, m.spending_cents), (5_000, 5_000));
 }
+
+#[test]
+fn a_statement_replacing_a_refunded_bank_purchase_keeps_the_pair() {
+    use fin_core::Money;
+    use fin_db::bank::BankTxn;
+    let mut db = fin_db::Db::open_in_memory().unwrap();
+    let acct = db.add_account("Checking", "checking", None, None).unwrap();
+    let bank = |id: &str, day: NaiveDate, cents: i64| BankTxn {
+        external_id: id.into(),
+        account: acct,
+        day,
+        amount: Money::from_cents(cents),
+        payee: "TARGET #12".into(),
+        memo: String::new(),
+        pending: false,
+        replaces: None,
+        category: None,
+        item: String::new(),
+    };
+    db.apply_bank_changes(
+        &[bank("b1", d(11, 3), -5000), bank("b2", d(11, 10), 5000)],
+        &[],
+    )
+    .unwrap();
+    let mut a = App::new(db).with_clock(|| d(11, 20));
+    a.mark_refunds().unwrap();
+    assert_eq!(month(&a).spending_cents, 0);
+    // The statement has the purchase (and a coffee) but was printed before the refund.
+    a.import_statement(
+        b"Date,Description,Amount\n11/03/2026,TARGET #12,-50.00\n11/07/2026,SHELL,-1.00\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    let m = month(&a);
+    assert_eq!((m.income_cents, m.spending_cents), (0, 100));
+}

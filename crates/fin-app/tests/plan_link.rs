@@ -90,3 +90,28 @@ fn an_empty_book_offers_nothing() {
     assert_eq!((b.months_with_data, b.spending_cents), (0, None));
     assert!(app.use_books_spending().is_err());
 }
+
+#[test]
+fn estimated_tax_paid_from_the_business_is_not_a_business_cost() {
+    let mut app = books(true);
+    app.import_statement(
+        b"Date,Description,Amount\n11/15/2026,IRS USATAXPYMT,-800.00\n",
+        "Biz checking",
+        "checking",
+    )
+    .unwrap();
+    let id = app
+        .all_transactions("2026-01-01", "2026-12-31")
+        .unwrap()
+        .into_iter()
+        .find(|t| t.payee.starts_with("IRS"))
+        .unwrap()
+        .id;
+    app.set_category(id, "Estimated tax", false).unwrap();
+    // Still ($6,000 - $500) over 2 months, as Schedule C counts it.
+    assert_eq!(
+        app.plan_from_books().unwrap().business_profit_cents,
+        Some(3_300_000)
+    );
+    assert_eq!(app.use_books_business().unwrap(), 3_300_000);
+}

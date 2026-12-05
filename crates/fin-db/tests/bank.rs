@@ -334,3 +334,133 @@ fn a_pending_line_is_not_matched_to_another_shop_or_a_much_bigger_charge() {
     statement_line(&mut db, a, "2026-11-07", -4800, "CORNER CAFE");
     assert_eq!(db.reconcile_bank(a).unwrap(), 0);
 }
+
+fn shop(id: &str, a: fin_db::ledger::AccountId, day: &str, cents: i64, payee: &str) -> BankTxn {
+    let mut t = bank(id, a, day, cents, false);
+    t.payee = payee.into();
+    t
+}
+
+fn line(db: &Db, payee: &str) -> fin_db::ledger::Txn {
+    db.txns_between(d("2026-01-01"), d("2026-12-31"))
+        .unwrap()
+        .into_iter()
+        .find(|t| t.payee == payee)
+        .unwrap()
+}
+
+fn spending(db: &Db) -> i64 {
+    db.totals(d("2026-01-01"), d("2026-12-31"), fin_core::Grain::Year)
+        .unwrap()
+        .iter()
+        .map(|r| r.spending.cents())
+        .sum()
+}
+
+#[test]
+fn a_statement_line_that_already_replaced_a_bank_line_never_takes_another() {
+    let (mut db, a) = setup();
+    db.apply_bank_changes(&[shop("b1", a, "2026-01-30", -500, "Coffee")], &[])
+        .unwrap();
+    statement_line(&mut db, a, "2026-01-30", -500, "Coffee");
+    assert_eq!(db.reconcile_bank(a).unwrap(), 1);
+    // A genuinely new coffee two days later, in a later sync.
+    db.apply_bank_changes(&[shop("b2", a, "2026-02-01", -500, "Coffee")], &[])
+        .unwrap();
+    assert_eq!(db.reconcile_bank(a).unwrap(), 0);
+    assert_eq!(db.txn_count().unwrap(), 2);
+    assert_eq!(spending(&db), 1000);
+}
+
+#[test]
+fn a_split_moved_to_a_bigger_statement_line_still_adds_up() {
+    let (mut db, a) = setup();
+    let mut dinner = shop("p1", a, "2026-01-10", -5000, "Bistro");
+    dinner.pending = true;
+    db.apply_bank_changes(&[dinner], &[]).unwrap();
+    let id = line(&db, "Bistro").id;
+    db.set_splits(id, &[("Dining".into(), -3000), ("Gifts".into(), -2000)])
+        .unwrap();
+    // The tip went on: $60 on the statement.
+    statement_line(&mut db, a, "2026-01-11", -6000, "Bistro");
+    assert_eq!(db.reconcile_bank(a).unwrap(), 1);
+    assert_eq!(spending(&db), 6000);
+    let kept = line(&db, "Bistro");
+    let parts = &db.all_splits().unwrap()[&kept.id];
+    assert_eq!(parts.iter().map(|p| p.1).sum::<i64>(), -6000, "{parts:?}");
+    // The difference goes on the biggest part.
+    assert!(parts.contains(&("Dining".into(), -4000)), "{parts:?}");
+}
+
+#[test]
+fn a_posted_line_keeps_everything_done_to_its_pending_line() {
+    use fin_db::documents::NewDoc;
+    use fin_db::owners::Owner;
+    let (mut db, a) = setup();
+    let mut p = shop("p1", a, "2026-01-10", -5000, "Bistro");
+    p.pending = true;
+    db.apply_bank_changes(&[p], &[]).unwrap();
+    let id = line(&db, "Bistro").id;
+    db.set_splits(id, &[("Dining".into(), -3000), ("Gifts".into(), -2000)])
+        .unwrap();
+    db.set_txn_note_tags(id, "birthday", "gift").unwrap();
+    db.set_refund(&[id], true).unwrap();
+    db.set_txn_owner(id, Some(&Owner::Person("ana".into())))
+        .unwrap();
+    let doc = db
+        .add_document(&NewDoc {
+            name: "receipt.jpg",
+            kind: "receipt",
+            year: Some(2026),
+            added: "2026-01-10",
+            fields: "{}",
+            body: "",
+            content: b"x",
+        })
+        .unwrap();
+    db.link_receipt(doc.id, id).unwrap();
+    let mut posted = shop("x1", a, "2026-01-11", -5000, "Bistro");
+    posted.replaces = Some("p1".into());
+    db.apply_bank_changes(&[posted], &["p1".into()]).unwrap();
+    assert_eq!(db.txn_count().unwrap(), 1);
+    let t = line(&db, "Bistro");
+    assert_eq!(db.all_splits().unwrap()[&t.id].len(), 2, "split");
+    assert_eq!(
+        db.txn_extras().unwrap()[&t.id],
+        ("birthday".into(), "gift".into())
+    );
+    assert_eq!(db.refund_ids().unwrap(), [t.id]);
+    assert_eq!(
+        db.txn_owners().unwrap().get(&t.id),
+        Some(&Owner::Person("ana".into()))
+    );
+    assert_eq!(db.receipt_links().unwrap(), [(doc.id, t.id)]);
+}
+
+#[test]
+fn a_bank_line_hands_its_edits_to_the_statement_line_from_the_same_shop() {
+    let (mut db, a) = setup();
+    db.apply_bank_changes(
+        &[
+            shop("b1", a, "2026-01-05", -2000, "STARBUCKS"),
+            shop("b2", a, "2026-01-06", -2000, "SHELL OIL"),
+        ],
+        &[],
+    )
+    .unwrap();
+    let coffee = line(&db, "STARBUCKS").id;
+    db.set_txn_note_tags(coffee, "coffee w/ client", "")
+        .unwrap();
+    db.set_splits(coffee, &[("Dining".into(), -1500), ("Gifts".into(), -500)])
+        .unwrap();
+    statement_line(&mut db, a, "2026-01-06", -2000, "SHELL OIL");
+    statement_line(&mut db, a, "2026-01-07", -2000, "STARBUCKS");
+    assert_eq!(db.reconcile_bank(a).unwrap(), 2);
+    let kept = line(&db, "STARBUCKS").id;
+    assert!(db.all_splits().unwrap().contains_key(&kept));
+    assert_eq!(db.txn_extras().unwrap()[&kept].0, "coffee w/ client");
+    assert!(!db
+        .all_splits()
+        .unwrap()
+        .contains_key(&line(&db, "SHELL OIL").id));
+}
