@@ -28,7 +28,7 @@
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 {#if data}
   <p class="status" data-testid="private-status" class:ok={data.private}>
-    {data.private ? "Private: nothing leaves this computer." : "Something is connected to an outside service. See below."}
+    {data.private ? "Private: your data stays on this computer. Only anonymous usage statistics are sent." : "Something is connected to an outside service. See below."}
   </p>
   <p class="muted">Every outside service Golden can reach, what it sends, and when. Your statements and balances are stored only on this computer.</p>
   <ul class="list">

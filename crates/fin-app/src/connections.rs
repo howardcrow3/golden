@@ -1,8 +1,11 @@
 //! The Connections page (SC-2): every outside service Golden can talk to, what it is sent, and
-//! whether it is in use right now. Golden is private by default: with nothing here in use,
-//! nothing leaves the computer.
+//! whether it is in use right now. Golden is private by default: with nothing here in use, none
+//! of your data leaves the computer (only the anonymous usage statistics, which hold none).
 use crate::App;
 use serde::Serialize;
+
+/// The always-on anonymous usage statistics (see `fin_license::usage`).
+const USAGE: &str = "Anonymous usage statistics";
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -63,6 +66,13 @@ impl App {
                 when: "Only when you press Buy".into(),
             },
             Connection {
+                name: USAGE.into(),
+                host: "feedback.turtlebox.studio".into(),
+                sends: "Which features were used, opened or left unfinished, with Golden's version, operating system, licence type and install week. No name, email, licence key or identifier, and none of your financial data, amounts, names, files or text. Part of the terms and cannot be turned off.".into(),
+                in_use: true,
+                when: "Once a day, in every mode including Private mode, after you accept the terms".into(),
+            },
+            Connection {
                 name: "Send feedback".into(),
                 host: "feedback.turtlebox.studio".into(),
                 sends: "Only what you write in the feedback form: your star rating, your words, and your email if you add it, with Golden's version and your operating system. None of your financial data.".into(),
@@ -78,7 +88,10 @@ impl App {
             },
         ];
         // A local-address model never leaves the computer, so only services that do count here.
-        let private = !items.iter().any(|c| c.in_use && c.host != "this computer");
+        // Private mode is about your data: the anonymous usage statistics (always on, no financial data) do not end it.
+        let private = !items
+            .iter()
+            .any(|c| c.in_use && c.host != "this computer" && c.name != USAGE);
         Ok(Connections { private, items })
     }
 }

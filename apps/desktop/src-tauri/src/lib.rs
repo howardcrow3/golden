@@ -13,6 +13,7 @@ mod bank;
 mod deep_link;
 mod feedback;
 mod turtle_ai;
+mod usage;
 
 /// The database key lives in the macOS Keychain / Windows Credential Manager.
 struct OsKeyStore;
@@ -306,6 +307,7 @@ fn logged<R: tauri::Runtime>(
         if cmd != "client_log" {
             log::info!(target: "cmd", "{cmd}");
         }
+        usage::count(cmd);
         inner(invoke)
     }
 }
@@ -1357,6 +1359,7 @@ pub fn run() {
             core.set_cloud_backend(Some(cloud.clone()));
             app.manage(cloud);
             app.manage(Mutex::new(core));
+            usage::start(app, &dir);
             app.manage(bank::PendingLink::default());
             app.manage(std::sync::Arc::new(fin_ai::manager::DownloadState::default()));
             attach_model(app.handle());

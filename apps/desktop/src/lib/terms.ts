@@ -5,7 +5,7 @@
 //
 // DRAFT: a lawyer must review this text before release. Placeholders in [BRACKETS] are filled in then.
 
-export const TERMS_VERSION = "2026-11-28";
+export const TERMS_VERSION = "2026-12-05";
 export const TERMS_TITLE = "Golden Terms of Use";
 
 export interface TermsSection {
@@ -19,6 +19,7 @@ export const TERMS_SUMMARY: string[] = [
   "Tax figures, projections and AI chat answers can be wrong. Check anything important with a qualified professional.",
   "Your licence covers your own personal use on up to 2 computers.",
   "Your financial data stays on your computer. We never store, sell or use it.",
+  "Golden sends us anonymous usage statistics once a day (which features are used, never your financial data). They are part of how Golden works and cannot be turned off.",
 ];
 
 export const TERMS: TermsSection[] = [
@@ -81,8 +82,8 @@ export const TERMS: TermsSection[] = [
     heading: "9. Your data and privacy",
     paragraphs: [
       "Golden is built to keep your financial life on your computer. Your statements, transactions, balances, household details, plans and documents are stored only on your computer, in an encrypted database. We do not collect, sell, share or use your financial data, and we do not use it to train AI models or for product development. The only exception is the optional bank updates add-on, which relays your bank transactions to your computer without keeping them (section 7).",
-      "Private mode keeps everything local: nothing leaves your computer. Settings > Privacy lists every outside service Golden can reach, what it sends and when.",
-      "Golden does not send usage analytics today. If we add anonymous usage or diagnostic data to improve Golden, it will be off until you turn it on, it will never contain financial data, and it will never be sent in Private mode. Feedback you choose to send (your rating, words and optional email, with the app version and operating system) may be used to improve Golden.",
+      "Private mode keeps your data local: none of your financial data, documents or files leaves your computer. The only thing Golden still sends in Private mode is the anonymous usage statistics described below. Settings > Privacy lists every outside service Golden can reach, what it sends and when.",
+      "Anonymous usage statistics. Once a day Golden sends High Turtle a short summary of which features were used, opened or left unfinished, with Golden's version, your operating system, your licence type and the week Golden was installed. It contains no name, email, licence key, device or install identifier, and never any financial data, amounts, account names, merchants, file names or text you type, so it cannot be linked to you. We use it to run and improve Golden. It is part of how Golden works, it is sent in every mode including Private mode, and it cannot be turned off; nothing is sent until you accept these terms. Feedback you choose to send (your rating, words and optional email, with the app version and operating system) may be used to improve Golden.",
       "You are responsible for keeping your computer secure and for keeping backups. Deleting Golden's data or losing your computer may lose your data for good, because we have no copy.",
     ],
   },

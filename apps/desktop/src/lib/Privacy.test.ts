@@ -12,7 +12,7 @@ const items = [
 describe("Privacy", () => {
   it("shows the private status and every connection", async () => {
     render(Privacy, { invoke: async () => ({ private: true, items }) });
-    expect((await screen.findByTestId("private-status")).textContent).toMatch(/Private: nothing leaves this computer/);
+    expect((await screen.findByTestId("private-status")).textContent).toMatch(/Private: your data stays on this computer/);
     const rows = screen.getAllByTestId("connection");
     expect(rows.length).toBe(2);
     expect(rows[0].textContent).toMatch(/huggingface\.co/);
