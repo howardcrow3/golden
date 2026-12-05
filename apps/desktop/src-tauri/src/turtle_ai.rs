@@ -52,8 +52,19 @@ struct InstallSigner(Mutex<Option<ed25519_dalek::SigningKey>>);
 impl Signer for InstallSigner {
     fn sign(&self, timestamp: i64, body: &str) -> (String, String) {
         let mut slot = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        let key = slot.get_or_insert_with(crate::feedback::install_key);
-        fin_license::feedback::sign(key, timestamp, body)
+        if slot.is_none() {
+            match crate::feedback::install_key() {
+                Ok(k) => *slot = Some(k),
+                Err(e) => log::warn!("Turtle AI cloud: {e}"),
+            }
+        }
+        match slot.as_ref() {
+            Some(key) => fin_license::feedback::sign(key, timestamp, body),
+            // The keychain couldn't be read: nothing is saved or kept, so it is asked again next
+            // time. This request is signed with a throwaway key, which the service turns down,
+            // and the work stays on this computer.
+            None => fin_license::feedback::sign(&fin_license::feedback::new_key(), timestamp, body),
+        }
     }
 }
 
