@@ -6,6 +6,7 @@ use crate::transfers::CATEGORY as TRANSFER;
 use crate::App;
 use chrono::NaiveDate;
 use fin_db::dupes::same_payee;
+use fin_db::sides::SideBy;
 
 /// How long after the purchase a refund may arrive.
 const WINDOW_DAYS: i64 = 120;
@@ -81,6 +82,7 @@ impl App {
             .into_iter()
             .collect();
         let hand_sides = self.db.txn_sides().map_err(|e| e.to_string())?;
+        let side_by = self.db.txn_side_by().map_err(|e| e.to_string())?;
         let mut left: std::collections::HashMap<i64, i64> = Default::default();
         let mut refunds: Vec<&fin_db::ledger::Txn> = txns
             .iter()
@@ -114,17 +116,20 @@ impl App {
             let Some(p) = hit else { continue };
             *left.entry(p.id).or_insert(-p.amount.cents()) -= refund.amount.cents();
             // Money back counts on the side of the purchase it returns, so a returned business
-            // purchase lowers business spending, not personal spending.
+            // purchase lowers business spending, not personal spending. A refund put on a side
+            // by hand stays there, and a closed month is left as it is.
+            let closed = self.is_month_closed(refund.day)?;
+            let by_hand = hand_sides.contains_key(&refund.id) && !side_by.contains_key(&refund.id);
             let side = hand_sides.get(&p.id).copied();
-            if hand_sides.get(&refund.id).copied() != side {
+            if !by_hand && !closed && hand_sides.get(&refund.id).copied() != side {
                 self.db
-                    .set_txn_side(refund.id, side)
+                    .set_txn_side_by(refund.id, side, SideBy::Refund)
                     .map_err(|e| e.to_string())?;
             }
             if !already.contains(&refund.id) {
                 partial.push(refund.id);
                 // File it with the purchase so the category's spending goes down.
-                if refund.category.is_none() {
+                if refund.category.is_none() && !closed {
                     if let Some(c) = &p.category {
                         self.db
                             .set_txn_category(refund.id, Some(c))

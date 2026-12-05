@@ -4,7 +4,7 @@ use crate::{grain_of, parse_day, App, CategoryRow, PeriodRow};
 use chrono::NaiveDate;
 use fin_core::PeriodKey;
 use fin_db::ledger::{AccountId, Metric};
-use fin_db::sides::Side;
+use fin_db::sides::{Side, SideBy};
 use fin_ledger::normalize::{merchant_key, merchant_stem};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -103,9 +103,15 @@ impl App {
     pub fn set_account_side(&self, account_id: i64, side: &str) -> Result<(), String> {
         self.require_edit()?;
         let side = Side::parse(side).map_err(|_| format!("Unknown side {side:?}."))?;
+        // Lines that follow the account would change side, so none may be in a closed month.
+        let own = self.db.txn_sides().map_err(|e| e.to_string())?;
+        self.ensure_account_open(account_id, |id| own.contains_key(&id))?;
         self.db
             .set_account_side(AccountId(account_id), side)
-            .map_err(|_| "No such account.".to_string())
+            .map_err(|_| "No such account.".to_string())?;
+        // A remembered merchant's lines are only moved where their account's side differs.
+        self.apply_side_rules()?;
+        self.mark_refunds().map(|_| ())
     }
 
     /// Put one line on a side by hand; an empty side makes it follow its account again.
@@ -163,33 +169,39 @@ impl App {
     }
 
     /// Put lines with no side of their own on the side their merchant was remembered for,
-    /// where that differs from their account's. A line moved by hand, and a line in a closed
-    /// month, is left alone. Returns how many lines moved.
+    /// where that differs from their account's. A line the rule moved earlier moves again when
+    /// the rule changes or is forgotten. A line moved by hand (or following a purchase it
+    /// refunds), and a line in a closed month, is left alone. Returns how many lines moved.
     pub(crate) fn apply_side_rules(&self) -> Result<usize, String> {
         let rules = self.side_rules();
-        if rules.is_empty() {
+        let own = self.db.txn_sides().map_err(|e| e.to_string())?;
+        let by = self.db.txn_side_by().map_err(|e| e.to_string())?;
+        let by_rule = |id: i64| by.get(&id) == Some(&SideBy::Rule);
+        if rules.is_empty() && !own.keys().any(|id| by_rule(*id)) {
             return Ok(0);
         }
         let accounts = self.db.account_sides().map_err(|e| e.to_string())?;
-        let hand = self.db.txn_sides().map_err(|e| e.to_string())?;
         let all = self
             .db
             .txns_between(far_past(), far_future())
             .map_err(|e| e.to_string())?;
         let mut moved = 0;
-        for t in all.iter().filter(|t| !hand.contains_key(&t.id)) {
-            let Some(want) = rule_for(&rules, &t.payee).and_then(|s| Side::parse(s).ok()) else {
-                continue;
-            };
+        for t in all
+            .iter()
+            .filter(|t| !own.contains_key(&t.id) || by_rule(t.id))
+        {
             let has = accounts
                 .get(&t.account.0)
                 .copied()
                 .unwrap_or(Side::Personal);
-            if want == has || self.is_month_closed(t.day)? {
+            let want = rule_for(&rules, &t.payee)
+                .and_then(|s| Side::parse(s).ok())
+                .filter(|w| *w != has);
+            if want == own.get(&t.id).copied() || self.is_month_closed(t.day)? {
                 continue;
             }
             self.db
-                .set_txn_side(t.id, Some(want))
+                .set_txn_side_by(t.id, want, SideBy::Rule)
                 .map_err(|e| e.to_string())?;
             moved += 1;
         }

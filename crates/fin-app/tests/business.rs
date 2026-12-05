@@ -576,3 +576,161 @@ fn ask_answers_for_the_business_or_the_household() {
         .unwrap();
     assert_eq!(off.facts[0].cents, 21_000 + 7_239);
 }
+
+fn side_of(app: &App, id: i64) -> (String, bool) {
+    let t = app
+        .all_transactions("2026-01-01", "2026-12-31")
+        .unwrap()
+        .into_iter()
+        .find(|t| t.id == id)
+        .unwrap();
+    (t.side, t.side_by_hand)
+}
+
+#[test]
+fn changing_or_forgetting_a_remembered_merchant_moves_its_lines_back() {
+    let mut app = App::in_memory().unwrap().with_clock(today);
+    app.import_statement(
+        b"Date,Description,Amount\n11/01/2026,ZOOM.US,-15.00\n11/08/2026,ZOOM.US,-16.00\n11/15/2026,ZOOM.US,-17.00\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    app.set_business_enabled(true).unwrap();
+    let ids: Vec<i64> = app
+        .all_transactions("2026-01-01", "2026-12-31")
+        .unwrap()
+        .into_iter()
+        .filter(|t| t.payee.starts_with("ZOOM"))
+        .map(|t| t.id)
+        .collect();
+    let (a, b) = (ids[0], ids[1]);
+    assert_eq!(app.move_txn_side(a, "business", true).unwrap(), 2);
+    // Moved by the remembered merchant, not by hand.
+    assert_eq!(side_of(&app, b), ("business".into(), false));
+    // Remembering it as personal instead takes the others back.
+    assert_eq!(app.move_txn_side(a, "personal", true).unwrap(), 2);
+    assert_eq!(side_of(&app, b), ("personal".into(), false));
+    // As does forgetting the merchant.
+    app.move_txn_side(a, "business", true).unwrap();
+    assert_eq!(side_of(&app, b).0, "business");
+    assert_eq!(app.move_txn_side(a, "", true).unwrap(), 2);
+    assert_eq!(side_of(&app, b), ("personal".into(), false));
+    assert!(app.side_rules().is_empty());
+    // A line moved by hand stays where it was put.
+    app.set_txn_side(b, "business").unwrap();
+    app.move_txn_side(a, "personal", true).unwrap();
+    app.move_txn_side(a, "", true).unwrap();
+    assert_eq!(side_of(&app, b), ("business".into(), true));
+    assert_sides_add_up(&app);
+}
+
+#[test]
+fn a_refund_moved_by_hand_stays_on_its_side() {
+    let mut app = App::in_memory().unwrap().with_clock(today);
+    app.import_statement(
+        b"Date,Description,Amount\n11/01/2026,STAPLES,-100.00\n11/05/2026,STAPLES,30.00\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    app.set_business_enabled(true).unwrap();
+    let rows = app.all_transactions("2026-01-01", "2026-12-31").unwrap();
+    let buy = rows.iter().find(|t| t.amount_cents < 0).unwrap().id;
+    let back = rows.iter().find(|t| t.amount_cents > 0).unwrap().id;
+    app.move_txn_side(back, "business", false).unwrap();
+    assert_eq!(side_of(&app, back), ("business".into(), true));
+    // Following the purchase still works for a refund nobody moved by hand.
+    app.set_txn_side(back, "").unwrap();
+    app.set_txn_side(buy, "business").unwrap();
+    assert_eq!(side_of(&app, back), ("business".into(), false));
+    app.set_txn_side(buy, "").unwrap();
+    assert_eq!(side_of(&app, back), ("personal".into(), false));
+}
+
+#[test]
+fn a_refund_in_a_closed_month_does_not_follow_its_purchase() {
+    let mut app = App::in_memory().unwrap().with_clock(|| d(2026, 12, 15));
+    app.import_statement(
+        b"Date,Description,Amount\n10/25/2026,STAPLES,-100.00\n11/05/2026,STAPLES,30.00\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    app.set_business_enabled(true).unwrap();
+    app.close_month("2026-11").unwrap();
+    let rows = app.all_transactions("2026-01-01", "2026-12-31").unwrap();
+    let buy = rows.iter().find(|t| t.amount_cents < 0).unwrap().id;
+    let back = rows.iter().find(|t| t.amount_cents > 0).unwrap().id;
+    app.set_txn_side(buy, "business").unwrap();
+    assert_eq!(side_of(&app, back).0, "personal");
+}
+
+#[test]
+fn an_account_with_lines_in_a_closed_month_cannot_change_side() {
+    let mut app = App::in_memory().unwrap().with_clock(|| d(2026, 12, 15));
+    app.import_statement(
+        b"Date,Description,Amount\n11/04/2026,COSTCO WHOLESALE,-210.00\n12/02/2026,SHELL,-40.00\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    app.set_business_enabled(true).unwrap();
+    app.close_month("2026-11").unwrap();
+    let acct = account_id(&app, "Checking");
+    let err = app.set_account_side(acct, "business").unwrap_err();
+    assert!(err.contains("closed"), "{err}");
+    // Once the closed line has a side of its own, the account can move.
+    app.reopen_month("2026-11").unwrap();
+    app.set_txn_side(line_id(&app, "COSTCO"), "personal")
+        .unwrap();
+    app.close_month("2026-11").unwrap();
+    app.set_account_side(acct, "business").unwrap();
+    assert_eq!(side_of(&app, line_id(&app, "SHELL")).0, "business");
+}
+
+#[test]
+fn a_split_across_sides_shows_as_its_parts_in_ask_and_the_full_export() {
+    let mut app = household();
+    app.set_business_enabled(true).unwrap();
+    app.set_account_side(account_id(&app, "Biz card"), "business")
+        .unwrap();
+    app.set_splits(
+        line_id(&app, "COSTCO"),
+        vec![
+            part("Groceries", -16_000, None),
+            part("Office supplies", -5_000, Some("business")),
+        ],
+    )
+    .unwrap();
+    // Ask lists the business part with the business lines, and the rest on the personal side.
+    for (q, side) in [
+        ("How much was business spending this month?", "business"),
+        (
+            "What did I spend on the personal side this month?",
+            "personal",
+        ),
+    ] {
+        let a = app.ask(q).unwrap();
+        let shown: i64 = a.behind.iter().map(|t| -t.amount_cents).sum();
+        assert_eq!(shown, a.facts[0].cents, "{side}: {:?}", a.behind);
+        assert!(a.behind.iter().all(|t| t.side == side));
+    }
+    // The whole-household export gives each part its own row and side, so a filter on the
+    // Side column adds up to that side's spending.
+    let csv = app.transactions_csv("2026-11-01", "2026-11-30").unwrap();
+    let side_spending = |side: &str| -> i64 {
+        csv.lines()
+            .skip(1)
+            .filter(|l| l.ends_with(side))
+            .map(|l| (l.split(',').nth(4).unwrap().parse::<f64>().unwrap() * 100.0).round() as i64)
+            .filter(|c| *c < 0)
+            .map(|c| -c)
+            .sum()
+    };
+    assert_eq!(side_spending(",Business"), totals(&app, Some("business")).1);
+    assert_eq!(side_spending(",Personal"), totals(&app, Some("personal")).1);
+    assert!(csv.lines().any(|l| l.contains("COSTCO")
+        && l.contains("Office supplies")
+        && l.ends_with(",Business")));
+}

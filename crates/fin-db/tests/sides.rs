@@ -240,6 +240,44 @@ fn a_posted_bank_line_keeps_the_side_of_its_pending_line() {
 }
 
 #[test]
+fn a_posted_or_statement_line_keeps_the_owner_of_the_line_it_replaces() {
+    use fin_db::owners::Owner;
+    let (mut db, _, _) = household();
+    let home = db
+        .add_account("Joint checking", "checking", None, None)
+        .unwrap();
+    let ana = Owner::Person("ana".into());
+    db.apply_bank_changes(&[bank("p1", home, "2026-10-15", -6_400, true)], &[])
+        .unwrap();
+    db.set_txn_owner(line_id(&db, "Office Depot"), Some(&ana))
+        .unwrap();
+    let mut posted = bank("x1", home, "2026-10-16", -6_400, false);
+    posted.replaces = Some("p1".into());
+    db.apply_bank_changes(&[posted], &[]).unwrap();
+    let id = line_id(&db, "Office Depot");
+    assert_eq!(
+        db.txn_owners().unwrap().get(&id),
+        Some(&ana),
+        "pending to posted"
+    );
+    db.import_batch(&[row(
+        home,
+        "2026-10-16",
+        -6_400,
+        "OFFICE DEPOT #123",
+        "Office supplies",
+    )])
+    .unwrap();
+    assert_eq!(db.reconcile_bank(home).unwrap(), 1);
+    let kept = line_id(&db, "OFFICE DEPOT #123");
+    assert_eq!(
+        db.txn_owners().unwrap().get(&kept),
+        Some(&ana),
+        "bank to statement"
+    );
+}
+
+#[test]
 fn sides_parse_and_print() {
     assert_eq!(Side::parse(" Business ").unwrap(), Side::Business);
     assert_eq!(Side::parse("personal").unwrap().as_str(), "personal");

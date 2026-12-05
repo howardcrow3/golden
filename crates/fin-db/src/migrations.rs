@@ -159,6 +159,12 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE txn ADD COLUMN owner TEXT;
     ALTER TABLE split ADD COLUMN owner TEXT;
     "#,
+    // Who put a line on its side: NULL is by hand; 'rule' is a merchant remembered on a side;
+    // 'refund' is money back following the purchase it returns. Only sides not set by hand
+    // move again when the rule or the purchase changes.
+    r#"
+    ALTER TABLE txn ADD COLUMN side_by TEXT CHECK (side_by IN ('rule','refund'));
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> crate::Result<()> {

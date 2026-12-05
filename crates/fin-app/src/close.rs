@@ -96,6 +96,40 @@ impl App {
         }
     }
 
+    /// Refuse a change to a line in a closed month.
+    pub(crate) fn ensure_line_open(&self, id: i64) -> Result<(), String> {
+        let txn = self
+            .db
+            .get_txn(id)
+            .map_err(|_| "No such transaction.".to_string())?;
+        self.ensure_open(txn.day)
+    }
+
+    /// Refuse a change to an account that would move lines of a closed month: lines that
+    /// follow the account (`own` says which have a setting of their own and don't).
+    pub(crate) fn ensure_account_open(
+        &self,
+        account: i64,
+        own: impl Fn(i64) -> bool,
+    ) -> Result<(), String> {
+        let closed = self.closed_list()?;
+        if closed.is_empty() {
+            return Ok(());
+        }
+        let lines = self
+            .db
+            .txns_between(crate::business::far_past(), crate::business::far_future())
+            .map_err(|e| e.to_string())?;
+        match lines
+            .iter()
+            .filter(|t| t.account.0 == account && !own(t.id))
+            .find(|t| closed.contains(&key(t.day)))
+        {
+            Some(t) => self.ensure_open(t.day),
+            None => Ok(()),
+        }
+    }
+
     /// What a close of `month` ("YYYY-MM") would find. Changes nothing.
     pub fn month_close_check(&self, month: &str) -> Result<CloseReport, String> {
         let first = parse_month(month)?;

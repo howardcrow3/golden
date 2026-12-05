@@ -4,7 +4,7 @@ use crate::{parse_day, App};
 use fin_core::Money;
 use fin_db::ledger::NewTxn;
 use fin_db::owners::Owner;
-use fin_db::sides::Side;
+use fin_db::sides::{Side, SideBy};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -58,6 +58,7 @@ impl App {
         let extras = self.db.txn_extras().map_err(|e| e.to_string())?;
         let splits = self.db.all_sided_splits().map_err(|e| e.to_string())?;
         let sides = self.db.txn_sides().map_err(|e| e.to_string())?;
+        let side_by = self.db.txn_side_by().map_err(|e| e.to_string())?;
         let line_owners = self.db.txn_owners().map_err(|e| e.to_string())?;
         let part_owners = self.db.split_owners().map_err(|e| e.to_string())?;
         let transactions: Vec<Value> = txns
@@ -77,6 +78,9 @@ impl App {
                 }
                 if let Some(side) = sides.get(&t.id) {
                     row["side"] = json!(side.as_str());
+                    if let Some(by) = side_by.get(&t.id) {
+                        row["sideBy"] = json!(by.as_str());
+                    }
                 }
                 if let Some(o) = line_owners.get(&t.id) {
                     row["owner"] = json!(o.as_str());
@@ -341,7 +345,11 @@ impl App {
                     .map_err(|e| e.to_string())?;
             }
             if side.is_some() && !have_sides.contains_key(&id) {
-                self.db.set_txn_side(id, side).map_err(|e| e.to_string())?;
+                match t["sideBy"].as_str().and_then(|s| SideBy::parse(s).ok()) {
+                    Some(by) => self.db.set_txn_side_by(id, side, by),
+                    None => self.db.set_txn_side(id, side),
+                }
+                .map_err(|e| e.to_string())?;
             }
         }
         Ok(())

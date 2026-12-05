@@ -213,21 +213,25 @@ impl Db {
                     continue;
                 }
             }
-            // A pending line that has posted: take over its category, then drop it.
-            let (inherited, inherited_side): (Option<i64>, Option<String>) = match &t.replaces {
+            // A pending line that has posted: take over its category, side and owner, then
+            // drop it.
+            type Kept = (Option<i64>, Option<String>, Option<String>, Option<String>);
+            let (inherited, inherited_side, inherited_side_by, inherited_owner): Kept = match &t
+                .replaces
+            {
                 Some(old) => {
                     let c = tx
-                        .query_row(
-                            "SELECT category_id, side FROM txn WHERE external_id=?1",
-                            [old],
-                            |r| Ok((r.get::<_, Option<i64>>(0)?, r.get::<_, Option<String>>(1)?)),
-                        )
-                        .optional()?
-                        .unwrap_or((None, None));
+                            .query_row(
+                                "SELECT category_id, side, side_by, owner FROM txn WHERE external_id=?1",
+                                [old],
+                                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                            )
+                            .optional()?
+                            .unwrap_or((None, None, None, None));
                     tx.execute("DELETE FROM txn WHERE external_id=?1", [old])?;
                     c
                 }
-                None => (None, None),
+                None => (None, None, None, None),
             };
             let cat: Option<i64> = match &t.category {
                 _ if inherited.is_some() => inherited,
@@ -250,8 +254,9 @@ impl Db {
             };
             tx.execute(
                 "INSERT INTO txn(account_id, day, week_key, month_key, quarter_key, year_key, cents,
-                    payee, memo, category_id, dedupe_key, external_id, pending, side)
-                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+                    payee, memo, category_id, dedupe_key, external_id, pending, side, side_by,
+                    owner)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
                 params![
                     t.account.0,
                     t.day,
@@ -266,7 +271,9 @@ impl Db {
                     bank_key(&t.item, &t.external_id),
                     t.external_id,
                     t.pending,
-                    inherited_side
+                    inherited_side,
+                    inherited_side_by,
+                    inherited_owner
                 ],
             )?;
             sum.added += 1;
@@ -341,7 +348,9 @@ impl Db {
             tx.execute(
                 "UPDATE txn SET
                    category_id = COALESCE(category_id, (SELECT category_id FROM txn WHERE id=?2)),
+                   side_by = CASE WHEN side IS NULL THEN (SELECT side_by FROM txn WHERE id=?2) ELSE side_by END,
                    side = COALESCE(side, (SELECT side FROM txn WHERE id=?2)),
+                   owner = COALESCE(owner, (SELECT owner FROM txn WHERE id=?2)),
                    note = CASE WHEN note = '' THEN (SELECT note FROM txn WHERE id=?2) ELSE note END,
                    tags = CASE WHEN tags = '' THEN (SELECT tags FROM txn WHERE id=?2) ELSE tags END
                  WHERE id=?1",
