@@ -249,3 +249,27 @@ fn a_second_copy_of_a_tipped_receipt_is_a_duplicate() {
     let r = a.match_receipts().unwrap();
     assert_eq!(r.items[1].status, "duplicate", "{:?}", r.items[1]);
 }
+
+#[test]
+fn after_the_trial_matches_are_shown_but_not_saved() {
+    let mut a = app();
+    a.license_status(NaiveDate::from_ymd_opt(2026, 11, 15).unwrap())
+        .unwrap();
+    statement(&mut a);
+    a.vault_add(
+        "tj.txt",
+        receipt("TRADER JOE'S #123", "10/17/2026", "24.18").as_bytes(),
+    )
+    .unwrap();
+    let a = a.with_clock(|| NaiveDate::from_ymd_opt(2027, 1, 1).unwrap());
+    assert!(!a
+        .license_status(NaiveDate::from_ymd_opt(2027, 1, 1).unwrap())
+        .unwrap()
+        .can_edit);
+    let r = a.match_receipts().unwrap();
+    assert_eq!(r.auto_linked, 0);
+    assert_eq!(r.items[0].status, "suggested");
+    assert_eq!(r.items[0].candidates[0].cents, -2_418);
+    // Nothing was written: it is still only a suggestion next time.
+    assert_eq!(a.match_receipts().unwrap().items[0].status, "suggested");
+}
