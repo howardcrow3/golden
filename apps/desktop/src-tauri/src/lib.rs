@@ -208,10 +208,16 @@ async fn export_household_workbook(
 
 /// Write a full JSON copy of everything the person has entered into the Exports folder.
 #[tauri::command]
-fn export_backup(app: tauri::AppHandle, state: Shared) -> Result<String, String> {
-    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("Exports");
-    let path = lock(&state)?.export_backup(&dir)?;
-    Ok(path.to_string_lossy().to_string())
+async fn export_backup(app: tauri::AppHandle) -> Result<String, String> {
+    // A backup carries every vault file, so this runs off the main thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("Exports");
+        let state = app.state::<Mutex<Core>>();
+        let path = lock(&state)?.export_backup(&dir)?;
+        Ok(path.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Save a report, table or data file the screen built into the Exports folder.
@@ -224,9 +230,15 @@ fn save_report(app: tauri::AppHandle, stem: String, kind: String, content: Strin
 
 /// Merge a Golden backup file (as bytes) into this database.
 #[tauri::command]
-fn restore_backup(state: Shared, bytes: Vec<u8>) -> Result<fin_app::backup::RestoreReport, String> {
-    let text = String::from_utf8(bytes).map_err(|_| "That file isn't a Golden backup.".to_string())?;
-    lock(&state)?.restore_backup(&text)
+async fn restore_backup(app: tauri::AppHandle, bytes: Vec<u8>) -> Result<fin_app::backup::RestoreReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = String::from_utf8(bytes).map_err(|_| "That file isn't a Golden backup.".to_string())?;
+        let state = app.state::<Mutex<Core>>();
+        let mut core = lock(&state)?;
+        core.restore_backup(&text)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// What Golden costs, plus the Paddle price IDs this build was given (see the signing guide).
@@ -523,8 +535,15 @@ fn import_plan_file(state: Shared, text: String) -> Result<fin_app::planfile::Im
 
 /// Put a file in the encrypted document vault.
 #[tauri::command]
-fn vault_add(state: Shared, name: String, bytes: Vec<u8>) -> Result<fin_app::vault::DocumentRow, String> {
-    lock(&state)?.vault_add(&name, &bytes)
+async fn vault_add(app: tauri::AppHandle, name: String, bytes: Vec<u8>) -> Result<fin_app::vault::DocumentRow, String> {
+    // Reading a PDF or a scan (text recognition) can take a while, so this runs off the main thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<Core>>();
+        let core = lock(&state)?;
+        core.vault_add(&name, &bytes)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -534,8 +553,14 @@ fn vault_list(state: Shared, query: String) -> Result<Vec<fin_app::vault::Docume
 
 /// Read the vault's documents that have no text again, with the system's text recognition.
 #[tauri::command]
-fn vault_read_again(state: Shared) -> Result<usize, String> {
-    lock(&state)?.vault_read_again()
+async fn vault_read_again(app: tauri::AppHandle) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<Core>>();
+        let core = lock(&state)?;
+        core.vault_read_again()
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Match receipts in the vault to the charges that paid for them.
