@@ -37,7 +37,8 @@ impl Transport for HttpTransport {
             }
             let res = b.send().map_err(|e| e.to_string())?;
             let status = res.status().as_u16();
-            let body = res.text().map_err(|e| e.to_string())?;
+            let len = res.content_length();
+            let body = fin_ai::http_body::read_capped(res, len, fin_ai::http_body::MAX_AI_REPLY)?;
             Ok(HttpResponse { status, body })
         })
         .join()
