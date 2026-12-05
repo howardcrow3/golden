@@ -442,3 +442,21 @@ fn tasks_map_to_features() {
     assert_eq!(feature_of("name_statement"), "categorize");
     assert_eq!(feature_of("suggest_assumptions"), "explain");
 }
+
+#[test]
+fn names_from_a_restored_backup_stay_out_of_the_cloud() {
+    let src = App::in_memory().unwrap();
+    let mut h = src.household().unwrap();
+    h.people[0].name = "Morgan".into();
+    src.save_household(&h).unwrap();
+    let backup = src.backup_json().unwrap();
+
+    let cloud = FakeCloud::answering(vec![ok("{\"text\":\"ok\"}", 1)]);
+    let mut app = licensed(cloud.clone());
+    cloud_on(&mut app, &[]);
+    app.restore_backup(&backup).unwrap();
+    ask(&app, "explain", "Can Morgan retire?").unwrap();
+    let sent = cloud.seen.lock().unwrap()[0].2.clone();
+    assert!(!sent.to_lowercase().contains("morgan"), "{sent}");
+    assert!(sent.contains("Person A"), "{sent}");
+}
