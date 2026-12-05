@@ -84,7 +84,8 @@ impl FederalTaxDeduction {
         rows.iter().rev().find(|(from, _)| at >= *from).map(|r| r.1)
     }
 
-    /// The deduction for `federal_tax`, given state income and federal AGI.
+    /// The deduction for `federal_tax`, given the state's AGI (before its retirement and Social
+    /// Security exemptions) and federal AGI.
     pub fn amount(
         &self,
         fs: FilingStatus,
@@ -1245,9 +1246,13 @@ impl StateTaxYear {
         }
         income = (income - ret_cut).max(Money::ZERO);
         // Federal tax comes off after the state's income is worked out, so the deductions that
-        // depend on that income (Alabama's sliding standard deduction) still see all of it.
+        // depend on that income (Alabama's sliding standard deduction) still see all of it. The
+        // share is set by the state's AGI before the retirement and Social Security exemptions
+        // (Missouri: MO-1040 line 12 reads line 6, the exemptions are line 8); only the
+        // military retirement subtraction comes off before it (MO-A Part 1 line 10).
+        let state_agi = (federal_agi - military_cut).max(Money::ZERO);
         let mut fed_cut = r.federal_tax_deduction.as_ref().map_or(Money::ZERO, |d| {
-            d.amount(fs, income, federal_agi, ret.federal_tax)
+            d.amount(fs, state_agi, federal_agi, ret.federal_tax)
         });
         // The extra deduction at 65 also comes off taxable income only.
         let aged_each = match fs {
@@ -1576,6 +1581,24 @@ mod tests {
             .income_tax("MT", FilingStatus::Single, m(100_000 - 2_050 - 5_660))
             .unwrap();
         assert_eq!(t("MT", FilingStatus::Single, 30_000, &[66]), mt);
+    }
+
+    #[test]
+    fn missouri_federal_tax_share_follows_missouri_agi_before_the_exemptions() {
+        // 2025 MO-1040 line 12: the percentage is set by Missouri AGI on line 6, before the
+        // pension and Social Security exemption on line 8.
+        let y = StateTaxYear::y2026();
+        let single = FilingStatus::Single;
+        let mut r = ret(0, 0, &[66]);
+        r.social_security = m(20_000);
+        r.federal_tax = m(3_000);
+        // $40,000 of AGI with $15,000 of taxable benefits: line 6 is $40,000, so 25%, though
+        // only $25,000 is left after the benefits come out.
+        let got = y
+            .income_tax_with_retirement("MO", single, m(40_000), m(15_000), &r)
+            .unwrap();
+        let want = y.tax_less("MO", single, m(25_000), m(750 + 2_050)).unwrap();
+        assert_eq!(got, want);
     }
 
     #[test]
