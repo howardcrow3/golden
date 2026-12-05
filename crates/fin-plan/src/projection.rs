@@ -333,8 +333,8 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
             se.deduction += one.deduction;
         }
         let fica = fed.fica_for_earners(input.filing, &person_wages) + se.tax;
-        // Half the self-employment tax and the qualified business income deduction come off
-        // ordinary income.
+        // Half the self-employment tax comes off income (AGI); the qualified business income
+        // deduction comes off taxable income only, after AGI.
         let seniors = input
             .people
             .iter()
@@ -356,7 +356,7 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
             Money::ZERO
         };
         let qcd = crate::rmd::qcd(age_now, input.charity, rmd);
-        let earned_ordinary = (wages - contrib + rmd - se.deduction - qbi - qcd).max(Money::ZERO);
+        let earned_ordinary = (wages - contrib + rmd - se.deduction - qcd).max(Money::ZERO);
         // How much of Social Security is taxed depends on all other income, so it is worked
         // out again whenever withdrawals change that income.
         let adult_ages: Vec<i32> = input
@@ -374,6 +374,7 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
                     long_term_gains: gains,
                     seniors,
                     senior_bonus: year <= 2028,
+                    qbi,
                     ..Default::default()
                 },
             );
@@ -548,6 +549,7 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
                                             ordinary_income: ord + tss,
                                             seniors,
                                             senior_bonus: year <= 2028,
+                                            qbi,
                                             ..Default::default()
                                         },
                                     )
@@ -732,6 +734,7 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
                     long_term_gains: final_gains,
                     seniors,
                     senior_bonus: year <= 2028,
+                    qbi,
                     ..Default::default()
                 },
             )
@@ -1743,5 +1746,58 @@ mod review_tests {
         let p = project(&i, &|_| 0.0);
         assert!(p.rows[0].rmd > Money::ZERO);
         assert_eq!(p.rows[0].spending, Money::from_dollars(40_000));
+    }
+}
+
+#[cfg(test)]
+mod qbi_tests {
+    use super::*;
+    use fixtures::couple;
+
+    /// A couple whose only income is $100,000 of business profit, spending little enough that
+    /// nothing is drawn from savings in the first year.
+    fn owner(state: &str) -> PlanInput {
+        let mut p = couple();
+        p.state = state.into();
+        p.streams[0].annual_gross = Money::from_dollars(100_000);
+        p.streams[0].traditional_contribution = Money::ZERO;
+        p.streams[0].self_employed = true;
+        p.annual_spending = Money::from_dollars(20_000);
+        p
+    }
+
+    #[test]
+    fn the_qbi_deduction_does_not_lower_agi_or_state_tax() {
+        let fed = FederalTaxYear::y2026();
+        let fs = FilingStatus::MarriedJoint;
+        let se = fed.self_employment_tax(fs, Money::from_dollars(100_000), Money::ZERO);
+        let agi = Money::from_dollars(100_000) - se.deduction;
+        let tx = project(&owner("TX"), &|_| 0.0).rows[0].clone();
+        assert_eq!(tx.withdrawals, Money::ZERO);
+        // QBI comes off taxable income (Form 1040 line 13), after AGI (line 11).
+        assert_eq!(tx.agi, agi);
+        let before_qbi = fed.income_tax(
+            fs,
+            FederalInput {
+                ordinary_income: agi,
+                ..Default::default()
+            },
+        );
+        let qbi = crate::tax::federal::qbi_deduction(fs, agi, before_qbi.taxable_income);
+        assert!(qbi > Money::ZERO);
+        let federal = fed.income_tax(
+            fs,
+            FederalInput {
+                ordinary_income: agi,
+                qbi,
+                ..Default::default()
+            },
+        );
+        assert_eq!(federal.taxable_income, before_qbi.taxable_income - qbi);
+        assert_eq!(tx.income_tax, federal.income_tax);
+        // A state that starts from federal AGI taxes the whole of it.
+        let il = project(&owner("IL"), &|_| 0.0).rows[0].clone();
+        let state = StateTaxYear::y2026().income_tax("IL", fs, agi).unwrap();
+        assert_eq!(il.income_tax - tx.income_tax, state);
     }
 }

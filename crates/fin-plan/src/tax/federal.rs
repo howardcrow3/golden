@@ -73,6 +73,10 @@ pub struct FederalInput {
     pub senior_bonus: bool,
     /// State and local tax inside `itemized`; AMT does not allow it.
     pub salt_in_itemized: Money,
+    /// Qualified business income deduction. It comes off taxable income after the standard or
+    /// itemized deduction (Form 1040 line 13), not off AGI, so nothing that reads AGI (state
+    /// tax, the net investment income tax, the senior deduction phase-out) sees it.
+    pub qbi: Money,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -169,9 +173,10 @@ impl FederalTaxYear {
         if i.senior_bonus {
             deduction += senior_bonus_deduction(fs, seniors, agi);
         }
-        let taxable = (agi - deduction).max(Money::ZERO);
+        let below_agi = deduction + i.qbi.max(Money::ZERO);
+        let taxable = (agi - below_agi).max(Money::ZERO);
         // Gains sit on top of ordinary income; deduction first absorbs ordinary income.
-        let ordinary_taxable = (i.ordinary_income - i.adjustments - deduction).max(Money::ZERO);
+        let ordinary_taxable = (i.ordinary_income - i.adjustments - below_agi).max(Money::ZERO);
         let gains_taxable = i
             .long_term_gains
             .min(taxable - ordinary_taxable.min(taxable))

@@ -22,6 +22,10 @@ pub struct StdPhaseDown {
     pub start_joint: Money,
     pub end_joint: Money,
     pub floor_joint: Money,
+    /// Heads of household: the single income range, down to this floor (Alabama's head of
+    /// family deduction). Without it they use the single floor.
+    #[serde(default)]
+    pub floor_head: Option<Money>,
     /// The floor itself fades to nothing over `floor_fade_width` of income from these amounts
     /// (Maine's personal exemption phase-out). Zero means it never fades.
     #[serde(default)]
@@ -33,11 +37,15 @@ pub struct StdPhaseDown {
 }
 
 impl StdPhaseDown {
-    fn apply(&self, joint: bool, std: Money, income: Money) -> Money {
+    fn apply(&self, joint: bool, head: bool, std: Money, income: Money) -> Money {
         let (start, end, mut floor) = if joint {
             (self.start_joint, self.end_joint, self.floor_joint)
         } else {
-            (self.start_single, self.end_single, self.floor_single)
+            let floor = match self.floor_head {
+                Some(f) if head => f,
+                _ => self.floor_single,
+            };
+            (self.start_single, self.end_single, floor)
         };
         let fade = if joint {
             self.floor_fade_joint
@@ -84,7 +92,8 @@ impl FederalTaxDeduction {
         rows.iter().rev().find(|(from, _)| at >= *from).map(|r| r.1)
     }
 
-    /// The deduction for `federal_tax`, given state income and federal AGI.
+    /// The deduction for `federal_tax`, given the state's AGI (before its retirement and Social
+    /// Security exemptions) and federal AGI.
     pub fn amount(
         &self,
         fs: FilingStatus,
@@ -121,8 +130,8 @@ pub struct StateRules {
     pub brackets: BracketTable,
     pub std_single: Money,
     pub std_joint: Money,
-    /// A separate head-of-household standard deduction, when the state has one (Maine).
-    /// Without it heads of household use `std_single`.
+    /// A separate head-of-household standard deduction, when the state has one (Maine), or
+    /// follows the federal one. Without it heads of household use `std_single`.
     #[serde(default)]
     pub std_head: Option<Money>,
     /// Personal exemption per filer by income band (Ohio): `(income up to, amount)` in
@@ -209,6 +218,10 @@ pub struct StateRules {
     pub aged_extra_single: Money,
     #[serde(default)]
     pub aged_extra_joint: Money,
+    /// A state's own subtraction for each filer 65 or older, on top of `aged_extra_*`, the same
+    /// for every filing status (Montana's $5,660, Form 2 line 6).
+    #[serde(default)]
+    pub aged_subtraction: Money,
     /// A tax credit for each person 65 or older (California's senior exemption credit,
     /// Kentucky's personal tax credit).
     #[serde(default)]
@@ -319,8 +332,8 @@ pub struct AgeCap {
     pub cap: Money,
 }
 
-/// A deduction each person of `age` or older may take, cut by $1 for every $1 that income
-/// (federal AGI less taxable Social Security) is over the line.
+/// A deduction each person of `age` or older may take, the total for the return cut by $1 for
+/// every $1 that income (federal AGI less taxable Social Security) is over the line.
 #[derive(Debug, Clone, Deserialize)]
 pub struct AgeDeduction {
     pub age: u8,
@@ -336,9 +349,11 @@ impl AgeDeduction {
         } else {
             self.phase_start_single
         };
-        let each = (self.amount - (income - start).max(Money::ZERO)).max(Money::ZERO);
+        // Virginia's worksheet (2025 Form 760 instructions, Age 65 and Older Deduction
+        // Worksheet lines 11 to 14): the amount times the number claiming, less the excess once.
         let n = ages.iter().filter(|&&a| a >= self.age as i32).count() as i64;
-        Money::from_cents(each.cents() * n)
+        let full = Money::from_cents(self.amount.cents() * n);
+        (full - (income - start).max(Money::ZERO)).max(Money::ZERO)
     }
 }
 
@@ -484,6 +499,10 @@ pub struct SocialSecurityRule {
     pub exempt_agi_single: Money,
     #[serde(default)]
     pub exempt_agi_joint: Money,
+    /// The line for heads of household, when it differs from the single one (New Mexico: the
+    /// joint $150,000).
+    #[serde(default)]
+    pub exempt_agi_head: Option<Money>,
     /// Per-person subtraction by age (Colorado).
     #[serde(default)]
     pub caps: Vec<AgeCap>,
@@ -525,6 +544,15 @@ const FED_SS_BASE_SINGLE: i64 = 2_500_000;
 const FED_SS_BASE_JOINT: i64 = 3_200_000;
 
 impl SocialSecurityRule {
+    /// The AGI line under which benefits are left out, for the filing status.
+    fn exempt_agi(&self, fs: FilingStatus) -> Money {
+        match (fs, self.exempt_agi_head) {
+            (FilingStatus::MarriedJoint, _) => self.exempt_agi_joint,
+            (FilingStatus::HeadOfHousehold, Some(h)) => h,
+            _ => self.exempt_agi_single,
+        }
+    }
+
     /// Caps `in_state` by `benefit_cap_rate` of the lesser of `gross` benefits and the federal
     /// worksheet's line 9 (provisional income over the base). With no gross figure, or under the
     /// AGI line, `in_state` is returned unchanged.
@@ -540,11 +568,7 @@ impl SocialSecurityRule {
             return in_state;
         }
         let joint = fs == FilingStatus::MarriedJoint;
-        let limit = if joint {
-            self.exempt_agi_joint
-        } else {
-            self.exempt_agi_single
-        };
+        let limit = self.exempt_agi(fs);
         if agi <= limit {
             return in_state;
         }
@@ -565,11 +589,7 @@ impl SocialSecurityRule {
     /// The part of `taxable_ss` that stays in state income.
     pub fn taxed(&self, fs: FilingStatus, agi: Money, taxable_ss: Money, ages: &[i32]) -> Money {
         let joint = fs == FilingStatus::MarriedJoint;
-        let limit = if joint {
-            self.exempt_agi_joint
-        } else {
-            self.exempt_agi_single
-        };
+        let limit = self.exempt_agi(fs);
         if self.credit_rate > 0.0 {
             return taxable_ss;
         }
@@ -647,11 +667,7 @@ impl SocialSecurityRule {
         if self.credit_rate <= 0.0 {
             return Money::ZERO;
         }
-        let limit = if fs == FilingStatus::MarriedJoint {
-            self.exempt_agi_joint
-        } else {
-            self.exempt_agi_single
-        };
+        let limit = self.exempt_agi(fs);
         let over = (income - limit).max(Money::ZERO);
         (taxable_ss.mul_rate(self.credit_rate) - over.mul_rate(self.credit_phaseout_rate))
             .max(Money::ZERO)
@@ -1239,9 +1255,13 @@ impl StateTaxYear {
         }
         income = (income - ret_cut).max(Money::ZERO);
         // Federal tax comes off after the state's income is worked out, so the deductions that
-        // depend on that income (Alabama's sliding standard deduction) still see all of it.
+        // depend on that income (Alabama's sliding standard deduction) still see all of it. The
+        // share is set by the state's AGI before the retirement and Social Security exemptions
+        // (Missouri: MO-1040 line 12 reads line 6, the exemptions are line 8); only the
+        // military retirement subtraction comes off before it (MO-A Part 1 line 10).
+        let state_agi = (federal_agi - military_cut).max(Money::ZERO);
         let mut fed_cut = r.federal_tax_deduction.as_ref().map_or(Money::ZERO, |d| {
-            d.amount(fs, income, federal_agi, ret.federal_tax)
+            d.amount(fs, state_agi, federal_agi, ret.federal_tax)
         });
         // The extra deduction at 65 also comes off taxable income only.
         let aged_each = match fs {
@@ -1249,7 +1269,7 @@ impl StateTaxYear {
             _ => r.aged_extra_single,
         };
         let aged_n = ret.ages.iter().filter(|&&a| a >= 65).count() as i64;
-        fed_cut += Money::from_cents(aged_each.cents() * aged_n);
+        fed_cut += Money::from_cents((aged_each.cents() + r.aged_subtraction.cents()) * aged_n);
         let (tax, taxable) = self.tax_and_taxable(code, fs, income, fed_cut)?;
         let mut credit = match (&r.social_security, r.taxes_social_security) {
             (Some(rule), true) => rule.credit(fs, income, ss),
@@ -1344,7 +1364,7 @@ impl StateTaxYear {
             None => std,
         };
         let std = match &r.std_phase_down {
-            Some(p) => p.apply(joint, std, income),
+            Some(p) => p.apply(joint, head, std, income),
             None => std,
         };
         let taxable = (income - std - less).max(Money::ZERO);
@@ -1567,9 +1587,169 @@ mod tests {
         // Montana's 2025 Form 2 has no Social Security subtraction (only Tier I railroad
         // benefits), so the federally taxable amount stays in.
         let mt = y
-            .income_tax("MT", FilingStatus::Single, m(100_000 - 2_050))
+            .income_tax("MT", FilingStatus::Single, m(100_000 - 2_050 - 5_660))
             .unwrap();
         assert_eq!(t("MT", FilingStatus::Single, 30_000, &[66]), mt);
+    }
+
+    #[test]
+    fn missouri_federal_tax_share_follows_missouri_agi_before_the_exemptions() {
+        // 2025 MO-1040 line 12: the percentage is set by Missouri AGI on line 6, before the
+        // pension and Social Security exemption on line 8.
+        let y = StateTaxYear::y2026();
+        let single = FilingStatus::Single;
+        let mut r = ret(0, 0, &[66]);
+        r.social_security = m(20_000);
+        r.federal_tax = m(3_000);
+        // $40,000 of AGI with $15,000 of taxable benefits: line 6 is $40,000, so 25%, though
+        // only $25,000 is left after the benefits come out.
+        let got = y
+            .income_tax_with_retirement("MO", single, m(40_000), m(15_000), &r)
+            .unwrap();
+        let want = y.tax_less("MO", single, m(25_000), m(750 + 2_050)).unwrap();
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn heads_of_household_get_their_own_deduction_and_rates() {
+        let y = StateTaxYear::y2026();
+        let head = FilingStatus::HeadOfHousehold;
+        let table = |rows: &[(i64, f64)]| {
+            BracketTable::new(
+                rows.iter()
+                    .map(|&(floor, rate)| Bracket {
+                        floor: m(floor),
+                        rate,
+                    })
+                    .collect(),
+            )
+        };
+        // Each state's own single brackets, unless heads of household have their own.
+        let single = |c: &str| y.rules(c).unwrap().brackets.clone();
+        let fed_head = 24_150; // federal 2026 head of household standard deduction
+        let cases: Vec<(&str, i64, BracketTable)> = vec![
+            // Follow the federal standard deduction (or start from federal taxable income).
+            ("AZ", fed_head, single("AZ")),
+            ("CO", fed_head, single("CO")),
+            ("IA", fed_head, single("IA")),
+            ("NM", fed_head, single("NM")),
+            // Idaho: heads of household use the joint zero bracket ($9,622).
+            ("ID", fed_head, table(&[(0, 0.0), (9_622, 0.053)])),
+            // Missouri adds a $1,400 head of household exemption (MO-1040 line 15).
+            ("MO", fed_head + 1_400, single("MO")),
+            // Montana 2026 head of household table: 4.7% to $71,250, then 5.65%.
+            ("MT", fed_head, table(&[(0, 0.047), (71_250, 0.0565)])),
+            // North Dakota 2025 head of household schedule.
+            (
+                "ND",
+                fed_head,
+                table(&[(0, 0.0), (64_950, 0.0195), (271_450, 0.025)]),
+            ),
+            // DC's own 2025 amount.
+            ("DC", 22_500, single("DC")),
+            // Maryland: $6,700 and one $3,200 exemption, on Tax Rate Schedule II (joint).
+            (
+                "MD",
+                6_700 + 3_200,
+                y.rules("MD").unwrap().joint_brackets.clone().unwrap(),
+            ),
+            ("NC", 19_125, single("NC")),
+            ("NY", 11_200, single("NY")),
+            // Alabama: $5,200 standard deduction and $3,000 exemption under $26,000 of AGI.
+            ("AL", 5_200 + 3_000, single("AL")),
+        ];
+        for (c, std, t) in cases {
+            let r = y.rules(c).unwrap();
+            for income in [20_000, 60_000] {
+                let want = (t.tax((m(income) - m(std)).max(Money::ZERO)) - r.credit_single)
+                    .max(Money::ZERO);
+                if c == "AL" && income > 26_000 {
+                    continue;
+                }
+                assert_eq!(
+                    y.income_tax(c, head, m(income)).unwrap(),
+                    want,
+                    "{c} {income}"
+                );
+            }
+        }
+        // Alabama's head of family deduction falls to $2,500 (plus the exemption) by $35,500.
+        assert_eq!(
+            y.income_tax("AL", head, m(60_000)).unwrap(),
+            single("AL").tax(m(60_000 - 2_500 - 3_000))
+        );
+    }
+
+    #[test]
+    fn dc_uses_its_own_2025_standard_deduction() {
+        // 2025 D-40 booklet: $15,000 single, $30,000 joint, $22,500 head of household; $2,000
+        // ($1,600 married) more at 65.
+        let y = StateTaxYear::y2026();
+        let r = y.rules("DC").unwrap();
+        assert_eq!((r.std_single, r.std_joint), (m(15_000), m(30_000)));
+        assert_eq!(
+            (r.aged_extra_single, r.aged_extra_joint),
+            (m(2_000), m(1_600))
+        );
+    }
+
+    #[test]
+    fn new_mexico_heads_of_household_use_the_150000_social_security_line() {
+        // 2025 PIT-ADJ instructions, Table 2: $150,000 for joint, head of household and
+        // surviving spouse.
+        let y = StateTaxYear::y2026();
+        let head = FilingStatus::HeadOfHousehold;
+        let got = y
+            .income_tax_with_retirement("NM", head, m(120_000), m(30_000), &ret(0, 0, &[60]))
+            .unwrap();
+        assert_eq!(got, y.income_tax("NM", head, m(90_000)).unwrap());
+    }
+
+    #[test]
+    fn south_carolina_starts_from_federal_taxable_income() {
+        // 2025 SC1040 instructions, line 1: federal taxable income, so the federal standard
+        // deduction (2026: $16,100 / $32,200 / $24,150, plus the extra amount at 65) applies.
+        let y = StateTaxYear::y2026();
+        let r = y.rules("SC").unwrap();
+        let on = |inc: i64| r.brackets.tax(m(inc));
+        assert_eq!(
+            y.income_tax("SC", FilingStatus::Single, m(60_000)).unwrap(),
+            on(60_000 - 16_100)
+        );
+        assert_eq!(
+            y.income_tax("SC", FilingStatus::MarriedJoint, m(60_000))
+                .unwrap(),
+            on(60_000 - 32_200)
+        );
+        assert_eq!(
+            y.income_tax("SC", FilingStatus::HeadOfHousehold, m(60_000))
+                .unwrap(),
+            on(60_000 - 24_150)
+        );
+        assert_eq!(
+            (r.aged_extra_single, r.aged_extra_joint),
+            (m(2_050), m(1_650))
+        );
+    }
+
+    #[test]
+    fn montana_subtracts_5660_for_each_filer_65_or_older() {
+        // 2025 Form 2 line 6 and instructions: $5,660 for taxpayers 65 and older, $11,320 when
+        // married filing jointly and both are; on top of the federal additional deduction.
+        let y = StateTaxYear::y2026();
+        let go = |fs, ages: &[i32]| {
+            y.income_tax_with_retirement("MT", fs, m(80_000), Money::ZERO, &ret(0, 0, ages))
+                .unwrap()
+        };
+        let plain = |fs, income: i64| y.income_tax("MT", fs, m(income)).unwrap();
+        let (single, joint) = (FilingStatus::Single, FilingStatus::MarriedJoint);
+        assert_eq!(go(single, &[66]), plain(single, 80_000 - 2_050 - 5_660));
+        assert_eq!(go(single, &[64]), plain(single, 80_000));
+        assert_eq!(
+            go(joint, &[66, 67]),
+            plain(joint, 80_000 - 2 * 1_650 - 11_320)
+        );
+        assert_eq!(go(joint, &[66, 60]), plain(joint, 80_000 - 1_650 - 5_660));
     }
 
     #[test]
@@ -1703,11 +1883,11 @@ mod tests {
         let y = StateTaxYear::y2026();
         let p = y.rules("AL").unwrap().std_phase_down.clone().unwrap();
         // Single: $4,500 (deduction plus exemption) up to $26,000, $4,000 from $35,500.
-        assert_eq!(p.apply(false, m(4_500), m(20_000)), m(4_500));
-        assert_eq!(p.apply(false, m(4_500), m(35_500)), m(4_000));
-        assert_eq!(p.apply(false, m(4_500), m(90_000)), m(4_000));
+        assert_eq!(p.apply(false, false, m(4_500), m(20_000)), m(4_500));
+        assert_eq!(p.apply(false, false, m(4_500), m(35_500)), m(4_000));
+        assert_eq!(p.apply(false, false, m(4_500), m(90_000)), m(4_000));
         // Joint: $11,500 down to $8,000, half way between at $30,750.
-        assert_eq!(p.apply(true, m(11_500), m(30_750)), m(9_750));
+        assert_eq!(p.apply(true, false, m(11_500), m(30_750)), m(9_750));
         // The tax follows: inside the phase-down each extra dollar also loses some deduction.
         let single = FilingStatus::Single;
         let at = |inc: i64| y.income_tax("AL", single, m(inc)).unwrap();
@@ -1782,7 +1962,7 @@ mod tests {
             .std_phase_down
             .as_ref()
             .unwrap()
-            .apply(false, al.std_single, m(30_000));
+            .apply(false, false, al.std_single, m(30_000));
         let expect = al.brackets.tax(m(30_000) - std - m(2_000));
         assert_eq!(go("AL", single, 30_000, 2_000), expect);
         assert!(go("AL", single, 30_000, 2_000) < plain("AL", single, 30_000));
@@ -1903,8 +2083,8 @@ mod tests {
         // Far above, only 20% of the deduction is left.
         let r = y.rules("MN").unwrap();
         let p = r.std_phase_down.as_ref().unwrap();
-        assert_eq!(p.apply(false, m(15_300), m(2_000_000)), m(3_060));
-        assert_eq!(p.apply(true, m(30_600), m(2_000_000)), m(6_120));
+        assert_eq!(p.apply(false, false, m(15_300), m(2_000_000)), m(3_060));
+        assert_eq!(p.apply(true, false, m(30_600), m(2_000_000)), m(6_120));
     }
 
     #[test]
@@ -2058,14 +2238,14 @@ mod tests {
         let r = y.rules("WI").unwrap();
         let (s, j) = (r.std_single, r.std_joint);
         // Full deduction at low incomes, none at high ones.
-        assert_eq!(p.apply(false, s, m(20_000)), s);
-        assert_eq!(p.apply(false, s, m(150_000)), Money::ZERO);
-        assert_eq!(p.apply(true, j, m(30_000)), j);
-        assert_eq!(p.apply(true, j, m(170_000)), Money::ZERO);
+        assert_eq!(p.apply(false, false, s, m(20_000)), s);
+        assert_eq!(p.apply(false, false, s, m(150_000)), Money::ZERO);
+        assert_eq!(p.apply(true, false, j, m(30_000)), j);
+        assert_eq!(p.apply(true, false, j, m(170_000)), Money::ZERO);
         // In between it falls 12 cents (single) and about 19.8 cents (joint) per dollar.
-        let drop = p.apply(false, s, m(50_000)) - p.apply(false, s, m(60_000));
+        let drop = p.apply(false, false, s, m(50_000)) - p.apply(false, false, s, m(60_000));
         assert!((drop.cents() - 120_000).abs() <= 100, "{drop:?}");
-        let drop = p.apply(true, j, m(50_000)) - p.apply(true, j, m(60_000));
+        let drop = p.apply(true, false, j, m(50_000)) - p.apply(true, false, j, m(60_000));
         assert!((drop.cents() - 197_780).abs() <= 200, "{drop:?}");
         // So a $60,000 single filer pays more than the flat maximum deduction suggested.
         let single = FilingStatus::Single;
@@ -2474,12 +2654,13 @@ mod tests {
         let plain = |inc: i64| y.income_tax("SC", single, m(inc)).unwrap();
         // Under 65: $3,000 of retirement income.
         assert_eq!(go(20_000, 0, 60), plain(77_000));
-        // At 65 with no retirement income: $15,000 against wages.
-        assert_eq!(go(0, 0, 66), plain(65_000));
+        // At 65 with no retirement income: $15,000 against wages (and the federal $2,050
+        // additional standard deduction, carried in federal taxable income).
+        assert_eq!(go(0, 0, 66), plain(65_000 - 2_050));
         // $10,000 retirement deduction, topped up to $15,000.
-        assert_eq!(go(20_000, 0, 66), plain(65_000));
+        assert_eq!(go(20_000, 0, 66), plain(65_000 - 2_050));
         // Military pay of $30,000 is out in full and leaves no top-up.
-        assert_eq!(go(30_000, 30_000, 66), plain(50_000));
+        assert_eq!(go(30_000, 30_000, 66), plain(50_000 - 2_050));
     }
 
     #[test]
@@ -2744,6 +2925,38 @@ mod tests {
         // $5,000 over the line cuts it to $7,000; $12,000 over removes it.
         assert_eq!(t(55_000, &[66]), base(48_000 - 800));
         assert_eq!(t(62_000, &[66]), base(62_000 - 800));
+    }
+
+    #[test]
+    fn virginia_couple_age_deduction_is_cut_once_from_the_joint_amount() {
+        // 2025 Form 760 instructions, Age 65 and Older Deduction Worksheet: line 12 is
+        // $12,000 times the number claiming, less line 11 (AFAGI over $75,000), shared by both.
+        let y = StateTaxYear::y2026();
+        let r = ret(85_000, 0, &[66, 66]);
+        let joint = FilingStatus::MarriedJoint;
+        let va = y
+            .income_tax_with_retirement("VA", joint, m(85_000), Money::ZERO, &r)
+            .unwrap();
+        // $24,000 less $10,000 over the line, and two $800 exemptions.
+        let plain = y
+            .income_tax("VA", joint, m(85_000 - 14_000 - 1_600))
+            .unwrap();
+        assert_eq!(va, plain);
+        // At $99,000 over the line nothing is left: $24,000 less $24,000.
+        let r = ret(99_000, 0, &[66, 66]);
+        let va = y
+            .income_tax_with_retirement("VA", joint, m(99_000), Money::ZERO, &r)
+            .unwrap();
+        assert_eq!(va, y.income_tax("VA", joint, m(99_000 - 1_600)).unwrap());
+        // Only one of the two is 65: $12,000 less the excess.
+        let r = ret(80_000, 0, &[66, 60]);
+        let va = y
+            .income_tax_with_retirement("VA", joint, m(80_000), Money::ZERO, &r)
+            .unwrap();
+        assert_eq!(
+            va,
+            y.income_tax("VA", joint, m(80_000 - 7_000 - 800)).unwrap()
+        );
     }
 
     #[test]

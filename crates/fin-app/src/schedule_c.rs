@@ -11,7 +11,7 @@
 //! shows the plan's typed business income beside it, so the person can pick the number they
 //! trust. It reads only lines on the Business side, so nothing is counted twice: transfers
 //! (owner draws) are on neither side, and split lines count only their business parts.
-use crate::est_payments::is_tax_payment_category;
+use crate::est_payments::{is_tax_payment_category, year_for};
 use crate::household::{Household, StreamRow};
 use crate::{App, CategoryRow};
 use chrono::{Datelike, NaiveDate};
@@ -350,13 +350,13 @@ pub fn due_by(total: i64, k: u8, paid: i64) -> i64 {
     ((total.max(0) * k + 3) / 4 - paid).max(0)
 }
 
-fn active_in(s: &StreamRow, year: i32) -> bool {
+pub(crate) fn active_in(s: &StreamRow, year: i32) -> bool {
     s.annual_cents > 0
         && s.start_year.is_none_or(|y| y <= year)
         && s.end_year.is_none_or(|y| y >= year)
 }
 
-fn is_wages(s: &StreamRow) -> bool {
+pub(crate) fn is_wages(s: &StreamRow) -> bool {
     let kind = s.kind.as_deref().unwrap_or("").trim().to_ascii_lowercase();
     matches!(kind.as_str(), "" | "wages") && !s.self_employed
 }
@@ -370,6 +370,62 @@ fn plan_wages(h: &Household, year: i32) -> i64 {
         .sum()
 }
 
+/// Payroll (Social Security and Medicare) wages in `year`, for everyone or for one person.
+/// A 401(k) deferral is still a payroll wage (IRC section 3121(a)(5)(C) and (v)(1)(A)); HSA
+/// saving through a cafeteria plan is not (section 3121(a)(5)(G)).
+fn plan_payroll_wages(h: &Household, year: i32, person: Option<usize>) -> i64 {
+    h.streams
+        .iter()
+        .filter(|s| active_in(s, year) && is_wages(s))
+        .filter(|s| person.is_none_or(|p| s.person == p))
+        .map(|s| (s.annual_cents - s.hsa_cents).max(0))
+        .sum()
+}
+
+/// Whose business it is: the person with self-employed income in the plan, or the only person.
+/// None when the plan can't tell, and then the owner is taken to have no wages of their own,
+/// which never understates the self-employment tax.
+fn business_owner(h: &Household, year: i32) -> Option<usize> {
+    h.streams
+        .iter()
+        .find(|s| active_in(s, year) && s.self_employed)
+        .map(|s| s.person)
+        .or_else(|| (h.people.len() == 1).then_some(0))
+}
+
+/// The wages a year of business profit is stacked on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Wages {
+    /// The household's wages for income tax (gross less 401(k) and HSA saving).
+    pub taxable: Money,
+    /// The owner's own payroll wages, which share the owner's Social Security wage base.
+    pub owner_payroll: Money,
+    /// Everyone's payroll wages, which count toward the additional Medicare tax threshold.
+    pub household_payroll: Money,
+}
+
+impl Wages {
+    /// Wages that are all the owner's, with no pre-tax saving.
+    pub fn owners(m: Money) -> Wages {
+        Wages {
+            taxable: m,
+            owner_payroll: m,
+            household_payroll: m,
+        }
+    }
+
+    fn of_plan(h: &Household, year: i32) -> Wages {
+        let owner = business_owner(h, year);
+        Wages {
+            taxable: Money::from_cents(plan_wages(h, year)),
+            owner_payroll: Money::from_cents(
+                owner.map_or(0, |p| plan_payroll_wages(h, year, Some(p))),
+            ),
+            household_payroll: Money::from_cents(plan_payroll_wages(h, year, None)),
+        }
+    }
+}
+
 /// The plan's self-employed income in `year`, if it has any.
 fn plan_business(h: &Household, year: i32) -> Option<i64> {
     let v: Vec<i64> = h
@@ -381,13 +437,16 @@ fn plan_business(h: &Household, year: i32) -> Option<i64> {
     (!v.is_empty()).then(|| v.iter().sum())
 }
 
-/// The tax `profit` adds on top of `wages` for a household filing `fs` in `state`.
+/// The tax `profit` adds on top of `wages` for a household filing `fs` in `state`. The
+/// owner's own payroll wages share their Social Security wage base; everyone's count toward
+/// the additional Medicare threshold (Schedule SE lines 8 to 10 and Form 8959).
 pub fn tax_on_profit(
     fs: FilingStatus,
     state: &str,
-    wages: Money,
+    pay: Wages,
     profit: Money,
 ) -> Result<TaxOnProfit, String> {
+    let wages = pay.taxable;
     let fed = FederalTaxYear::y2026();
     let states = StateTaxYear::y2026();
     let state_tax = |agi: Money| {
@@ -404,7 +463,8 @@ pub fn tax_on_profit(
     );
     let base_state = state_tax(base.agi)?;
     let profit = profit.max(Money::ZERO);
-    let se = fed.self_employment_tax(fs, profit, wages);
+    let se =
+        fed.self_employment_tax_in_household(fs, profit, pay.owner_payroll, pay.household_payroll);
     let before_qbi = fed.income_tax(
         fs,
         FederalInput {
@@ -417,13 +477,14 @@ pub fn tax_on_profit(
     let with = fed.income_tax(
         fs,
         FederalInput {
-            ordinary_income: wages + profit - qbi,
+            ordinary_income: wages + profit,
             adjustments: se.deduction,
+            qbi,
             ..Default::default()
         },
     );
     let federal = (with.income_tax - base.income_tax).max(Money::ZERO);
-    let st = (state_tax(before_qbi.agi)? - base_state).max(Money::ZERO);
+    let st = (state_tax(with.agi)? - base_state).max(Money::ZERO);
     let total = se.tax + federal + st;
     Ok(TaxOnProfit {
         profit_cents: profit.cents(),
@@ -560,10 +621,11 @@ impl App {
         })
     }
 
-    /// The quarterly estimated tax for this year's business profit.
+    /// The quarterly estimated tax for this year's business profit. Until the last payment for
+    /// a year is due (January 15, or the next business day), it is still that year's estimate.
     pub fn quarterly_estimate(&self) -> Result<QuarterlyEstimate, String> {
         let today = (self.clock)();
-        let year = today.year();
+        let year = year_for(today);
         let h = self.household()?;
         let fs: FilingStatus = serde_json::from_value(serde_json::Value::String(h.filing.clone()))
             .map_err(|_| "Choose a filing status.".to_string())?;
@@ -573,13 +635,18 @@ impl App {
         } else {
             365
         };
-        let days = i64::from(today.ordinal());
+        let days = if year < today.year() {
+            days_in_year
+        } else {
+            i64::from(today.ordinal())
+        };
         let so_far = sc.net_profit_cents;
         let annual = (so_far as i128 * days_in_year as i128 / days as i128) as i64;
-        let wages = Money::from_cents(plan_wages(&h, year));
-        let mut from_transactions = tax_on_profit(fs, &h.state, wages, Money::from_cents(annual))?;
+        let pay = Wages::of_plan(&h, year);
+        let wages = pay.taxable;
+        let mut from_transactions = tax_on_profit(fs, &h.state, pay, Money::from_cents(annual))?;
         let mut from_plan = plan_business(&h, year)
-            .map(|c| tax_on_profit(fs, &h.state, wages, Money::from_cents(c)))
+            .map(|c| tax_on_profit(fs, &h.state, pay, Money::from_cents(c)))
             .transpose()?;
         let (next_payment, next_due) = due_dates(year)
             .into_iter()
@@ -591,7 +658,7 @@ impl App {
         let withheld = if wages.is_zero() {
             Some(0)
         } else {
-            self.withholding_check()
+            self.withholding_check_for(year)
                 .ok()
                 .filter(|c| c.missing.is_empty())
                 .map(|c| c.federal.withheld_cents)
@@ -683,7 +750,7 @@ mod tests {
         let mut t = tax_on_profit(
             FilingStatus::MarriedJoint,
             "TX",
-            Money::from_dollars(100_000),
+            Wages::owners(Money::from_dollars(100_000)),
             Money::from_dollars(50_000),
         )
         .unwrap();
@@ -761,7 +828,7 @@ mod tests {
         let t = tax_on_profit(
             FilingStatus::Single,
             "TX",
-            Money::ZERO,
+            Wages::owners(Money::ZERO),
             Money::from_dollars(50_000),
         )
         .unwrap();
@@ -778,7 +845,7 @@ mod tests {
         let t = tax_on_profit(
             FilingStatus::MarriedJoint,
             "CA",
-            Money::from_dollars(90_000),
+            Wages::owners(Money::from_dollars(90_000)),
             Money::from_dollars(-5_000),
         )
         .unwrap();
@@ -790,14 +857,14 @@ mod tests {
         let alone = tax_on_profit(
             FilingStatus::Single,
             "TX",
-            Money::ZERO,
+            Wages::owners(Money::ZERO),
             Money::from_dollars(40_000),
         )
         .unwrap();
         let on_top = tax_on_profit(
             FilingStatus::Single,
             "TX",
-            Money::from_dollars(120_000),
+            Wages::owners(Money::from_dollars(120_000)),
             Money::from_dollars(40_000),
         )
         .unwrap();
