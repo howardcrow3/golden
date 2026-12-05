@@ -4014,7 +4014,7 @@
    "std_joint": 1936000,
    "joint_multiplier": 1.0,
    "approximate": false,
-   "notes": "Virginia's age deduction is $12,000 for each person 65 or older, reduced $1 for every $1 that income (AGI less taxable Social Security) is over $50,000 single / $75,000 married (tax.virginia.gov/subtractions). The older rule for people born before 1939 is not modelled. Military benefits subtraction of up to $40,000 each. Each person 65 or older also gets an $800 personal exemption (2025 Form 760 instructions). The standard deduction here includes the $930 personal exemption per filer ($8,750 + $930 single, $17,500 + $1,860 joint).",
+   "notes": "Virginia's age deduction is $12,000 for each person 65 or older, the total for the return reduced $1 for every $1 that income (AGI less taxable Social Security) is over $50,000 single / $75,000 married, so a couple both 65 or older start from $24,000 (tax.virginia.gov/subtractions; 2025 Form 760 instructions, Age 65 and Older Deduction Worksheet lines 9 to 15). The older rule for people born before 1939 is not modelled. Military benefits subtraction of up to $40,000 each. Each person 65 or older also gets an $800 personal exemption (2025 Form 760 instructions). The standard deduction here includes the $930 personal exemption per filer ($8,750 + $930 single, $17,500 + $1,860 joint).",
    "age_deduction": {
     "age": 65,
     "amount": 1200000,

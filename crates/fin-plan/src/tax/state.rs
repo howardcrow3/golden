@@ -319,8 +319,8 @@ pub struct AgeCap {
     pub cap: Money,
 }
 
-/// A deduction each person of `age` or older may take, cut by $1 for every $1 that income
-/// (federal AGI less taxable Social Security) is over the line.
+/// A deduction each person of `age` or older may take, the total for the return cut by $1 for
+/// every $1 that income (federal AGI less taxable Social Security) is over the line.
 #[derive(Debug, Clone, Deserialize)]
 pub struct AgeDeduction {
     pub age: u8,
@@ -336,9 +336,11 @@ impl AgeDeduction {
         } else {
             self.phase_start_single
         };
-        let each = (self.amount - (income - start).max(Money::ZERO)).max(Money::ZERO);
+        // Virginia's worksheet (2025 Form 760 instructions, Age 65 and Older Deduction
+        // Worksheet lines 11 to 14): the amount times the number claiming, less the excess once.
         let n = ages.iter().filter(|&&a| a >= self.age as i32).count() as i64;
-        Money::from_cents(each.cents() * n)
+        let full = Money::from_cents(self.amount.cents() * n);
+        (full - (income - start).max(Money::ZERO)).max(Money::ZERO)
     }
 }
 
@@ -2744,6 +2746,38 @@ mod tests {
         // $5,000 over the line cuts it to $7,000; $12,000 over removes it.
         assert_eq!(t(55_000, &[66]), base(48_000 - 800));
         assert_eq!(t(62_000, &[66]), base(62_000 - 800));
+    }
+
+    #[test]
+    fn virginia_couple_age_deduction_is_cut_once_from_the_joint_amount() {
+        // 2025 Form 760 instructions, Age 65 and Older Deduction Worksheet: line 12 is
+        // $12,000 times the number claiming, less line 11 (AFAGI over $75,000), shared by both.
+        let y = StateTaxYear::y2026();
+        let r = ret(85_000, 0, &[66, 66]);
+        let joint = FilingStatus::MarriedJoint;
+        let va = y
+            .income_tax_with_retirement("VA", joint, m(85_000), Money::ZERO, &r)
+            .unwrap();
+        // $24,000 less $10,000 over the line, and two $800 exemptions.
+        let plain = y
+            .income_tax("VA", joint, m(85_000 - 14_000 - 1_600))
+            .unwrap();
+        assert_eq!(va, plain);
+        // At $99,000 over the line nothing is left: $24,000 less $24,000.
+        let r = ret(99_000, 0, &[66, 66]);
+        let va = y
+            .income_tax_with_retirement("VA", joint, m(99_000), Money::ZERO, &r)
+            .unwrap();
+        assert_eq!(va, y.income_tax("VA", joint, m(99_000 - 1_600)).unwrap());
+        // Only one of the two is 65: $12,000 less the excess.
+        let r = ret(80_000, 0, &[66, 60]);
+        let va = y
+            .income_tax_with_retirement("VA", joint, m(80_000), Money::ZERO, &r)
+            .unwrap();
+        assert_eq!(
+            va,
+            y.income_tax("VA", joint, m(80_000 - 7_000 - 800)).unwrap()
+        );
     }
 
     #[test]
