@@ -15,7 +15,7 @@
   {#if isPrivate === false}
     Connected to an outside service
   {:else}
-    Private mode · nothing leaves this computer
+    Private mode · your data stays on this computer
   {/if}
 </button>
 

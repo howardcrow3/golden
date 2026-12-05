@@ -104,7 +104,7 @@
 </script>
 
 <h1>Banks</h1>
-<p class="muted">Optional. Linked banks bring in transactions automatically, so you can skip downloading statements. Statement files keep working, and when one covers a month, it replaces the bank's lines for it. Private mode stays the default: nothing is sent until you connect a bank.</p>
+<p class="muted">Optional. Linked banks bring in transactions automatically, so you can skip downloading statements. Statement files keep working, and when one covers a month, it replaces the bank's lines for it. Private mode stays the default: no bank data is sent until you connect a bank.</p>
 
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 {#if note}<p role="status" data-testid="bank-note">{note}</p>{/if}

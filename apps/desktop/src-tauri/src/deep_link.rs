@@ -32,7 +32,10 @@ fn activate(app: &AppHandle, token: &str) -> LinkResult {
             message: "Golden is still starting. Open the link again in a moment.".into(),
         };
     };
-    let result = state.lock().unwrap_or_else(|e| e.into_inner()).activate_license(token, crate::today());
+    let result = state
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .activate_license(token, crate::today());
     match result {
         // A key for bank connections alone turns on bank sync but not the app.
         Ok(s) if s.state != "licensed" && s.plaid_active => LinkResult {
@@ -68,7 +71,12 @@ pub fn setup(app: &tauri::App) {
     let handle = app.handle().clone();
     app.deep_link().on_open_url({
         let handle = handle.clone();
-        move |event| dispatch(&handle, event.urls().iter().map(|u| u.to_string()).collect())
+        move |event| {
+            dispatch(
+                &handle,
+                event.urls().iter().map(|u| u.to_string()).collect(),
+            )
+        }
     });
     if let Ok(Some(urls)) = app.deep_link().get_current() {
         dispatch(&handle, urls.iter().map(|u| u.to_string()).collect());

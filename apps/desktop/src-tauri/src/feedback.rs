@@ -12,7 +12,11 @@ pub(crate) fn install_key() -> Result<ed25519_dalek::SigningKey, String> {
     let existing = match entry.get_password() {
         Ok(hex) => key_from_hex(&hex),
         Err(keyring::Error::NoEntry) => None,
-        Err(e) => return Err(format!("Couldn't read this computer's key from the keychain: {e}")),
+        Err(e) => {
+            return Err(format!(
+                "Couldn't read this computer's key from the keychain: {e}"
+            ))
+        }
     };
     if let Some(k) = existing {
         return Ok(k);
@@ -44,9 +48,23 @@ pub fn feedback_available() -> bool {
 
 #[tauri::command]
 pub async fn send_feedback(app: tauri::AppHandle, input: FeedbackInput) -> Result<(), String> {
-    let platform = if cfg!(target_os = "windows") { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" };
+    let platform = if cfg!(target_os = "windows") {
+        "windows"
+    } else if cfg!(target_os = "macos") {
+        "macos"
+    } else {
+        "linux"
+    };
     let version = app.package_info().version.to_string();
-    let payload = body(input.rating, &input.message, input.category.as_deref(), input.email.as_deref(), input.anonymous, &version, platform)?;
+    let payload = body(
+        input.rating,
+        &input.message,
+        input.category.as_deref(),
+        input.email.as_deref(),
+        input.anonymous,
+        &version,
+        platform,
+    )?;
     tauri::async_runtime::spawn_blocking(move || {
         let ts = chrono::Utc::now().timestamp();
         let (install, sig) = sign(&install_key()?, ts, &payload);
@@ -62,7 +80,10 @@ pub async fn send_feedback(app: tauri::AppHandle, input: FeedbackInput) -> Resul
             .header("x-ht-signature", sig)
             .body(payload)
             .send()
-            .map_err(|_| "Couldn't reach the feedback service. Check your internet connection and try again.".to_string())?;
+            .map_err(|_| {
+                "Couldn't reach the feedback service. Check your internet connection and try again."
+                    .to_string()
+            })?;
         match res.status().as_u16() {
             200..=299 => Ok(()),
             429 => Err("You've sent a lot of feedback recently. Please try again later.".into()),
@@ -71,7 +92,9 @@ pub async fn send_feedback(app: tauri::AppHandle, input: FeedbackInput) -> Resul
                 .ok()
                 .and_then(|v| v["error"].as_str().map(str::to_string))
                 .unwrap_or_else(|| "The feedback couldn't be sent.".into())),
-            code => Err(format!("The feedback service answered {code}. Please try again later.")),
+            code => Err(format!(
+                "The feedback service answered {code}. Please try again later."
+            )),
         }
     })
     .await

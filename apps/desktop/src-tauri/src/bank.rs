@@ -62,11 +62,9 @@ impl BankTransport for Https {
             .timeout(std::time::Duration::from_secs(90))
             .build()
             .map_err(|e| e.to_string())?;
-        let resp = client
-            .post(url)
-            .json(body)
-            .send()
-            .map_err(|_| "Couldn't reach the bank sync service. Check your internet connection.".to_string())?;
+        let resp = client.post(url).json(body).send().map_err(|_| {
+            "Couldn't reach the bank sync service. Check your internet connection.".to_string()
+        })?;
         let status = resp.status().as_u16();
         let len = resp.content_length();
         let text = fin_ai::http_body::read_capped(resp, len, fin_ai::http_body::MAX_BANK_REPLY)
@@ -93,7 +91,9 @@ impl SecretStore for Keychain {
         }
     }
     fn set(&self, key: &str, value: &str) -> Result<(), String> {
-        Self::entry(key)?.set_password(value).map_err(|e| e.to_string())
+        Self::entry(key)?
+            .set_password(value)
+            .map_err(|e| e.to_string())
     }
     fn delete(&self, key: &str) -> Result<(), String> {
         match Self::entry(key)?.delete_credential() {
@@ -103,14 +103,20 @@ impl SecretStore for Keychain {
     }
 }
 
-fn lock<'a>(s: &'a tauri::State<'_, Mutex<Core>>) -> Result<std::sync::MutexGuard<'a, Core>, String> {
+fn lock<'a>(
+    s: &'a tauri::State<'_, Mutex<Core>>,
+) -> Result<std::sync::MutexGuard<'a, Core>, String> {
     Ok(s.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 /// The daily background sync: every active bank, quietly. Errors (no network, licence lapsed,
 /// a bank needing sign-in) are left for the Banks page, which shows them when the person syncs.
 pub fn sync_quietly(core: &mut Core) {
-    if core.bank_items().map(|i| i.iter().any(|b| b.status == "active")).unwrap_or(false) {
+    if core
+        .bank_items()
+        .map(|i| i.iter().any(|b| b.status == "active"))
+        .unwrap_or(false)
+    {
         match core.bank_sync_all(&Https, &Keychain) {
             Ok(outcomes) => {
                 let failed = outcomes.iter().filter(|o| o.error.is_some()).count();
@@ -171,7 +177,11 @@ pub async fn bank_sync_all(app: tauri::AppHandle) -> Result<Vec<BankOutcome>, St
 }
 
 #[tauri::command]
-pub fn bank_set_paused(state: tauri::State<'_, Mutex<Core>>, item_id: String, paused: bool) -> Result<(), String> {
+pub fn bank_set_paused(
+    state: tauri::State<'_, Mutex<Core>>,
+    item_id: String,
+    paused: bool,
+) -> Result<(), String> {
     lock(&state)?.bank_set_paused(&item_id, paused)
 }
 

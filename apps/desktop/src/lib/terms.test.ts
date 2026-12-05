@@ -36,8 +36,8 @@ describe("terms of use", () => {
   it("never claims a right to use financial data", () => {
     const privacy = TERMS.find((s) => s.heading.includes("privacy"))!.paragraphs.join(" ");
     expect(privacy).toContain("we do not use it to train AI models or for product development");
-    expect(privacy).toContain("off until you turn it on");
-    expect(privacy).toContain("never be sent in Private mode");
+    expect(privacy).toContain("never any financial data");
+    expect(privacy).toContain("cannot be turned off");
     expect(TERMS_SUMMARY.join(" ")).toContain("We never store, sell or use it");
   });
 

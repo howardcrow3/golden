@@ -11,6 +11,7 @@ pub mod feedback;
 pub mod link;
 pub mod paddle;
 pub mod pricing;
+pub mod usage;
 
 pub use ed25519_dalek::VerifyingKey;
 

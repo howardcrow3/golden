@@ -7,7 +7,7 @@ afterEach(cleanup);
 describe("PrivacyBadge", () => {
   it("says private when nothing outside is in use", async () => {
     render(PrivacyBadge, { invoke: async () => ({ private: true, items: [] }) });
-    expect(screen.getByTestId("privacy-badge").textContent).toMatch(/nothing leaves this computer/);
+    expect(screen.getByTestId("privacy-badge").textContent).toMatch(/your data stays on this computer/);
   });
   it("warns when an outside service is in use", async () => {
     render(PrivacyBadge, { invoke: async () => ({ private: false, items: [] }) });

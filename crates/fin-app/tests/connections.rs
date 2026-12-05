@@ -5,7 +5,14 @@ fn private_by_default_and_lists_every_outside_service() {
     let app = App::in_memory().unwrap();
     let c = app.connections().unwrap();
     assert!(c.private);
-    assert!(c.items.iter().all(|i| !i.in_use));
+    // Only the anonymous usage statistics are always on, and they hold none of your data.
+    let on: Vec<_> = c
+        .items
+        .iter()
+        .filter(|i| i.in_use)
+        .map(|i| i.name.as_str())
+        .collect();
+    assert_eq!(on, ["Anonymous usage statistics"]);
     let names: Vec<_> = c.items.iter().map(|i| i.name.as_str()).collect();
     assert!(names.iter().any(|n| n.contains("download")));
     assert!(names.iter().any(|n| n.contains("Plaid")));
