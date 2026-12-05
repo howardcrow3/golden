@@ -179,6 +179,71 @@ fn the_transaction_list_shows_each_lines_owner() {
     );
 }
 
+/// A database that already has its own household: the same names, new ids, another order.
+fn other_household(names: &[&str]) -> App {
+    let app = App::in_memory().unwrap().with_clock(|| d(2026, 11, 16));
+    let mut h = app.household().unwrap();
+    let p = h.people[0].clone();
+    h.people = names
+        .iter()
+        .map(|n| fin_app::household::PersonRow {
+            id: String::new(),
+            name: n.to_string(),
+            ..p.clone()
+        })
+        .collect();
+    app.save_household(&h).unwrap();
+    app
+}
+
+fn id_of(app: &App, name: &str) -> String {
+    app.household()
+        .unwrap()
+        .people
+        .into_iter()
+        .find(|p| p.name == name)
+        .unwrap()
+        .id
+}
+
+fn owned_backup() -> String {
+    let (app, ana, ben) = couple();
+    let acct = app.accounts().unwrap()[0].id;
+    app.set_account_owner(acct, &ana).unwrap();
+    app.set_txn_owner(txn_id(&app, "BOOKSHOP"), Some(&ben))
+        .unwrap();
+    app.backup_json().unwrap()
+}
+
+#[test]
+fn restored_owners_follow_people_by_name_into_an_existing_household() {
+    let mut dst = other_household(&["Ben", "Ana"]);
+    let r = dst.restore_backup(&owned_backup()).unwrap();
+    assert!(r.unmatched_people.is_empty(), "{:?}", r.unmatched_people);
+    let acct = dst.accounts().unwrap()[0].id;
+    assert_eq!(dst.accounts().unwrap()[0].owner, id_of(&dst, "Ana"));
+    assert_eq!(
+        dst.owners().unwrap().line(txn_id(&dst, "BOOKSHOP"), acct),
+        Owner::Person(id_of(&dst, "Ben"))
+    );
+}
+
+#[test]
+fn restored_owners_follow_people_by_place_when_names_differ_but_counts_match() {
+    let mut dst = other_household(&["Anna", "Benjamin"]);
+    let r = dst.restore_backup(&owned_backup()).unwrap();
+    assert!(r.unmatched_people.is_empty());
+    assert_eq!(dst.accounts().unwrap()[0].owner, id_of(&dst, "Anna"));
+}
+
+#[test]
+fn owners_with_no_one_to_match_are_reported() {
+    let mut dst = other_household(&["Zed"]);
+    let r = dst.restore_backup(&owned_backup()).unwrap();
+    assert_eq!(r.unmatched_people, ["Ana", "Ben"]);
+    assert_eq!(dst.accounts().unwrap()[0].owner, "joint");
+}
+
 #[test]
 fn removing_a_person_does_not_hand_their_things_to_the_next() {
     let (app, ana, ben) = couple();

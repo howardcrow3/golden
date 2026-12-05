@@ -126,7 +126,7 @@ impl CloudBackend for TurtleCloud {
 type Shared<'a> = tauri::State<'a, Mutex<Core>>;
 
 fn lock<'a>(s: &'a Shared<'_>) -> Result<std::sync::MutexGuard<'a, Core>, String> {
-    s.lock().map_err(|_| "Golden's data is busy; try again.".to_string())
+    Ok(s.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 #[tauri::command]
@@ -165,7 +165,7 @@ pub async fn ai_cloud_status(app: tauri::AppHandle) -> Result<CloudStatus, Strin
     tauri::async_runtime::spawn_blocking(move || {
         let (licence, notice) = {
             let state = app.state::<Mutex<Core>>();
-            let core = state.lock().map_err(|_| "Golden's data is busy; try again.".to_string())?;
+            let core = state.lock().unwrap_or_else(|e| e.into_inner());
             (core.ai_licence(), core.ai_notice())
         };
         let cloud = app.state::<Arc<TurtleCloud>>().inner().clone();

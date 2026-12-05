@@ -346,3 +346,84 @@ fn restore_keeps_the_side_of_each_split_part() {
     assert_eq!(smith(&fresh).splits, smith(&src).splits);
     assert_eq!(smith(&fresh).splits[0].side.as_deref(), Some("business"));
 }
+
+#[test]
+fn vault_documents_receipt_links_and_reversed_amounts_round_trip() {
+    let src = loaded();
+    let acct = src.accounts().unwrap()[0].id;
+    src.set_amounts_reversed(acct, Some(true)).unwrap();
+    let note = src
+        .vault_add("receipt.txt", b"SMITH JONES\nTotal 10.50\n")
+        .unwrap();
+    let binary: Vec<u8> = (0..=255u8).cycle().take(3000).collect();
+    src.vault_add("scan.bin", &binary).unwrap();
+    let smith = smith(&src).id;
+    src.link_receipt(note.id, smith).unwrap();
+    let text = src.backup_json().unwrap();
+
+    let mut fresh = blank();
+    let r = fresh.restore_backup(&text).unwrap();
+    assert_eq!(r.documents_restored, 2);
+    assert_eq!(fresh.accounts().unwrap()[0].amounts_reversed, Some(true));
+    let docs = |app: &App| -> Vec<_> {
+        let mut v: Vec<_> = app
+            .vault_list("")
+            .unwrap()
+            .into_iter()
+            .map(|d| {
+                let bytes = app.vault_get(d.id).unwrap().1;
+                let fields: Vec<_> = d.fields.into_iter().map(|f| (f.label, f.cents)).collect();
+                (d.name, d.kind, d.year, d.added, fields, d.has_text, bytes)
+            })
+            .collect();
+        v.sort();
+        v
+    };
+    assert_eq!(docs(&fresh), docs(&src));
+    let found = fresh.vault_list("receipt").unwrap()[0].id;
+    assert_eq!(
+        fresh.db().receipt_links().unwrap(),
+        vec![(found, smith_in(&fresh))]
+    );
+    // Restoring again adds no second copy.
+    let r = fresh.restore_backup(&text).unwrap();
+    assert_eq!(r.documents_restored, 0);
+    assert_eq!(fresh.vault_list("").unwrap().len(), 2);
+    assert_eq!(fresh.db().receipt_links().unwrap().len(), 1);
+}
+
+fn smith_in(app: &App) -> i64 {
+    smith(app).id
+}
+
+#[test]
+fn a_backup_from_before_documents_were_included_still_restores() {
+    let old = r#"{"app":"Golden","backupVersion":1,"exportedOn":"2026-01-01",
+        "accounts":[{"name":"A","kind":"checking","balanceCents":0,"openingCents":500,"institution":null,"side":"personal","owner":"joint"}],
+        "transactions":[{"account":"A","day":"2026-01-02","payee":"X","memo":"","amountCents":-100,"category":null}],
+        "settings":{}}"#;
+    let mut app = blank();
+    let r = app.restore_backup(old).unwrap();
+    assert_eq!((r.added, r.documents_restored), (1, 0));
+    assert_eq!(app.accounts().unwrap()[0].amounts_reversed, None);
+    assert!(r.unmatched_people.is_empty());
+}
+
+#[test]
+fn a_bad_backup_changes_nothing() {
+    let mut v = parse(&loaded());
+    v["settings"]["budgets"] = serde_json::json!({"monthly": {"Food": 100}});
+    // The last line is damaged: nothing before it may be kept either.
+    v["transactions"][2]["day"] = "not a day".into();
+    let mut app = blank();
+    assert!(app.restore_backup(&v.to_string()).is_err());
+    assert!(app.accounts().unwrap().is_empty());
+    assert!(app.db().get_setting("budgets").unwrap().is_none());
+
+    let mut v = parse(&loaded());
+    v["documents"] = serde_json::json!([{"name": "x.txt", "content": "@@not base64@@"}]);
+    let mut app = blank();
+    assert!(app.restore_backup(&v.to_string()).is_err());
+    assert!(app.accounts().unwrap().is_empty());
+    assert!(app.vault_list("").unwrap().is_empty());
+}

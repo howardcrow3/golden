@@ -19,6 +19,7 @@ serde.workspace = true
 chrono.workspace = true
 getrandom = "0.2"
 sha2 = "0.10"
+base64 = "0.22"
 
 [dev-dependencies]
 rand = "0.8"

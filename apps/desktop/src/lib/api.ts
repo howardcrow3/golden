@@ -748,6 +748,10 @@ export interface RestoreReport {
   skippedDuplicates: number;
   skippedClosed: number;
   settingsRestored: string[];
+  /** Vault documents added (ones already here are left alone). */
+  documentsRestored?: number;
+  /** People in the backup with no one here to match; what they owned came back as joint. */
+  unmatchedPeople?: string[];
 }
 export async function restoreBackup(bytes: Uint8Array, invoke?: Invoke): Promise<RestoreReport> {
   return (await (await resolve(invoke))("restore_backup", { bytes: Array.from(bytes) })) as RestoreReport;

@@ -270,4 +270,43 @@ mod ocr {
         // Already read: nothing more to do.
         assert_eq!(a.vault_read_again().unwrap(), 0);
     }
+
+    /// A PDF whose font has a numeric /Encoding: the PDF text reader panics on it.
+    fn damaged_pdf() -> Vec<u8> {
+        let mut doc = Document::with_version("1.5");
+        let pages_id = doc.new_object_id();
+        let font = doc.add_object(dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => 5,
+        });
+        let content = doc.add_object(Stream::new(
+            dictionary! {},
+            b"BT /F1 12 Tf 10 10 Td (Form W-2 Wage and Tax Statement) Tj ET".to_vec(),
+        ));
+        let page = doc.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages_id, "Contents" => content,
+            "MediaBox" => vec![0.into(), 0.into(), 100.into(), 100.into()],
+            "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+        });
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(
+                dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 },
+            ),
+        );
+        let root = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", root);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    #[test]
+    fn a_damaged_pdf_is_kept_without_text_instead_of_crashing() {
+        let mut a = App::in_memory().unwrap();
+        a.set_ocr(Some(Arc::new(Broken)));
+        let d = a.vault_add("damaged.pdf", &damaged_pdf()).unwrap();
+        assert!(!d.has_text);
+        assert_eq!(a.vault_read_again().unwrap(), 0);
+        assert_eq!(a.vault_list("").unwrap().len(), 1);
+    }
 }

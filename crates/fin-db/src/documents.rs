@@ -123,6 +123,19 @@ impl Db {
             .optional()?)
     }
 
+    /// The id of a stored document with this name and exactly these bytes, if there is one.
+    pub fn find_document(&self, name: &str, content: &[u8]) -> Result<Option<i64>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT id FROM document WHERE name = ?1 AND size = ?2 AND content = ?3
+                 ORDER BY id LIMIT 1",
+                params![name, content.len() as i64, content],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
     /// Match a receipt to the transaction it paid for, replacing any earlier match.
     pub fn link_receipt(&self, document: i64, txn: i64) -> Result<()> {
         self.conn.execute(

@@ -13,7 +13,11 @@ use fin_core::Money;
 
 /// Read the text layer of a PDF.
 pub fn extract_text(bytes: &[u8]) -> Result<String, IngestError> {
-    let text = pdf_extract::extract_text_from_mem(bytes)
+    // The PDF reader panics on some damaged files (a font with a numeric /Encoding, a text
+    // operator with no operand, ...). Turn that into an ordinary error so one bad file can't
+    // take the app down with it.
+    let text = crate::no_panic(|| pdf_extract::extract_text_from_mem(bytes))
+        .ok_or_else(|| IngestError::Csv("Could not read this PDF: the file is damaged.".into()))?
         .map_err(|e| IngestError::Csv(format!("Could not read this PDF: {e}")))?;
     if text.trim().chars().filter(|c| c.is_alphanumeric()).count() < 20 {
         return Err(IngestError::Csv(
@@ -85,26 +89,66 @@ fn parse_money(tok: &str) -> Option<Amount> {
 }
 
 const MONTHS: [&str; 12] = [
-    "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
 ];
+
+/// The month a word names: the full name or its three-letter abbreviation (plus "Sept"), with
+/// an optional trailing dot. "Declined" and "Market" are not months.
+fn month_named(word: &str) -> Option<u32> {
+    let w = word.strip_suffix('.').unwrap_or(word).to_ascii_lowercase();
+    if w == "sept" {
+        return Some(9);
+    }
+    MONTHS
+        .iter()
+        .position(|m| w == *m || (w.len() == 3 && m.starts_with(w.as_str())))
+        .map(|i| i as u32 + 1)
+}
+
+/// Lines a statement prints to sum up an account rather than record a transaction.
+fn is_summary_line(payee: &str) -> bool {
+    let l = payee.to_ascii_lowercase();
+    let l = l.trim();
+    [
+        "previous balance",
+        "beginning balance",
+        "opening balance",
+        "ending balance",
+        "closing balance",
+        "new balance",
+        "balance forward",
+        "balance brought forward",
+        "balance carried forward",
+    ]
+    .iter()
+    .any(|label| l.starts_with(label))
+        || l == "balance"
+}
 
 /// A leading date, how many whitespace-separated tokens it used, and whether it was written
 /// without a year (so `year` was assumed).
 fn leading_date(tokens: &[&str], year: i32) -> Option<(NaiveDate, usize, bool)> {
     let first = *tokens.first()?;
     // Month names: "Oct 17" or "Oct 17, 2026".
-    let lower = first.to_ascii_lowercase();
-    if let Some(m) = MONTHS.iter().position(|m| lower.starts_with(m)) {
-        if lower.len() <= 9 && lower.chars().all(|c| c.is_ascii_alphabetic() || c == '.') {
-            let day: u32 = tokens.get(1)?.trim_end_matches(',').parse().ok()?;
-            if let Some(y) = tokens.get(2).and_then(|t| t.parse::<i32>().ok()) {
-                if (1990..=2100).contains(&y) {
-                    return NaiveDate::from_ymd_opt(y, m as u32 + 1, day).map(|d| (d, 3, false));
-                }
+    if let Some(m) = month_named(first) {
+        let day: u32 = tokens.get(1)?.trim_end_matches(',').parse().ok()?;
+        if let Some(y) = tokens.get(2).and_then(|t| t.parse::<i32>().ok()) {
+            if (1990..=2100).contains(&y) {
+                return NaiveDate::from_ymd_opt(y, m, day).map(|d| (d, 3, false));
             }
-            return NaiveDate::from_ymd_opt(year, m as u32 + 1, day).map(|d| (d, 2, true));
         }
-        return None;
+        return NaiveDate::from_ymd_opt(year, m, day).map(|d| (d, 2, true));
     }
     if let Some(d) = parse_date(first) {
         return Some((d, 1, false));
@@ -194,8 +238,7 @@ fn rows(text: &str, year: i32) -> Vec<Row> {
         if payee.is_empty() {
             continue;
         }
-        let low = payee.to_ascii_lowercase();
-        if low.contains("balance") && !low.contains("transfer") {
+        if is_summary_line(&payee) {
             continue; // "Beginning balance" and friends are not transactions.
         }
         out.push(Row {
@@ -443,6 +486,27 @@ mod tests {
     }
 
     #[test]
+    fn only_real_month_names_start_a_date() {
+        let text = "Savings 2026\nDeclined 2 45.00\nMarket 12 OPEN 3.00\nMayor 4 FUND 1.00\n\
+            Sept 5 BOOKS 4.00\nOct. 6 FEE (1.00)\nOctober 7 INTEREST 0.50\nDEC 8 GIFT 2.00\n";
+        let t = parse_text(text).unwrap();
+        let days: Vec<_> = t.iter().map(|t| (t.day.month(), t.day.day())).collect();
+        assert_eq!(days, vec![(9, 5), (10, 6), (10, 7), (12, 8)]);
+        assert_eq!(t[0].payee, "BOOKS");
+    }
+
+    #[test]
+    fn a_payee_named_balance_is_kept_but_summary_lines_are_not() {
+        let text = "Card statement 2026\nNew balance $95.00\n\
+            10/01 Previous balance 50.00\n10/02 BALANCE GYM 45.00\n10/03 Balance forward 50.00\n\
+            10/04 BALANCE TRANSFER 10.00\n10/31 New Balance 95.00\n10/31 Closing balance 95.00\n";
+        let t = parse_text(text).unwrap();
+        let payees: Vec<_> = t.iter().map(|t| t.payee.as_str()).collect();
+        assert_eq!(payees, vec!["BALANCE GYM", "BALANCE TRANSFER"]);
+        assert_eq!(cents(&t), vec![-4_500, -1_000]);
+    }
+
+    #[test]
     fn unreadable_or_empty_text_is_refused() {
         assert!(parse_text("nothing useful here\njust words").is_err());
         assert!(extract_text(b"not a pdf at all").is_err());
@@ -453,6 +517,10 @@ mod tests {
 /// per page, so these are what an OCR engine needs. Pictures stored in other ways (raw pixels,
 /// fax encodings) are skipped.
 pub fn embedded_jpegs(bytes: &[u8]) -> Vec<Vec<u8>> {
+    crate::no_panic(|| jpegs_in(bytes)).unwrap_or_default()
+}
+
+fn jpegs_in(bytes: &[u8]) -> Vec<Vec<u8>> {
     let Ok(doc) = lopdf::Document::load_mem(bytes) else {
         return Vec::new();
     };
@@ -525,6 +593,70 @@ mod embedded_tests {
         let jpeg = vec![0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3];
         let pdf = pdf_with(&[("DCTDecode", jpeg.clone()), ("FlateDecode", vec![1, 2, 3])]);
         assert_eq!(embedded_jpegs(&pdf), vec![jpeg]);
+    }
+
+    /// A one-page PDF whose page draws `content` with the font dictionary `font` as /F1.
+    fn pdf_with_font(font: lopdf::Dictionary, content: &str) -> Vec<u8> {
+        let mut doc = Document::with_version("1.5");
+        let pages_id = doc.new_object_id();
+        let font_id = doc.add_object(font);
+        let content_id = doc.add_object(Stream::new(
+            lopdf::Dictionary::new(),
+            content.as_bytes().to_vec(),
+        ));
+        let page_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 300.into(), 300.into()],
+            "Contents" => content_id,
+            "Resources" => dictionary! { "Font" => dictionary! { "F1" => font_id } },
+        });
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![page_id.into()],
+                "Count" => 1,
+            }),
+        );
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", catalog);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    fn helvetica() -> lopdf::Dictionary {
+        dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica" }
+    }
+
+    #[test]
+    fn malformed_pdfs_that_crash_the_reader_are_refused_not_panicked_on() {
+        let text = "BT /F1 12 Tf 10 10 Td (Opening balance 10/01 COFFEE 4.50) Tj ET";
+        let mut numeric_encoding = helvetica();
+        numeric_encoding.set("Encoding", 5);
+        let mut bad_widths = helvetica();
+        bad_widths.set("FirstChar", 32);
+        bad_widths.set("LastChar", 33);
+        bad_widths.set("Widths", vec![Object::Name(b"x".to_vec()), 1.into()]);
+        let type0 = dictionary! {
+            "Type" => "Font", "Subtype" => "Type0", "BaseFont" => "X", "Encoding" => "Identity-H",
+        };
+        let cases = [
+            pdf_with_font(numeric_encoding, text),
+            pdf_with_font(bad_widths, text),
+            pdf_with_font(type0, text),
+            pdf_with_font(helvetica(), "BT /F9 12 Tf (missing font) Tj ET"),
+            pdf_with_font(helvetica(), "BT /F1 12 Tf Tj ET"),
+            pdf_with_font(helvetica(), "BT (no font chosen) Tj ET"),
+        ];
+        for (i, pdf) in cases.iter().enumerate() {
+            let got = std::panic::catch_unwind(|| extract_text(pdf));
+            assert!(
+                matches!(got, Ok(Err(_))),
+                "case {i}: expected an error, not a panic or text"
+            );
+        }
     }
 
     #[test]
