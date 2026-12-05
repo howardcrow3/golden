@@ -152,7 +152,7 @@
   {/if}
 
   {#if s.mode === "local" || s.mode === "cloud"}
-    <ModelDownload {invoke} />
+    <ModelDownload {invoke} cloud={s.mode === "cloud"} />
   {/if}
 {/if}
 

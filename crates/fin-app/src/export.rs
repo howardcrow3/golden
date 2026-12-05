@@ -69,7 +69,7 @@ impl App {
             .collect();
         let accounts = self.db.account_sides().map_err(|e| e.to_string())?;
         let hand = self.db.txn_sides().map_err(|e| e.to_string())?;
-        let splits = if only.is_some() {
+        let splits = if business {
             self.db.all_sided_splits().map_err(|e| e.to_string())?
         } else {
             Default::default()
@@ -109,6 +109,15 @@ impl App {
                     }
                 }
                 (Some(want), None) if line_side != want => {}
+                // In the whole-household file, a split with parts on different sides is
+                // written as its parts, so the Side column adds up to each side's totals.
+                (None, Some(parts))
+                    if parts.iter().any(|p| p.2.is_some_and(|s| s != line_side)) =>
+                {
+                    for (c, n, s) in parts {
+                        out.push(base(*n, Some(c), s.unwrap_or(line_side)));
+                    }
+                }
                 _ => out.push(base(t.amount.cents(), t.category.as_deref(), line_side)),
             }
         }

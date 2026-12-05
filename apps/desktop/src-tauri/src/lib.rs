@@ -1110,9 +1110,15 @@ fn model_progress(state: State<'_, std::sync::Arc<fin_ai::manager::DownloadState
     state.progress()
 }
 
+/// Stop the model download. A pause keeps the partial file so the next start resumes; a cancel
+/// (`discard`) deletes it.
 #[tauri::command]
-fn cancel_model_download(state: State<'_, std::sync::Arc<fin_ai::manager::DownloadState>>) {
-    state.cancel();
+fn cancel_model_download(state: State<'_, std::sync::Arc<fin_ai::manager::DownloadState>>, discard: Option<bool>) {
+    if discard.unwrap_or(false) {
+        state.cancel();
+    } else {
+        state.pause();
+    }
 }
 
 #[tauri::command]

@@ -808,9 +808,11 @@ fn new_person_id() -> String {
 }
 
 /// Give every person a usable, unique id. A person sent without one (a screen that dropped
-/// it) keeps the id of whoever stood in the same place before, if that id is still free.
-/// Returns whether anything changed.
+/// it) keeps the id of whoever stood in the same place before, if that id is still free, but
+/// only when nobody was added or removed: otherwise the place no longer says who is who, and
+/// a removed person's accounts would pass to whoever moved up. Returns whether anything changed.
 fn give_ids(h: &mut Household, before: Option<&Household>) -> bool {
+    let before = before.filter(|b| b.people.len() == h.people.len());
     let mut changed = false;
     let mut seen: Vec<String> = vec![];
     for i in 0..h.people.len() {
@@ -877,5 +879,16 @@ mod id_tests {
         give_ids(&mut h, Some(&before));
         assert_ne!(h.people[0].id, "aaa");
         assert_eq!(h.people[1].id, "aaa");
+    }
+
+    #[test]
+    fn ids_are_not_reused_by_place_when_someone_was_removed() {
+        let before = people(&["aaa", "bbb", "ccc"]);
+        let mut h = people(&["", ""]);
+        give_ids(&mut h, Some(&before));
+        assert!(h.people.iter().all(|p| p.id.len() == 12), "fresh ids");
+        // Someone sent with their id keeps it.
+        let mut h = people(&["aaa", "ccc"]);
+        assert!(!give_ids(&mut h, Some(&before)));
     }
 }

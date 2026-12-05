@@ -9,6 +9,7 @@ pub mod download;
 pub mod engine;
 pub mod grammar;
 pub mod hardware;
+pub mod http_body;
 #[cfg(feature = "llama")]
 pub mod llama;
 pub mod manager;

@@ -116,6 +116,8 @@ impl App {
     pub fn set_account_owner(&self, account_id: i64, owner: &str) -> Result<(), String> {
         self.require_edit()?;
         let o = self.owner_from(owner)?;
+        let own = self.db.txn_owners().map_err(|e| e.to_string())?;
+        self.ensure_account_open(account_id, |id| own.contains_key(&id))?;
         self.db
             .set_account_owner(AccountId(account_id), &o)
             .map_err(|_| "No such account.".to_string())
@@ -125,6 +127,7 @@ impl App {
     pub fn set_txn_owner(&self, id: i64, owner: Option<&str>) -> Result<(), String> {
         self.require_edit()?;
         let o = owner.map(|s| self.owner_from(s)).transpose()?;
+        self.ensure_line_open(id)?;
         self.db
             .set_txn_owner(id, o.as_ref())
             .map_err(|_| "No such transaction.".to_string())
@@ -137,6 +140,7 @@ impl App {
             .iter()
             .map(|o| o.as_deref().map(|s| self.owner_from(s)).transpose())
             .collect::<Result<Vec<_>, _>>()?;
+        self.ensure_line_open(id)?;
         self.db
             .set_split_owners(id, &list)
             .map_err(|e| e.to_string())

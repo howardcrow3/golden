@@ -3,7 +3,8 @@
   import { modelDownload, view } from "./downloads.svelte";
   import DownloadRow from "./DownloadRow.svelte";
 
-  let { invoke, pollMs = 500 }: { invoke?: Invoke; pollMs?: number } = $props();
+  // `cloud`: Turtle AI cloud is on, so some features send text off this computer.
+  let { invoke, pollMs = 500, cloud = false }: { invoke?: Invoke; pollMs?: number; cloud?: boolean } = $props();
   // svelte-ignore state_referenced_locally
   const md = modelDownload(invoke, pollMs);
   let removeError = $state("");
@@ -30,7 +31,11 @@
   <h2>Model on this computer</h2>
   {#if md.status}
     {#if md.status.installed}
-      <p>{md.status.name} is installed. Everything runs on this computer and nothing is sent anywhere.</p>
+      {#if cloud}
+        <p>{md.status.name} is installed. Features set to Local run on this computer; features set to Cloud send what they need to Turtle AI cloud.</p>
+      {:else}
+        <p>{md.status.name} is installed. Everything runs on this computer and nothing is sent anywhere.</p>
+      {/if}
       <button type="button" onclick={remove}>Remove</button>
     {:else if item && item.state !== "done" && item.state !== "canceled" && item.state !== "failed"}
       <p>Downloading {md.status.name}. Progress is also under the download button at the top right.</p>

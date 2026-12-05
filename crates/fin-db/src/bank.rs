@@ -213,20 +213,17 @@ impl Db {
                     continue;
                 }
             }
-            // A pending line that has posted: take over its category, then drop it.
-            let (inherited, inherited_side): (Option<i64>, Option<String>) = match &t.replaces {
-                Some(old) => {
-                    let c = tx
-                        .query_row(
-                            "SELECT category_id, side FROM txn WHERE external_id=?1",
-                            [old],
-                            |r| Ok((r.get::<_, Option<i64>>(0)?, r.get::<_, Option<String>>(1)?)),
-                        )
-                        .optional()?
-                        .unwrap_or((None, None));
-                    tx.execute("DELETE FROM txn WHERE external_id=?1", [old])?;
-                    c
-                }
+            // A pending line that has posted: everything done to it moves to the posted line
+            // (below), then it is dropped.
+            let (pending_id, inherited): (Option<i64>, Option<i64>) = match &t.replaces {
+                Some(old) => tx
+                    .query_row(
+                        "SELECT id, category_id FROM txn WHERE external_id=?1",
+                        [old],
+                        |r| Ok((Some(r.get(0)?), r.get(1)?)),
+                    )
+                    .optional()?
+                    .unwrap_or((None, None)),
                 None => (None, None),
             };
             let cat: Option<i64> = match &t.category {
@@ -250,8 +247,8 @@ impl Db {
             };
             tx.execute(
                 "INSERT INTO txn(account_id, day, week_key, month_key, quarter_key, year_key, cents,
-                    payee, memo, category_id, dedupe_key, external_id, pending, side)
-                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+                    payee, memo, category_id, dedupe_key, external_id, pending)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
                 params![
                     t.account.0,
                     t.day,
@@ -265,10 +262,13 @@ impl Db {
                     cat,
                     bank_key(&t.item, &t.external_id),
                     t.external_id,
-                    t.pending,
-                    inherited_side
+                    t.pending
                 ],
             )?;
+            if let Some(old) = pending_id {
+                carry_over(&tx, tx.last_insert_rowid(), old)?;
+                tx.execute("DELETE FROM txn WHERE id=?1", [old])?;
+            }
             sum.added += 1;
         }
         for id in removed {
@@ -279,14 +279,24 @@ impl Db {
     }
 
     /// Drop bank lines that a statement now covers: same account, same amount, within
-    /// [`MATCH_DAYS`] days. Each statement line covers at most one bank line. Returns how many
-    /// bank lines were dropped.
+    /// [`MATCH_DAYS`] days, preferring the same shop and then the nearest day. Each statement
+    /// line covers at most one bank line, ever. Returns how many bank lines were dropped.
     pub fn reconcile_bank(&mut self, account: AccountId) -> Result<usize> {
         let tx = self.conn.transaction()?;
-        type Row = (i64, NaiveDate, i64, bool, Option<String>, bool, String);
+        type Row = (
+            i64,
+            NaiveDate,
+            i64,
+            bool,
+            Option<String>,
+            bool,
+            String,
+            bool,
+        );
         let rows: Vec<Row> = {
             let mut st = tx.prepare(
-                "SELECT id, day, cents, external_id IS NOT NULL, external_id, pending, payee
+                "SELECT id, day, cents, external_id IS NOT NULL, external_id, pending, payee,
+                        absorbed_bank
                  FROM txn WHERE account_id=?1 ORDER BY day, id",
             )?;
             let it = st.query_map([account.0], |r| {
@@ -298,26 +308,43 @@ impl Db {
                     r.get(4)?,
                     r.get(5)?,
                     r.get(6)?,
+                    r.get(7)?,
                 ))
             })?;
             it.collect::<std::result::Result<_, rusqlite::Error>>()?
         };
-        let statement: Vec<_> = rows.iter().filter(|r| !r.3).collect();
+        // A statement line that already took the place of a bank line (in an earlier pass)
+        // can't take another: that one is a different purchase.
+        let statement: Vec<_> = rows.iter().filter(|r| !r.3 && !r.7).collect();
         let mut used = vec![false; statement.len()];
-        let mut drop_ids = vec![];
-        for b in rows.iter().filter(|r| r.3) {
-            let hit = statement.iter().enumerate().find(|(i, s)| {
-                !used[*i] && s.2 == b.2 && (s.1 - b.1).num_days().abs() <= MATCH_DAYS
-            });
-            if let Some((i, s)) = hit {
-                used[i] = true;
-                drop_ids.push((b.0, b.4.clone(), s.0));
+        let mut drop_ids: Vec<(i64, Option<String>, i64)> = vec![];
+        let mut matched: Vec<i64> = vec![];
+        // The same amount: first from the same shop, then from any, nearest day first.
+        for payee_must_match in [true, false] {
+            for b in rows.iter().filter(|r| r.3) {
+                if matched.contains(&b.0) {
+                    continue;
+                }
+                let hit = statement
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, s)| {
+                        !used[*i]
+                            && s.2 == b.2
+                            && (s.1 - b.1).num_days().abs() <= MATCH_DAYS
+                            && (!payee_must_match || crate::dupes::same_payee(&s.6, &b.6))
+                    })
+                    .min_by_key(|(i, s)| ((s.1 - b.1).num_days().abs(), *i));
+                if let Some((i, s)) = hit {
+                    used[i] = true;
+                    matched.push(b.0);
+                    drop_ids.push((b.0, b.4.clone(), s.0));
+                }
             }
         }
         // A line still pending when the statement was printed may have posted for more (a tip
         // added to a restaurant bill). The statement's line from the same payee a few days
         // away, up to that much more, is the same purchase.
-        let matched: Vec<i64> = drop_ids.iter().map(|d| d.0).collect();
         for b in rows
             .iter()
             .filter(|r| r.3 && r.5 && r.2 < 0 && !matched.contains(&r.0))
@@ -335,27 +362,8 @@ impl Db {
             }
         }
         for (id, external, keep) in &drop_ids {
-            // What you did to the bank line moves to the statement line that replaces it: its
-            // category, note and tags where the statement line has none, its split, and the
-            // receipt matched to it.
-            tx.execute(
-                "UPDATE txn SET
-                   category_id = COALESCE(category_id, (SELECT category_id FROM txn WHERE id=?2)),
-                   side = COALESCE(side, (SELECT side FROM txn WHERE id=?2)),
-                   note = CASE WHEN note = '' THEN (SELECT note FROM txn WHERE id=?2) ELSE note END,
-                   tags = CASE WHEN tags = '' THEN (SELECT tags FROM txn WHERE id=?2) ELSE tags END
-                 WHERE id=?1",
-                [keep, id],
-            )?;
-            tx.execute(
-                "UPDATE split SET txn_id=?1 WHERE txn_id=?2
-                 AND NOT EXISTS (SELECT 1 FROM split WHERE txn_id=?1)",
-                [keep, id],
-            )?;
-            tx.execute(
-                "UPDATE receipt_link SET txn_id=?1 WHERE txn_id=?2",
-                [keep, id],
-            )?;
+            carry_over(&tx, *keep, *id)?;
+            tx.execute("UPDATE txn SET absorbed_bank=1 WHERE id=?1", [keep])?;
             tx.execute("DELETE FROM txn WHERE id=?1", [id])?;
             tx.execute(
                 "INSERT OR IGNORE INTO bank_reconciled(external_id, account_id) VALUES (?1,?2)",
@@ -365,4 +373,44 @@ impl Db {
         tx.commit()?;
         Ok(drop_ids.len())
     }
+}
+
+/// What you did to line `from` moves to line `keep`, which takes its place (a statement line
+/// replacing a bank line, or a posted line replacing its pending one): its category, side,
+/// owner, note and tags where `keep` has none, whether it is money back or paired with its
+/// refund, its split, and the receipt matched to it. A split moved to a line of a different
+/// amount (a tip added) takes the difference on its biggest part, so it still adds up.
+fn carry_over(tx: &rusqlite::Transaction, keep: i64, from: i64) -> Result<()> {
+    tx.execute(
+        "UPDATE txn SET
+           category_id = COALESCE(category_id, (SELECT category_id FROM txn WHERE id=?2)),
+           side_by = CASE WHEN side IS NULL THEN (SELECT side_by FROM txn WHERE id=?2) ELSE side_by END,
+           side = COALESCE(side, (SELECT side FROM txn WHERE id=?2)),
+           owner = COALESCE(owner, (SELECT owner FROM txn WHERE id=?2)),
+           note = CASE WHEN note = '' THEN (SELECT note FROM txn WHERE id=?2) ELSE note END,
+           tags = CASE WHEN tags = '' THEN (SELECT tags FROM txn WHERE id=?2) ELSE tags END,
+           refund = MAX(refund, (SELECT refund FROM txn WHERE id=?2)),
+           netted = MAX(netted, (SELECT netted FROM txn WHERE id=?2))
+         WHERE id=?1",
+        [keep, from],
+    )?;
+    let moved = tx.execute(
+        "UPDATE split SET txn_id=?1 WHERE txn_id=?2
+         AND NOT EXISTS (SELECT 1 FROM split WHERE txn_id=?1)",
+        [keep, from],
+    )?;
+    if moved > 0 {
+        tx.execute(
+            "UPDATE split SET cents = cents
+                 + (SELECT cents FROM txn WHERE id=?1)
+                 - (SELECT sum(cents) FROM split WHERE txn_id=?1)
+             WHERE id = (SELECT id FROM split WHERE txn_id=?1 ORDER BY abs(cents) DESC, id LIMIT 1)",
+            [keep],
+        )?;
+    }
+    tx.execute(
+        "UPDATE receipt_link SET txn_id=?1 WHERE txn_id=?2",
+        [keep, from],
+    )?;
+    Ok(())
 }

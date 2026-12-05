@@ -341,6 +341,24 @@ fn minimize_leaves_ordinary_text_alone() {
 }
 
 #[test]
+fn card_and_account_numbers_in_groups_never_go_to_the_cloud() {
+    for (prompt, want) in [
+        (
+            "Paid with 4111 1111 1111 1111 yesterday",
+            "Paid with [number] yesterday",
+        ),
+        ("Account 1234-5678-9012.", "Account [number]."),
+        ("Amex 3782 822463 10005", "Amex [number]"),
+        ("Card 4111111111111111", "Card [number]"),
+    ] {
+        assert_eq!(minimize(prompt, &[]).0, want, "{prompt}");
+    }
+    // Money, dates and years are left alone.
+    let plain = "Spent $1,234.56 on 12/05/2026, and 2026-12-05 to 2027 1 15.";
+    assert_eq!(minimize(plain, &[]).0, plain);
+}
+
+#[test]
 fn names_come_back_exactly_as_written() {
     let names = vec!["Sam Lee".to_string(), "Will".to_string()];
     let prompt = "Sam Lee and Sam's plan; Samuel is someone else. Account: Lee Joint Savings. Prices will rise, Will says.";

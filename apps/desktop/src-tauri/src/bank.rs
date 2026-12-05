@@ -68,7 +68,9 @@ impl BankTransport for Https {
             .send()
             .map_err(|_| "Couldn't reach the bank sync service. Check your internet connection.".to_string())?;
         let status = resp.status().as_u16();
-        let text = resp.text().map_err(|e| e.to_string())?;
+        let len = resp.content_length();
+        let text = fin_ai::http_body::read_capped(resp, len, fin_ai::http_body::MAX_BANK_REPLY)
+            .map_err(|e| format!("The bank sync service sent a reply Golden couldn't use: {e}."))?;
         Ok((status, text))
     }
 }

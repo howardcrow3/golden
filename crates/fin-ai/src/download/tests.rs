@@ -221,3 +221,145 @@ async fn unpublished_models_are_refused() {
         .unwrap_err();
     assert!(err.to_string().contains("not published"));
 }
+
+/// A server that sends the headers and the first `sent` bytes of a 1 MB body, then goes silent.
+async fn stall(sent: usize) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/m.gguf", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        loop {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; 4096];
+                let _ = sock.read(&mut buf).await;
+                let mut r =
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\nConnection: close\r\n\r\n"
+                        .to_vec();
+                r.extend(std::iter::repeat_n(7u8, sent));
+                let _ = sock.write_all(&r).await;
+                let _ = sock.flush().await;
+                tokio::time::sleep(std::time::Duration::from_secs(120)).await;
+            });
+        }
+    });
+    url
+}
+
+#[tokio::test]
+async fn a_stalled_download_gives_up_instead_of_hanging() {
+    let url = stall(1000).await;
+    let dir = tempfile::tempdir().unwrap();
+    let e = entry(&url, &payload(), None);
+    let r = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        download_with(
+            &e,
+            dir.path(),
+            &AtomicBool::new(false),
+            std::time::Duration::from_millis(300),
+            |_| {},
+        ),
+    )
+    .await
+    .expect("a silent server must not hang the download");
+    let err = r.unwrap_err();
+    assert!(!matches!(err, Error::Cancelled), "{err}");
+    assert!(err.to_string().contains("stopped sending"), "{err}");
+    // What arrived is kept, so the next try resumes.
+    assert!(dir.path().join("m.gguf.partial").exists());
+}
+
+#[tokio::test]
+async fn cancel_is_noticed_while_the_server_is_silent() {
+    let url = stall(1000).await;
+    let dir = tempfile::tempdir().unwrap();
+    let e = entry(&url, &payload(), None);
+    let cancel = Arc::new(AtomicBool::new(false));
+    let flag = cancel.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        flag.store(true, std::sync::atomic::Ordering::SeqCst);
+    });
+    let r = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        download(&e, dir.path(), &cancel, |_| {}),
+    )
+    .await
+    .expect("cancel must stop a stalled download");
+    assert!(matches!(r.unwrap_err(), Error::Cancelled));
+}
+
+#[tokio::test]
+async fn a_body_far_larger_than_the_model_is_cut_off() {
+    let body: Vec<u8> = (0..3_000_000u32).map(|i| (i % 251) as u8).collect();
+    let srv = serve(body.clone(), true).await;
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = entry(&srv.url, &body, None);
+    e.size_bytes = 1000;
+    let err = download(&e, dir.path(), &AtomicBool::new(false), |_| {})
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("larger than expected"), "{err}");
+    assert!(!dir.path().join("m.gguf.partial").exists());
+    assert!(!dir.path().join("m.gguf").exists());
+}
+
+async fn wait_for_partial(dir: &Path) {
+    for _ in 0..250 {
+        if std::fs::metadata(dir.join("m.gguf.partial")).is_ok_and(|m| m.len() > 0) {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("the download never started");
+}
+
+#[tokio::test]
+async fn pause_keeps_the_partial_and_cancel_deletes_it() {
+    use crate::manager::DownloadState;
+    for discard in [false, true] {
+        let url = stall(1000).await;
+        let dir = tempfile::tempdir().unwrap();
+        let e = entry(&url, &payload(), None);
+        let st = Arc::new(DownloadState::default());
+        st.begin(&e).unwrap();
+        let run = {
+            let (st, e, d) = (st.clone(), e.clone(), dir.path().to_path_buf());
+            tokio::spawn(async move { st.run(&e, &d).await })
+        };
+        wait_for_partial(dir.path()).await;
+        if discard {
+            st.cancel();
+        } else {
+            st.pause();
+        }
+        tokio::time::timeout(std::time::Duration::from_secs(5), run)
+            .await
+            .expect("the download must stop")
+            .unwrap();
+        let p = st.progress();
+        assert!(!p.running);
+        assert_eq!(p.error, "");
+        assert_eq!(dir.path().join("m.gguf.partial").exists(), !discard);
+    }
+}
+
+#[tokio::test]
+async fn cancelling_a_paused_download_deletes_its_partial() {
+    use crate::manager::DownloadState;
+    let url = stall(1000).await;
+    let dir = tempfile::tempdir().unwrap();
+    let e = entry(&url, &payload(), None);
+    let st = Arc::new(DownloadState::default());
+    st.begin(&e).unwrap();
+    let run = {
+        let (st, e, d) = (st.clone(), e.clone(), dir.path().to_path_buf());
+        tokio::spawn(async move { st.run(&e, &d).await })
+    };
+    wait_for_partial(dir.path()).await;
+    st.pause();
+    run.await.unwrap();
+    assert!(dir.path().join("m.gguf.partial").exists());
+    st.cancel();
+    assert!(!dir.path().join("m.gguf.partial").exists());
+}

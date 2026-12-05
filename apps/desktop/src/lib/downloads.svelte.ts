@@ -111,11 +111,12 @@ export class ModelDownloadState {
   /** The backend resumes a partial file, so pausing is a cancel that remembers you meant to come back. */
   async pause() {
     this.intent = "pause";
-    await cancelModelDownload(this.invoke).catch(() => {});
+    await cancelModelDownload(this.invoke, false).catch(() => {});
   }
+  /** Cancel deletes the unfinished file, so it doesn't sit on disk. */
   async cancel() {
     this.intent = "cancel";
-    await cancelModelDownload(this.invoke).catch(() => {});
+    await cancelModelDownload(this.invoke, true).catch(() => {});
   }
 }
 

@@ -270,8 +270,10 @@ fn mask_emails(text: &str) -> String {
 }
 
 /// Phone numbers (10 or 11 digits written with `-`, `.`, spaces or brackets) and long digit runs
-/// such as card numbers (12 or more) become `[number]`. Money ("$120,000") is left alone.
+/// such as card numbers (12 or more, also written in groups as "4111 1111 1111 1111" or
+/// "1234-5678-9012") become `[number]`. Money ("$120,000") and dates are left alone.
 fn mask_numbers(text: &str) -> String {
+    let text = crate::ai::mask_grouped_numbers(text, |_| "[number]".into());
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::new();
     let mut i = 0;

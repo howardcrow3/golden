@@ -20,6 +20,7 @@ pub struct CategorySuggestion {
 /// A description safe to show a model: long digit runs (account and card numbers) are hidden and
 /// the length is capped.
 pub fn scrub(text: &str) -> String {
+    let text = mask_grouped_numbers(text, |_| "#".into());
     let mut out = String::new();
     let mut run = String::new();
     let flush = |run: &mut String, out: &mut String| {
@@ -46,9 +47,67 @@ pub fn scrub(text: &str) -> String {
     out.trim().chars().take(60).collect()
 }
 
+/// Card and account numbers written in groups ("4111 1111 1111 1111", "1234-5678-9012"): groups
+/// of three or more digits joined by single spaces or dashes, 12 or more digits in all. Each is
+/// replaced by `replace(digits)`. A group that is part of a date or an amount ("12/05/2026",
+/// "$1,234.56") never belongs to one, and a single unbroken run is left for the caller.
+pub(crate) fn mask_grouped_numbers(text: &str, replace: impl Fn(&str) -> String) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let run_end = |from: usize| {
+        let mut j = from;
+        while j < chars.len() && chars[j].is_ascii_digit() {
+            j += 1;
+        }
+        j
+    };
+    let digit_at = |j: usize| chars.get(j).is_some_and(char::is_ascii_digit);
+    // "12/05", "1,234", "3.50", "10:30": the run carries on as another kind of number.
+    let joins_another =
+        |end: usize| end < chars.len() && "/.,:".contains(chars[end]) && digit_at(end + 1);
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if !chars[i].is_ascii_digit() {
+            out.push(chars[i]);
+            i += 1;
+            continue;
+        }
+        let first_end = run_end(i);
+        let mut digits = String::new();
+        let mut groups = 0;
+        let mut end = i;
+        if i == 0 || !"/.,:$".contains(chars[i - 1]) {
+            let mut s = i;
+            loop {
+                let e = run_end(s);
+                if e - s < 3 || joins_another(e) {
+                    break;
+                }
+                digits.extend(&chars[s..e]);
+                groups += 1;
+                end = e;
+                if e < chars.len() && (chars[e] == ' ' || chars[e] == '-') && digit_at(e + 1) {
+                    s = e + 1;
+                } else {
+                    break;
+                }
+            }
+        }
+        if groups >= 2 && digits.len() >= 12 {
+            out.push_str(&replace(&digits));
+            i = end;
+        } else {
+            out.extend(&chars[i..first_end]);
+            i = first_end;
+        }
+    }
+    out
+}
+
 /// Digit runs of five or more become `…` plus their last four digits, so the model can read an
 /// account's last four without ever seeing the whole number.
 pub fn mask_account_numbers(text: &str) -> String {
+    let text = mask_grouped_numbers(text, |d| format!("…{}", &d[d.len() - 4..]));
     let mut out = String::new();
     let mut run = String::new();
     let flush = |run: &mut String, out: &mut String| {
@@ -282,5 +341,31 @@ mod tests {
         );
         assert_eq!(scrub("a\nb"), "a b");
         assert_eq!(scrub(&"x".repeat(200)).len(), 60);
+    }
+
+    #[test]
+    fn numbers_written_in_groups_are_masked_too() {
+        assert_eq!(
+            mask_account_numbers("Card 4111 1111 1111 1111 on file"),
+            "Card …1111 on file"
+        );
+        assert_eq!(mask_account_numbers("Acct 1234-5678-9012."), "Acct …9012.");
+        assert_eq!(scrub("CARD 4111-1111-1111-1111 SHELL"), "CARD # SHELL");
+        assert_eq!(scrub("ACCT 1234 5678 9012 PAYMENT"), "ACCT # PAYMENT");
+        // Amounts, dates and short groups are left as they are.
+        for plain in [
+            "Paid $1,234.56 on 12/05/2026",
+            "2026-12-05 to 2026-12-31",
+            "Call 555 123 4567",
+            "Card 4111 1111 1111 1111 12/05/2026",
+        ] {
+            let masked = mask_account_numbers(plain);
+            if plain.starts_with("Card") {
+                assert_eq!(masked, "Card …1111 12/05/2026");
+            } else {
+                assert_eq!(masked, plain);
+                assert_eq!(scrub(plain), plain);
+            }
+        }
     }
 }

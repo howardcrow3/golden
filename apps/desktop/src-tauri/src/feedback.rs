@@ -2,21 +2,26 @@
 //! The rules and signature live in `fin_license::feedback`; this owns the HTTP call.
 use fin_license::feedback::{body, key_from_hex, key_to_hex, new_key, sign, APP_ID, FEEDBACK_URL};
 
-/// This install's signing key: read from the OS keychain, or made and saved on first use. If the
-/// keychain refuses, the key lasts only until the app closes, which still works but means the
-/// service sees a new install next time.
-pub(crate) fn install_key() -> ed25519_dalek::SigningKey {
-    if let Ok(entry) = keyring::Entry::new("studio.turtlebox.golden", "feedback-install-key") {
-        if let Some(k) = entry.get_password().ok().and_then(|h| key_from_hex(&h)) {
-            return k;
-        }
-        let k = new_key();
-        if let Err(e) = entry.set_password(&key_to_hex(&k)) {
-            log::warn!("could not save the feedback key to the keychain: {e}");
-        }
-        return k;
+/// This install's signing key: read from the OS keychain, or made and saved when the keychain
+/// has none yet (or holds one that can't be read as a key). Any other keychain error (locked,
+/// access refused, unavailable) is returned instead: making a new key then would replace the
+/// saved one, and the services would see a new install.
+pub(crate) fn install_key() -> Result<ed25519_dalek::SigningKey, String> {
+    let entry = keyring::Entry::new("studio.turtlebox.golden", "feedback-install-key")
+        .map_err(|e| format!("Couldn't open the keychain: {e}"))?;
+    let existing = match entry.get_password() {
+        Ok(hex) => key_from_hex(&hex),
+        Err(keyring::Error::NoEntry) => None,
+        Err(e) => return Err(format!("Couldn't read this computer's key from the keychain: {e}")),
+    };
+    if let Some(k) = existing {
+        return Ok(k);
     }
-    new_key()
+    let k = new_key();
+    if let Err(e) = entry.set_password(&key_to_hex(&k)) {
+        log::warn!("could not save the feedback key to the keychain: {e}");
+    }
+    Ok(k)
 }
 
 #[derive(serde::Deserialize)]
@@ -44,7 +49,7 @@ pub async fn send_feedback(app: tauri::AppHandle, input: FeedbackInput) -> Resul
     let payload = body(input.rating, &input.message, input.category.as_deref(), input.email.as_deref(), input.anonymous, &version, platform)?;
     tauri::async_runtime::spawn_blocking(move || {
         let ts = chrono::Utc::now().timestamp();
-        let (install, sig) = sign(&install_key(), ts, &payload);
+        let (install, sig) = sign(&install_key()?, ts, &payload);
         let res = reqwest::blocking::Client::builder()
             .timeout(std::time::Duration::from_secs(20))
             .build()

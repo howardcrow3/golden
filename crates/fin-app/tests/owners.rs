@@ -243,3 +243,63 @@ fn owners_with_no_one_to_match_are_reported() {
     assert_eq!(r.unmatched_people, ["Ana", "Ben"]);
     assert_eq!(dst.accounts().unwrap()[0].owner, "joint");
 }
+
+#[test]
+fn removing_a_person_does_not_hand_their_things_to_the_next() {
+    let (app, ana, ben) = couple();
+    let mut h = app.household().unwrap();
+    let mut cat = h.people[0].clone();
+    cat.id = String::new();
+    cat.name = "Cat".into();
+    h.people.push(cat);
+    app.save_household(&h).unwrap();
+    let saved = app.household().unwrap();
+    let cat = saved.people[2].id.clone();
+    let acct = app.accounts().unwrap()[0].id;
+    app.set_account_owner(acct, &ben).unwrap();
+    let ids = |app: &App| -> Vec<String> {
+        app.household()
+            .unwrap()
+            .people
+            .into_iter()
+            .map(|p| p.id)
+            .collect()
+    };
+    // A screen that drops the ids, with Ben removed: nobody can tell who moved up, so
+    // nobody gets Ben's id (and with it his account).
+    let mut h = saved.clone();
+    h.people.remove(1);
+    for p in h.people.iter_mut() {
+        p.id = String::new();
+    }
+    app.save_household(&h).unwrap();
+    let now = ids(&app);
+    assert!(!now.contains(&ben), "Ben's id is not handed on: {now:?}");
+    assert_ne!(app.accounts().unwrap()[0].owner, now[1]);
+    // The Retirement screen sends each person's id, so the others keep theirs.
+    let mut h = saved.clone();
+    h.people.remove(1);
+    app.save_household(&h).unwrap();
+    assert_eq!(ids(&app), [ana, cat.clone()]);
+    assert_ne!(app.accounts().unwrap()[0].owner, cat);
+}
+
+#[test]
+fn owners_in_a_closed_month_cannot_change() {
+    let (app, ana, _ben) = couple();
+    app.close_month("2026-10").unwrap();
+    let id = txn_id(&app, "COSTCO");
+    let err = app.set_txn_owner(id, Some(&ana)).unwrap_err();
+    assert!(err.contains("closed"), "{err}");
+    let err = app
+        .set_split_owners(id, &[Some(ana.clone()), None])
+        .unwrap_err();
+    assert!(err.contains("closed"), "{err}");
+    // The account's October lines follow it, so its owner can't change either.
+    let acct = app.accounts().unwrap()[0].id;
+    let err = app.set_account_owner(acct, &ana).unwrap_err();
+    assert!(err.contains("closed"), "{err}");
+    app.reopen_month("2026-10").unwrap();
+    app.set_account_owner(acct, &ana).unwrap();
+    app.set_txn_owner(id, Some("joint")).unwrap();
+}

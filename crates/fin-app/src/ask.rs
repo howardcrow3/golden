@@ -317,7 +317,31 @@ impl App {
         let from = p.start.format("%Y-%m-%d").to_string();
         let to = p.end().format("%Y-%m-%d").to_string();
         // Every line in the period, so a year's biggest aren't cut off at the newest 500.
-        let mut rows = self.all_transactions(&from, &to).unwrap_or_default();
+        let rows = self.all_transactions(&from, &to).unwrap_or_default();
+        // A split with parts on different sides counts each part on its own side: show the
+        // parts, so the lines listed add up to the side's total.
+        let mut rows: Vec<TxnRow> = rows
+            .into_iter()
+            .flat_map(|t| {
+                let part_side = |p: &crate::transactions::SplitPart| {
+                    p.side.clone().unwrap_or_else(|| t.side.clone())
+                };
+                let mixed = t.splits.iter().any(|p| part_side(p) != t.side);
+                if !mixed {
+                    return vec![t];
+                }
+                t.splits
+                    .iter()
+                    .map(|p| TxnRow {
+                        amount_cents: p.cents,
+                        category: Some(p.category.clone()),
+                        side: part_side(p),
+                        splits: vec![],
+                        ..t.clone()
+                    })
+                    .collect()
+            })
+            .collect();
         // Only lines the totals count: not a purchase and its full refund, not money moved
         // between your own accounts, and not money back for part of a purchase.
         rows.retain(|t| {

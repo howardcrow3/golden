@@ -3,7 +3,8 @@ import { formatCents, parseDollars } from "./money";
 
 /** Editable text version of a household: money and years are strings while being typed. */
 export interface Form {
-  people: { name: string; birthDate: string; retireAge: number; ss: string }[];
+  /** `id` is the stable id the engine gave the person; empty for someone not saved yet. */
+  people: { id: string; name: string; birthDate: string; retireAge: number; ss: string }[];
   streams: { label: string; person: number; amount: string; start: string; end: string; contribution: string; selfEmployed: boolean; kind: string; match: string; hsa: string }[];
   filing: Household["filing"];
   state: string;
@@ -87,7 +88,7 @@ const dollars = (c: number) => formatCents(c, { whole: true }).replace("$", "");
 
 export function toForm(h: Household): Form {
   return {
-    people: h.people.map((p) => ({ name: p.name, birthDate: p.birthDate, retireAge: p.retireAge, ss: dollars(p.ssAnnualCents) })),
+    people: h.people.map((p) => ({ id: p.id ?? "", name: p.name, birthDate: p.birthDate, retireAge: p.retireAge, ss: dollars(p.ssAnnualCents) })),
     streams: h.streams.map((s) => ({
       label: s.label,
       person: s.person,
@@ -165,6 +166,7 @@ function year(text: string, label: string): number | null {
 /** Convert the edited form back to what the engine stores; throws a readable error naming the field. */
 export function fromForm(f: Form): Household {
   const people: PersonRow[] = f.people.map((p, i) => ({
+    ...(p.id ? { id: p.id } : {}),
     name: p.name.trim() || `Person ${i + 1}`,
     birthDate: p.birthDate.trim(),
     retireAge: Number(p.retireAge),
@@ -251,7 +253,7 @@ export function fromForm(f: Form): Household {
 }
 
 export function newPerson(): Form["people"][number] {
-  return { name: "", birthDate: "", retireAge: 65, ss: "0" };
+  return { id: "", name: "", birthDate: "", retireAge: 65, ss: "0" };
 }
 
 export function newStream(oneTime: boolean, thisYear: number): Form["streams"][number] {
