@@ -3149,7 +3149,7 @@
    "std_joint": 3220000,
    "joint_multiplier": 1.0,
    "approximate": false,
-   "notes": "Follows the federal standard deduction. Checked against the 2025 Form 2 instructions and Schedule I: Montana has no Social Security subtraction (only Tier I railroad benefits, which are not taxed), so the federally taxable amount stays in income. Earlier data assumed a $5,500 / $11,000 deduction. The federal standard deduction includes the additional amount at 65 ($2,050 single, $1,650 each married in 2026).",
+   "notes": "Follows the federal standard deduction. Checked against the 2025 Form 2 instructions and Schedule I: Montana has no Social Security subtraction (only Tier I railroad benefits, which are not taxed), so the federally taxable amount stays in income. Earlier data assumed a $5,500 / $11,000 deduction. The federal standard deduction includes the additional amount at 65 ($2,050 single, $1,650 each married in 2026). On top of it each taxpayer 65 or older subtracts $5,660 from federal taxable income ($11,320 married filing jointly when both are 65 or older; 2025 Form 2 line 6 and its instructions, page 7). That amount is adjusted each year for inflation; the 2026 figure was not found, so the 2025 one is used.",
    "joint_brackets": [
     [
      0,
@@ -3162,7 +3162,8 @@
    ],
    "taxes_social_security": true,
    "aged_extra_single": 205000,
-   "aged_extra_joint": 165000
+   "aged_extra_joint": 165000,
+   "aged_subtraction": 566000
   },
   "NC": {
    "name": "North Carolina",

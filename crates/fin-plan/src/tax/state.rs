@@ -209,6 +209,10 @@ pub struct StateRules {
     pub aged_extra_single: Money,
     #[serde(default)]
     pub aged_extra_joint: Money,
+    /// A state's own subtraction for each filer 65 or older, on top of `aged_extra_*`, the same
+    /// for every filing status (Montana's $5,660, Form 2 line 6).
+    #[serde(default)]
+    pub aged_subtraction: Money,
     /// A tax credit for each person 65 or older (California's senior exemption credit,
     /// Kentucky's personal tax credit).
     #[serde(default)]
@@ -1251,7 +1255,7 @@ impl StateTaxYear {
             _ => r.aged_extra_single,
         };
         let aged_n = ret.ages.iter().filter(|&&a| a >= 65).count() as i64;
-        fed_cut += Money::from_cents(aged_each.cents() * aged_n);
+        fed_cut += Money::from_cents((aged_each.cents() + r.aged_subtraction.cents()) * aged_n);
         let (tax, taxable) = self.tax_and_taxable(code, fs, income, fed_cut)?;
         let mut credit = match (&r.social_security, r.taxes_social_security) {
             (Some(rule), true) => rule.credit(fs, income, ss),
@@ -1569,9 +1573,29 @@ mod tests {
         // Montana's 2025 Form 2 has no Social Security subtraction (only Tier I railroad
         // benefits), so the federally taxable amount stays in.
         let mt = y
-            .income_tax("MT", FilingStatus::Single, m(100_000 - 2_050))
+            .income_tax("MT", FilingStatus::Single, m(100_000 - 2_050 - 5_660))
             .unwrap();
         assert_eq!(t("MT", FilingStatus::Single, 30_000, &[66]), mt);
+    }
+
+    #[test]
+    fn montana_subtracts_5660_for_each_filer_65_or_older() {
+        // 2025 Form 2 line 6 and instructions: $5,660 for taxpayers 65 and older, $11,320 when
+        // married filing jointly and both are; on top of the federal additional deduction.
+        let y = StateTaxYear::y2026();
+        let go = |fs, ages: &[i32]| {
+            y.income_tax_with_retirement("MT", fs, m(80_000), Money::ZERO, &ret(0, 0, ages))
+                .unwrap()
+        };
+        let plain = |fs, income: i64| y.income_tax("MT", fs, m(income)).unwrap();
+        let (single, joint) = (FilingStatus::Single, FilingStatus::MarriedJoint);
+        assert_eq!(go(single, &[66]), plain(single, 80_000 - 2_050 - 5_660));
+        assert_eq!(go(single, &[64]), plain(single, 80_000));
+        assert_eq!(
+            go(joint, &[66, 67]),
+            plain(joint, 80_000 - 2 * 1_650 - 11_320)
+        );
+        assert_eq!(go(joint, &[66, 60]), plain(joint, 80_000 - 1_650 - 5_660));
     }
 
     #[test]
