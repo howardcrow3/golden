@@ -32,13 +32,18 @@ fn pictures_in(pdf: &[u8]) -> Vec<Vec<u8>> {
                 [f] if f == "DCTDecode" && img.content.starts_with(&[0xFF, 0xD8]) => {
                     Some(img.content.to_vec())
                 }
-                [f] if f == "FlateDecode" => png_from_flate(
-                    img.content,
-                    img.width,
-                    img.height,
-                    img.bits_per_component.unwrap_or(8),
-                    parms.as_ref(),
-                ),
+                [f] if f == "FlateDecode" => {
+                    colour_space(&doc, img.origin_dict).and_then(|space| {
+                        png_from_flate(
+                            img.content,
+                            img.width,
+                            img.height,
+                            img.bits_per_component.unwrap_or(8),
+                            parms.as_ref(),
+                            &space,
+                        )
+                    })
+                }
                 [f] if f == "CCITTFaxDecode" => {
                     tiff_from_ccitt(img.content, img.width, img.height, parms.as_ref())
                 }
@@ -76,13 +81,121 @@ fn flag(d: Option<&Dictionary>, key: &[u8]) -> bool {
 /// Largest picture side accepted, so a damaged size can't ask for gigabytes.
 const MAX_SIDE: i64 = 20_000;
 
-/// Raw grey or RGB pixels squeezed with Flate, rewrapped as a PNG.
+/// How a picture's samples turn into colour.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Space {
+    /// One grey sample per pixel; `inverted` when /Decode [1 0] makes 0 white.
+    Grey {
+        inverted: bool,
+    },
+    Rgb,
+    /// One palette index per pixel; the palette as RGB triples.
+    Indexed(Vec<u8>),
+    /// Not said, or not one of the above: grey or RGB, going by the row length.
+    Unknown,
+}
+
+/// Follow a reference to the object it names.
+fn resolve<'a>(doc: &'a lopdf::Document, o: &'a Object) -> Option<&'a Object> {
+    match o {
+        Object::Reference(id) => doc.get_object(*id).ok(),
+        other => Some(other),
+    }
+}
+
+/// The picture's colour space, or `None` for one that can't be shown as a PNG.
+fn colour_space(doc: &lopdf::Document, dict: &Dictionary) -> Option<Space> {
+    let Some(cs) = dict.get(b"ColorSpace").ok().and_then(|o| resolve(doc, o)) else {
+        return Some(Space::Unknown);
+    };
+    let inverted = dict
+        .get(b"Decode")
+        .ok()
+        .and_then(|o| resolve(doc, o))
+        .and_then(|o| o.as_array().ok())
+        .and_then(|a| Some((a.first()?.as_float().ok()?, a.get(1)?.as_float().ok()?)))
+        .is_some_and(|(lo, hi)| lo > hi);
+    let (family, args): (&[u8], &[Object]) = match cs {
+        Object::Name(n) => (n, &[]),
+        Object::Array(a) => match a.split_first() {
+            Some((Object::Name(n), rest)) => (n, rest),
+            _ => return Some(Space::Unknown),
+        },
+        _ => return Some(Space::Unknown),
+    };
+    Some(match family {
+        b"DeviceGray" | b"CalGray" | b"G" => Space::Grey { inverted },
+        b"DeviceRGB" | b"CalRGB" | b"RGB" => Space::Rgb,
+        b"ICCBased" => {
+            let n = args
+                .first()
+                .and_then(|o| resolve(doc, o))
+                .and_then(|o| o.as_stream().ok())
+                .and_then(|st| st.dict.get(b"N").ok()?.as_i64().ok());
+            match n {
+                Some(1) => Space::Grey { inverted },
+                Some(3) => Space::Rgb,
+                _ => Space::Unknown,
+            }
+        }
+        b"Indexed" | b"I" => Space::Indexed(palette(doc, args)?),
+        _ => Space::Unknown,
+    })
+}
+
+/// An /Indexed colour space's palette as RGB triples: `[base hival lookup]`.
+fn palette(doc: &lopdf::Document, args: &[Object]) -> Option<Vec<u8>> {
+    let base = resolve(doc, args.first()?)?;
+    let base = match base {
+        Object::Array(a) => a.first()?.as_name().ok()?,
+        other => other.as_name().ok()?,
+    };
+    let comps = match base {
+        b"DeviceRGB" | b"CalRGB" | b"RGB" => 3,
+        b"DeviceGray" | b"CalGray" | b"G" => 1,
+        _ => return None,
+    };
+    let hival = resolve(doc, args.get(1)?)?.as_i64().ok()?;
+    if !(0..=255).contains(&hival) {
+        return None;
+    }
+    let need = (hival as usize + 1) * comps;
+    let lookup = match resolve(doc, args.get(2)?)? {
+        Object::String(bytes, _) => bytes.clone(),
+        Object::Stream(st) => match st.filters().unwrap_or_default().as_slice() {
+            [] => st.content.clone(),
+            [f] if f == b"FlateDecode" => inflate_at_most(&st.content, 256 * 3)?,
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let lookup = lookup.get(..need)?;
+    Some(if comps == 3 {
+        lookup.to_vec()
+    } else {
+        lookup.iter().flat_map(|g| [*g, *g, *g]).collect()
+    })
+}
+
+/// Inflate a zlib stream, giving up once it holds more than `limit` bytes (so a small stream
+/// can't unpack into gigabytes) or when it is damaged.
+fn inflate_at_most(data: &[u8], limit: usize) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    ZlibDecoder::new(data)
+        .take(limit as u64 + 1)
+        .read_to_end(&mut out)
+        .ok()?;
+    (out.len() <= limit).then_some(out)
+}
+
+/// Raw grey, RGB or palette pixels squeezed with Flate, rewrapped as a PNG.
 fn png_from_flate(
     data: &[u8],
     width: i64,
     height: i64,
     bits: i64,
     parms: Option<&Dictionary>,
+    space: &Space,
 ) -> Option<Vec<u8>> {
     if !(1..=MAX_SIDE).contains(&width) || !(1..=MAX_SIDE).contains(&height) {
         return None;
@@ -90,26 +203,40 @@ fn png_from_flate(
     if ![1, 2, 4, 8].contains(&bits) {
         return None;
     }
-    let mut raw = Vec::new();
-    ZlibDecoder::new(data).read_to_end(&mut raw).ok()?;
     // PNG predictors (10 and up) already store each row with its filter byte, as PNG does.
-    let predicted = int(parms, b"Predictor", 1) >= 10;
+    // The TIFF predictor (2) stores each sample as the difference from the one to its left,
+    // which for 8-bit samples is PNG's "sub" filter.
+    let (predicted, row_filter) = match int(parms, b"Predictor", 1) {
+        1 => (false, 0u8),
+        2 if bits == 8 => (false, 1),
+        p if p >= 10 => (true, 0),
+        _ => return None,
+    };
+    let known = match space {
+        Space::Grey { .. } | Space::Indexed(_) => Some(1),
+        Space::Rgb => Some(3),
+        Space::Unknown => None,
+    };
     let per_row_extra = usize::from(predicted);
     let rows = height as usize;
+    // The most a picture this size can hold; anything longer is damaged (or a bomb).
+    let widest = (width as usize * known.unwrap_or(3) * bits as usize).div_ceil(8);
+    let raw = inflate_at_most(data, rows * (widest + per_row_extra))?;
     if raw.is_empty() || raw.len() % rows != 0 {
         return None;
     }
-    let row_len = raw.len() / rows - per_row_extra;
+    let row_len = (raw.len() / rows).checked_sub(per_row_extra)?;
     // How many colour components a row's length implies: grey (1) or RGB (3).
     let colours = (1..=4)
         .find(|c| (width as usize * *c * bits as usize).div_ceil(8) == row_len)
-        .filter(|c| *c == 1 || (*c == 3 && bits == 8))?;
+        .filter(|c| known.map_or(*c == 1 || *c == 3, |k| k == *c))
+        .filter(|c| *c == 1 || bits == 8)?;
     let idat = if predicted {
         raw
     } else {
         let mut rows_with_filter = Vec::with_capacity(raw.len() + rows);
         for r in raw.chunks(row_len) {
-            rows_with_filter.push(0);
+            rows_with_filter.push(row_filter);
             rows_with_filter.extend_from_slice(r);
         }
         rows_with_filter
@@ -118,13 +245,38 @@ fn png_from_flate(
     z.write_all(&idat).ok()?;
     let idat = z.finish().ok()?;
 
-    let colour_type = if colours == 1 { 0 } else { 2 };
+    // Every index the samples can hold gets a palette entry, so none is out of range.
+    let entries = 1usize << bits;
+    let plte = match space {
+        Space::Indexed(p) => {
+            let mut p = p.clone();
+            p.resize(entries * 3, 0);
+            Some(p)
+        }
+        Space::Grey { inverted: true } => Some(
+            (0..entries)
+                .flat_map(|i| {
+                    let g = (255 - i * 255 / (entries - 1)) as u8;
+                    [g, g, g]
+                })
+                .collect(),
+        ),
+        _ => None,
+    };
+    let colour_type = match (&plte, colours) {
+        (Some(_), _) => 3,
+        (None, 1) => 0,
+        (None, _) => 2,
+    };
     let mut ihdr = Vec::with_capacity(13);
     ihdr.extend_from_slice(&(width as u32).to_be_bytes());
     ihdr.extend_from_slice(&(height as u32).to_be_bytes());
     ihdr.extend_from_slice(&[bits as u8, colour_type, 0, 0, 0]);
     let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
     chunk(&mut png, b"IHDR", &ihdr);
+    if let Some(p) = &plte {
+        chunk(&mut png, b"PLTE", p);
+    }
     chunk(&mut png, b"IDAT", &idat);
     chunk(&mut png, b"IEND", &[]);
     Some(png)
@@ -338,6 +490,98 @@ mod tests {
         let pics = page_pictures(&pdf_with(vec![dict], vec![zlib(&rows)]));
         let (_, _, _, _, raw) = unpng(&pics[0]);
         assert_eq!(raw, rows);
+    }
+
+    /// The palette (PLTE) of a PNG, if it has one.
+    fn plte(png: &[u8]) -> Option<Vec<u8>> {
+        let mut at = 8;
+        while at < png.len() {
+            let len = u32::from_be_bytes(png[at..at + 4].try_into().unwrap()) as usize;
+            if &png[at + 4..at + 8] == b"PLTE" {
+                return Some(png[at + 8..at + 8 + len].to_vec());
+            }
+            at += 12 + len;
+        }
+        None
+    }
+
+    #[test]
+    fn more_pixels_than_the_picture_holds_are_refused() {
+        // A 3x2 grey picture holds 6 bytes; 18 would be read as RGB, and a huge stream would be
+        // inflated in full before being looked at.
+        let pdf = pdf_with(
+            vec![
+                image("FlateDecode", "DeviceGray", 3, 2, 8),
+                image("FlateDecode", "DeviceGray", 3, 2, 8),
+            ],
+            vec![zlib(&[7; 18]), zlib(&vec![0; 5_000_000])],
+        );
+        assert!(page_pictures(&pdf).is_empty());
+    }
+
+    #[test]
+    fn inflating_stops_just_past_the_limit() {
+        let z = zlib(&vec![0; 1_000_000]);
+        assert_eq!(
+            inflate_at_most(&z, 1_000_000).map(|v| v.len()),
+            Some(1_000_000)
+        );
+        assert_eq!(inflate_at_most(&z, 999_999), None);
+        assert_eq!(inflate_at_most(&z[..10], 100), None, "a damaged stream");
+    }
+
+    #[test]
+    fn an_inverted_grey_scan_keeps_its_ink_dark() {
+        let mut dict = image("FlateDecode", "DeviceGray", 2, 1, 8);
+        dict.set("Decode", vec![1.into(), 0.into()]);
+        let pics = page_pictures(&pdf_with(vec![dict], vec![zlib(&[0, 255])]));
+        assert_eq!(pics.len(), 1);
+        let (_, _, bits, colour, raw) = unpng(&pics[0]);
+        assert_eq!((bits, colour, raw), (8, 3, vec![0, 0, 255]));
+        let p = plte(&pics[0]).unwrap();
+        assert_eq!(p.len(), 256 * 3);
+        assert_eq!((&p[..3], &p[765..]), (&[255, 255, 255][..], &[0, 0, 0][..]));
+    }
+
+    #[test]
+    fn indexed_colour_uses_its_palette() {
+        let mut dict = image("FlateDecode", "DeviceGray", 2, 1, 8);
+        let lookup = vec![0xFF, 0, 0, 0, 0xFF, 0];
+        dict.set(
+            "ColorSpace",
+            vec![
+                Object::Name(b"Indexed".to_vec()),
+                Object::Name(b"DeviceRGB".to_vec()),
+                1.into(),
+                Object::String(lookup.clone(), lopdf::StringFormat::Hexadecimal),
+            ],
+        );
+        let pics = page_pictures(&pdf_with(vec![dict], vec![zlib(&[1, 0])]));
+        assert_eq!(pics.len(), 1);
+        let (_, _, bits, colour, raw) = unpng(&pics[0]);
+        assert_eq!((bits, colour, raw), (8, 3, vec![0, 1, 0]));
+        // Padded with black to one entry per possible index.
+        let p = plte(&pics[0]).unwrap();
+        assert_eq!((&p[..6], p.len()), (lookup.as_slice(), 256 * 3));
+    }
+
+    #[test]
+    fn tiff_predicted_rows_are_undone_by_png_sub_filters() {
+        // Predictor 2 stores each byte as the difference from the one to its left: PNG's "sub"
+        // filter for 8-bit samples.
+        let rows = vec![10, 5, 1, 20, 1, 1];
+        let mut dict = image("FlateDecode", "DeviceGray", 3, 2, 8);
+        dict.set(
+            "DecodeParms",
+            dictionary! { "Predictor" => 2, "Columns" => 3 },
+        );
+        let pics = page_pictures(&pdf_with(vec![dict], vec![zlib(&rows)]));
+        let (_, _, _, _, raw) = unpng(&pics[0]);
+        assert_eq!(raw, vec![1, 10, 5, 1, 1, 20, 1, 1]);
+        // For fewer bits a sample isn't a byte, so PNG can't undo it.
+        let mut dict = image("FlateDecode", "DeviceGray", 8, 1, 1);
+        dict.set("DecodeParms", dictionary! { "Predictor" => 2 });
+        assert!(page_pictures(&pdf_with(vec![dict], vec![zlib(&[0x0F])])).is_empty());
     }
 
     #[test]
