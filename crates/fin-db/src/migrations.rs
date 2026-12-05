@@ -165,6 +165,11 @@ const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE txn ADD COLUMN side_by TEXT CHECK (side_by IN ('rule','refund'));
     "#,
+    // A statement line that has taken the place of a bank line: it never takes another, so a
+    // later bank line for the same amount a day or two away stays (it is another purchase).
+    r#"
+    ALTER TABLE txn ADD COLUMN absorbed_bank INTEGER NOT NULL DEFAULT 0;
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> crate::Result<()> {
