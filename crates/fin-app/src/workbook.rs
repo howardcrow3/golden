@@ -232,13 +232,17 @@ impl App {
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
+        // Add ".xlsx" rather than replace what follows the last dot: "Taxes 2026.v2" must not
+        // become (and overwrite) "Taxes 2026.xlsx".
         let path = if path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"))
         {
             path.to_path_buf()
         } else {
-            path.with_extension("xlsx")
+            let mut name = path.as_os_str().to_os_string();
+            name.push(".xlsx");
+            PathBuf::from(name)
         };
         std::fs::write(&path, bytes).map_err(|e| format!("Couldn't save the workbook: {e}"))?;
         Ok(path)

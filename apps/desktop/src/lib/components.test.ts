@@ -707,6 +707,21 @@ describe("Transactions", () => {
     expect((log.find(([c]) => c === "restore_backup")![1] as { bytes: number[] }).bytes.length).toBeGreaterThan(10);
     await vi.waitFor(() => expect(log.filter(([c]) => c === "transactions").length).toBeGreaterThan(before));
   });
+  it("says how many documents came back and who couldn't be matched", async () => {
+    const base = fake([]);
+    const invoke = async (cmd: string, args?: Record<string, unknown>) =>
+      cmd === "restore_backup"
+        ? { accounts: 1, added: 0, skippedDuplicates: 3, skippedClosed: 0, settingsRestored: [], documentsRestored: 2, unmatchedPeople: ["Ana", "Ben"] }
+        : base(cmd, args);
+    render(Transactions, { invoke, today: new Date("2026-11-16T00:00:00Z") });
+    await screen.findByText("ACME PAYROLL");
+    const file = new File(['{"app":"Golden","backupVersion":1}'], "golden-backup.json", { type: "application/json" });
+    await fireEvent.change(screen.getByLabelText("Backup file"), { target: { files: [file] } });
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "Restored 0 transactions (3 were already here). 2 documents added to the vault. " +
+        "No one in this household matches Ana and Ben from the backup, so what they owned was restored as joint.",
+    );
+  });
   it("shows the app's reason when a backup is refused", async () => {
     const base = fake([]);
     const invoke = async (cmd: string, args?: Record<string, unknown>) => {

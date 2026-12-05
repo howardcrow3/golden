@@ -127,10 +127,28 @@ fn esc(s: &str) -> String {
             // XML 1.0 has no place for most control characters.
             '\t' | '\n' | '\r' => out.push(ch),
             c if (c as u32) < 0x20 => {}
+            // Nor for these two non-characters.
+            '\u{FFFE}' | '\u{FFFF}' => {}
             c => out.push(c),
         }
     }
     out
+}
+
+/// The most text one cell holds, counted as Excel counts (UTF-16 units).
+const CELL_MAX: usize = 32_767;
+
+/// A cell's text, escaped, cut to what a cell holds (Excel refuses a file with more).
+fn esc_cell(s: &str) -> String {
+    let mut units = 0;
+    let end = s
+        .char_indices()
+        .find(|(_, c)| {
+            units += c.len_utf16();
+            units > CELL_MAX
+        })
+        .map_or(s.len(), |(i, _)| i);
+    esc(&s[..end])
 }
 
 /// "A", "B", ..., "Z", "AA", ...
@@ -292,14 +310,14 @@ fn sheet_xml(sheet: &Sheet) -> String {
             let text = |t: &str, s: u32| {
                 format!(
                     "<c r=\"{at}\" s=\"{s}\" t=\"inlineStr\"><is><t xml:space=\"preserve\">{}</t></is></c>",
-                    esc(t)
+                    esc_cell(t)
                 )
             };
             let s = match cell {
                 Cell::Text(t) if header => text(t, S_HEADER),
                 Cell::Text(t) => format!(
                     "<c r=\"{at}\" t=\"inlineStr\"><is><t xml:space=\"preserve\">{}</t></is></c>",
-                    esc(t)
+                    esc_cell(t)
                 ),
                 Cell::Bold(t) => text(t, if header { S_HEADER } else { S_BOLD }),
                 Cell::Title(t) => text(t, S_TITLE),
@@ -547,6 +565,29 @@ mod tests {
         assert!(x.contains("<c r=\"B1\"><v>-12.5</v></c>"));
         assert!(!x.contains("C1"));
         assert!(!x.contains("<f>"));
+    }
+
+    #[test]
+    fn characters_xml_forbids_are_dropped() {
+        assert_eq!(esc("a\u{FFFE}b\u{FFFF}c\u{FFFD}"), "abc\u{FFFD}");
+    }
+
+    #[test]
+    fn long_text_is_cut_to_what_a_cell_holds() {
+        let x = sheet_xml(&Sheet::new(
+            "T",
+            vec![vec![
+                Cell::Text("a".repeat(40_000)),
+                Cell::Bold(format!("{}\u{1F600}", "b".repeat(32_766))),
+            ]],
+        ));
+        assert!(
+            x.contains(&format!(">{}</t>", "a".repeat(32_767))),
+            "cut to 32,767"
+        );
+        assert!(!x.contains(&"a".repeat(32_768)));
+        // An emoji counts twice in Excel's limit, so it doesn't fit after 32,766 letters.
+        assert!(x.contains(&format!(">{}</t>", "b".repeat(32_766))));
     }
 
     #[test]
