@@ -3,12 +3,8 @@
 //! Requests are signed with the same per-install key "Send feedback" uses.
 use std::sync::{Arc, Mutex};
 
-use fin_ai::cloud::{
-    CloudClient, CloudError, CloudRunError, HttpRequest, HttpResponse, Signer, Transport, BASE_URL,
-};
-use fin_app::turtleai::{
-    AiNotice, AiSettings, AiSettingsInput, CloudBackend, CloudFailure, CloudReply,
-};
+use fin_ai::cloud::{CloudClient, CloudError, CloudRunError, HttpRequest, HttpResponse, Signer, Transport, BASE_URL};
+use fin_app::turtleai::{AiNotice, AiSettings, AiSettingsInput, CloudBackend, CloudFailure, CloudReply};
 use fin_app::App as Core;
 use tauri::Manager;
 
@@ -110,22 +106,14 @@ fn failure(r: CloudRunError) -> CloudFailure {
 }
 
 impl CloudBackend for TurtleCloud {
-    fn complete_task(
-        &self,
-        licence: &str,
-        task: &str,
-        prompt: &str,
-    ) -> Result<CloudReply, CloudFailure> {
+    fn complete_task(&self, licence: &str, task: &str, prompt: &str) -> Result<CloudReply, CloudFailure> {
         let spec = fin_ai::task::by_id(task).ok_or_else(|| CloudFailure {
             code: "REFUSED".into(),
             message: format!("unknown model task {task}"),
             resets_at: None,
             credits_spent: 0,
         })?;
-        let a = self
-            .client
-            .run_task(licence, spec, prompt, "standard")
-            .map_err(failure)?;
+        let a = self.client.run_task(licence, spec, prompt, "standard").map_err(failure)?;
         Ok(CloudReply {
             text: a.output.raw,
             credits_spent: a.credits_spent,
@@ -181,10 +169,7 @@ pub async fn ai_cloud_status(app: tauri::AppHandle) -> Result<CloudStatus, Strin
             (core.ai_licence(), core.ai_notice())
         };
         let cloud = app.state::<Arc<TurtleCloud>>().inner().clone();
-        let mode = cloud
-            .client
-            .health()
-            .unwrap_or_else(|_| "unreachable".into());
+        let mode = cloud.client.health().unwrap_or_else(|_| "unreachable".into());
         let mut status = CloudStatus {
             mode,
             has_licence: licence.is_some(),

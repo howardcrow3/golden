@@ -2,10 +2,10 @@
 use fin_app::budget::BudgetRow;
 use fin_app::chat::{Change, WhatIfReply};
 use fin_app::household::{AssumptionRow, Household};
-use fin_app::keystore::{open_private, KeyStore};
 use fin_app::licensing::LicenseStatus;
 use fin_app::transactions::{Recategorized, TxnRow};
 use fin_app::{AccountRow, App as Core, CategoryRow, ImportReport, PeriodRow};
+use fin_app::keystore::{open_private, KeyStore};
 use std::sync::Mutex;
 use tauri::{Manager, State};
 
@@ -47,12 +47,7 @@ fn lock<'a>(s: &'a Shared<'_>) -> Result<std::sync::MutexGuard<'a, Core>, String
 }
 
 #[tauri::command]
-async fn import_statement(
-    app: tauri::AppHandle,
-    bytes: Vec<u8>,
-    account: String,
-    kind: String,
-) -> Result<ImportReport, String> {
+async fn import_statement(app: tauri::AppHandle, bytes: Vec<u8>, account: String, kind: String) -> Result<ImportReport, String> {
     // Naming the statement may ask a model, so this runs off the main thread.
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Mutex<Core>>();
@@ -64,13 +59,7 @@ async fn import_statement(
 }
 
 #[tauri::command]
-async fn import_file(
-    app: tauri::AppHandle,
-    name: String,
-    bytes: Vec<u8>,
-    account: String,
-    kind: String,
-) -> Result<ImportReport, String> {
+async fn import_file(app: tauri::AppHandle, name: String, bytes: Vec<u8>, account: String, kind: String) -> Result<ImportReport, String> {
     // Naming the statement may ask a model, so this runs off the main thread.
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Mutex<Core>>();
@@ -83,12 +72,7 @@ async fn import_file(
 
 /// Import every new statement in a folder (OFX/QFX name their own account; CSV uses `account`).
 #[tauri::command]
-async fn import_folder(
-    app: tauri::AppHandle,
-    path: String,
-    account: String,
-    kind: String,
-) -> Result<fin_app::folder::FolderReport, String> {
+async fn import_folder(app: tauri::AppHandle, path: String, account: String, kind: String) -> Result<fin_app::folder::FolderReport, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Mutex<Core>>();
         let mut core = lock(&state)?;
@@ -105,12 +89,7 @@ fn watched_folder(state: Shared) -> Result<Option<fin_app::watch::Watch>, String
 
 /// Start watching a folder; it is scanned once straight away.
 #[tauri::command]
-fn watch_folder(
-    state: Shared,
-    path: String,
-    account: String,
-    kind: String,
-) -> Result<fin_app::watch::Watch, String> {
+fn watch_folder(state: Shared, path: String, account: String, kind: String) -> Result<fin_app::watch::Watch, String> {
     let mut core = lock(&state)?;
     let w = core.watch_folder(&path, &account, &kind)?;
     core.scan_watched();
@@ -130,18 +109,11 @@ fn set_library_folder(state: Shared, path: String) -> Result<String, String> {
 
 #[tauri::command]
 fn library_folder(state: Shared) -> Result<Option<String>, String> {
-    Ok(lock(&state)?
-        .library_root()
-        .map(|p| p.to_string_lossy().to_string()))
+    Ok(lock(&state)?.library_root().map(|p| p.to_string_lossy().to_string()))
 }
 
 #[tauri::command]
-fn transactions(
-    state: Shared,
-    from: String,
-    to: String,
-    only_uncategorized: bool,
-) -> Result<Vec<TxnRow>, String> {
+fn transactions(state: Shared, from: String, to: String, only_uncategorized: bool) -> Result<Vec<TxnRow>, String> {
     lock(&state)?.transactions(&from, &to, only_uncategorized)
 }
 
@@ -156,12 +128,7 @@ fn category_choices(state: Shared) -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
-fn set_category(
-    state: Shared,
-    id: i64,
-    category: String,
-    remember: bool,
-) -> Result<Recategorized, String> {
+fn set_category(state: Shared, id: i64, category: String, remember: bool) -> Result<Recategorized, String> {
     lock(&state)?.set_category(id, &category, remember)
 }
 
@@ -189,11 +156,7 @@ fn export_transactions(
     to: String,
     side: Option<String>,
 ) -> Result<String, String> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("Exports");
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("Exports");
     let path = lock(&state)?.export_side_transactions(&dir, &from, &to, side.as_deref())?;
     Ok(path.to_string_lossy().to_string())
 }
@@ -207,11 +170,7 @@ fn export_transactions_xlsx(
     to: String,
     side: Option<String>,
 ) -> Result<String, String> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("Exports");
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("Exports");
     let path = lock(&state)?.export_side_transactions_xlsx(&dir, &from, &to, side.as_deref())?;
     Ok(path.to_string_lossy().to_string())
 }
@@ -242,10 +201,9 @@ async fn export_household_workbook(
     };
     let path = picked.into_path().map_err(|e| e.to_string())?;
     let prep = lock(&state)?.prepare_workbook(&from, &to)?;
-    let saved =
-        tauri::async_runtime::spawn_blocking(move || fin_app::App::save_workbook(prep, &path))
-            .await
-            .map_err(|e| e.to_string())??;
+    let saved = tauri::async_runtime::spawn_blocking(move || fin_app::App::save_workbook(prep, &path))
+        .await
+        .map_err(|e| e.to_string())??;
     Ok(Some(saved.to_string_lossy().to_string()))
 }
 
@@ -254,11 +212,7 @@ async fn export_household_workbook(
 async fn export_backup(app: tauri::AppHandle) -> Result<String, String> {
     // A backup carries every vault file, so this runs off the main thread.
     tauri::async_runtime::spawn_blocking(move || {
-        let dir = app
-            .path()
-            .app_data_dir()
-            .map_err(|e| e.to_string())?
-            .join("Exports");
+        let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("Exports");
         let state = app.state::<Mutex<Core>>();
         let path = lock(&state)?.export_backup(&dir)?;
         Ok(path.to_string_lossy().to_string())
@@ -269,30 +223,17 @@ async fn export_backup(app: tauri::AppHandle) -> Result<String, String> {
 
 /// Save a report, table or data file the screen built into the Exports folder.
 #[tauri::command]
-fn save_report(
-    app: tauri::AppHandle,
-    stem: String,
-    kind: String,
-    content: String,
-) -> Result<String, String> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("Exports");
+fn save_report(app: tauri::AppHandle, stem: String, kind: String, content: String) -> Result<String, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("Exports");
     let path = fin_app::report::save_report(&dir, &stem, &kind, &content)?;
     Ok(path.to_string_lossy().to_string())
 }
 
 /// Merge a Golden backup file (as bytes) into this database.
 #[tauri::command]
-async fn restore_backup(
-    app: tauri::AppHandle,
-    bytes: Vec<u8>,
-) -> Result<fin_app::backup::RestoreReport, String> {
+async fn restore_backup(app: tauri::AppHandle, bytes: Vec<u8>) -> Result<fin_app::backup::RestoreReport, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let text =
-            String::from_utf8(bytes).map_err(|_| "That file isn't a Golden backup.".to_string())?;
+        let text = String::from_utf8(bytes).map_err(|_| "That file isn't a Golden backup.".to_string())?;
         let state = app.state::<Mutex<Core>>();
         let mut core = lock(&state)?;
         core.restore_backup(&text)
@@ -333,10 +274,7 @@ fn open_in_browser(url: &str) -> Result<(), String> {
     let mut cmd = Command::new("explorer");
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let mut cmd = Command::new("xdg-open");
-    cmd.arg(url)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("Couldn't open your browser: {e}"))
+    cmd.arg(url).spawn().map(|_| ()).map_err(|e| format!("Couldn't open your browser: {e}"))
 }
 
 #[tauri::command]
@@ -443,7 +381,10 @@ async fn run_plan(state: Shared<'_>, runs: usize) -> Result<QuickPlanResult, Str
 
 /// The most the saved household can spend a year while the plan works in `target` of the trials.
 #[tauri::command]
-async fn safe_spend(state: Shared<'_>, target: f64) -> Result<quickplan::SafeSpendResult, String> {
+async fn safe_spend(
+    state: Shared<'_>,
+    target: f64,
+) -> Result<quickplan::SafeSpendResult, String> {
     let (plan, picks) = lock(&state)?.plan(today())?;
     tauri::async_runtime::spawn_blocking(move || quickplan::safe_spend(&plan, &picks, target))
         .await
@@ -473,10 +414,7 @@ async fn ss_explore(state: Shared<'_>) -> Result<quickplan::SsExplore, String> {
 
 /// Replay the saved household's plan through every start year in US market history.
 #[tauri::command]
-async fn backtest(
-    state: Shared<'_>,
-    stock_share: f64,
-) -> Result<quickplan::BacktestResult, String> {
+async fn backtest(state: Shared<'_>, stock_share: f64) -> Result<quickplan::BacktestResult, String> {
     let (plan, picks) = lock(&state)?.plan(today())?;
     tauri::async_runtime::spawn_blocking(move || quickplan::backtest(&plan, &picks, stock_share))
         .await
@@ -485,10 +423,7 @@ async fn backtest(
 
 /// The same replay for several stock/bond mixes, for a side-by-side table.
 #[tauri::command]
-async fn backtest_compare(
-    state: Shared<'_>,
-    shares: Vec<f64>,
-) -> Result<Vec<quickplan::MixRow>, String> {
+async fn backtest_compare(state: Shared<'_>, shares: Vec<f64>) -> Result<Vec<quickplan::MixRow>, String> {
     let (plan, picks) = lock(&state)?.plan(today())?;
     tauri::async_runtime::spawn_blocking(move || quickplan::compare_mixes(&plan, &picks, &shares))
         .await
@@ -562,13 +497,7 @@ fn espp_purchase(
     discount: f64,
     lookback: bool,
 ) -> Result<fin_plan::equity::EsppResult, String> {
-    fin_plan::equity::espp_purchase_cents(
-        contributions_cents,
-        offering_cents,
-        purchase_cents,
-        discount,
-        lookback,
-    )
+    fin_plan::equity::espp_purchase_cents(contributions_cents, offering_cents, purchase_cents, discount, lookback)
 }
 
 #[tauri::command]
@@ -577,18 +506,12 @@ fn holdings(state: Shared) -> Result<Vec<fin_plan::investments::Holding>, String
 }
 
 #[tauri::command]
-fn parse_holdings(
-    state: Shared,
-    text: String,
-) -> Result<Vec<fin_plan::investments::Holding>, String> {
+fn parse_holdings(state: Shared, text: String) -> Result<Vec<fin_plan::investments::Holding>, String> {
     lock(&state)?.parse_holdings(&text)
 }
 
 #[tauri::command]
-fn save_holdings(
-    state: Shared,
-    holdings: Vec<fin_plan::investments::Holding>,
-) -> Result<(), String> {
+fn save_holdings(state: Shared, holdings: Vec<fin_plan::investments::Holding>) -> Result<(), String> {
     lock(&state)?.save_holdings(&holdings)
 }
 
@@ -614,11 +537,7 @@ fn import_plan_file(state: Shared, text: String) -> Result<fin_app::planfile::Im
 
 /// Put a file in the encrypted document vault.
 #[tauri::command]
-async fn vault_add(
-    app: tauri::AppHandle,
-    name: String,
-    bytes: Vec<u8>,
-) -> Result<fin_app::vault::DocumentRow, String> {
+async fn vault_add(app: tauri::AppHandle, name: String, bytes: Vec<u8>) -> Result<fin_app::vault::DocumentRow, String> {
     // Reading a PDF or a scan (text recognition) can take a while, so this runs off the main thread.
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Mutex<Core>>();
@@ -671,22 +590,12 @@ fn vault_delete(state: Shared, id: i64) -> Result<(), String> {
 #[tauri::command]
 fn vault_export(app: tauri::AppHandle, state: Shared, id: i64) -> Result<String, String> {
     let (name, bytes) = lock(&state)?.vault_get(id)?;
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("Exports");
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("Exports");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     // Keep only the file name part, so a stored name can't point outside the folder.
     let safe: String = name
         .chars()
-        .map(|c| {
-            if c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') {
-                c
-            } else {
-                '_'
-            }
-        })
+        .map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') { c } else { '_' })
         .collect();
     let path = dir.join(format!("vault-{id}-{}", safe.trim_start_matches('.')));
     std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
@@ -708,13 +617,7 @@ fn daf_bunching(
     giving_cents: i64,
     years: i32,
 ) -> Result<fin_plan::daf::Bunching, String> {
-    fin_plan::daf::bunching_cents(
-        filing,
-        income_cents,
-        other_itemized_cents,
-        giving_cents,
-        years,
-    )
+    fin_plan::daf::bunching_cents(filing, income_cents, other_itemized_cents, giving_cents, years)
 }
 
 /// Interpret a what-if sentence and run the plan with and without it. Nothing is saved.
@@ -748,20 +651,12 @@ fn list_scenarios(state: Shared) -> Result<Vec<fin_app::scenarios::SavedScenario
 }
 
 #[tauri::command]
-fn save_scenario(
-    state: Shared,
-    name: String,
-    changes: Vec<Change>,
-) -> Result<fin_app::scenarios::SavedScenario, String> {
+fn save_scenario(state: Shared, name: String, changes: Vec<Change>) -> Result<fin_app::scenarios::SavedScenario, String> {
     lock(&state)?.save_scenario(&name, &changes, today())
 }
 
 #[tauri::command]
-fn rename_scenario(
-    state: Shared,
-    id: u32,
-    name: String,
-) -> Result<fin_app::scenarios::SavedScenario, String> {
+fn rename_scenario(state: Shared, id: u32, name: String) -> Result<fin_app::scenarios::SavedScenario, String> {
     lock(&state)?.rename_scenario(id, &name)
 }
 
@@ -771,11 +666,7 @@ fn duplicate_scenario(state: Shared, id: u32) -> Result<fin_app::scenarios::Save
 }
 
 #[tauri::command]
-fn move_scenario(
-    state: Shared,
-    id: u32,
-    by: i32,
-) -> Result<Vec<fin_app::scenarios::SavedScenario>, String> {
+fn move_scenario(state: Shared, id: u32, by: i32) -> Result<Vec<fin_app::scenarios::SavedScenario>, String> {
     lock(&state)?.move_scenario(id, by)
 }
 
@@ -786,11 +677,7 @@ fn delete_scenario(state: Shared, id: u32) -> Result<(), String> {
 
 /// Run the current plan and up to three saved scenarios side by side.
 #[tauri::command]
-async fn compare_scenarios(
-    app: tauri::AppHandle,
-    ids: Vec<u32>,
-    runs: usize,
-) -> Result<fin_app::scenarios::CompareReply, String> {
+async fn compare_scenarios(app: tauri::AppHandle, ids: Vec<u32>, runs: usize) -> Result<fin_app::scenarios::CompareReply, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Mutex<Core>>();
         let prep = lock(&state)?.prepare_compare(&ids, today())?;
@@ -861,12 +748,7 @@ fn set_account_side(state: Shared, account_id: i64, side: String) -> Result<(), 
 }
 
 #[tauri::command]
-fn set_txn_side(
-    state: Shared,
-    id: i64,
-    side: String,
-    remember: Option<bool>,
-) -> Result<usize, String> {
+fn set_txn_side(state: Shared, id: i64, side: String, remember: Option<bool>) -> Result<usize, String> {
     lock(&state)?.move_txn_side(id, &side, remember.unwrap_or(false))
 }
 
@@ -906,11 +788,7 @@ fn schedule_c_lines() -> Vec<fin_app::schedule_c::LineChoice> {
 }
 
 #[tauri::command]
-fn set_schedule_c_line(
-    state: Shared,
-    category: String,
-    line: Option<String>,
-) -> Result<(), String> {
+fn set_schedule_c_line(state: Shared, category: String, line: Option<String>) -> Result<(), String> {
     lock(&state)?.set_schedule_c_line(&category, line.as_deref())
 }
 
@@ -920,10 +798,7 @@ fn quarterly_estimate(state: Shared) -> Result<fin_app::schedule_c::QuarterlyEst
 }
 
 #[tauri::command]
-fn estimated_payments(
-    state: Shared,
-    year: i32,
-) -> Result<Vec<fin_app::est_payments::EstPayment>, String> {
+fn estimated_payments(state: Shared, year: i32) -> Result<Vec<fin_app::est_payments::EstPayment>, String> {
     Ok(lock(&state)?.estimated_payments(year))
 }
 
@@ -945,10 +820,7 @@ fn remove_estimated_payment(state: Shared, id: i64) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn found_estimated_payments(
-    state: Shared,
-    year: i32,
-) -> Result<Vec<fin_app::est_payments::FoundPayment>, String> {
+fn found_estimated_payments(state: Shared, year: i32) -> Result<Vec<fin_app::est_payments::FoundPayment>, String> {
     lock(&state)?.found_estimated_payments(year)
 }
 
@@ -958,10 +830,7 @@ fn prior_year_tax(state: Shared) -> Result<Option<fin_app::schedule_c::PriorYear
 }
 
 #[tauri::command]
-fn set_prior_year_tax(
-    state: Shared,
-    prior: Option<fin_app::schedule_c::PriorYearTax>,
-) -> Result<(), String> {
+fn set_prior_year_tax(state: Shared, prior: Option<fin_app::schedule_c::PriorYearTax>) -> Result<(), String> {
     lock(&state)?.set_prior_year_tax(prior)
 }
 
@@ -981,25 +850,13 @@ fn use_books_business(state: Shared) -> Result<i64, String> {
 }
 
 #[tauri::command]
-fn budget_status(
-    state: Shared,
-    day: String,
-    grain: String,
-    side: Option<String>,
-) -> Result<Vec<BudgetRow>, String> {
+fn budget_status(state: Shared, day: String, grain: String, side: Option<String>) -> Result<Vec<BudgetRow>, String> {
     lock(&state)?.side_budget_status(&day, &grain, side.as_deref())
 }
 
 #[tauri::command]
-fn set_budget_rollover(
-    state: Shared,
-    category: String,
-    on: bool,
-    side: Option<String>,
-) -> Result<(), String> {
-    lock(&state)?
-        .set_side_rollover(&category, on, side.as_deref())
-        .map(|_| ())
+fn set_budget_rollover(state: Shared, category: String, on: bool, side: Option<String>) -> Result<(), String> {
+    lock(&state)?.set_side_rollover(&category, on, side.as_deref()).map(|_| ())
 }
 
 #[tauri::command]
@@ -1023,23 +880,13 @@ fn watch_lists(state: Shared) -> Result<Vec<fin_app::watchlists::WatchList>, Str
 }
 
 #[tauri::command]
-fn save_watch_lists(
-    state: Shared,
-    lists: Vec<fin_app::watchlists::WatchList>,
-) -> Result<Vec<fin_app::watchlists::WatchList>, String> {
+fn save_watch_lists(state: Shared, lists: Vec<fin_app::watchlists::WatchList>) -> Result<Vec<fin_app::watchlists::WatchList>, String> {
     lock(&state)?.save_watch_lists(lists)
 }
 
 #[tauri::command]
-fn set_budget(
-    state: Shared,
-    category: String,
-    monthly_cents: i64,
-    side: Option<String>,
-) -> Result<(), String> {
-    lock(&state)?
-        .set_side_budget(&category, monthly_cents, side.as_deref())
-        .map(|_| ())
+fn set_budget(state: Shared, category: String, monthly_cents: i64, side: Option<String>) -> Result<(), String> {
+    lock(&state)?.set_side_budget(&category, monthly_cents, side.as_deref()).map(|_| ())
 }
 
 #[tauri::command]
@@ -1054,7 +901,10 @@ fn read_paystub(state: Shared, text: String) -> Result<fin_app::paystub::Paystub
 
 /// Read a Social Security Statement's text. Changes nothing.
 #[tauri::command]
-fn read_ssa_statement(state: Shared, text: String) -> Result<fin_app::ssa::SsaSummary, String> {
+fn read_ssa_statement(
+    state: Shared,
+    text: String,
+) -> Result<fin_app::ssa::SsaSummary, String> {
     lock(&state)?.read_ssa_statement(&text)
 }
 
@@ -1161,7 +1011,12 @@ fn debt_plan(state: Shared, extra_cents: i64) -> Result<fin_app::debts::DebtPlan
 }
 
 #[tauri::command]
-fn set_debt_terms(state: Shared, name: String, apr_bp: i64, min_cents: i64) -> Result<(), String> {
+fn set_debt_terms(
+    state: Shared,
+    name: String,
+    apr_bp: i64,
+    min_cents: i64,
+) -> Result<(), String> {
     lock(&state)?.set_debt_terms(&name, apr_bp, min_cents)
 }
 
@@ -1191,20 +1046,12 @@ fn model_settings(state: Shared) -> Result<fin_app::localmodel::ModelSettings, S
 }
 
 #[tauri::command]
-fn set_model(
-    state: Shared,
-    endpoint: String,
-    name: String,
-) -> Result<fin_app::localmodel::ModelSettings, String> {
+fn set_model(state: Shared, endpoint: String, name: String) -> Result<fin_app::localmodel::ModelSettings, String> {
     lock(&state)?.set_model(&endpoint, &name)
 }
 
 fn models_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
-    Ok(app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("models"))
+    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("models"))
 }
 
 /// Adapts the built-in model to the what-if chat.
@@ -1228,31 +1075,18 @@ impl fin_app::model::Completer for EngineCompleter {
 fn attach_model(app: &tauri::AppHandle) {
     let completer = models_dir(app).ok().and_then(|dir| {
         let catalog = fin_ai::Catalog::builtin();
-        let id = fin_ai::manager::status(&catalog, fin_ai::hardware::total_ram_gb(), &dir)
-            .ok()?
-            .id;
+        let id = fin_ai::manager::status(&catalog, fin_ai::hardware::total_ram_gb(), &dir).ok()?.id;
         let path = fin_ai::manager::installed_path(&catalog, &id, &dir)?;
-        let engine = fin_ai::Engine::new(
-            fin_ai::llama::LlamaCppBackend::new(path),
-            fin_ai::engine::IDLE_UNLOAD,
-        );
-        Some(std::sync::Arc::new(EngineCompleter(engine))
-            as std::sync::Arc<dyn fin_app::model::Completer + Sync>)
+        let engine = fin_ai::Engine::new(fin_ai::llama::LlamaCppBackend::new(path), fin_ai::engine::IDLE_UNLOAD);
+        Some(std::sync::Arc::new(EngineCompleter(engine)) as std::sync::Arc<dyn fin_app::model::Completer + Sync>)
     });
     let state = app.state::<Mutex<Core>>();
-    state
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .set_embedded_model(completer);
+    state.lock().unwrap_or_else(|e| e.into_inner()).set_embedded_model(completer);
 }
 
 #[tauri::command]
 fn model_status(app: tauri::AppHandle) -> Result<fin_ai::manager::ModelStatus, String> {
-    fin_ai::manager::status(
-        &fin_ai::Catalog::builtin(),
-        fin_ai::hardware::total_ram_gb(),
-        &models_dir(&app)?,
-    )
+    fin_ai::manager::status(&fin_ai::Catalog::builtin(), fin_ai::hardware::total_ram_gb(), &models_dir(&app)?)
 }
 
 #[tauri::command]
@@ -1261,10 +1095,7 @@ fn start_model_download(
     state: State<'_, std::sync::Arc<fin_ai::manager::DownloadState>>,
     id: String,
 ) -> Result<(), String> {
-    let entry = fin_ai::Catalog::builtin()
-        .get(&id)
-        .cloned()
-        .ok_or("Unknown model.")?;
+    let entry = fin_ai::Catalog::builtin().get(&id).cloned().ok_or("Unknown model.")?;
     state.begin(&entry)?;
     let dir = models_dir(&app)?;
     let handle = app.clone();
@@ -1277,19 +1108,14 @@ fn start_model_download(
 }
 
 #[tauri::command]
-fn model_progress(
-    state: State<'_, std::sync::Arc<fin_ai::manager::DownloadState>>,
-) -> fin_ai::manager::DownloadProgress {
+fn model_progress(state: State<'_, std::sync::Arc<fin_ai::manager::DownloadState>>) -> fin_ai::manager::DownloadProgress {
     state.progress()
 }
 
 /// Stop the model download. A pause keeps the partial file so the next start resumes; a cancel
 /// (`discard`) deletes it.
 #[tauri::command]
-fn cancel_model_download(
-    state: State<'_, std::sync::Arc<fin_ai::manager::DownloadState>>,
-    discard: Option<bool>,
-) {
+fn cancel_model_download(state: State<'_, std::sync::Arc<fin_ai::manager::DownloadState>>, discard: Option<bool>) {
     if discard.unwrap_or(false) {
         state.cancel();
     } else {
@@ -1307,9 +1133,7 @@ fn remove_model(app: tauri::AppHandle, id: String) -> Result<(), String> {
 /// Ask the model to suggest categories for lines that have none. Off the async runtime, since a
 /// model can take seconds.
 #[tauri::command]
-async fn suggest_categories(
-    app: tauri::AppHandle,
-) -> Result<Vec<fin_app::ai::CategorySuggestion>, String> {
+async fn suggest_categories(app: tauri::AppHandle) -> Result<Vec<fin_app::ai::CategorySuggestion>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Mutex<Core>>();
         let core = lock(&state)?;
@@ -1336,9 +1160,7 @@ async fn explain_result(
 
 /// Suggest which assumption options suit this household. Nothing is saved.
 #[tauri::command]
-async fn suggest_assumptions(
-    app: tauri::AppHandle,
-) -> Result<Vec<fin_app::suggest::AssumptionSuggestion>, String> {
+async fn suggest_assumptions(app: tauri::AppHandle) -> Result<Vec<fin_app::suggest::AssumptionSuggestion>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Mutex<Core>>();
         let core = lock(&state)?;
@@ -1403,12 +1225,7 @@ fn stop_progress(state: Shared) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn add_journal_entry(
-    state: Shared,
-    date: String,
-    savings_cents: i64,
-    note: String,
-) -> Result<(), String> {
+fn add_journal_entry(state: Shared, date: String, savings_cents: i64, note: String) -> Result<(), String> {
     lock(&state)?.add_journal_entry(&date, savings_cents, &note)
 }
 
@@ -1431,7 +1248,9 @@ fn net_worth_history(
 }
 
 #[tauri::command]
-fn withholding_check(state: Shared) -> Result<fin_app::withholding::WithholdingCheck, String> {
+fn withholding_check(
+    state: Shared,
+) -> Result<fin_app::withholding::WithholdingCheck, String> {
     lock(&state)?.withholding_check()
 }
 
@@ -1462,9 +1281,7 @@ fn estimate_tax(req: TaxRequest) -> Result<TaxEstimate, String> {
 #[tauri::command]
 async fn quick_plan(req: QuickPlanRequest) -> Result<QuickPlanResult, String> {
     // Monte Carlo is CPU work: keep it off the UI thread.
-    tauri::async_runtime::spawn_blocking(move || quickplan::run(&req))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || quickplan::run(&req)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1481,10 +1298,8 @@ fn app_info(app: tauri::AppHandle) -> serde_json::Value {
 }
 
 fn run_mcp() -> Result<(), String> {
-    let dir = fin_app::mcp::data_dir(std::env::consts::OS, "com.highturtle.golden", |k| {
-        std::env::var(k).ok()
-    })
-    .ok_or("could not find the Golden data folder")?;
+    let dir = fin_app::mcp::data_dir(std::env::consts::OS, "com.highturtle.golden", |k| std::env::var(k).ok())
+        .ok_or("could not find the Golden data folder")?;
     if !dir.join("golden.db").exists() {
         return Err("Golden has no data yet. Open the app and import a statement first.".into());
     }
@@ -1524,55 +1339,50 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let result = (|| -> Result<(), Box<dyn std::error::Error>> {
-                let dir = app.path().app_data_dir()?;
-                std::fs::create_dir_all(&dir)?;
-                // The local log comes first so everything after it, including a failed start, is written down.
-                let verbose = std::env::var("GOLDEN_LOG").map_or(false, |v| v == "debug");
-                if let Err(e) = fin_log::init(&dir.join("Logs"), verbose) {
-                    eprintln!("could not start the log: {e}");
+            let dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&dir)?;
+            // The local log comes first so everything after it, including a failed start, is written down.
+            let verbose = std::env::var("GOLDEN_LOG").map_or(false, |v| v == "debug");
+            if let Err(e) = fin_log::init(&dir.join("Logs"), verbose) {
+                eprintln!("could not start the log: {e}");
+            }
+            let db = open_private(&dir.join("golden.db"), &OsKeyStore)?;
+            let mut core = Core::new(db)
+                .with_public_key(bundled_public_key())
+                .with_library(Some(fin_app::library::default_root(&dir)));
+            // Use the local language model for the what-if chat when one was set up.
+            core.refresh_interpreter();
+            // Read scans and photos in the document vault with the operating system's own OCR.
+            core.set_ocr(fin_ocr::system_engine());
+            // Turtle AI cloud is available to the router, but only used once the person chooses it.
+            let cloud = std::sync::Arc::new(turtle_ai::TurtleCloud::new(&app.package_info().version.to_string()));
+            core.set_cloud_backend(Some(cloud.clone()));
+            app.manage(cloud);
+            app.manage(Mutex::new(core));
+            usage::start(app, &dir);
+            app.manage(bank::PendingLink::default());
+            app.manage(std::sync::Arc::new(fin_ai::manager::DownloadState::default()));
+            attach_model(app.handle());
+            deep_link::setup(app);
+            // Look in the watched folder (if any) for new statements every few minutes.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let mut last_bank_sync = std::time::Instant::now();
+                loop {
+                    std::thread::sleep(std::time::Duration::from_secs(300));
+                    let state = handle.state::<Mutex<Core>>();
+                    {
+                        let mut core = state.lock().unwrap_or_else(|e| e.into_inner());
+                        core.scan_watched();
+                        // Linked banks refresh about once a day while Golden is open.
+                        if last_bank_sync.elapsed() >= std::time::Duration::from_secs(24 * 3600) {
+                            last_bank_sync = std::time::Instant::now();
+                            bank::sync_quietly(&mut core);
+                        }
+                    };
                 }
-                let db = open_private(&dir.join("golden.db"), &OsKeyStore)?;
-                let mut core = Core::new(db)
-                    .with_public_key(bundled_public_key())
-                    .with_library(Some(fin_app::library::default_root(&dir)));
-                // Use the local language model for the what-if chat when one was set up.
-                core.refresh_interpreter();
-                // Read scans and photos in the document vault with the operating system's own OCR.
-                core.set_ocr(fin_ocr::system_engine());
-                // Turtle AI cloud is available to the router, but only used once the person chooses it.
-                let cloud = std::sync::Arc::new(turtle_ai::TurtleCloud::new(
-                    &app.package_info().version.to_string(),
-                ));
-                core.set_cloud_backend(Some(cloud.clone()));
-                app.manage(cloud);
-                app.manage(Mutex::new(core));
-                usage::start(app, &dir);
-                app.manage(bank::PendingLink::default());
-                app.manage(std::sync::Arc::new(
-                    fin_ai::manager::DownloadState::default(),
-                ));
-                attach_model(app.handle());
-                deep_link::setup(app);
-                // Look in the watched folder (if any) for new statements every few minutes.
-                let handle = app.handle().clone();
-                std::thread::spawn(move || {
-                    let mut last_bank_sync = std::time::Instant::now();
-                    loop {
-                        std::thread::sleep(std::time::Duration::from_secs(300));
-                        let state = handle.state::<Mutex<Core>>();
-                        {
-                            let mut core = state.lock().unwrap_or_else(|e| e.into_inner());
-                            core.scan_watched();
-                            // Linked banks refresh about once a day while Golden is open.
-                            if last_bank_sync.elapsed() >= std::time::Duration::from_secs(24 * 3600)
-                            {
-                                last_bank_sync = std::time::Instant::now();
-                                bank::sync_quietly(&mut core);
-                            }
-                        };
-                    }
-                });
-                Ok(())
+            });
+            Ok(())
             })();
             // If Golden can't start, leave a note the person can send instead of closing silently.
             if let Err(e) = &result {
