@@ -307,3 +307,82 @@ fn without_a_paystub_the_estimate_stays_on_the_business_tax() {
     let t = &q.from_transactions;
     assert_eq!(t.required_federal_cents, t.se_tax_cents + t.federal_cents);
 }
+
+/// A second person on the plan, born the same day as the first.
+fn add_spouse(h: &mut fin_app::household::Household) {
+    let mut p = h.people[0].clone();
+    p.id = String::new();
+    p.name = "Spouse".into();
+    h.people.push(p);
+}
+
+#[test]
+fn a_spouses_wages_do_not_use_up_the_owners_social_security_wage_base() {
+    let app = business();
+    let mut h = app.household().unwrap();
+    add_spouse(&mut h);
+    // The spouse earns $150,000 in wages; the owner has $100,000 of profit and no wages.
+    h.streams[0].person = 1;
+    h.streams[0].annual_cents = 15_000_000;
+    h.streams[0].contribution_cents = 0;
+    h.streams[0].hsa_cents = 0;
+    let mut s = h.streams[0].clone();
+    s.label = "Studio".into();
+    s.person = 0;
+    s.annual_cents = 10_000_000;
+    s.self_employed = true;
+    h.streams.push(s);
+    app.save_household(&h).unwrap();
+    let q = app.quarterly_estimate().unwrap();
+    let plan = q.from_plan.unwrap();
+    // 15.3% of 92.35% of $100,000: all of it under the owner's own wage base, and the
+    // household's $242,350 is under the $250,000 additional Medicare threshold.
+    assert_eq!(plan.se_tax_cents, 1_412_955);
+}
+
+#[test]
+fn household_wages_still_count_toward_the_additional_medicare_threshold() {
+    let app = business();
+    let mut h = app.household().unwrap();
+    add_spouse(&mut h);
+    h.streams[0].person = 1;
+    h.streams[0].annual_cents = 20_000_000;
+    h.streams[0].contribution_cents = 0;
+    h.streams[0].hsa_cents = 0;
+    let mut s = h.streams[0].clone();
+    s.label = "Studio".into();
+    s.person = 0;
+    s.annual_cents = 10_000_000;
+    s.self_employed = true;
+    h.streams.push(s);
+    app.save_household(&h).unwrap();
+    let plan = app.quarterly_estimate().unwrap().from_plan.unwrap();
+    // $92,350 of earnings, $42,350 of it over $250,000 with the spouse's $200,000: 0.9% more.
+    assert_eq!(plan.se_tax_cents, 1_412_955 + 38_115);
+}
+
+#[test]
+fn a_401k_deferral_is_still_a_social_security_wage() {
+    let app = business();
+    let mut h = app.household().unwrap();
+    // The owner earns $150,000 in wages and defers $23,500 to a 401(k); $5,000 of HSA saving
+    // goes through a cafeteria plan, so it is not a payroll wage.
+    h.streams[0].annual_cents = 15_000_000;
+    h.streams[0].contribution_cents = 2_350_000;
+    h.streams[0].hsa_cents = 500_000;
+    let mut s = h.streams[0].clone();
+    s.label = "Studio".into();
+    s.annual_cents = 6_000_000;
+    s.self_employed = true;
+    s.contribution_cents = 0;
+    s.hsa_cents = 0;
+    h.streams.push(s);
+    app.save_household(&h).unwrap();
+    let q = app.quarterly_estimate().unwrap();
+    // Income tax still sees wages less both.
+    assert_eq!(q.wages_cents, 15_000_000 - 2_350_000 - 500_000);
+    let plan = q.from_plan.unwrap();
+    // $55,410 of earnings; Social Security only on the $39,500 left under the $184,500 base
+    // after $145,000 of payroll wages (12.4% is $4,898); Medicare (2.9%) on all of it.
+    assert_eq!(plan.se_tax_cents, 489_800 + 160_689);
+}
