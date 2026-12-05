@@ -121,6 +121,11 @@
     });
   }
 
+  /** "Ana", "Ana and Ben", "Ana, Ben and Cy". */
+  function listNames(names: string[]): string {
+    return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  }
+
   async function restore(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
     const f = input.files?.[0];
@@ -131,7 +136,11 @@
       const r = await restoreBackup(await readBytes(f), invoke);
       note = `Restored ${r.added} transactions (${r.skippedDuplicates} were already here` +
         (r.skippedClosed ? `, ${r.skippedClosed} left out because their month is closed` : "") + `)` +
-        (r.settingsRestored.length ? ` and your ${r.settingsRestored.join(", ").replace("user_rules", "category rules")}.` : ".");
+        (r.settingsRestored.length ? ` and your ${r.settingsRestored.join(", ").replace("user_rules", "category rules")}.` : ".") +
+        (r.documentsRestored ? ` ${r.documentsRestored} document${r.documentsRestored === 1 ? "" : "s"} added to the vault.` : "") +
+        (r.unmatchedPeople?.length
+          ? ` No one in this household matches ${listNames(r.unmatchedPeople)} from the backup, so what they owned was restored as joint.`
+          : "");
       await load();
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
