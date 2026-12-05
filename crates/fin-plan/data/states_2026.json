@@ -33,7 +33,7 @@
    "std_joint": 1150000,
    "joint_multiplier": 1.0,
    "approximate": false,
-   "notes": "Checked against the 2025 Form 40 booklet. Pensions from defined benefit plans (federal, state, military and employer plans under IRC 414(j)) are left out; IRA and 401(k) distributions are taxed. Social Security is not taxed. The standard deduction here is the amount for lower incomes combined with the personal exemption ($3,000 + $1,500 single; $8,500 + $3,000 joint). The booklet's table cuts it from AGI $26,000 to $35,500 (to $2,500 single and $5,000 joint); the data follows that as a straight line (std_phase_down). Federal income tax (after credits) is deducted in full.",
+   "notes": "Checked against the 2025 Form 40 booklet. Pensions from defined benefit plans (federal, state, military and employer plans under IRC 414(j)) are left out; IRA and 401(k) distributions are taxed. Social Security is not taxed. The standard deduction here is the amount for lower incomes combined with the personal exemption ($3,000 + $1,500 single; $8,500 + $3,000 joint). The booklet's table cuts it from AGI $26,000 to $35,500 (to $2,500 single and $5,000 joint); the data follows that as a straight line (std_phase_down). Federal income tax (after credits) is deducted in full. Head of family: a $5,200 standard deduction cut to $2,500 between AGI $26,000 and $35,500 (2025 Form 40 booklet, Standard Deduction chart) and a $3,000 exemption (Form 40 line 4), $8,200 falling to $5,500.",
    "joint_brackets": [
     [
      0,
@@ -58,10 +58,12 @@
     "floor_single": 400000,
     "start_joint": 2600000,
     "end_joint": 3550000,
-    "floor_joint": 800000
+    "floor_joint": 800000,
+    "floor_head": 550000
    },
    "military": {},
-   "federal_tax_deduction": {}
+   "federal_tax_deduction": {},
+   "std_head": 820000
   },
   "AR": {
    "name": "Arkansas",
@@ -132,14 +134,15 @@
    "std_joint": 3220000,
    "joint_multiplier": 1.0,
    "approximate": false,
-   "notes": "Arizona's standard deduction follows the federal amount (its filing thresholds in the 2025 Form 140 instructions are the federal $15,750 / $31,500). The deduction amounts themselves were not printed in the text we could read. Up to $2,500 of government pension each is subtracted (Form 140 line 29a); only federal and Arizona public plans qualify, which is not told apart here. Each person 65 or older gets a $2,100 exemption (Form 140 instructions, box 8).",
+   "notes": "Arizona's standard deduction follows the federal amount (its filing thresholds in the 2025 Form 140 instructions are the federal $15,750 / $31,500). The 2025 Form 140 instructions (Your Standard Deduction, line 43) list $15,750 single, $31,500 joint and $23,625 head of household, the federal 2025 amounts; heads of household here get the federal 2026 $24,150. Up to $2,500 of government pension each is subtracted (Form 140 line 29a); only federal and Arizona public plans qualify, which is not told apart here. Each person 65 or older gets a $2,100 exemption (Form 140 instructions, box 8).",
    "military": {},
    "retirement": {
     "min_age": 0,
     "public_pension_cap": 250000
    },
    "aged_extra_single": 210000,
-   "aged_extra_joint": 210000
+   "aged_extra_joint": 210000,
+   "std_head": 2415000
   },
   "CA": {
    "name": "California",
@@ -293,7 +296,7 @@
    "std_joint": 3220000,
    "joint_multiplier": 1.0,
    "approximate": false,
-   "notes": "Checked against the 2025 DR 0104 booklet and DR 0104AD. Social Security: a person 65 or older leaves all of it out; at 55 to 64 all of it if federal AGI is $75,000 or less (single) / $95,000 or less (joint), otherwise up to $20,000. Pension, annuity and IRA income: up to $24,000 a person at 65 or older and $20,000 at 55 to 64, less the Social Security subtracted. Benefits are split evenly between spouses, and the pension caps are pooled across the household, which can differ slightly from the form. Retirees 54 or younger subtract up to $15,000 of military retirement pay each; from 55 it falls under the pension subtraction. Starting from federal taxable income, the additional standard deduction at 65 ($2,050 single, $1,650 each married in 2026) carries over.",
+   "notes": "Checked against the 2025 DR 0104 booklet and DR 0104AD. Social Security: a person 65 or older leaves all of it out; at 55 to 64 all of it if federal AGI is $75,000 or less (single) / $95,000 or less (joint), otherwise up to $20,000. Pension, annuity and IRA income: up to $24,000 a person at 65 or older and $20,000 at 55 to 64, less the Social Security subtracted. Benefits are split evenly between spouses, and the pension caps are pooled across the household, which can differ slightly from the form. Retirees 54 or younger subtract up to $15,000 of military retirement pay each; from 55 it falls under the pension subtraction. Starting from federal taxable income, the additional standard deduction at 65 ($2,050 single, $1,650 each married in 2026) carries over. Heads of household get the federal 2026 head of household standard deduction, $24,150 (the federal module's figure); the 2025 DR 0104 booklet (Line 1) starts from federal taxable income.",
    "taxes_social_security": true,
    "social_security": {
     "exempt_agi_single": 7500000,
@@ -325,7 +328,8 @@
     "per_person_cap": 1500000
    },
    "aged_extra_single": 205000,
-   "aged_extra_joint": 165000
+   "aged_extra_joint": 165000,
+   "std_head": 2415000
   },
   "CT": {
    "name": "Connecticut",
@@ -2228,13 +2232,14 @@
      0.1075
     ]
    ],
-   "std_single": 1610000,
-   "std_joint": 3220000,
+   "std_single": 1500000,
+   "std_joint": 3000000,
    "joint_multiplier": 1.0,
    "approximate": false,
-   "notes": "Checked against the 2025 D-40 booklet: the rate schedule matches, Social Security is subtracted, and there is no general pension exclusion (only government survivor benefits at 62 and a disability exclusion). DC adds the federal additional standard deduction at 65 (Schedule S Calculation G-1: $2,000 single, $1,600 each married in 2025), here the 2026 federal $2,050 / $1,650.",
-   "aged_extra_single": 205000,
-   "aged_extra_joint": 165000
+   "notes": "Checked against the 2025 D-40 booklet: the rate schedule matches, Social Security is subtracted, and there is no general pension exclusion (only government survivor benefits at 62 and a disability exclusion). DC no longer follows the federal standard deduction: from 2025 it has its own, $15,000 single, $30,000 joint and $22,500 head of household, plus $2,000 ($1,600 married) at 65 (2025 D-40 booklet, What's new and Standard Deduction). 2026 amounts were not in the sources at hand, so the 2025 ones are used.",
+   "aged_extra_single": 200000,
+   "aged_extra_joint": 160000,
+   "std_head": 2250000
   },
   "DE": {
    "name": "Delaware",
@@ -2466,7 +2471,7 @@
    "std_joint": 3220000,
    "joint_multiplier": 1.0,
    "approximate": false,
-   "notes": "Iowa exempts retirement income for anyone 55 or older (2023 law), and military retirement pay at any age (2025 expanded instructions, line 4). Iowa starts from federal taxable income, so the federal $16,100 / $32,200 standard deduction applies, plus a $40 personal credit per filer and $20 more for each filer 65 or older. The 3.8% flat rate is confirmed by the 2025 expanded instructions and the Tax Foundation's 2026 table.",
+   "notes": "Iowa exempts retirement income for anyone 55 or older (2023 law), and military retirement pay at any age (2025 expanded instructions, line 4). Iowa starts from federal taxable income, so the federal $16,100 / $32,200 standard deduction applies, plus a $40 personal credit per filer and $20 more for each filer 65 or older. The 3.8% flat rate is confirmed by the 2025 expanded instructions and the Tax Foundation's 2026 table. Heads of household get the federal 2026 head of household standard deduction, $24,150 (the federal module's figure); the 2025 IA 1040 expanded instructions (line 1d) take the federal standard deduction from federal 1040 line 12e.",
    "retirement": {
     "pension_full": true,
     "distributions_full": true,
@@ -2475,7 +2480,8 @@
    "credit_single": 4000,
    "credit_joint": 8000,
    "aged_credit": 2000,
-   "military": {}
+   "military": {},
+   "std_head": 2415000
   },
   "ID": {
    "name": "Idaho",
@@ -2494,7 +2500,7 @@
    "std_joint": 3220000,
    "joint_multiplier": 1.0,
    "approximate": false,
-   "notes": "Idaho conforms to federal law, so its standard deduction matches the federal amount (Idaho Tax Commission, What's new for 2025 returns). The rate is 5.3% above a zero bracket of $4,811 (single) / $9,622 (joint), the 2025 amounts. The enhanced senior deduction is not modelled. Military retired pay is deducted from age 62 up to $48,216 (single) / $72,324 (joint), less Social Security received (Form 39R line 8); the CSRS, Idaho police and firefighter pensions that share the deduction, and the disability route at any age, are not modelled. Following the federal standard deduction, the additional amount at 65 ($2,050 single, $1,650 each married in 2026) carries over.",
+   "notes": "Idaho conforms to federal law, so its standard deduction matches the federal amount (Idaho Tax Commission, What's new for 2025 returns). The rate is 5.3% above a zero bracket of $4,811 (single) / $9,622 (joint), the 2025 amounts. The enhanced senior deduction is not modelled. Military retired pay is deducted from age 62 up to $48,216 (single) / $72,324 (joint), less Social Security received (Form 39R line 8); the CSRS, Idaho police and firefighter pensions that share the deduction, and the disability route at any age, are not modelled. Following the federal standard deduction, the additional amount at 65 ($2,050 single, $1,650 each married in 2026) carries over. Heads of household get the federal 2026 head of household standard deduction, $24,150 (the federal module's figure): the 2025 Idaho Form 40 instructions (EIN00046, tax.idaho.gov, Standard Deduction Worksheet) list $23,625 for head of household, the federal 2025 amount, and the tax worksheet for line 20 uses the $9,622 joint zero bracket for heads of household.",
    "military": {
     "min_age": 62,
     "cap_single": 4821600,
@@ -2504,6 +2510,17 @@
    "aged_extra_single": 205000,
    "aged_extra_joint": 165000,
    "joint_brackets": [
+    [
+     0,
+     0.0
+    ],
+    [
+     962200,
+     0.053
+    ]
+   ],
+   "std_head": 2415000,
+   "head_brackets": [
     [
      0,
      0.0
@@ -2732,7 +2749,7 @@
    "std_joint": 1310000,
    "joint_multiplier": 1.0,
    "approximate": true,
-   "notes": "Standard deduction and rate schedule match the Comptroller Tax Alert on the 2025 legislative session (rev. Dec 22, 2025): flat $3,350 single / $6,700 joint plus the $3,200 exemption per person, with new 6.25% and 6.5% top brackets. Not modelled: exemption phase-out at higher incomes; county income tax is added separately when a county is chosen (every county, from the 2025 Local Tax Rate Chart). Pension exclusion (Worksheet 13A, 2025): up to $41,200 of employer plan pension and annuity income per person 65 or older, less the Social Security and railroad retirement benefits received. IRA withdrawals do not qualify, so only pension streams are counted; all benefits are deducted from the ceiling even when only one spouse has a pension. Disability, military and public safety exclusions are not modelled. Military retirement income: up to $12,500 under 55 and $20,000 from 55, each.",
+   "notes": "Standard deduction and rate schedule match the Comptroller Tax Alert on the 2025 legislative session (rev. Dec 22, 2025): flat $3,350 single / $6,700 joint plus the $3,200 exemption per person, with new 6.25% and 6.5% top brackets. Not modelled: exemption phase-out at higher incomes; county income tax is added separately when a county is chosen (every county, from the 2025 Local Tax Rate Chart). Pension exclusion (Worksheet 13A, 2025): up to $41,200 of employer plan pension and annuity income per person 65 or older, less the Social Security and railroad retirement benefits received. IRA withdrawals do not qualify, so only pension streams are counted; all benefits are deducted from the ceiling even when only one spouse has a pension. Disability, military and public safety exclusions are not modelled. Military retirement income: up to $12,500 under 55 and $20,000 from 55, each. Heads of household: the $6,700 standard deduction and Tax Rate Schedule II, as joint filers (2025 Form 502 instructions, Standard Deduction Method and Tax Rate Schedule II), plus one $3,200 exemption.",
    "joint_brackets": [
     [
      0,
@@ -2797,7 +2814,50 @@
       "cap": 2000000
      }
     ]
-   }
+   },
+   "std_head": 990000,
+   "head_brackets": [
+    [
+     0,
+     0.02
+    ],
+    [
+     100000,
+     0.03
+    ],
+    [
+     200000,
+     0.04
+    ],
+    [
+     300000,
+     0.0475
+    ],
+    [
+     15000000,
+     0.05
+    ],
+    [
+     17500000,
+     0.0525
+    ],
+    [
+     22500000,
+     0.055
+    ],
+    [
+     30000000,
+     0.0575
+    ],
+    [
+     60000000,
+     0.0625
+    ],
+    [
+     120000000,
+     0.065
+    ]
+   ]
   },
   "ME": {
    "name": "Maine",
@@ -3049,7 +3109,7 @@
    "std_joint": 3220000,
    "joint_multiplier": 1.0,
    "approximate": false,
-   "notes": "Checked against the 2025 MO-1040 instructions and Form MO-A. Social Security is left out. Private pension, IRA and 401(k) income is exempt up to $6,000 a person, less every dollar by which AGI (less taxable Social Security) is over $25,000 single / $32,000 joint. Government pensions (federal, state, local) are exempt up to $47,633 a person (the top Social Security benefit), less the Social Security exemption, with no income limit (MO-A Part 3 Section A); enter them as a government pension. The per-person limits and the joint line are applied to the household. Federal income tax is deducted at 35% to 5% of it by Missouri AGI (none over $125,000), up to $5,000 ($10,000 joint). Missouri adds the federal additional standard deduction at 65 (MO-1040 line 14: $2,000 single, $1,600 each married in 2025), here the 2026 federal $2,050 / $1,650.",
+   "notes": "Checked against the 2025 MO-1040 instructions and Form MO-A. Social Security is left out. Private pension, IRA and 401(k) income is exempt up to $6,000 a person, less every dollar by which AGI (less taxable Social Security) is over $25,000 single / $32,000 joint. Government pensions (federal, state, local) are exempt up to $47,633 a person (the top Social Security benefit), less the Social Security exemption, with no income limit (MO-A Part 3 Section A); enter them as a government pension. The per-person limits and the joint line are applied to the household. Federal income tax is deducted at 35% to 5% of it by Missouri AGI (MO-1040 line 6, before the line 8 pension and Social Security exemption; none over $125,000), up to $5,000 ($10,000 joint). Missouri adds the federal additional standard deduction at 65 (MO-1040 line 14: $2,000 single, $1,600 each married in 2025), here the 2026 federal $2,050 / $1,650. Heads of household get the federal 2026 $24,150 standard deduction (2025 MO-1040 line 14 lists the federal 2025 $23,625) plus the $1,400 head of household exemption (MO-1040 line 15), $25,550 in all.",
    "retirement": {
     "min_age": 0,
     "caps": [
@@ -3105,7 +3165,8 @@
     ]
    },
    "aged_extra_single": 205000,
-   "aged_extra_joint": 165000
+   "aged_extra_joint": 165000,
+   "std_head": 2555000
   },
   "MS": {
    "name": "Mississippi",
@@ -3149,7 +3210,7 @@
    "std_joint": 3220000,
    "joint_multiplier": 1.0,
    "approximate": false,
-   "notes": "Follows the federal standard deduction. Checked against the 2025 Form 2 instructions and Schedule I: Montana has no Social Security subtraction (only Tier I railroad benefits, which are not taxed), so the federally taxable amount stays in income. Earlier data assumed a $5,500 / $11,000 deduction. The federal standard deduction includes the additional amount at 65 ($2,050 single, $1,650 each married in 2026).",
+   "notes": "Follows the federal standard deduction. Checked against the 2025 Form 2 instructions and Schedule I: Montana has no Social Security subtraction (only Tier I railroad benefits, which are not taxed), so the federally taxable amount stays in income. Earlier data assumed a $5,500 / $11,000 deduction. The federal standard deduction includes the additional amount at 65 ($2,050 single, $1,650 each married in 2026). On top of it each taxpayer 65 or older subtracts $5,660 from federal taxable income ($11,320 married filing jointly when both are 65 or older; 2025 Form 2 line 6 and its instructions, page 7). That amount is adjusted each year for inflation; the 2026 figure was not found, so the 2025 one is used. Heads of household get the federal 2026 head of household standard deduction, $24,150 (the federal module's figure) (Form 2 line 2 uses Form 1040 line 12e). The head of household rates are the 2026 table printed in the 2025 Form 2 instructions (page 42): 4.7% to $71,250, then 5.65%.",
    "joint_brackets": [
     [
      0,
@@ -3162,7 +3223,19 @@
    ],
    "taxes_social_security": true,
    "aged_extra_single": 205000,
-   "aged_extra_joint": 165000
+   "aged_extra_joint": 165000,
+   "aged_subtraction": 566000,
+   "std_head": 2415000,
+   "head_brackets": [
+    [
+     0,
+     0.047
+    ],
+    [
+     7125000,
+     0.0565
+    ]
+   ]
   },
   "NC": {
    "name": "North Carolina",
@@ -3177,8 +3250,9 @@
    "std_joint": 2550000,
    "joint_multiplier": 1.0,
    "approximate": false,
-   "notes": "Uniformed services retirement pay is deducted in full (Schedule S line 21; needs 20 years of service or a medical retirement).",
-   "military": {}
+   "notes": "Uniformed services retirement pay is deducted in full (Schedule S line 21; needs 20 years of service or a medical retirement). Head of household standard deduction $19,125 (2025 D-400 instructions, NC Standard Deduction Chart).",
+   "military": {},
+   "std_head": 1912500
   },
   "ND": {
    "name": "North Dakota",
@@ -3201,7 +3275,7 @@
    "std_joint": 3220000,
    "joint_multiplier": 1.0,
    "approximate": false,
-   "notes": "Follows the federal standard deduction. Starting from federal taxable income, the additional standard deduction at 65 ($2,050 single, $1,650 each married in 2026) carries over.",
+   "notes": "Follows the federal standard deduction. Starting from federal taxable income, the additional standard deduction at 65 ($2,050 single, $1,650 each married in 2026) carries over. Heads of household get the federal 2026 head of household standard deduction, $24,150 (the federal module's figure) (ND-1 starts from federal taxable income, line 1b). Head of household rates are the 2025 schedule (2025 ND-1 instructions, Tax Rate Schedules): 0% to $64,950, 1.95% to $271,450, then 2.5%.",
    "joint_brackets": [
     [
      0,
@@ -3218,7 +3292,22 @@
    ],
    "military": {},
    "aged_extra_single": 205000,
-   "aged_extra_joint": 165000
+   "aged_extra_joint": 165000,
+   "std_head": 2415000,
+   "head_brackets": [
+    [
+     0,
+     0.0
+    ],
+    [
+     6495000,
+     0.0195
+    ],
+    [
+     27145000,
+     0.025
+    ]
+   ]
   },
   "NE": {
    "name": "Nebraska",
@@ -3403,7 +3492,7 @@
    "std_joint": 3220000,
    "joint_multiplier": 1.0,
    "approximate": false,
-   "notes": "Checked against the 2025 PIT-1 and PIT-ADJ instructions. Follows the federal standard deduction. Social Security is left out when AGI is $100,000 or less (single) / $150,000 or less (joint, head of household). Each person 65 or older takes an exemption of $8,000 that falls by $1,000 for each step of income (Table 1); the blind exemption, the $30,000 armed forces retirement exemption and the medical expense exemption are not modelled. Up to $30,000 of armed forces retirement pay per retiree is exempt (PIT-ADJ line 24). The federal standard deduction includes the additional amount at 65 ($2,050 single, $1,650 each married in 2026).",
+   "notes": "Checked against the 2025 PIT-1 and PIT-ADJ instructions. Follows the federal standard deduction. Social Security is left out when AGI is $100,000 or less (single) / $150,000 or less (joint, head of household). Each person 65 or older takes an exemption of $8,000 that falls by $1,000 for each step of income (Table 1); the blind exemption, the $30,000 armed forces retirement exemption and the medical expense exemption are not modelled. Up to $30,000 of armed forces retirement pay per retiree is exempt (PIT-ADJ line 24). The federal standard deduction includes the additional amount at 65 ($2,050 single, $1,650 each married in 2026). Heads of household get the federal 2026 head of household standard deduction, $24,150 (the federal module's figure); the 2025 PIT-1 instructions (line 12) take the federal standard deduction from Form 1040 line 12. Heads of household use the $150,000 Social Security line, as joint filers do (2025 PIT-ADJ instructions, Table 2). The New Mexico rate tables were not in the sources at hand, so heads of household use the single brackets here.",
    "joint_brackets": [
     [
      0,
@@ -3433,7 +3522,8 @@
    "taxes_social_security": true,
    "social_security": {
     "exempt_agi_single": 10000000,
-    "exempt_agi_joint": 15000000
+    "exempt_agi_joint": 15000000,
+    "exempt_agi_head": 15000000
    },
    "age_exemption": {
     "age": 65,
@@ -3450,7 +3540,8 @@
     "per_person_cap": 3000000
    },
    "aged_extra_single": 205000,
-   "aged_extra_joint": 165000
+   "aged_extra_joint": 165000,
+   "std_head": 2415000
   },
   "NV": {
    "name": "Nevada",
@@ -3507,7 +3598,7 @@
    "std_joint": 1605000,
    "joint_multiplier": 1.0,
    "approximate": true,
-   "notes": "Includes the benefit recapture for AGI over $107,650 (IT-201-I 2025 tax computation worksheets). Rates are the 2026 schedule; recapture amounts are derived from them. New York City tax and the Yonkers surcharge (16.75% of state tax) are added when chosen as the city tax. New York excludes up to $20,000 of pension and annuity income per person aged 59 and a half or more (modelled from 60). The cap is counted for every adult of that age, which may overstate it when one spouse has all the retirement income. Pensions from New York State, its local governments and the federal government are fully exempt (IT-201-I, line 26); a government pension entered in Golden is treated that way, and pensions from other states' governments should be entered as ordinary pensions.",
+   "notes": "Includes the benefit recapture for AGI over $107,650 (IT-201-I 2025 tax computation worksheets). Rates are the 2026 schedule; recapture amounts are derived from them. New York City tax and the Yonkers surcharge (16.75% of state tax) are added when chosen as the city tax. New York excludes up to $20,000 of pension and annuity income per person aged 59 and a half or more (modelled from 60). The cap is counted for every adult of that age, which may overstate it when one spouse has all the retirement income. Pensions from New York State, its local governments and the federal government are fully exempt (IT-201-I, line 26); a government pension entered in Golden is treated that way, and pensions from other states' governments should be entered as ordinary pensions. Head of household standard deduction $11,200 (tax.ny.gov, Standard deduction table, updated October 23, 2025). New York's head of household rate schedule is not modelled; heads of household use the single brackets.",
    "joint_brackets": [
     [
      0,
@@ -3572,7 +3663,8 @@
     ],
     "public_pension_full": true
    },
-   "military": {}
+   "military": {},
+   "std_head": 1120000
   },
   "OH": {
    "name": "Ohio",
@@ -3901,11 +3993,11 @@
      0.06
     ]
    ],
-   "std_single": 835000,
-   "std_joint": 1670000,
+   "std_single": 1610000,
+   "std_joint": 3220000,
    "joint_multiplier": 1.0,
    "approximate": false,
-   "notes": "Same schedule for all filers. South Carolina deducts up to $10,000 of retirement income per person aged 65 or more. The cap is counted for every adult of that age, which may overstate it when one spouse has all the retirement income. Military retirement income is deductible in full and reduces the retirement deduction. Retirement deduction $3,000 a person, $10,000 from 65. From 65 each person also has a $15,000 deduction against any income, reduced by their retirement and military deductions (SC1040 lines p and q); applied for the household as a whole.",
+   "notes": "Same schedule for all filers. South Carolina deducts up to $10,000 of retirement income per person aged 65 or more. The cap is counted for every adult of that age, which may overstate it when one spouse has all the retirement income. Military retirement income is deductible in full and reduces the retirement deduction. Retirement deduction $3,000 a person, $10,000 from 65. From 65 each person also has a $15,000 deduction against any income, reduced by their retirement and military deductions (SC1040 lines p and q); applied for the household as a whole. South Carolina starts from federal taxable income (2025 SC1040 instructions, line 1), so the federal 2026 standard deduction applies ($16,100 single, $32,200 joint, $24,150 head of household) with the additional amount at 65 ($2,050 single, $1,650 each married). Earlier data used an $8,350 / $16,700 deduction.",
    "retirement": {
     "min_age": 0,
     "caps": [
@@ -3925,7 +4017,10 @@
    "age_floor": {
     "age": 65,
     "amount": 1500000
-   }
+   },
+   "std_head": 2415000,
+   "aged_extra_single": 205000,
+   "aged_extra_joint": 165000
   },
   "SD": {
    "name": "South Dakota",
@@ -4014,7 +4109,7 @@
    "std_joint": 1936000,
    "joint_multiplier": 1.0,
    "approximate": false,
-   "notes": "Virginia's age deduction is $12,000 for each person 65 or older, reduced $1 for every $1 that income (AGI less taxable Social Security) is over $50,000 single / $75,000 married (tax.virginia.gov/subtractions). The older rule for people born before 1939 is not modelled. Military benefits subtraction of up to $40,000 each. Each person 65 or older also gets an $800 personal exemption (2025 Form 760 instructions). The standard deduction here includes the $930 personal exemption per filer ($8,750 + $930 single, $17,500 + $1,860 joint).",
+   "notes": "Virginia's age deduction is $12,000 for each person 65 or older, the total for the return reduced $1 for every $1 that income (AGI less taxable Social Security) is over $50,000 single / $75,000 married, so a couple both 65 or older start from $24,000 (tax.virginia.gov/subtractions; 2025 Form 760 instructions, Age 65 and Older Deduction Worksheet lines 9 to 15). The older rule for people born before 1939 is not modelled. Military benefits subtraction of up to $40,000 each. Each person 65 or older also gets an $800 personal exemption (2025 Form 760 instructions). The standard deduction here includes the $930 personal exemption per filer ($8,750 + $930 single, $17,500 + $1,860 joint).",
    "age_deduction": {
     "age": 65,
     "amount": 1200000,
