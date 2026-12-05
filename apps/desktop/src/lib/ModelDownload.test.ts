@@ -64,6 +64,15 @@ describe("ModelDownload", () => {
     expect(log).toContain("remove_model");
     expect(await screen.findByRole("button", { name: "Download" })).toBeTruthy();
   });
+  it("says nothing is sent anywhere only when AI stays on this computer", async () => {
+    render(ModelDownload, { invoke: fake([], { status: { ...status, installed: true } }) });
+    expect(await screen.findByText(/nothing is sent anywhere/)).toBeTruthy();
+    cleanup();
+    render(ModelDownload, { invoke: fake([], { status: { ...status, installed: true } }), cloud: true });
+    const p = await screen.findByText(/is installed/);
+    expect(p.textContent).not.toMatch(/nothing is sent/);
+    expect(p.textContent).toMatch(/Turtle AI cloud/);
+  });
   it("says why a download failed to start", async () => {
     render(ModelDownload, { invoke: fake([], { startFail: "A download is already running." }) });
     await fireEvent.click(await screen.findByRole("button", { name: "Download" }));
