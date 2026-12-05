@@ -76,8 +76,10 @@ impl App {
     /// Match every unlinked receipt in the vault to the charge it paid for. A receipt is linked
     /// on its own when exactly one charge fits (same amount, a few days of its date, and the
     /// same shop or the same day); anything less certain is left as a suggestion to confirm.
+    /// After the trial (read-only) nothing is saved: a sure match is shown as a suggestion.
     pub fn match_receipts(&self) -> Result<ReceiptReport, String> {
         let db = &self.db;
+        let can_link = self.require_edit().is_ok();
         let docs: Vec<_> = db
             .list_documents("")
             .map_err(|e| e.to_string())?
@@ -178,7 +180,7 @@ impl App {
             item.candidates = cands.iter().map(|t| tref(t)).collect();
             if let (false, false, [only]) = (dup, with_tip, cands.as_slice()) {
                 let certain = r.day == Some(only.day) || same_payee(&r.merchant, &only.payee);
-                if certain && r.day.is_some() {
+                if certain && r.day.is_some() && can_link {
                     db.link_receipt(d.id, only.id).map_err(|e| e.to_string())?;
                     links.insert(d.id, only.id);
                     item.status = "linked".into();

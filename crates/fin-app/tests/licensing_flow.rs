@@ -332,3 +332,55 @@ fn an_addon_key_saved_by_an_older_version_survives_buying_the_app() {
     assert_eq!((s.state.as_str(), s.plaid_active), ("licensed", true));
     assert!(app.license_status(d(2027, 2, 1)).unwrap().plaid_active);
 }
+
+#[test]
+fn a_first_run_with_the_clock_far_ahead_does_not_give_a_trial_that_never_ends() {
+    // First launch with the clock set to 2099, then the clock is put right.
+    let app = App::in_memory().unwrap().with_clock(|| d(2026, 11, 1));
+    assert_eq!(
+        app.license_status(d(2099, 1, 1)).unwrap().days_left,
+        Some(14)
+    );
+    // The days that pass on the corrected clock still count.
+    let at = |n| {
+        app.license_status(d(2026, 11, 1) + chrono::Duration::days(n))
+            .unwrap()
+    };
+    assert_eq!(at(0).days_left, Some(14));
+    assert_eq!(at(1).days_left, Some(13));
+    assert_eq!(at(10).days_left, Some(4));
+    assert_eq!(at(14).state, "expired");
+    assert_eq!(at(40).state, "expired");
+}
+
+#[test]
+fn days_still_count_while_the_clock_is_set_back() {
+    let app = App::in_memory().unwrap().with_clock(|| d(2026, 11, 1));
+    app.license_status(d(2026, 11, 1)).unwrap();
+    assert_eq!(
+        app.license_status(d(2026, 11, 11)).unwrap().days_left,
+        Some(4)
+    );
+    // Set back a year: no days are given back, and the days that pass there are counted.
+    assert_eq!(
+        app.license_status(d(2025, 11, 1)).unwrap().days_left,
+        Some(4)
+    );
+    assert_eq!(
+        app.license_status(d(2025, 11, 3)).unwrap().days_left,
+        Some(2)
+    );
+    assert_eq!(app.license_status(d(2025, 11, 5)).unwrap().state, "expired");
+}
+
+#[test]
+fn a_clock_set_back_does_not_bring_back_an_expired_bank_add_on() {
+    let sk = SigningKey::generate(&mut OsRng);
+    let app = licensed_app(&sk);
+    app.activate_license(&keyed(&sk, Some(d(2027, 1, 20)), None), d(2026, 12, 20))
+        .unwrap();
+    assert!(app.license_status(d(2027, 1, 20)).unwrap().plaid_active);
+    assert!(!app.license_status(d(2027, 2, 1)).unwrap().plaid_active);
+    // Back before the paid-through date: still off.
+    assert!(!app.license_status(d(2027, 1, 10)).unwrap().plaid_active);
+}

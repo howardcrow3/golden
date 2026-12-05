@@ -311,3 +311,53 @@ fn huge_credit_numbers_saturate_instead_of_wrapping() {
     let c = Credits::from_json(&json!({"used": 1u64 << 40, "limit": 5, "resetsAt": ""})).unwrap();
     assert_eq!(c.used, u32::MAX);
 }
+
+/// Answers like `Script`, but each answer takes `delay`; a request with a shorter timeout gets
+/// no answer once its timeout has passed.
+struct Slow {
+    script: Arc<Script>,
+    delay: std::time::Duration,
+}
+
+impl Transport for Slow {
+    fn send(&self, req: &HttpRequest) -> std::result::Result<HttpResponse, String> {
+        match req.timeout {
+            Some(t) if t < self.delay => {
+                std::thread::sleep(t);
+                self.script.seen.lock().unwrap().push(req.clone());
+                Err("timed out".into())
+            }
+            _ => {
+                std::thread::sleep(self.delay);
+                self.script.send(req)
+            }
+        }
+    }
+}
+
+#[test]
+fn one_task_never_runs_past_its_budget() {
+    let script = Script::with(vec![Ok((200, SESSION)), Ok((200, BAD)), Ok((200, GOOD))]);
+    let slow = Arc::new(Slow {
+        script: script.clone(),
+        delay: std::time::Duration::from_millis(1000),
+    });
+    let budget = std::time::Duration::from_millis(1200);
+    let c = CloudClient::new(slow, Arc::new(FakeSigner), "1.0.0", "macos")
+        .with_clock(clock)
+        .with_budget(budget);
+    let started = std::time::Instant::now();
+    let err = c
+        .run_task("LIC", &crate::task::WHATIF, "q", "standard")
+        .unwrap_err();
+    let took = started.elapsed();
+    assert_eq!(err.error, CloudError::Offline);
+    assert!(
+        took < budget + std::time::Duration::from_millis(400),
+        "took {took:?}"
+    );
+    for r in script.seen.lock().unwrap().iter() {
+        let t = r.timeout.expect("every request carries the time left");
+        assert!(t <= budget, "{t:?}");
+    }
+}
