@@ -12,6 +12,11 @@ use std::io::{Read, Write};
 
 /// Every page picture an OCR engine could read, in page order.
 pub fn page_pictures(pdf: &[u8]) -> Vec<Vec<u8>> {
+    // A damaged file can make the PDF reader panic; that means no pictures, not a crash.
+    crate::no_panic(|| pictures_in(pdf)).unwrap_or_default()
+}
+
+fn pictures_in(pdf: &[u8]) -> Vec<Vec<u8>> {
     let Ok(doc) = lopdf::Document::load_mem(pdf) else {
         return Vec::new();
     };

@@ -38,8 +38,11 @@ impl KeyStore for OsKeyStore {
 
 type Shared<'a> = State<'a, Mutex<Core>>;
 
+/// The app's data. A command that panicked while holding it poisons the lock; the data itself
+/// is still fine (every change is a database write), so carry on rather than fail every
+/// command after it until a restart.
 fn lock<'a>(s: &'a Shared<'_>) -> Result<std::sync::MutexGuard<'a, Core>, String> {
-    s.lock().map_err(|_| "the data store is busy; try again".to_string())
+    Ok(s.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 #[tauri::command]
@@ -1051,9 +1054,7 @@ fn attach_model(app: &tauri::AppHandle) {
         Some(std::sync::Arc::new(EngineCompleter(engine)) as std::sync::Arc<dyn fin_app::model::Completer + Sync>)
     });
     let state = app.state::<Mutex<Core>>();
-    if let Ok(mut core) = state.lock() {
-        core.set_embedded_model(completer);
-    };
+    state.lock().unwrap_or_else(|e| e.into_inner()).set_embedded_model(completer);
 }
 
 #[tauri::command]
@@ -1336,7 +1337,8 @@ pub fn run() {
                 loop {
                     std::thread::sleep(std::time::Duration::from_secs(300));
                     let state = handle.state::<Mutex<Core>>();
-                    if let Ok(mut core) = state.lock() {
+                    {
+                        let mut core = state.lock().unwrap_or_else(|e| e.into_inner());
                         core.scan_watched();
                         // Linked banks refresh about once a day while Golden is open.
                         if last_bank_sync.elapsed() >= std::time::Duration::from_secs(24 * 3600) {

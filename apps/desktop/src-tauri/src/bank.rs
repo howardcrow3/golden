@@ -102,7 +102,7 @@ impl SecretStore for Keychain {
 }
 
 fn lock<'a>(s: &'a tauri::State<'_, Mutex<Core>>) -> Result<std::sync::MutexGuard<'a, Core>, String> {
-    s.lock().map_err(|_| "the data store is busy; try again".to_string())
+    Ok(s.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 /// The daily background sync: every active bank, quietly. Errors (no network, licence lapsed,

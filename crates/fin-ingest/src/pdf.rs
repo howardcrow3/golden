@@ -13,7 +13,11 @@ use fin_core::Money;
 
 /// Read the text layer of a PDF.
 pub fn extract_text(bytes: &[u8]) -> Result<String, IngestError> {
-    let text = pdf_extract::extract_text_from_mem(bytes)
+    // The PDF reader panics on some damaged files (a font with a numeric /Encoding, a text
+    // operator with no operand, ...). Turn that into an ordinary error so one bad file can't
+    // take the app down with it.
+    let text = crate::no_panic(|| pdf_extract::extract_text_from_mem(bytes))
+        .ok_or_else(|| IngestError::Csv("Could not read this PDF: the file is damaged.".into()))?
         .map_err(|e| IngestError::Csv(format!("Could not read this PDF: {e}")))?;
     if text.trim().chars().filter(|c| c.is_alphanumeric()).count() < 20 {
         return Err(IngestError::Csv(
@@ -453,6 +457,10 @@ mod tests {
 /// per page, so these are what an OCR engine needs. Pictures stored in other ways (raw pixels,
 /// fax encodings) are skipped.
 pub fn embedded_jpegs(bytes: &[u8]) -> Vec<Vec<u8>> {
+    crate::no_panic(|| jpegs_in(bytes)).unwrap_or_default()
+}
+
+fn jpegs_in(bytes: &[u8]) -> Vec<Vec<u8>> {
     let Ok(doc) = lopdf::Document::load_mem(bytes) else {
         return Vec::new();
     };
@@ -525,6 +533,70 @@ mod embedded_tests {
         let jpeg = vec![0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3];
         let pdf = pdf_with(&[("DCTDecode", jpeg.clone()), ("FlateDecode", vec![1, 2, 3])]);
         assert_eq!(embedded_jpegs(&pdf), vec![jpeg]);
+    }
+
+    /// A one-page PDF whose page draws `content` with the font dictionary `font` as /F1.
+    fn pdf_with_font(font: lopdf::Dictionary, content: &str) -> Vec<u8> {
+        let mut doc = Document::with_version("1.5");
+        let pages_id = doc.new_object_id();
+        let font_id = doc.add_object(font);
+        let content_id = doc.add_object(Stream::new(
+            lopdf::Dictionary::new(),
+            content.as_bytes().to_vec(),
+        ));
+        let page_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 300.into(), 300.into()],
+            "Contents" => content_id,
+            "Resources" => dictionary! { "Font" => dictionary! { "F1" => font_id } },
+        });
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![page_id.into()],
+                "Count" => 1,
+            }),
+        );
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", catalog);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    fn helvetica() -> lopdf::Dictionary {
+        dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica" }
+    }
+
+    #[test]
+    fn malformed_pdfs_that_crash_the_reader_are_refused_not_panicked_on() {
+        let text = "BT /F1 12 Tf 10 10 Td (Opening balance 10/01 COFFEE 4.50) Tj ET";
+        let mut numeric_encoding = helvetica();
+        numeric_encoding.set("Encoding", 5);
+        let mut bad_widths = helvetica();
+        bad_widths.set("FirstChar", 32);
+        bad_widths.set("LastChar", 33);
+        bad_widths.set("Widths", vec![Object::Name(b"x".to_vec()), 1.into()]);
+        let type0 = dictionary! {
+            "Type" => "Font", "Subtype" => "Type0", "BaseFont" => "X", "Encoding" => "Identity-H",
+        };
+        let cases = [
+            pdf_with_font(numeric_encoding, text),
+            pdf_with_font(bad_widths, text),
+            pdf_with_font(type0, text),
+            pdf_with_font(helvetica(), "BT /F9 12 Tf (missing font) Tj ET"),
+            pdf_with_font(helvetica(), "BT /F1 12 Tf Tj ET"),
+            pdf_with_font(helvetica(), "BT (no font chosen) Tj ET"),
+        ];
+        for (i, pdf) in cases.iter().enumerate() {
+            let got = std::panic::catch_unwind(|| extract_text(pdf));
+            assert!(
+                matches!(got, Ok(Err(_))),
+                "case {i}: expected an error, not a panic or text"
+            );
+        }
     }
 
     #[test]

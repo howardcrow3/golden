@@ -32,10 +32,7 @@ fn activate(app: &AppHandle, token: &str) -> LinkResult {
             message: "Golden is still starting. Open the link again in a moment.".into(),
         };
     };
-    let result = match state.lock() {
-        Ok(core) => core.activate_license(token, crate::today()),
-        Err(_) => Err("the data store is busy; try again".to_string()),
-    };
+    let result = state.lock().unwrap_or_else(|e| e.into_inner()).activate_license(token, crate::today());
     match result {
         // A key for bank connections alone turns on bank sync but not the app.
         Ok(s) if s.state != "licensed" && s.plaid_active => LinkResult {

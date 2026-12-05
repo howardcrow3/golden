@@ -38,6 +38,12 @@ pub enum IngestError {
     Csv(String),
 }
 
+/// Run `f`, turning a panic inside it into `None`. The PDF libraries panic on some damaged
+/// files; nothing they touch is shared, so it is safe to carry on after one.
+pub(crate) fn no_panic<T>(f: impl FnOnce() -> T) -> Option<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
+}
+
 /// The sum of a statement's lines, used to reconcile against its printed totals.
 pub fn total(txns: &[ParsedTxn]) -> Money {
     txns.iter().map(|t| t.amount).sum()
