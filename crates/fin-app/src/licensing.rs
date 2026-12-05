@@ -17,6 +17,12 @@ pub struct LicenseStatus {
 const FIRST_RUN: &str = "first_run";
 /// The latest day the app has seen, so setting the clock back cannot give the trial back.
 const LATEST_SEEN: &str = "trial_latest_seen";
+/// The day the app last saw, so days that pass while the clock is behind the latest day seen
+/// still count.
+const LAST_DAY: &str = "trial_last_day";
+/// The latest day seen while a bank add-on key is saved, so setting the clock back cannot turn
+/// an add-on that has run out back on.
+const PLAID_LATEST_SEEN: &str = "plaid_latest_seen";
 const LICENSE: &str = "license_token";
 /// A key for the bank-connection add-on alone (`core: false`), kept beside the app's key so a
 /// renewal of the add-on never replaces the key that unlocks the app.
@@ -26,6 +32,8 @@ const ADDON: &str = "license_addon_token";
 pub(crate) const KEEP_ON_ERASE: &[&str] = &[
     FIRST_RUN,
     LATEST_SEEN,
+    LAST_DAY,
+    PLAID_LATEST_SEEN,
     LICENSE,
     ADDON,
     crate::terms::TERMS_KEY,
@@ -67,12 +75,26 @@ impl App {
             .or_else(|| self.db.get_setting(LICENSE).ok()?)
     }
 
+    fn date_setting(&self, key: &str) -> Result<Option<NaiveDate>, String> {
+        Ok(self
+            .db
+            .get_setting(key)
+            .map_err(|e| e.to_string())?
+            .and_then(|v| NaiveDate::parse_from_str(&v, "%Y-%m-%d").ok()))
+    }
+
+    fn set_date_setting(&self, key: &str, day: NaiveDate) -> Result<(), String> {
+        self.db
+            .set_setting(key, &day.format("%Y-%m-%d").to_string())
+            .map_err(|e| e.to_string())
+    }
+
     fn current_access(&self, today: NaiveDate) -> Result<(Access, Option<LicensePayload>), String> {
         let first = self
             .db
             .set_setting_if_absent(FIRST_RUN, &today.format("%Y-%m-%d").to_string())
             .map_err(|e| e.to_string())?;
-        let first = NaiveDate::parse_from_str(&first, "%Y-%m-%d").unwrap_or(today);
+        let mut first = NaiveDate::parse_from_str(&first, "%Y-%m-%d").unwrap_or(today);
         let key = self.app_key();
         if key.is_some() {
             // A licence unlocks the app whatever the clock says.
@@ -81,18 +103,39 @@ impl App {
         // The trial counts from the latest day ever seen, so a clock set back (even to before
         // the first run) cannot restart it. A clock that was once wrongly ahead costs at most
         // the rest of the trial: a licence still unlocks, and reading and exporting still work.
-        let seen = self
-            .db
-            .get_setting(LATEST_SEEN)
-            .map_err(|e| e.to_string())?
-            .and_then(|v| NaiveDate::parse_from_str(&v, "%Y-%m-%d").ok());
+        let seen = self.date_setting(LATEST_SEEN)?;
         let effective = seen.map_or(today, |s| s.max(today));
         if seen != Some(effective) {
-            self.db
-                .set_setting(LATEST_SEEN, &effective.format("%Y-%m-%d").to_string())
-                .map_err(|e| e.to_string())?;
+            self.set_date_setting(LATEST_SEEN, effective)?;
+        }
+        // While the clock is behind the latest day seen (set back, or the first run was on a
+        // clock set far ahead), the days that pass on it still count: the start of the trial
+        // moves back by them, so the trial cannot be frozen by keeping the clock in the past.
+        let last = self.date_setting(LAST_DAY)?;
+        if let Some(last) = last {
+            if today < effective && last < today {
+                first -= today - last;
+                self.set_date_setting(FIRST_RUN, first)?;
+            }
+        }
+        if last != Some(today) {
+            self.set_date_setting(LAST_DAY, today)?;
         }
         Ok((access(first, effective, None), None))
+    }
+
+    /// The day the bank add-on's paid-through date is checked against: today, or the latest
+    /// day seen while an add-on key was saved if the clock has been set back since.
+    fn plaid_day(&self, today: NaiveDate, has_addon: bool) -> Result<NaiveDate, String> {
+        if !has_addon {
+            return Ok(today);
+        }
+        let seen = self.date_setting(PLAID_LATEST_SEEN)?;
+        let effective = seen.map_or(today, |s| s.max(today));
+        if seen != Some(effective) {
+            self.set_date_setting(PLAID_LATEST_SEEN, effective)?;
+        }
+        Ok(effective)
     }
 
     pub fn license_status(&self, today: NaiveDate) -> Result<LicenseStatus, String> {
@@ -102,11 +145,13 @@ impl App {
             Access::Licensed => ("licensed", None),
             Access::Expired => ("expired", None),
         };
+        let addon = self.addon_key().map(|(_, p)| p);
+        let plaid_day = self.plaid_day(today, addon.is_some())?;
         Ok(LicenseStatus {
             state: state.into(),
             days_left,
             can_edit: a.can_edit(),
-            plaid_active: plaid_active(self.addon_key().map(|(_, p)| p).as_ref(), today),
+            plaid_active: plaid_active(addon.as_ref(), plaid_day),
         })
     }
 
