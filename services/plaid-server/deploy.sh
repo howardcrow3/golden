@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploys the Plaid sync service to AWS Lambda (Node 22) behind a Function URL. Safe to re-run:
+# Deploys the Plaid sync service to AWS Lambda (Node 26) behind a Function URL. Safe to re-run:
 # it creates what is missing and updates the rest. Needs the AWS CLI with credentials, and
 #   GOLDEN_LICENCE_PUBLIC_KEY   the public key the app is built with
 # and optionally PLAID_CLIENT_ID, PLAID_SECRET (without them the service answers 503 until set),
@@ -46,7 +46,7 @@ if aws lambda get-function --function-name "$FN" >/dev/null 2>&1; then
   aws lambda update-function-code --function-name "$FN" --zip-file fileb:///tmp/golden-plaid.zip >/dev/null
   aws lambda wait function-updated --function-name "$FN"
 else
-  aws lambda create-function --function-name "$FN" --runtime nodejs22.x --handler handler.handler \
+  aws lambda create-function --function-name "$FN" --runtime nodejs26.x --handler handler.handler \
     --role "$ROLE_ARN" --zip-file fileb:///tmp/golden-plaid.zip --timeout 30 --memory-size 256 \
     --description "Golden bank sync: adds Plaid's secret and checks the licence" >/dev/null
   aws lambda wait function-active --function-name "$FN"
@@ -65,7 +65,7 @@ aws lambda add-permission --function-name "$FN" --statement-id url-invoke-fn --a
 
 echo "== Settings =="
 # The service's own /link page is the return address for banks that sign in through their app.
-aws lambda update-function-configuration --function-name "$FN" --environment "$(env_json "$URL/link")" \
+aws lambda update-function-configuration --function-name "$FN" --runtime nodejs26.x --environment "$(env_json "$URL/link")" \
   --timeout 30 >/dev/null
 aws lambda wait function-updated --function-name "$FN"
 # Cap how many copies can run at once so a flood can't run up a bill. Skipped if the account has no spare.
