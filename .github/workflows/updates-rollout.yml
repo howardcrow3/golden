@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # Same role as the App workflow's update steps (highturtle "Golden update hosting setup").
-      UPDATE_ROLE_ARN: arn:aws:iam::ACCOUNT_ID:role/golden-updates-publish
+      UPDATE_ROLE_ARN: arn:aws:iam::022621302198:role/golden-updates-publish
     steps:
       - uses: actions/checkout@v4
       - uses: aws-actions/configure-aws-credentials@v4

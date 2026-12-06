@@ -28,7 +28,7 @@ env:
   # llama.cpp uses std::filesystem, which needs macOS 10.15 or later.
   MACOSX_DEPLOYMENT_TARGET: "13.0"
   # Role for update signing and publishing (highturtle workflow "Golden update hosting setup"). Not a secret.
-  UPDATE_ROLE_ARN: arn:aws:iam::ACCOUNT_ID:role/golden-updates-publish
+  UPDATE_ROLE_ARN: arn:aws:iam::022621302198:role/golden-updates-publish
   # Golden's bank-sync service (AWS Lambda; public address, no secrets in it). Built into the app.
   GOLDEN_PLAID_SERVICE_URL: https://xp5i3v3hsjv5wpxyzxbnn4jkay0oyptk.lambda-url.us-east-2.on.aws
 jobs:
