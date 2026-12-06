@@ -4,7 +4,7 @@ name: Update rollout (run by hand)
 # (for example 10, then 50, then 100), pause it (copies that have not updated stop being offered it), or
 # resume. Copies decide for themselves from a random number kept on each computer (fin_app::updates).
 # To withdraw a bad release entirely, pause it, then restore the previous latest.json version in the
-# bucket (it is versioned). Secrets used: AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY.
+# bucket (it is versioned). Signs in to AWS with the golden-updates-publish role (GitHub OIDC, main only).
 
 on:
   workflow_dispatch:
@@ -26,6 +26,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   rollout:
@@ -33,11 +34,14 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      AWS_DEFAULT_REGION: us-east-1
+      # Same role as the App workflow's update steps (highturtle "Golden update hosting setup").
+      UPDATE_ROLE_ARN: arn:aws:iam::ACCOUNT_ID:role/golden-updates-publish
     steps:
       - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.UPDATE_ROLE_ARN }}
+          aws-region: us-east-1
       - name: Rewrite the feed
         env:
           CHANNEL: ${{ inputs.channel }}

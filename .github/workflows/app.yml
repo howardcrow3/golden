@@ -27,6 +27,8 @@ env:
   RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || (inputs.release_version != '' && format('v{0}', inputs.release_version) || '') }}
   # llama.cpp uses std::filesystem, which needs macOS 10.15 or later.
   MACOSX_DEPLOYMENT_TARGET: "13.0"
+  # Role for update signing and publishing (highturtle workflow "Golden update hosting setup"). Not a secret.
+  UPDATE_ROLE_ARN: arn:aws:iam::ACCOUNT_ID:role/golden-updates-publish
   # Golden's bank-sync service (AWS Lambda; public address, no secrets in it). Built into the app.
   GOLDEN_PLAID_SERVICE_URL: https://xp5i3v3hsjv5wpxyzxbnn4jkay0oyptk.lambda-url.us-east-2.on.aws
 jobs:
@@ -46,7 +48,7 @@ jobs:
     name: Build ${{ matrix.name }}
     needs: ui
     runs-on: ${{ matrix.os }}
-    permissions: { contents: write }
+    permissions: { contents: write, id-token: write }
     strategy:
       fail-fast: false
       matrix:
@@ -134,6 +136,16 @@ jobs:
           else
             echo "::notice::Signing only; notarization credentials not set."
           fi
+      - name: Sign in to AWS for updates
+        # GitHub OIDC into the role made by the highturtle "Golden update hosting setup" workflow; only
+        # main and version tags may assume it. Without it the build still works, just without updates.
+        id: aws
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.UPDATE_ROLE_ARN }}
+          aws-region: us-east-1
       - name: Load the updater key and update address
         # Not for pull requests. Reads the signing key (Secrets Manager golden/updater) and the update
         # hosting (stack golden-updates) made by the Update hosting setup workflow. The key goes only to
@@ -141,13 +153,9 @@ jobs:
         # app so it can check its channel's feed. Without them the build still works, just without updates.
         if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         shell: bash
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: us-east-1
         run: |
           set -euo pipefail
-          if [ -z "$AWS_ACCESS_KEY_ID" ]; then echo "::notice::No AWS keys; building without updates."; exit 0; fi
+          if [ "${{ steps.aws.outcome }}" != success ]; then echo "::notice::Could not sign in to AWS for updates (run Golden update hosting setup in highturtle); building without updates."; exit 0; fi
           if ! secret=$(aws secretsmanager get-secret-value --secret-id golden/updater --query SecretString --output text 2>/dev/null); then
             echo "::notice::No updater key yet (run Update hosting setup); building without updates."
             exit 0
@@ -263,10 +271,6 @@ jobs:
         # announces them once every platform has uploaded.
         if: github.event_name != 'pull_request' && env.UPDATE_BUCKET != ''
         shell: bash
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: us-east-1
         run: |
           set -euo pipefail
           V="$GOLDEN_VERSION"
@@ -332,10 +336,7 @@ jobs:
     needs: [build, publish]
     if: always() && github.event_name != 'pull_request' && needs.build.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped')
     runs-on: ubuntu-latest
-    env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      AWS_DEFAULT_REGION: us-east-1
+    permissions: { contents: read, id-token: write }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -343,7 +344,7 @@ jobs:
           pattern: update-feed-*
           merge-multiple: true
           path: ${{ runner.temp }}/update-feed
-      - name: Write and upload the feed
+      - name: Write the feed
         run: |
           set -euo pipefail
           F="$RUNNER_TEMP/update-feed"
@@ -364,8 +365,19 @@ jobs:
           fi
           node services/updates/manifest.mjs feed --version "$V" --notes "$notes" --percent "$PERCENT" "${frags[@]}" > "$RUNNER_TEMP/latest.json"
           cat "$RUNNER_TEMP/latest.json"
+          { echo "CHANNEL=$CHANNEL"; echo "FEED_VERSION=$V"; echo "PERCENT=$PERCENT"; } >> "$GITHUB_ENV"
+      - name: Sign in to AWS
+        if: env.CHANNEL != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.UPDATE_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Upload the feed
+        if: env.CHANNEL != ''
+        run: |
+          set -euo pipefail
           out() { aws cloudformation describe-stacks --stack-name golden-updates --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
           bucket=$(out BucketName); dist=$(out DistributionId); base=$(out BaseUrl)
           aws s3 cp "$RUNNER_TEMP/latest.json" "s3://$bucket/golden/$CHANNEL/latest.json" --content-type application/json --cache-control "no-cache, max-age=60"
           aws cloudfront create-invalidation --distribution-id "$dist" --paths "/golden/$CHANNEL/latest.json" >/dev/null
-          echo "::notice title=Update feed::$CHANNEL now offers $V ($PERCENT%) at $base/$CHANNEL/latest.json"
+          echo "::notice title=Update feed::$CHANNEL now offers $FEED_VERSION ($PERCENT%) at $base/$CHANNEL/latest.json"

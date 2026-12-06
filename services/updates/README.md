@@ -10,13 +10,15 @@ Tooling for version numbers, update feeds and their AWS hosting. Tests: `node --
   never offer one. The prerelease part is digits only because Windows installers accept nothing else (max 65535).
 - Until v0.1.0 nightlies were `0.1.<run>`. Those sort below every new nightly, so they upgrade cleanly.
 
-## Hosting (`template.yaml`, `.github/workflows/updates-setup.yml`)
+## Hosting (`template.yaml`)
 
-Run **Update hosting setup (AWS, run by hand)** from the Actions tab on main. It deploys stack `golden-updates` in
-us-east-1: a private, versioned S3 bucket behind CloudFront at `https://updates.turtlebox.studio`, with its certificate
-and DNS records. It also makes the updater signing key pair once, in Secrets Manager `golden/updater` (us-east-1).
-That key is never replaced: installed copies trust only its public key, and a new one would cut them off from updates.
-The App workflow reads the key and the bucket with the repository's AWS keys, so nothing is copied into GitHub settings.
+The AWS setup keys live in howardcrow3/highturtle, so run **Golden update hosting setup (AWS, run by hand)** from
+highturtle's Actions tab. It deploys this template as stack `golden-updates` in us-east-1: a private, versioned S3
+bucket behind CloudFront at `https://updates.turtlebox.studio`, its certificate and DNS records, and the role
+`golden-updates-publish` that this repository's App and Update rollout workflows assume through GitHub OIDC (main and
+version tags only), so no AWS keys live here. It also makes the updater signing key pair once, in Secrets Manager
+`golden/updater` (us-east-1). That key is never replaced: installed copies trust only its public key, and a new one
+would cut them off from updates. The role ARN is written in `app.yml` and `updates-rollout.yml` (not a secret).
 
 Layout under `https://updates.turtlebox.studio/golden/`:
 
