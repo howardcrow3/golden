@@ -13,6 +13,10 @@ on:
         description: "Build a version release instead of a nightly (for example 0.1.0). Leave empty for a nightly."
         required: false
         default: ""
+      rollout_percent:
+        description: "Version release only: percent of installed copies offered it at first (raise later with the Update rollout workflow)."
+        required: false
+        default: "100"
 concurrency:
   group: app-${{ github.ref }}-${{ inputs.release_version }}
   cancel-in-progress: true
@@ -23,6 +27,8 @@ env:
   RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || (inputs.release_version != '' && format('v{0}', inputs.release_version) || '') }}
   # llama.cpp uses std::filesystem, which needs macOS 10.15 or later.
   MACOSX_DEPLOYMENT_TARGET: "13.0"
+  # Role for update signing and publishing (highturtle workflow "Golden update hosting setup"). Not a secret.
+  UPDATE_ROLE_ARN: arn:aws:iam::022621302198:role/golden-updates-publish
   # Golden's bank-sync service (AWS Lambda; public address, no secrets in it). Built into the app.
   GOLDEN_PLAID_SERVICE_URL: https://xp5i3v3hsjv5wpxyzxbnn4jkay0oyptk.lambda-url.us-east-2.on.aws
 jobs:
@@ -42,7 +48,7 @@ jobs:
     name: Build ${{ matrix.name }}
     needs: ui
     runs-on: ${{ matrix.os }}
-    permissions: { contents: write }
+    permissions: { contents: write, id-token: write }
     strategy:
       fail-fast: false
       matrix:
@@ -130,6 +136,52 @@ jobs:
           else
             echo "::notice::Signing only; notarization credentials not set."
           fi
+      - name: Sign in to AWS for updates
+        # GitHub OIDC into the role made by the highturtle "Golden update hosting setup" workflow; only
+        # main and version tags may assume it. Without it the build still works, just without updates.
+        id: aws
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.UPDATE_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Load the updater key and update address
+        # Not for pull requests. Reads the signing key (Secrets Manager golden/updater) and the update
+        # hosting (stack golden-updates) made by the Update hosting setup workflow. The key goes only to
+        # the Tauri build, which signs the update packages; the address and public key are built into the
+        # app so it can check its channel's feed. Without them the build still works, just without updates.
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ steps.aws.outcome }}" != success ]; then echo "::notice::Could not sign in to AWS for updates (run Golden update hosting setup in highturtle); building without updates."; exit 0; fi
+          if ! secret=$(aws secretsmanager get-secret-value --secret-id golden/updater --query SecretString --output text 2>/dev/null); then
+            echo "::notice::No updater key yet (run Update hosting setup); building without updates."
+            exit 0
+          fi
+          out() { aws cloudformation describe-stacks --stack-name golden-updates --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+          field() { printf '%s' "$secret" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s)[process.argv[1]]))' "$1"; }
+          key=$(field privateKey); pw=$(field password); pub=$(field publicKey)
+          echo "::add-mask::$key"
+          echo "::add-mask::$pw"
+          export_var() { # name value
+            local d="EOF_$RANDOM$RANDOM"
+            { echo "$1<<$d"; printf '%s\n' "$2"; echo "$d"; } >> "$GITHUB_ENV"
+          }
+          export_var TAURI_SIGNING_PRIVATE_KEY "$key"
+          export_var TAURI_SIGNING_PRIVATE_KEY_PASSWORD "$pw"
+          export_var GOLDEN_UPDATER_PUBKEY "$pub"
+          export_var GOLDEN_UPDATE_URL "$(out BaseUrl)"
+          export_var UPDATE_BUCKET "$(out BucketName)"
+          node -e '
+            const fs = require("fs");
+            const f = "apps/desktop/src-tauri/tauri.conf.json";
+            const c = JSON.parse(fs.readFileSync(f, "utf8"));
+            c.bundle.createUpdaterArtifacts = true;
+            fs.writeFileSync(f, JSON.stringify(c, null, 2) + "\n");
+          '
+          echo "::notice::Building with updates from $(out BaseUrl)"
       - name: Build (pull requests only build)
         if: github.event_name == 'pull_request'
         env:
@@ -214,6 +266,41 @@ jobs:
           gh release edit nightly --repo "$GITHUB_REPOSITORY" \
             --title "Golden nightly (build ${{ github.run_number }})" \
             --notes "Latest main, build ${{ github.run_number }} (version ${{ env.GOLDEN_VERSION }}). macOS is signed and notarized when Apple credentials are configured; if it is not, right-click, Open the first time. Windows: choose More info, then Run anyway." || true
+      - name: Upload the update packages
+        # Signed update packages go to golden/<version>/ on the update host; the feed job below
+        # announces them once every platform has uploaded.
+        if: github.event_name != 'pull_request' && env.UPDATE_BUCKET != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          V="$GOLDEN_VERSION"
+          T=apps/desktop/src-tauri/target
+          F="$RUNNER_TEMP/update-feed"; mkdir -p "$F"
+          one() { # glob: exactly one file
+            local m=( $1 ); [ "${#m[@]}" = 1 ] && [ -f "${m[0]}" ] && [ -f "${m[0]}.sig" ] || { echo "::error::Expected one signed update package for $1, found: ${m[*]}"; return 1; }
+            printf '%s' "${m[0]}"
+          }
+          up() { aws s3 cp "$1" "s3://$UPDATE_BUCKET/golden/$V/$(basename "$1")" --no-progress --cache-control "public, max-age=31536000, immutable"; }
+          frag() { node services/updates/manifest.mjs fragment --version "$V" --base "$GOLDEN_UPDATE_URL" --platform "$1" --file "$2" --sig "$2.sig" > "$F/$1.json"; }
+          if [ "$RUNNER_OS" = macOS ]; then
+            app=$(one "$T/*/release/bundle/macos/*.app.tar.gz")
+            up "$app"; frag darwin-aarch64 "$app"
+          else
+            nsis=$(one "$T/release/bundle/nsis/*-setup.exe")
+            msi=$(one "$T/release/bundle/msi/*.msi")
+            up "$nsis"; up "$msi"
+            frag windows-x86_64-nsis "$nsis"; frag windows-x86_64-msi "$msi"
+            # Copies that cannot tell how they were installed get the setup program.
+            frag windows-x86_64 "$nsis"
+          fi
+          ls "$F"
+      - name: Keep the feed entries for the feed job
+        if: github.event_name != 'pull_request' && env.UPDATE_BUCKET != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: update-feed-${{ matrix.artifact }}
+          path: ${{ runner.temp }}/update-feed/*.json
+          if-no-files-found: error
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
@@ -242,3 +329,55 @@ jobs:
           if [ -f "$notes" ]; then args=(--notes-file "$notes"); fi
           gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "${args[@]}" --draft=false --latest
           gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
+  feed:
+    name: Publish the update feed
+    # After every platform built (and, for a version release, after the release is public), tell
+    # installed copies about the new version: nightlies on the nightly feed, releases on the stable feed.
+    needs: [build, publish]
+    if: always() && github.event_name != 'pull_request' && needs.build.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: update-feed-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/update-feed
+      - name: Write the feed
+        run: |
+          set -euo pipefail
+          F="$RUNNER_TEMP/update-feed"
+          shopt -s nullglob; frags=("$F"/*.json)
+          if [ "${#frags[@]}" = 0 ]; then echo "::notice::No update packages were built (no updater key yet); no feed to publish."; exit 0; fi
+          [ "${#frags[@]}" = 4 ] || { echo "::error::Expected 4 feed entries (macOS, Windows nsis/msi/default), found ${#frags[@]}"; exit 1; }
+          V=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).version' "${frags[0]}")
+          if [ -n "$RELEASE_TAG" ]; then
+            CHANNEL=stable
+            [ "$V" = "$(node services/updates/version.mjs release "$RELEASE_TAG")" ] || { echo "::error::Built $V for $RELEASE_TAG"; exit 1; }
+            notes="docs/releases/${RELEASE_TAG}.md"; [ -f "$notes" ] || { notes="$RUNNER_TEMP/notes.md"; echo "Golden $V" > "$notes"; }
+            PERCENT="${{ inputs.rollout_percent }}"; PERCENT="${PERCENT:-100}"
+          else
+            CHANNEL=nightly
+            case "$V" in *-*) ;; *) echo "::error::Nightly $V is not a prerelease; refusing to publish it"; exit 1;; esac
+            notes="$RUNNER_TEMP/notes.md"; echo "Nightly build ${{ github.run_number }} from main (${GITHUB_SHA::7})." > "$notes"
+            PERCENT=100
+          fi
+          node services/updates/manifest.mjs feed --version "$V" --notes "$notes" --percent "$PERCENT" "${frags[@]}" > "$RUNNER_TEMP/latest.json"
+          cat "$RUNNER_TEMP/latest.json"
+          { echo "CHANNEL=$CHANNEL"; echo "FEED_VERSION=$V"; echo "PERCENT=$PERCENT"; } >> "$GITHUB_ENV"
+      - name: Sign in to AWS
+        if: env.CHANNEL != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.UPDATE_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Upload the feed
+        if: env.CHANNEL != ''
+        run: |
+          set -euo pipefail
+          out() { aws cloudformation describe-stacks --stack-name golden-updates --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+          bucket=$(out BucketName); dist=$(out DistributionId); base=$(out BaseUrl)
+          aws s3 cp "$RUNNER_TEMP/latest.json" "s3://$bucket/golden/$CHANNEL/latest.json" --content-type application/json --cache-control "no-cache, max-age=60"
+          aws cloudfront create-invalidation --distribution-id "$dist" --paths "/golden/$CHANNEL/latest.json" >/dev/null
+          echo "::notice title=Update feed::$CHANNEL now offers $FEED_VERSION ($PERCENT%) at $base/$CHANNEL/latest.json"

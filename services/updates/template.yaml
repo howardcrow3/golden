@@ -3,12 +3,17 @@ Description: >
   Golden update hosting: a private, versioned S3 bucket behind CloudFront at updates.turtlebox.studio, its certificate
   and DNS records. The App workflow uploads signed update packages to golden/<version>/ and the channel feeds to
   golden/<channel>/latest.json. Deploy in us-east-1 so the CloudFront certificate can live in this stack.
-  Run .github/workflows/updates-setup.yml; nothing here deletes anything on re-run, and the bucket is kept if the
-  stack is ever removed.
+  Also the role Golden's App and Update rollout workflows assume through GitHub OIDC (no AWS keys in this repository).
+  Deployed by the highturtle workflow "Golden update hosting setup", which holds the AWS setup keys; nothing here
+  deletes anything on re-run, and the bucket is kept if the stack is ever removed.
 
 Parameters:
   DomainName: { Type: String, Default: updates.turtlebox.studio }
   HostedZoneId: { Type: String, Description: Route 53 zone of turtlebox.studio (looked up by the setup workflow) }
+  GitHubRepo: { Type: String, Default: howardcrow3/golden }
+  # GitHub's immutable form owner@ownerId/repo@repoId, which repositories using immutable OIDC subjects send.
+  GitHubRepoImmutable: { Type: String, Default: howardcrow3@154955899/golden@1458479176 }
+  OidcProviderArn: { Type: String, Description: The account's token.actions.githubusercontent.com provider (the setup workflow finds it) }
 
 Resources:
   Bucket:
@@ -96,7 +101,35 @@ Resources:
       Type: AAAA
       AliasTarget: { HostedZoneId: Z2FDTNDATAQYW2, DNSName: !GetAtt Distribution.DomainName }
 
+  PublishRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: golden-updates-publish
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: { Federated: !Ref OidcProviderArn }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals: { 'token.actions.githubusercontent.com:aud': sts.amazonaws.com }
+              StringLike:
+                # Builds of main and of version tags only (never pull requests).
+                'token.actions.githubusercontent.com:sub':
+                  - !Sub 'repo:${GitHubRepo}:ref:refs/heads/main'
+                  - !Sub 'repo:${GitHubRepo}:ref:refs/tags/v*'
+                  - !Sub 'repo:${GitHubRepoImmutable}:ref:refs/heads/main'
+                  - !Sub 'repo:${GitHubRepoImmutable}:ref:refs/tags/v*'
+      Policies:
+        - PolicyName: publish-updates
+          PolicyDocument:
+            Statement:
+              - { Effect: Allow, Action: [secretsmanager:GetSecretValue], Resource: !Sub 'arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:golden/updater-*' }
+              - { Effect: Allow, Action: [cloudformation:DescribeStacks], Resource: !Ref AWS::StackId }
+              - { Effect: Allow, Action: [s3:PutObject, s3:GetObject], Resource: !Sub '${Bucket.Arn}/golden/*' }
+              - { Effect: Allow, Action: [cloudfront:CreateInvalidation], Resource: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}' }
+
 Outputs:
   BucketName: { Value: !Ref Bucket }
   BaseUrl: { Value: !Sub 'https://${DomainName}/golden' }
   DistributionId: { Value: !Ref Distribution }
+  RoleArn: { Value: !GetAtt PublishRole.Arn }

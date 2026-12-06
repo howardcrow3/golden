@@ -1,0 +1,61 @@
+name: Update rollout (run by hand)
+
+# Changes who is offered the version already on an update feed: raise the percent of installed copies
+# (for example 10, then 50, then 100), pause it (copies that have not updated stop being offered it), or
+# resume. Copies decide for themselves from a random number kept on each computer (fin_app::updates).
+# To withdraw a bad release entirely, pause it, then restore the previous latest.json version in the
+# bucket (it is versioned). Signs in to AWS with the golden-updates-publish role (GitHub OIDC, main only).
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Feed
+        type: choice
+        options: [stable, nightly]
+        default: stable
+      percent:
+        description: Percent of copies offered the update (0 to 100). Leave empty to keep it.
+        required: false
+        default: ""
+      paused:
+        description: Pause or resume
+        type: choice
+        options: [keep, pause, resume]
+        default: keep
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  rollout:
+    name: Change the rollout
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      # Same role as the App workflow's update steps (highturtle "Golden update hosting setup").
+      UPDATE_ROLE_ARN: arn:aws:iam::022621302198:role/golden-updates-publish
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.UPDATE_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Rewrite the feed
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          PERCENT: ${{ inputs.percent }}
+          PAUSED: ${{ inputs.paused }}
+        run: |
+          set -euo pipefail
+          out() { aws cloudformation describe-stacks --stack-name golden-updates --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+          bucket=$(out BucketName); dist=$(out DistributionId)
+          key="golden/$CHANNEL/latest.json"
+          aws s3 cp "s3://$bucket/$key" live.json
+          case "$PAUSED" in pause) P=true;; resume) P=false;; *) P="";; esac
+          node services/updates/manifest.mjs rollout live.json --percent "$PERCENT" --paused "$P" > new.json
+          diff <(node -p 'JSON.stringify(require("./live.json").rollout)') <(node -p 'JSON.stringify(require("./new.json").rollout)') || true
+          aws s3 cp new.json "s3://$bucket/$key" --content-type application/json --cache-control "no-cache, max-age=60"
+          aws cloudfront create-invalidation --distribution-id "$dist" --paths "/$key" >/dev/null
+          echo "::notice title=Rollout::$CHANNEL $(node -p 'const f=require("./new.json"); f.version + " " + JSON.stringify(f.rollout)')"
