@@ -174,11 +174,13 @@ jobs:
           export_var GOLDEN_UPDATER_PUBKEY "$pub"
           export_var GOLDEN_UPDATE_URL "$(out BaseUrl)"
           export_var UPDATE_BUCKET "$(out BucketName)"
-          node -e '
+          PUB="$pub" node -e '
             const fs = require("fs");
             const f = "apps/desktop/src-tauri/tauri.conf.json";
             const c = JSON.parse(fs.readFileSync(f, "utf8"));
             c.bundle.createUpdaterArtifacts = true;
+            // The bundler checks the packages it signs against this key, so it must be set here too.
+            c.plugins.updater.pubkey = process.env.PUB;
             fs.writeFileSync(f, JSON.stringify(c, null, 2) + "\n");
           '
           echo "::notice::Building with updates from $(out BaseUrl)"
