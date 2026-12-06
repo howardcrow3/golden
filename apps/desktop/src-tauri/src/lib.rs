@@ -13,6 +13,7 @@ mod bank;
 mod deep_link;
 mod feedback;
 mod turtle_ai;
+mod updates;
 mod usage;
 
 /// The database key lives in the macOS Keychain / Windows Credential Manager.
@@ -1286,7 +1287,7 @@ async fn quick_plan(req: QuickPlanRequest) -> Result<QuickPlanResult, String> {
 
 #[tauri::command]
 fn app_info(app: tauri::AppHandle) -> serde_json::Value {
-    // The version comes from the bundle (CI stamps it 0.1.<build>); the build number and commit
+    // The version comes from the bundle (CI stamps it: the release number, or <next minor>.0-<build> for a nightly); the build number and commit
     // are baked in at compile time and read "dev" for a local build.
     serde_json::json!({
         "name": "Golden",
@@ -1337,6 +1338,7 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             let dir = app.path().app_data_dir()?;
@@ -1360,6 +1362,7 @@ pub fn run() {
             app.manage(cloud);
             app.manage(Mutex::new(core));
             usage::start(app, &dir);
+            updates::start(app);
             app.manage(bank::PendingLink::default());
             app.manage(std::sync::Arc::new(fin_ai::manager::DownloadState::default()));
             attach_model(app.handle());
@@ -1403,6 +1406,11 @@ pub fn run() {
             bank::bank_sync_all,
             bank::bank_set_paused,
             bank::bank_unlink,
+            updates::update_settings,
+            updates::set_update_auto_check,
+            updates::pending_update,
+            updates::check_for_update,
+            updates::install_update,
             estimate_tax,
             quick_plan,
             app_info,
