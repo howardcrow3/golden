@@ -1,0 +1,102 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Golden update hosting: a private, versioned S3 bucket behind CloudFront at updates.turtlebox.studio, its certificate
+  and DNS records. The App workflow uploads signed update packages to golden/<version>/ and the channel feeds to
+  golden/<channel>/latest.json. Deploy in us-east-1 so the CloudFront certificate can live in this stack.
+  Run .github/workflows/updates-setup.yml; nothing here deletes anything on re-run, and the bucket is kept if the
+  stack is ever removed.
+
+Parameters:
+  DomainName: { Type: String, Default: updates.turtlebox.studio }
+  HostedZoneId: { Type: String, Description: Route 53 zone of turtlebox.studio (looked up by the setup workflow) }
+
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      BucketEncryption:
+        ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }]
+      # Every earlier latest.json stays recoverable, so a bad release can be withdrawn by restoring the previous feed.
+      VersioningConfiguration: { Status: Enabled }
+      LifecycleConfiguration:
+        Rules:
+          - Id: old-feed-versions
+            Status: Enabled
+            NoncurrentVersionExpiration: { NoncurrentDays: 365 }
+
+  BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub '${Bucket.Arn}/*'
+            Condition: { StringEquals: { 'AWS:SourceArn': !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}' } }
+
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Ref DomainName
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - { DomainName: !Ref DomainName, HostedZoneId: !Ref HostedZoneId }
+
+  OriginAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub '${AWS::StackName}-oac'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: Golden updates
+        Aliases: [!Ref DomainName]
+        HttpVersion: http2and3
+        PriceClass: PriceClass_100
+        ViewerCertificate: { AcmCertificateArn: !Ref Certificate, SslSupportMethod: sni-only, MinimumProtocolVersion: TLSv1.2_2021 }
+        Origins:
+          - Id: s3
+            DomainName: !GetAtt Bucket.RegionalDomainName
+            S3OriginConfig: { OriginAccessIdentity: '' }
+            OriginAccessControlId: !GetAtt OriginAccess.Id
+        DefaultCacheBehavior:
+          TargetOriginId: s3
+          ViewerProtocolPolicy: https-only
+          AllowedMethods: [GET, HEAD]
+          Compress: true
+          # Managed CachingOptimized. Feeds are uploaded with a short Cache-Control and invalidated on publish;
+          # versioned packages never change, so they cache for long.
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+
+  Record:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: A
+      AliasTarget: { HostedZoneId: Z2FDTNDATAQYW2, DNSName: !GetAtt Distribution.DomainName }
+
+  RecordIPv6:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: AAAA
+      AliasTarget: { HostedZoneId: Z2FDTNDATAQYW2, DNSName: !GetAtt Distribution.DomainName }
+
+Outputs:
+  BucketName: { Value: !Ref Bucket }
+  BaseUrl: { Value: !Sub 'https://${DomainName}/golden' }
+  DistributionId: { Value: !Ref Distribution }
