@@ -59,17 +59,26 @@ jobs:
         with: { workspaces: "apps/desktop/src-tauri -> target" }
       - run: npm ci
         working-directory: apps/desktop
-      - name: Stamp the build number
-        # Every run gets the next number (the workflow run number, which only goes up). It becomes
-        # the last part of the version (0.1.<build>), so it is in the installer and bundle file
-        # names and the app's own metadata, and the app shows it on its About page.
+      - name: Stamp the version and build number
+        # A version release builds its tag's number. Every other run is a nightly: a prerelease of the
+        # next minor version after the newest stable release, numbered by the workflow run (which only
+        # goes up), for example 0.2.0-561 after v0.1.0. That keeps every nightly above the stable it
+        # follows and below the next one, so an update feed can never offer a nightly as a stable
+        # release (services/updates/version.mjs). The version is in the installer and bundle file
+        # names and the app's own metadata; the app shows the build number on its About page.
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           if [ -n "$RELEASE_TAG" ]; then
-            V="${RELEASE_TAG#v}"
+            V="$(node services/updates/version.mjs release "$RELEASE_TAG")"
           else
-            V="0.1.${{ github.run_number }}"
+            # "Latest" never points at the nightly, which is a prerelease.
+            STABLE="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
+            V="$(node services/updates/version.mjs nightly "$STABLE" "${{ github.run_number }}")"
           fi
+          echo "Version $V"
           V="$V" node -e '
             const fs = require("fs");
             const f = "apps/desktop/src-tauri/tauri.conf.json";
@@ -77,6 +86,7 @@ jobs:
             c.version = process.env.V;
             fs.writeFileSync(f, JSON.stringify(c, null, 2) + "\n");
           '
+          echo "GOLDEN_VERSION=$V" >> "$GITHUB_ENV"
           echo "GOLDEN_BUILD=${{ github.run_number }}" >> "$GITHUB_ENV"
           echo "GOLDEN_COMMIT=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
       - name: Configure Apple signing and notarization
@@ -141,7 +151,7 @@ jobs:
           args: ${{ matrix.args }}
           tagName: nightly
           releaseName: "Golden nightly (build ${{ github.run_number }})"
-          releaseBody: "Latest main, build ${{ github.run_number }} (version 0.1.${{ github.run_number }}). macOS is signed and notarized when Apple credentials are configured; if it is not, right-click, Open the first time. Windows: choose More info, then Run anyway."
+          releaseBody: "Latest main, build ${{ github.run_number }} (version ${{ env.GOLDEN_VERSION }}). macOS is signed and notarized when Apple credentials are configured; if it is not, right-click, Open the first time. Windows: choose More info, then Run anyway."
           releaseDraft: false
           prerelease: true
       - name: Build and attach to the version release
@@ -194,7 +204,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release view nightly --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' |
-            grep -E '^Golden_0\.1\.[0-9]+_' | grep -v "^Golden_0\.1\.${{ github.run_number }}_" |
+            grep -E '^Golden_[0-9]+\.[0-9]+\.[0-9]+(-[0-9]+)?_' | grep -vF "Golden_${GOLDEN_VERSION}_" |
             while read -r name; do
               echo "Removing $name"
               gh release delete-asset nightly "$name" --repo "$GITHUB_REPOSITORY" --yes
@@ -203,7 +213,7 @@ jobs:
           # current: whoever opens the page sees which build is newest.
           gh release edit nightly --repo "$GITHUB_REPOSITORY" \
             --title "Golden nightly (build ${{ github.run_number }})" \
-            --notes "Latest main, build ${{ github.run_number }} (version 0.1.${{ github.run_number }}). macOS is signed and notarized when Apple credentials are configured; if it is not, right-click, Open the first time. Windows: choose More info, then Run anyway." || true
+            --notes "Latest main, build ${{ github.run_number }} (version ${{ env.GOLDEN_VERSION }}). macOS is signed and notarized when Apple credentials are configured; if it is not, right-click, Open the first time. Windows: choose More info, then Run anyway." || true
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:

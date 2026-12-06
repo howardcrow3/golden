@@ -1,0 +1,6 @@
+{
+  "name": "golden-updates",
+  "private": true,
+  "type": "module",
+  "description": "Release versioning, update manifests and AWS hosting for Golden's in-app updates. Tests: node --test"
+}
