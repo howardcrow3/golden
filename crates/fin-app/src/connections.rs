@@ -6,6 +6,8 @@ use serde::Serialize;
 
 /// The always-on anonymous usage statistics (see `fin_license::usage`).
 const USAGE: &str = "Anonymous usage statistics";
+/// Checking for new versions of Golden. Sends none of your data, so it does not end Private mode.
+const UPDATES: &str = "Update check";
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -36,6 +38,12 @@ impl App {
         let banks_on = self.bank_items()?.iter().any(|i| i.status == "active");
         let ai = self.ai_settings()?;
         let cloud_on = ai.mode == "cloud" && ai.consented;
+        let updates_on = self
+            .db
+            .get_setting(crate::updates::AUTO_CHECK_KEY)
+            .map_err(|e| e.to_string())?
+            .as_deref()
+            != Some("off");
         let items = vec![
             Connection {
                 name: "Built-in model download".into(),
@@ -73,6 +81,13 @@ impl App {
                 when: "Once a day, in every mode including Private mode, after you accept the terms".into(),
             },
             Connection {
+                name: UPDATES.into(),
+                host: "updates.turtlebox.studio".into(),
+                sends: "A request for the list of the newest Golden version, which shows your internet address, Golden's version and your operating system. None of your financial data. Updates are checked against Golden's signature before anything is installed.".into(),
+                in_use: updates_on,
+                when: "When Golden opens and every 6 hours while it is open, in every mode including Private mode. Turn it off in About; you can still check by hand".into(),
+            },
+            Connection {
                 name: "Send feedback".into(),
                 host: "feedback.turtlebox.studio".into(),
                 sends: "Only what you write in the feedback form: your star rating, your words, and your email if you add it, with Golden's version and your operating system. None of your financial data.".into(),
@@ -88,10 +103,11 @@ impl App {
             },
         ];
         // A local-address model never leaves the computer, so only services that do count here.
-        // Private mode is about your data: the anonymous usage statistics (always on, no financial data) do not end it.
+        // Private mode is about your data: the anonymous usage statistics and the update check (no financial
+        // data in either) do not end it.
         let private = !items
             .iter()
-            .any(|c| c.in_use && c.host != "this computer" && c.name != USAGE);
+            .any(|c| c.in_use && c.host != "this computer" && c.name != USAGE && c.name != UPDATES);
         Ok(Connections { private, items })
     }
 }

@@ -14,6 +14,7 @@
   import DownloadsPanel from "./lib/DownloadsPanel.svelte";
   import { modelDownload } from "./lib/downloads.svelte";
   import PrivacyBadge from "./lib/PrivacyBadge.svelte";
+  import UpdateBanner from "./lib/UpdateBanner.svelte";
   import TermsGate from "./lib/TermsGate.svelte";
   import AiSetup from "./lib/AiSetup.svelte";
   import { needsAcceptance } from "./lib/terms";
@@ -124,6 +125,7 @@
     </div>
   </nav>
   <main>
+    <UpdateBanner />
     {#key hide}
     {#if page === "Overview"}<Overview onnavigate={(p) => { if ((pages as readonly string[]).includes(p)) page = p as (typeof pages)[number]; }} />{:else if page === "Transactions"}<Transactions />{:else if page === "Import"}<Import />{:else if page === "Banks"}<Banks />{:else if page === "Documents"}<Documents />{:else if page === "Ask"}<Ask />{:else if page === "What if"}<WhatIf />{:else if page === "Retirement"}<Retirement />{:else}<TaxCalculator />{/if}
     {/key}

@@ -53,6 +53,7 @@ pub mod terms;
 pub mod transactions;
 pub mod transfers;
 pub mod turtleai;
+pub mod updates;
 pub mod vault;
 pub mod watch;
 pub mod watchlists;

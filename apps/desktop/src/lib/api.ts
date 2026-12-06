@@ -1814,3 +1814,63 @@ export async function aiNotice(invoke?: Invoke): Promise<AiNotice | null> {
 export async function aiCloudStatus(invoke?: Invoke): Promise<CloudStatus> {
   return (await (await resolve(invoke))("ai_cloud_status")) as CloudStatus;
 }
+
+// In-app updates (src-tauri/src/updates.rs, fin_app::updates).
+export interface UpdateSettings {
+  /** False for builds made without an update address (local builds). */
+  available: boolean;
+  channel: "stable" | "nightly";
+  autoCheck: boolean;
+}
+export interface UpdateInfo {
+  version: string;
+  notes: string | null;
+  date: string | null;
+}
+export interface UpdateProgress {
+  downloaded: number;
+  total: number | null;
+}
+export async function updateSettings(invoke?: Invoke): Promise<UpdateSettings> {
+  return (await (await resolve(invoke))("update_settings")) as UpdateSettings;
+}
+export async function setUpdateAutoCheck(on: boolean, invoke?: Invoke): Promise<UpdateSettings> {
+  return (await (await resolve(invoke))("set_update_auto_check", { on })) as UpdateSettings;
+}
+/** The update the last check found, or null. */
+export async function pendingUpdate(invoke?: Invoke): Promise<UpdateInfo | null> {
+  return ((await (await resolve(invoke))("pending_update")) as UpdateInfo | null) ?? null;
+}
+/** Ask the update server now. Null means Golden is up to date. */
+export async function checkForUpdate(invoke?: Invoke): Promise<UpdateInfo | null> {
+  return ((await (await resolve(invoke))("check_for_update")) as UpdateInfo | null) ?? null;
+}
+/** Download, verify, install and restart. Only returns if something went wrong (it throws). */
+export async function installUpdate(invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("install_update");
+}
+export type UpdateListen = (event: string, handler: (e: { payload: unknown }) => void) => Promise<() => void>;
+/** Call `found` when an automatic check finds an update and `progress` while one downloads. Returns a stop function. */
+export async function onUpdateEvents(
+  found: (u: UpdateInfo) => void,
+  progress: (p: UpdateProgress) => void,
+  listen?: UpdateListen,
+): Promise<() => void> {
+  let on = listen;
+  if (!on) {
+    if (!inTauri()) return () => {};
+    on = (await import("@tauri-apps/api/event")).listen as unknown as UpdateListen;
+  }
+  const a = await on("update-available", (e) => found(e.payload as UpdateInfo));
+  const b = await on("update-progress", (e) => progress(e.payload as UpdateProgress));
+  return () => {
+    a();
+    b();
+  };
+}
+/** "12.3 of 48.0 MB", or "12.3 MB" when the size is unknown. */
+export function progressLabel(p: UpdateProgress | null): string {
+  if (!p) return "";
+  const mb = (n: number) => (n / 1_000_000).toFixed(1);
+  return p.total ? `${mb(p.downloaded)} of ${mb(p.total)} MB` : `${mb(p.downloaded)} MB`;
+}
