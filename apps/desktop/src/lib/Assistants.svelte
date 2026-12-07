@@ -8,7 +8,7 @@
 <script lang="ts">
   // Settings, Assistants: let an AI assistant app (Claude Desktop and others that speak MCP)
   // read Golden's data on this computer. Off by default; turning it on ends Private mode.
-  import { addToClaudeDesktop, assistantsPage, clearAssistantLog, setAssistantAccess, type AssistantsPage, type Invoke } from "./api";
+  import { addToClaudeDesktop, assistantsPage, clearAssistantLog, decideSuggestion, setAssistantAccess, setAssistantSuggestions, type AssistantsPage, type Invoke } from "./api";
 
   let { invoke }: { invoke?: Invoke } = $props();
   let p = $state<AssistantsPage | null>(null);
@@ -36,6 +36,16 @@
     }
   }
 
+  /** Approve or decline; a failed approval still reloads so the list shows why. */
+  async function decide(id: string, approve: boolean) {
+    await run(() => decideSuggestion(id, approve, invoke), approve ? "Done." : "Declined.");
+    if (error) p = await assistantsPage(invoke).catch(() => p);
+  }
+
+  let pending = $derived(p ? p.access.proposals.filter((x) => x.status === "pending") : []);
+  let decided = $derived(p ? p.access.proposals.filter((x) => x.status !== "pending").slice(0, 10) : []);
+  const STATUS: Record<string, string> = { approved: "Approved", declined: "Declined", failed: "Couldn't be made" };
+
   async function copy() {
     if (!p) return;
     try {
@@ -55,11 +65,47 @@
       <span><b>Let AI assistants read my Golden data</b></span>
       <input type="checkbox" checked={p.access.enabled} disabled={busy} onchange={(e) => run(() => setAssistantAccess((e.currentTarget as HTMLInputElement).checked, invoke))} data-testid="assist-toggle" />
     </label>
-    <p class="muted">An assistant app on this computer, such as Claude Desktop, can then answer questions like "how much did we spend on dining this year?" or "does our plan still work if I retire at 62?" from your Golden data. Golden starts only when the assistant asks, answers on this computer and opens no network port. Assistants can only read: they can't import, change or delete anything.</p>
+    <p class="muted">An assistant app on this computer, such as Claude Desktop, can then answer questions like "how much did we spend on dining this year?" or "does our plan still work if I retire at 62?" from your Golden data. Golden starts only when the assistant asks, answers on this computer and opens no network port. Assistants can only read. They can't import, change or delete anything, and anything they suggest waits for your OK.</p>
     {#if p.access.enabled}
       <p class="warn" data-testid="assist-private">Golden is not in Private mode while this is on. A cloud assistant sends what it reads to its own AI service, and Golden can't see or limit what happens after that. Turn this off to stop all assistant access at once.</p>
     {/if}
   </section>
+
+  {#if p.access.enabled}
+    <section class="card">
+      <label class="line">
+        <span><b>Let assistants suggest changes</b></span>
+        <input type="checkbox" checked={p.access.suggest} disabled={busy} onchange={(e) => run(() => setAssistantSuggestions((e.currentTarget as HTMLInputElement).checked, invoke))} data-testid="assist-suggest" />
+      </label>
+      <p class="muted">An assistant can then suggest a category or note for a transaction, a budget, a savings goal or a what-if to save as a scenario. Nothing changes until you press Approve here.</p>
+      {#if pending.length}
+        <h2>Waiting for your OK</h2>
+        <ul class="props" data-testid="assist-pending">
+          {#each pending as x (x.id)}
+            <li>
+              <div><b>{x.summary}</b></div>
+              {#if x.reason}<div class="muted">The assistant says: {x.reason}</div>{/if}
+              <div class="actions">
+                <button class="primary" disabled={busy} onclick={() => decide(x.id, true)} data-testid="assist-approve">Approve</button>
+                <button disabled={busy} onclick={() => decide(x.id, false)} data-testid="assist-decline">Decline</button>
+                <span class="muted">{atLabel(x.at)}</span>
+              </div>
+            </li>
+          {/each}
+        </ul>
+      {:else if p.access.suggest}
+        <p class="muted" data-testid="assist-none-pending">No suggestions waiting.</p>
+      {/if}
+      {#if decided.length}
+        <h2>Earlier suggestions</h2>
+        <ul class="files" data-testid="assist-decided">
+          {#each decided as x (x.id)}
+            <li><span>{x.summary}{x.status === "failed" && x.result ? `: ${x.result}` : ""}</span><span class="muted">{STATUS[x.status]}</span></li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+  {/if}
 
   <section class="card">
     <h2>Set up Claude Desktop</h2>
@@ -116,4 +162,6 @@
   .warn { border-left: 3px solid var(--accent, currentColor); padding-left: 8px; }
   .ok { margin: 4px 0; }
   ol { margin: 0 0 4px; padding-left: 20px; }
+  .props { list-style: none; padding: 0; margin: 0 0 8px; }
+  .props li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 </style>

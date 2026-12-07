@@ -78,3 +78,35 @@ pub fn add_to_claude_desktop(app: AppHandle) -> Result<AssistantsPage, String> {
     let access = core(&app).assistant_access()?;
     page(access)
 }
+
+#[tauri::command]
+pub fn set_assistant_suggestions(app: AppHandle, on: bool) -> Result<AssistantsPage, String> {
+    let access = {
+        let c = core(&app);
+        c.set_suggestions_allowed(on)?;
+        c.assistant_access()?
+    };
+    page(access)
+}
+
+/// How many assistant suggestions wait for the person (for the banner).
+#[tauri::command]
+pub fn pending_suggestions(app: AppHandle) -> Result<usize, String> {
+    Ok(core(&app).pending_proposals()?.len())
+}
+
+/// Approve or decline one suggestion. An approval that fails (the trial ended, the month was
+/// closed, the transaction is gone) is recorded as failed and the reason returned.
+#[tauri::command]
+pub fn decide_suggestion(app: AppHandle, id: String, approve: bool) -> Result<AssistantsPage, String> {
+    let access = {
+        let mut c = core(&app);
+        if approve {
+            c.approve_proposal(&id)?;
+        } else {
+            c.decline_proposal(&id)?;
+        }
+        c.assistant_access()?
+    };
+    page(access)
+}

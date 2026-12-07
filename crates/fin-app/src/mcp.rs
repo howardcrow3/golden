@@ -27,6 +27,18 @@ pub const LOG_KEEP: usize = 50;
 /// What the server tells an assistant about Golden when it connects.
 const INSTRUCTIONS: &str = "Golden is a personal finance and retirement planner that keeps the person's data on their own computer. Amounts are whole cents (divide by 100 for dollars); dates are YYYY-MM-DD. Transfers between the person's own accounts, refunds and duplicates are already netted out, so never add them back. Golden's figures are estimates for education, not financial, tax or legal advice: say so when it matters.";
 
+/// Ready-made requests an assistant app can offer (name, title, description, text).
+pub const PROMPTS: &[(&str, &str, &str, &str)] = &[
+    ("monthly_review", "Review last month", "Spending, income and budgets for the last full month, with what stood out.",
+     "Using Golden, review my last full month: income, spending by category against my budgets, anything unusual from insights, and recurring charges I might cancel. Keep it short and concrete, with dollar amounts."),
+    ("retirement_checkup", "Retirement checkup", "How the retirement plan looks now and the changes that would help most.",
+     "Using Golden, check my retirement plan: the chance it works, when I could retire, how much I can safely spend, and Social Security timing. Then try two or three what-ifs that might help and compare them. Remind me these are estimates, not advice."),
+    ("tidy_categories", "Tidy up categories", "Find transactions with no category and suggest one for each, for approval in Golden.",
+     "Using Golden, find my transactions from the last 90 days that have no category. For each merchant, propose a category (with remember on when the merchant is clear-cut) and give a one-line reason. I'll approve them in Golden."),
+    ("tax_check", "Tax check", "This year's tax picture: withholding, estimated payments and the business side.",
+     "Using Golden, check my taxes for this year: whether withholding is on track, estimated payments made and due, and if I have a business side, the Schedule C profit and quarterly estimate. Point out anything I should act on before the next deadline."),
+];
+
 /// The message a tool call gets while access is off.
 pub const OFF_MESSAGE: &str = "Assistant access is off in Golden. To let this assistant read your Golden data, open Golden, go to Settings, Assistants, and turn on \"Let AI assistants read my Golden data\".";
 
@@ -45,6 +57,10 @@ pub struct AssistantAccess {
     pub enabled: bool,
     /// Newest first.
     pub log: Vec<LogEntry>,
+    /// Assistants may suggest changes for the person to approve.
+    pub suggest: bool,
+    /// Suggestions, newest first: every pending one, then the latest decided ones.
+    pub proposals: Vec<crate::proposals::Proposal>,
 }
 
 fn now_secs() -> i64 {
@@ -60,6 +76,8 @@ impl App {
         Ok(AssistantAccess {
             enabled: self.assistant_access_on()?,
             log: self.assistant_log()?,
+            suggest: self.suggestions_allowed()?,
+            proposals: self.proposals()?.into_iter().take(40).collect(),
         })
     }
 
@@ -149,14 +167,17 @@ fn base_tools() -> Value {
     ])
 }
 
-/// Every tool, with hints that it only reads and never reaches outside this computer.
+/// Every tool. Reading tools are marked read-only; all are marked as not reaching outside this computer.
 fn tools() -> Value {
     let mut list = base_tools();
     if let Some(all) = list.as_array_mut() {
         all.extend(crate::mcp_tools::list());
-    }
-    for t in list.as_array_mut().into_iter().flatten() {
-        t["annotations"] = json!({"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false});
+        all.extend(crate::mcp_plan::list());
+        for t in all.iter_mut() {
+            t["annotations"] = json!({"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false});
+        }
+        // Suggestions carry their own hints: they store a proposal, though they change nothing.
+        all.extend(crate::mcp_suggest::list());
     }
     list
 }
@@ -252,6 +273,8 @@ fn call(app: &App, name: &str, a: &Value) -> Result<Value, String> {
             ser(app.investment_checkup(risk)?)
         }
         _ => crate::mcp_tools::call(app, name, a)
+            .or_else(|| crate::mcp_plan::call(app, name, a))
+            .or_else(|| crate::mcp_suggest::call(app, name, a))
             .unwrap_or_else(|| Err(format!("Unknown tool \"{name}\"."))),
     }
 }
@@ -313,7 +336,7 @@ fn respond(line: &str, run: impl FnOnce(&str, &Value) -> Result<Value, String>) 
                 id,
                 json!({
                     "protocolVersion": version,
-                    "capabilities": {"tools": {"listChanged": false}},
+                    "capabilities": {"tools": {"listChanged": false}, "prompts": {"listChanged": false}},
                     "serverInfo": {"name": "golden", "title": "Golden", "version": env!("CARGO_PKG_VERSION")},
                     "instructions": INSTRUCTIONS
                 }),
@@ -321,6 +344,20 @@ fn respond(line: &str, run: impl FnOnce(&str, &Value) -> Result<Value, String>) 
         }
         "ping" => reply(id, json!({})),
         "tools/list" => reply(id, json!({"tools": tools()})),
+        "prompts/list" => reply(
+            id,
+            json!({"prompts": PROMPTS.iter().map(|(name, title, description, _)| json!({"name": name, "title": title, "description": description})).collect::<Vec<_>>()}),
+        ),
+        "prompts/get" => {
+            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+            match PROMPTS.iter().find(|p| p.0 == name) {
+                Some((_, _, description, text)) => reply(
+                    id,
+                    json!({"description": description, "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}),
+                ),
+                None => error(id, -32602, "Unknown prompt"),
+            }
+        }
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or(json!({}));

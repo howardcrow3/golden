@@ -1926,8 +1926,17 @@ export async function openBackupFolder(invoke?: Invoke): Promise<void> {
 
 /** Settings, Assistants: assistant (MCP) access, what assistants read, and Claude Desktop setup. */
 export type AssistantLogEntry = { at: number; tool: string; ok: boolean };
+export type AssistantProposal = {
+  id: string;
+  at: number;
+  change: { kind: string } & Record<string, unknown>;
+  summary: string;
+  reason: string;
+  status: "pending" | "approved" | "declined" | "failed";
+  result: string | null;
+};
 export type AssistantsPage = {
-  access: { enabled: boolean; log: AssistantLogEntry[] };
+  access: { enabled: boolean; log: AssistantLogEntry[]; suggest: boolean; proposals: AssistantProposal[] };
   setup: {
     command: string;
     args: string[];
@@ -1948,4 +1957,13 @@ export async function clearAssistantLog(invoke?: Invoke): Promise<AssistantsPage
 }
 export async function addToClaudeDesktop(invoke?: Invoke): Promise<AssistantsPage> {
   return (await (await resolve(invoke))("add_to_claude_desktop")) as AssistantsPage;
+}
+export async function setAssistantSuggestions(on: boolean, invoke?: Invoke): Promise<AssistantsPage> {
+  return (await (await resolve(invoke))("set_assistant_suggestions", { on })) as AssistantsPage;
+}
+export async function pendingSuggestions(invoke?: Invoke): Promise<number> {
+  return (await (await resolve(invoke))("pending_suggestions")) as number;
+}
+export async function decideSuggestion(id: string, approve: boolean, invoke?: Invoke): Promise<AssistantsPage> {
+  return (await (await resolve(invoke))("decide_suggestion", { id, approve })) as AssistantsPage;
 }

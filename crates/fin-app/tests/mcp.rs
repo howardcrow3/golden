@@ -349,6 +349,9 @@ fn every_tool_is_marked_read_only_and_local() {
         json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
     );
     for t in r["result"]["tools"].as_array().unwrap() {
+        if t["name"].as_str().unwrap().starts_with("propose_") {
+            continue; // they store a suggestion for the person to approve (tests/mcp_suggest.rs)
+        }
         assert_eq!(t["annotations"]["readOnlyHint"], true, "{}", t["name"]);
         assert_eq!(t["annotations"]["openWorldHint"], false, "{}", t["name"]);
     }
