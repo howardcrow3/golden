@@ -260,3 +260,89 @@ fn no_tool_changes_the_saved_data() {
         "a read tool changed saved data"
     );
 }
+
+#[test]
+fn planning_explorers_check_input_and_explain_missing_data() {
+    let a = app();
+    assert!(err(&a, "history_replay", json!({"stockShare": 1.5})).contains("0 to 1"));
+    assert!(err(&a, "compare_mixes", json!({"stockShares": []})).contains("1 to"));
+    assert!(err(
+        &a,
+        "compare_mixes",
+        json!({"stockShares": [0.1,0.2,0.3,0.4,0.5,0.6,0.7]})
+    )
+    .contains("1 to"));
+    assert!(err(&a, "roth_conversions", json!({})).contains("untilAge"));
+    let replay = ok(&a, "history_replay", json!({"stockShare": 0.6}));
+    assert!(replay.is_object());
+    let mixes = ok(&a, "compare_mixes", json!({"stockShares": [0.4, 0.8]}));
+    assert_eq!(mixes.as_array().unwrap().len(), 2);
+    // Roth and Social Security answer, or say what to add first.
+    for (t, args) in [
+        ("roth_conversions", json!({"untilAge": 72})),
+        ("social_security_ages", json!({})),
+    ] {
+        let r = call(&a, t, args);
+        assert!(
+            r["result"]["content"][0]["text"].as_str().unwrap().len() > 2,
+            "{t}"
+        );
+    }
+}
+
+#[test]
+fn budgets_holdings_payments_and_harvesting_answer() {
+    let a = app();
+    ok(&a, "budgets", json!({}));
+    assert!(ok(&a, "holdings", json!({})).is_array());
+    let p = ok(&a, "estimated_payments", json!({"year": 2026}));
+    assert_eq!(p["federalPaidCents"], 0);
+    assert!(err(&a, "estimated_payments", json!({})).contains("year"));
+    let h = ok(
+        &a,
+        "gain_harvesting",
+        json!({"filing":"married_joint","incomeCents":6_000_000,"householdSize":2}),
+    );
+    assert!(h.is_object());
+    assert!(err(
+        &a,
+        "gain_harvesting",
+        json!({"filing":"x","incomeCents":1,"householdSize":2})
+    )
+    .contains("filing"));
+}
+
+#[test]
+fn prompts_are_offered_and_name_real_tools_ideas() {
+    let a = app();
+    let r: Value = serde_json::from_str(
+        &handle(&a, r#"{"jsonrpc":"2.0","id":1,"method":"initialize"}"#).unwrap(),
+    )
+    .unwrap();
+    assert!(r["result"]["capabilities"]["prompts"].is_object());
+    let r: Value = serde_json::from_str(
+        &handle(&a, r#"{"jsonrpc":"2.0","id":1,"method":"prompts/list"}"#).unwrap(),
+    )
+    .unwrap();
+    let names: Vec<&str> = r["result"]["prompts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    assert!(names.contains(&"monthly_review") && names.contains(&"tidy_categories"));
+    let r: Value = serde_json::from_str(&handle(&a, r#"{"jsonrpc":"2.0","id":2,"method":"prompts/get","params":{"name":"retirement_checkup"}}"#).unwrap()).unwrap();
+    assert!(r["result"]["messages"][0]["content"]["text"]
+        .as_str()
+        .unwrap()
+        .contains("Golden"));
+    let r: Value = serde_json::from_str(
+        &handle(
+            &a,
+            r#"{"jsonrpc":"2.0","id":3,"method":"prompts/get","params":{"name":"nope"}}"#,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(r["error"]["code"], -32602);
+}

@@ -32,6 +32,11 @@ after for a plan change, never saved), `scenarios`, `compare_scenarios`, `goals`
 `schedule_c`, `quarterly_estimate`, `withholding_check`, `documents` (vault metadata and read
 fields, never file contents), `household` and `progress`.
 
+Third set (`mcp_plan.rs`): `roth_conversions`, `social_security_ages`, `history_replay`,
+`compare_mixes`, `budgets`, `holdings`, `estimated_payments`, `gain_harvesting`.
+
+Prompts (`prompts/list`): `monthly_review`, `retirement_checkup`, `tidy_categories`, `tax_check`.
+
 Every tool carries `readOnlyHint: true` and `openWorldHint: false`. A test fails if a tool is
 ever added whose name suggests it imports, edits, deletes, restores or activates anything.
 

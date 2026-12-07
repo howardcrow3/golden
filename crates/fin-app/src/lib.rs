@@ -31,6 +31,7 @@ pub mod library;
 pub mod licensing;
 pub mod localmodel;
 pub mod mcp;
+pub(crate) mod mcp_plan;
 pub(crate) mod mcp_suggest;
 pub mod mcp_tools;
 pub mod model;
