@@ -1,21 +1,46 @@
 # Using Golden from an AI assistant (MCP)
 
-`golden --mcp` serves a **read-only** Model Context Protocol server on stdin/stdout, using the
-same encrypted database as the app. Nothing is sent anywhere by Golden: the assistant you attach
-it to runs on your machine and reads the answers it asks for.
+Golden includes a local **Model Context Protocol** server so that an assistant app on your
+computer, such as Claude Desktop, can answer questions from your Golden data. The assistant app
+starts Golden as `<Golden> --mcp` and talks to it over stdin/stdout. Golden opens no network port
+and sends nothing anywhere itself.
 
-Tools: `accounts`, `balance_sheet`, `cash_flow`, `categories`, `budget_status`, `forecast`,
-`suggest_allocation`, plus planning tools that answer from the saved household: `retirement_plan`,
-`safe_spend`, `retire_when` and `investment_checkup`. There is deliberately no tool that imports, edits, deletes, restores or
-activates anything, and a test fails if one is ever added with such a name.
+## Turning it on
 
-Example client config (macOS):
+Access is **off** until you turn it on in **Settings, Assistants**. While it is off, an assistant
+can still connect and see the list of tools, but every call answers with how to turn access on.
+
+Turning it on is listed on the **Connections** page and ends **Private mode**: Golden answers only
+on this computer, but a cloud assistant sends what it reads to its own AI service.
+
+Every call an assistant makes is written to a short log (the last 50: tool name, time, whether it
+worked, never the answer), shown in Settings, Assistants, where you can clear it.
+
+## Tools
+
+All tools only read. Amounts are whole cents. Transfers, refunds and duplicates are already netted
+out (Golden's no-double-counting rule), and the server tells the assistant so when it connects.
+
+`accounts`, `balance_sheet`, `cash_flow`, `categories`, `budget_status`, `forecast`, `recurring`,
+`debt_plan`, `insights`, `net_worth_history`, `suggest_allocation`, plus planning tools that
+answer from the saved household: `retirement_plan`, `safe_spend`, `retire_when` and
+`investment_checkup`.
+
+Every tool carries `readOnlyHint: true` and `openWorldHint: false`. A test fails if a tool is
+ever added whose name suggests it imports, edits, deletes, restores or activates anything.
+
+## Setting up Claude Desktop
+
+Settings, Assistants shows the exact command for your copy of Golden. The config file is
+`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS and
+`%APPDATA%\Claude\claude_desktop_config.json` on Windows:
 
 ```json
-{ "mcpServers": { "golden": { "command": "/Applications/Golden.app/Contents/MacOS/golden", "args": ["--mcp"] } } }
+{ "mcpServers": { "golden": { "command": "/Applications/Golden.app/Contents/MacOS/Golden", "args": ["--mcp"] } } }
 ```
 
-Open the app and import a statement once first, so the database exists.
+Restart Claude Desktop after changing it.
 
-Known limitation: the Windows build is a GUI-subsystem program, so `--mcp` has no console to
-attach to there yet; a small console launcher is the next step.
+If Golden has no data yet (or its database will not open), the server still connects and each
+tool explains what to do. CI checks on every macOS and Windows build that the server answers
+over a pipe, which is how assistant apps start it.

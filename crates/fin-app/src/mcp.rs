@@ -4,12 +4,119 @@
 //! It is deliberately read-only: no tool can import, change, delete or unlock anything, so an
 //! assistant pointed at Golden can look at the numbers but never alter them. Transport (stdio)
 //! lives in the caller.
+//!
+//! Assistant access is off until the person turns it on in Settings, Assistants: until then every
+//! tool call answers with how to turn it on. Each call is written to a short log on this
+//! computer (tool name, time, whether it worked; never the answer) so the person can see what an
+//! assistant read. Turning access on is listed on the Connections page and ends Private mode,
+//! because a cloud assistant sends what it reads to its own service.
 use crate::App;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-const PROTOCOL: &str = "2024-11-05";
+/// Protocol versions this server speaks, newest first. A client asking for one of these gets
+/// it back; anything else gets the newest.
+pub const PROTOCOLS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+/// Remembered choice: "on" lets assistants read Golden's data. Anything else means off.
+pub const ENABLED_KEY: &str = "mcp_enabled";
+/// The last calls assistants made (JSON list, newest first).
+pub const LOG_KEY: &str = "mcp_log";
+/// How many calls the log keeps.
+pub const LOG_KEEP: usize = 50;
 
-fn tools() -> Value {
+/// What the server tells an assistant about Golden when it connects.
+const INSTRUCTIONS: &str = "Golden is a personal finance and retirement planner that keeps the person's data on their own computer. Amounts are whole cents (divide by 100 for dollars); dates are YYYY-MM-DD. Transfers between the person's own accounts, refunds and duplicates are already netted out, so never add them back. Golden's figures are estimates for education, not financial, tax or legal advice: say so when it matters.";
+
+/// The message a tool call gets while access is off.
+pub const OFF_MESSAGE: &str = "Assistant access is off in Golden. To let this assistant read your Golden data, open Golden, go to Settings, Assistants, and turn on \"Let AI assistants read my Golden data\".";
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LogEntry {
+    /// Seconds since 1970 (UTC).
+    pub at: i64,
+    pub tool: String,
+    pub ok: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AssistantAccess {
+    pub enabled: bool,
+    /// Newest first.
+    pub log: Vec<LogEntry>,
+}
+
+fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+impl App {
+    /// Whether assistants may read Golden's data, and what they read lately.
+    pub fn assistant_access(&self) -> Result<AssistantAccess, String> {
+        Ok(AssistantAccess {
+            enabled: self.assistant_access_on()?,
+            log: self.assistant_log()?,
+        })
+    }
+
+    pub(crate) fn assistant_access_on(&self) -> Result<bool, String> {
+        Ok(self
+            .db
+            .get_setting(ENABLED_KEY)
+            .map_err(|e| e.to_string())?
+            .as_deref()
+            == Some("on"))
+    }
+
+    /// Turn assistant access on or off. Allowed in every licence state, like other privacy
+    /// choices, so a person can always turn it off.
+    pub fn set_assistant_access(&self, on: bool) -> Result<AssistantAccess, String> {
+        self.db
+            .set_setting(ENABLED_KEY, if on { "on" } else { "off" })
+            .map_err(|e| e.to_string())?;
+        self.assistant_access()
+    }
+
+    /// Forget the record of what assistants read.
+    pub fn clear_assistant_log(&self) -> Result<AssistantAccess, String> {
+        self.db
+            .set_setting(LOG_KEY, "[]")
+            .map_err(|e| e.to_string())?;
+        self.assistant_access()
+    }
+
+    fn assistant_log(&self) -> Result<Vec<LogEntry>, String> {
+        Ok(self
+            .db
+            .get_setting(LOG_KEY)
+            .map_err(|e| e.to_string())?
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default())
+    }
+
+    fn note_assistant_call(&self, tool: &str, ok: bool) {
+        let mut log = self.assistant_log().unwrap_or_default();
+        log.insert(
+            0,
+            LogEntry {
+                at: now_secs(),
+                tool: tool.chars().take(64).collect(),
+                ok,
+            },
+        );
+        log.truncate(LOG_KEEP);
+        if let Ok(s) = serde_json::to_string(&log) {
+            // Logging must never stop an answer.
+            let _ = self.db.set_setting(LOG_KEY, &s);
+        }
+    }
+}
+
+fn base_tools() -> Value {
     let s = |props: Value, req: &[&str]| json!({"type":"object","properties":props,"required":req});
     json!([
         {"name":"accounts","description":"List accounts with balances (cents).","inputSchema":s(json!({}),&[])},
@@ -40,6 +147,15 @@ fn tools() -> Value {
         {"name":"investment_checkup","description":"The saved holdings against a target mix, with fees and concentration flags.",
          "inputSchema":s(json!({"risk":{"type":"string","enum":["conservative","moderate","aggressive"]}}),&["risk"])}
     ])
+}
+
+/// Every tool, with hints that it only reads and never reaches outside this computer.
+fn tools() -> Value {
+    let mut list = base_tools();
+    for t in list.as_array_mut().into_iter().flatten() {
+        t["annotations"] = json!({"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false});
+    }
+    list
 }
 
 fn text<'a>(a: &'a Value, k: &str) -> Result<&'a str, String> {
@@ -150,6 +266,23 @@ fn error(id: &Value, code: i64, message: &str) -> String {
 
 /// Handle one JSON-RPC line. `None` means nothing to send back (a notification).
 pub fn handle(app: &App, line: &str) -> Option<String> {
+    respond(line, |name, args| {
+        if !app.assistant_access_on()? {
+            return Err(OFF_MESSAGE.into());
+        }
+        let r = call(app, name, args);
+        app.note_assistant_call(name, r.is_ok());
+        r
+    })
+}
+
+/// Answer for a Golden that can't serve data at all (no database yet, or it would not open):
+/// the assistant connects, sees the tools, and each call explains `reason`.
+pub fn handle_unavailable(reason: &str, line: &str) -> Option<String> {
+    respond(line, |_, _| Err(reason.to_string()))
+}
+
+fn respond(line: &str, run: impl FnOnce(&str, &Value) -> Result<Value, String>) -> Option<String> {
     let req: Value = match serde_json::from_str(line) {
         Ok(v) => v,
         Err(_) => return Some(error(&Value::Null, -32700, "Parse error")),
@@ -166,20 +299,28 @@ pub fn handle(app: &App, line: &str) -> Option<String> {
     };
     let params = req.get("params").cloned().unwrap_or(Value::Null);
     Some(match method {
-        "initialize" => reply(
-            id,
-            json!({
-                "protocolVersion": PROTOCOL,
-                "capabilities": {"tools": {}},
-                "serverInfo": {"name": "golden", "version": env!("CARGO_PKG_VERSION")}
-            }),
-        ),
+        "initialize" => {
+            let asked = params.get("protocolVersion").and_then(Value::as_str);
+            let version = PROTOCOLS
+                .iter()
+                .find(|v| Some(**v) == asked)
+                .unwrap_or(&PROTOCOLS[0]);
+            reply(
+                id,
+                json!({
+                    "protocolVersion": version,
+                    "capabilities": {"tools": {"listChanged": false}},
+                    "serverInfo": {"name": "golden", "title": "Golden", "version": env!("CARGO_PKG_VERSION")},
+                    "instructions": INSTRUCTIONS
+                }),
+            )
+        }
         "ping" => reply(id, json!({})),
         "tools/list" => reply(id, json!({"tools": tools()})),
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
-            match call(app, name, &args) {
+            match run(name, &args) {
                 Ok(v) => reply(
                     id,
                     json!({"content":[{"type":"text","text":v.to_string()}],"isError":false}),
@@ -218,14 +359,31 @@ pub fn data_dir(
 pub fn serve(
     app: &App,
     input: impl std::io::BufRead,
+    output: impl std::io::Write,
+) -> std::io::Result<()> {
+    serve_with(input, output, |line| handle(app, line))
+}
+
+/// Serve the unavailable answer (see `handle_unavailable`) over a reader/writer.
+pub fn serve_unavailable(
+    reason: &str,
+    input: impl std::io::BufRead,
+    output: impl std::io::Write,
+) -> std::io::Result<()> {
+    serve_with(input, output, |line| handle_unavailable(reason, line))
+}
+
+fn serve_with(
+    input: impl std::io::BufRead,
     mut output: impl std::io::Write,
+    answer: impl Fn(&str) -> Option<String>,
 ) -> std::io::Result<()> {
     for line in input.lines() {
         let line = line?;
         if line.trim().is_empty() {
             continue;
         }
-        if let Some(reply) = handle(app, &line) {
+        if let Some(reply) = answer(&line) {
             writeln!(output, "{reply}")?;
             output.flush()?;
         }
