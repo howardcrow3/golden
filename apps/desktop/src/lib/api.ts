@@ -1874,3 +1874,52 @@ export function progressLabel(p: UpdateProgress | null): string {
   const mb = (n: number) => (n / 1_000_000).toFixed(1);
   return p.total ? `${mb(p.downloaded)} of ${mb(p.total)} MB` : `${mb(p.downloaded)} MB`;
 }
+
+/** Scheduled database backups (Settings, Backups). Times are local, as "YYYY-MM-DDTHH:MM:SS". */
+export type BackupFrequency = "off" | "daily" | "weekly" | "monthly";
+export type BackupSettings = {
+  frequency: BackupFrequency;
+  /** 0 is Sunday. */
+  weekday: number;
+  dayOfMonth: number;
+  hour: number;
+  minute: number;
+  /** null means Golden's own Backups folder. */
+  folder: string | null;
+  keep: number;
+};
+export type BackupStatus = {
+  since: string | null;
+  lastAttempt: string | null;
+  lastSuccess: string | null;
+  lastFile: string | null;
+  lastBytes: number | null;
+  lastError: string | null;
+};
+export type BackupFile = { path: string; name: string; taken: string; bytes: number };
+export type BackupOverview = {
+  settings: BackupSettings;
+  status: BackupStatus;
+  folder: string;
+  defaultFolder: string;
+  nextRun: string | null;
+  /** The cloud service syncing the folder, when there is one. */
+  cloudService: string | null;
+  backups: BackupFile[];
+};
+export async function backupOverview(invoke?: Invoke): Promise<BackupOverview> {
+  return (await (await resolve(invoke))("backup_overview")) as BackupOverview;
+}
+export async function setBackupSettings(settings: BackupSettings, invoke?: Invoke): Promise<BackupOverview> {
+  return (await (await resolve(invoke))("set_backup_settings", { settings })) as BackupOverview;
+}
+export async function backUpNow(invoke?: Invoke): Promise<BackupOverview> {
+  return (await (await resolve(invoke))("back_up_now")) as BackupOverview;
+}
+/** The folder the person picked, or null when they cancelled. */
+export async function chooseBackupFolder(invoke?: Invoke): Promise<string | null> {
+  return (await (await resolve(invoke))("choose_backup_folder")) as string | null;
+}
+export async function openBackupFolder(invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("open_backup_folder");
+}

@@ -398,6 +398,9 @@ pub struct BackupOutcome {
 /// not exist yet). It writes to a temporary name; only a finished, non-empty file is renamed
 /// to its backup name, so a crash or a full disk never leaves a half backup that counts toward
 /// the limit. Then the oldest backups past `keep` are deleted.
+///
+/// An app whose database is async uses [`PendingBackup`] directly: `begin`, await its own
+/// snapshot into `pending.temp_path()`, then `finish`.
 pub fn run_backup(
     folder: &Path,
     naming: &Naming,
@@ -405,46 +408,86 @@ pub fn run_backup(
     keep: u32,
     snapshot: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Result<BackupOutcome, String> {
-    std::fs::create_dir_all(folder)
-        .map_err(|e| format!("Couldn't open the backup folder {}: {e}", folder.display()))?;
-    let mut copy = 1;
-    let path = loop {
-        let p = folder.join(naming.file_name(now, copy));
-        if !p.exists() {
-            break p;
-        }
-        copy += 1;
-    };
-    let tmp = folder.join(format!(
-        ".{}.partial",
-        path.file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("backup")
-    ));
-    let _ = std::fs::remove_file(&tmp);
-    let written = snapshot(&tmp).and_then(|()| {
-        let bytes = std::fs::metadata(&tmp)
-            .map_err(|e| format!("The backup wasn't written: {e}"))?
-            .len();
-        if bytes == 0 {
-            return Err("The backup came out empty.".to_string());
-        }
-        std::fs::rename(&tmp, &path).map_err(|e| format!("Couldn't save the backup: {e}"))?;
-        Ok(bytes)
-    });
-    let bytes = match written {
-        Ok(b) => b,
-        Err(e) => {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(e);
-        }
-    };
-    let removed = prune(folder, naming, keep);
-    Ok(BackupOutcome {
-        path,
-        bytes,
-        removed,
-    })
+    let pending = PendingBackup::begin(folder, naming, now)?;
+    let written = snapshot(pending.temp_path());
+    pending.finish(written, keep)
+}
+
+/// A backup between choosing its name and the snapshot being written.
+#[derive(Debug)]
+pub struct PendingBackup {
+    folder: PathBuf,
+    naming: Naming,
+    path: PathBuf,
+    tmp: PathBuf,
+}
+
+impl PendingBackup {
+    /// Make the folder and pick a name no other backup has.
+    pub fn begin(
+        folder: &Path,
+        naming: &Naming,
+        now: NaiveDateTime,
+    ) -> Result<PendingBackup, String> {
+        std::fs::create_dir_all(folder)
+            .map_err(|e| format!("Couldn't open the backup folder {}: {e}", folder.display()))?;
+        let mut copy = 1;
+        let path = loop {
+            let p = folder.join(naming.file_name(now, copy));
+            if !p.exists() {
+                break p;
+            }
+            copy += 1;
+        };
+        let tmp = folder.join(format!(
+            ".{}.partial",
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("backup")
+        ));
+        let _ = std::fs::remove_file(&tmp);
+        Ok(PendingBackup {
+            folder: folder.to_path_buf(),
+            naming: naming.clone(),
+            path,
+            tmp,
+        })
+    }
+
+    /// Where the snapshot must be written (it does not exist yet).
+    pub fn temp_path(&self) -> &Path {
+        &self.tmp
+    }
+
+    /// Given how writing the snapshot went: keep a complete, non-empty file under its backup
+    /// name and delete the oldest backups past `keep`; on any failure remove the partial file
+    /// and delete nothing.
+    pub fn finish(self, written: Result<(), String>, keep: u32) -> Result<BackupOutcome, String> {
+        let saved = written.and_then(|()| {
+            let bytes = std::fs::metadata(&self.tmp)
+                .map_err(|e| format!("The backup wasn't written: {e}"))?
+                .len();
+            if bytes == 0 {
+                return Err("The backup came out empty.".to_string());
+            }
+            std::fs::rename(&self.tmp, &self.path)
+                .map_err(|e| format!("Couldn't save the backup: {e}"))?;
+            Ok(bytes)
+        });
+        let bytes = match saved {
+            Ok(b) => b,
+            Err(e) => {
+                let _ = std::fs::remove_file(&self.tmp);
+                return Err(e);
+            }
+        };
+        let removed = prune(&self.folder, &self.naming, keep);
+        Ok(BackupOutcome {
+            path: self.path,
+            bytes,
+            removed,
+        })
+    }
 }
 
 /// What a Settings screen shows: the settings, what happened last, when the next one runs,

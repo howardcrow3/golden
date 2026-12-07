@@ -45,7 +45,7 @@
 
 <section class="card erase">
   <h2>Delete everything</h2>
-  <p class="muted">Removes every account, transaction, household member, budget, rule and setting from this computer in one step. It cannot be undone, so export a backup first if you might want it. Your trial or licence is kept. Statement files already filed in your statement folder are not touched; delete that folder yourself if you want them gone.</p>
+  <p class="muted">Removes every account, transaction, household member, budget, rule and setting from this computer in one step. It cannot be undone, so export a backup first if you might want it. Your trial or licence is kept. Statement files already filed in your statement folder are not touched; delete that folder yourself if you want them gone. The same goes for backups in your backup folder (Settings, Backups).</p>
   {#if erased}<p role="status" data-testid="erased">Everything has been deleted. Restart Golden to start fresh.</p>{/if}
   <label>Type DELETE to confirm <input aria-label="Confirm deletion" bind:value={word} /></label>
   <button type="button" onclick={erase} disabled={word.trim() !== "DELETE"}>Delete everything</button>

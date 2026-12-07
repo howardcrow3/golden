@@ -6,15 +6,16 @@
   import Terms from "./Terms.svelte";
   import AiPanel from "./AiPanel.svelte";
   import Business from "./Business.svelte";
+  import Backups from "./Backups.svelte";
 
-  export type SettingsTab = "Licence" | "AI" | "Business" | "Privacy" | "Terms" | "About" | "Feedback";
+  export type SettingsTab = "Licence" | "AI" | "Business" | "Privacy" | "Backups" | "Terms" | "About" | "Feedback";
   let {
     tab = $bindable("Licence"),
     canFeedback = false,
     notice = "",
     onclose,
   }: { tab?: SettingsTab; canFeedback?: boolean; notice?: string; onclose: () => void } = $props();
-  let tabs = $derived<SettingsTab[]>(canFeedback ? ["Licence", "AI", "Business", "Privacy", "Terms", "About", "Feedback"] : ["Licence", "AI", "Business", "Privacy", "Terms", "About"]);
+  let tabs = $derived<SettingsTab[]>(canFeedback ? ["Licence", "AI", "Business", "Privacy", "Backups", "Terms", "About", "Feedback"] : ["Licence", "AI", "Business", "Privacy", "Backups", "Terms", "About"]);
 
   function onkeydown(e: KeyboardEvent) {
     if (e.key === "Escape") onclose();
@@ -38,7 +39,7 @@
         <button class="tb-xbtn" aria-label="Close settings" onclick={onclose}>×</button>
       </div>
       <div class="tb-mpanel" role="tabpanel">
-        {#if tab === "Licence"}<License {notice} />{:else if tab === "AI"}<AiPanel />{:else if tab === "Business"}<Business />{:else if tab === "Privacy"}<Privacy />{:else if tab === "Terms"}<Terms />{:else if tab === "About"}<About />{:else}<Feedback />{/if}
+        {#if tab === "Licence"}<License {notice} />{:else if tab === "AI"}<AiPanel />{:else if tab === "Business"}<Business />{:else if tab === "Privacy"}<Privacy />{:else if tab === "Backups"}<Backups />{:else if tab === "Terms"}<Terms />{:else if tab === "About"}<About />{:else}<Feedback />{/if}
       </div>
     </div>
   </div>

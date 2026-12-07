@@ -9,6 +9,7 @@ use fin_app::keystore::{open_private, KeyStore};
 use std::sync::Mutex;
 use tauri::{Manager, State};
 
+mod backups;
 mod bank;
 mod deep_link;
 mod feedback;
@@ -1363,6 +1364,7 @@ pub fn run() {
             app.manage(Mutex::new(core));
             usage::start(app, &dir);
             updates::start(app);
+            backups::start(app);
             app.manage(bank::PendingLink::default());
             app.manage(std::sync::Arc::new(fin_ai::manager::DownloadState::default()));
             attach_model(app.handle());
@@ -1406,6 +1408,11 @@ pub fn run() {
             bank::bank_sync_all,
             bank::bank_set_paused,
             bank::bank_unlink,
+            backups::backup_overview,
+            backups::set_backup_settings,
+            backups::back_up_now,
+            backups::choose_backup_folder,
+            backups::open_backup_folder,
             updates::update_settings,
             updates::set_update_auto_check,
             updates::pending_update,

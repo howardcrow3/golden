@@ -512,3 +512,25 @@ fn windows_cloud_folders_are_recognised() {
     );
     assert_eq!(cloud_service(Path::new(r"D:\Backups\Golden")), None);
 }
+
+#[test]
+fn a_pending_backup_can_be_finished_after_an_async_snapshot() {
+    let dir = tempfile::tempdir().unwrap();
+    let n = Naming::new("ceevee", "db");
+    let p = PendingBackup::begin(dir.path(), &n, at("2026-12-06 02:00")).unwrap();
+    assert!(!p.temp_path().exists());
+    std::fs::write(p.temp_path(), b"snapshot").unwrap();
+    let out = p.finish(Ok(()), 10).unwrap();
+    assert_eq!(
+        out.path,
+        dir.path().join("ceevee-backup-2026-12-06-020000.db")
+    );
+    assert_eq!(out.bytes, 8);
+    // A failed one leaves nothing behind.
+    let p = PendingBackup::begin(dir.path(), &n, at("2026-12-07 02:00")).unwrap();
+    std::fs::write(p.temp_path(), b"half").unwrap();
+    let tmp = p.temp_path().to_path_buf();
+    assert_eq!(p.finish(Err("locked".into()), 10).unwrap_err(), "locked");
+    assert!(!tmp.exists());
+    assert_eq!(list_backups(dir.path(), &n).len(), 1);
+}
