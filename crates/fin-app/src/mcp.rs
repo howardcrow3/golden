@@ -141,11 +141,11 @@ fn base_tools() -> Value {
         {"name":"balance_sheet","description":"Assets, debts and net worth (cents).","inputSchema":s(json!({}),&[])},
         {"name":"cash_flow","description":"Income, spending and net per period between two dates.",
          "inputSchema":s(json!({"from":{"type":"string","description":"YYYY-MM-DD"},"to":{"type":"string","description":"YYYY-MM-DD"},
-                                "grain":{"type":"string","enum":["week","month","quarter","year"]}}),&["from","to","grain"])},
+                                "grain":{"type":"string","enum":["week","month","quarter","year"]},"side":{"type":"string","enum":["all","personal","business"],"description":"With the business side turned on: one side only. Leave out for everything."}}),&["from","to","grain"])},
         {"name":"categories","description":"Spending (or income) by category for the period containing a day.",
-         "inputSchema":s(json!({"day":{"type":"string"},"grain":{"type":"string","enum":["week","month","quarter","year"]},"income":{"type":"boolean"}}),&["day","grain"])},
+         "inputSchema":s(json!({"day":{"type":"string"},"grain":{"type":"string","enum":["week","month","quarter","year"]},"income":{"type":"boolean"},"side":{"type":"string","enum":["all","personal","business"],"description":"With the business side turned on: one side only. Leave out for everything."}}),&["day","grain"])},
         {"name":"budget_status","description":"Budget vs spending per category for the period containing a day.",
-         "inputSchema":s(json!({"day":{"type":"string"},"grain":{"type":"string","enum":["week","month","quarter","year"]}}),&["day","grain"])},
+         "inputSchema":s(json!({"day":{"type":"string"},"grain":{"type":"string","enum":["week","month","quarter","year"]},"side":{"type":"string","enum":["all","personal","business"],"description":"With the business side turned on: one side only. Leave out for everything."}}),&["day","grain"])},
         {"name":"forecast","description":"Monthly projection from the household's own history.",
          "inputSchema":s(json!({"months":{"type":"integer","minimum":1,"maximum":60}}),&["months"])},
         {"name":"recurring","description":"Recurring payments and paychecks found in a date range, biggest yearly amount first.",
@@ -188,6 +188,13 @@ fn text<'a>(a: &'a Value, k: &str) -> Result<&'a str, String> {
         .ok_or_else(|| format!("Missing text argument \"{k}\"."))
 }
 
+/// The optional business/personal side; "all" or nothing means both.
+pub(crate) fn side(a: &Value) -> Option<&str> {
+    a.get("side")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty() && *s != "all")
+}
+
 fn number(a: &Value, k: &str) -> Result<f64, String> {
     a.get(k)
         .and_then(Value::as_f64)
@@ -198,15 +205,21 @@ fn call(app: &App, name: &str, a: &Value) -> Result<Value, String> {
     match name {
         "accounts" => ser(app.accounts()?),
         "balance_sheet" => ser(app.balance_sheet()?),
-        "cash_flow" => {
-            ser(app.cash_flow_str(text(a, "from")?, text(a, "to")?, text(a, "grain")?)?)
-        }
-        "categories" => ser(app.categories_str(
+        "cash_flow" => ser(app.side_cash_flow_str(
+            text(a, "from")?,
+            text(a, "to")?,
+            text(a, "grain")?,
+            side(a),
+        )?),
+        "categories" => ser(app.side_categories_str(
             text(a, "day")?,
             text(a, "grain")?,
             a.get("income").and_then(Value::as_bool).unwrap_or(false),
+            side(a),
         )?),
-        "budget_status" => ser(app.budget_status(text(a, "day")?, text(a, "grain")?)?),
+        "budget_status" => {
+            ser(app.side_budget_status(text(a, "day")?, text(a, "grain")?, side(a))?)
+        }
         "debt_plan" => ser(app.debt_plan(
             a.get("extraCents")
                 .and_then(Value::as_i64)
@@ -450,15 +463,43 @@ pub struct AssistantSetup {
     pub warning: Option<String>,
 }
 
-/// Where Claude Desktop keeps `claude_desktop_config.json`.
+/// Where Claude Desktop keeps `claude_desktop_config.json`, when it isn't the Store (MSIX)
+/// build on Windows. See `claude_config_path_with`.
 pub fn claude_config_path(
     os: &str,
     env: impl Fn(&str) -> Option<String>,
 ) -> Option<std::path::PathBuf> {
+    claude_config_path_with(os, env, &[])
+}
+
+/// Where Claude Desktop reads `claude_desktop_config.json`. On Windows the packaged (MSIX)
+/// build reads a private copy under `%LOCALAPPDATA%\Packages\Claude_<id>\LocalCache\Roaming\Claude`
+/// and ignores `%APPDATA%\Claude`, so when `windows_packages` (the folder names in
+/// `%LOCALAPPDATA%\Packages`) holds a `Claude_` package, that copy wins.
+pub fn claude_config_path_with(
+    os: &str,
+    env: impl Fn(&str) -> Option<String>,
+    windows_packages: &[String],
+) -> Option<std::path::PathBuf> {
     use std::path::PathBuf;
     let dir = match os {
         "macos" => PathBuf::from(env("HOME")?).join("Library/Application Support/Claude"),
-        "windows" => PathBuf::from(env("APPDATA")?).join("Claude"),
+        "windows" => {
+            let mut packaged: Vec<&String> = windows_packages
+                .iter()
+                .filter(|n| n.starts_with("Claude_"))
+                .collect();
+            packaged.sort();
+            match (packaged.first(), env("LOCALAPPDATA")) {
+                (Some(pkg), Some(local)) => PathBuf::from(local)
+                    .join("Packages")
+                    .join(pkg.as_str())
+                    .join("LocalCache")
+                    .join("Roaming")
+                    .join("Claude"),
+                _ => PathBuf::from(env("APPDATA")?).join("Claude"),
+            }
+        }
         _ => match env("XDG_CONFIG_HOME") {
             Some(x) if !x.is_empty() => PathBuf::from(x).join("Claude"),
             _ => PathBuf::from(env("HOME")?).join(".config/Claude"),

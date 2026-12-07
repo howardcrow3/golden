@@ -346,3 +346,55 @@ fn prompts_are_offered_and_name_real_tools_ideas() {
     .unwrap();
     assert_eq!(r["error"]["code"], -32602);
 }
+
+#[test]
+fn month_close_and_watch_lists_answer_without_closing_anything() {
+    let a = app();
+    assert_eq!(
+        ok(&a, "closed_months", json!({})).as_array().unwrap().len(),
+        0
+    );
+    let check = ok(&a, "month_close_check", json!({"month":"2026-11"}));
+    assert!(check.is_object());
+    assert!(a.closed_months().unwrap().is_empty());
+    assert!(err(&a, "month_close_check", json!({})).contains("month"));
+    assert!(call(&a, "month_close_check", json!({"month":"Nov"}))["result"]["isError"] == true);
+    assert!(ok(&a, "watch_lists", json!({})).is_array());
+}
+
+#[test]
+fn money_tools_take_a_business_or_personal_side() {
+    let a = app();
+    let all = ok(
+        &a,
+        "cash_flow",
+        json!({"from":"2026-11-01","to":"2026-11-30","grain":"month","side":"all"}),
+    );
+    assert_eq!(all[0]["incomeCents"], 500_000);
+    // With the business side off, a side changes nothing.
+    let personal = ok(
+        &a,
+        "cash_flow",
+        json!({"from":"2026-11-01","to":"2026-11-30","grain":"month","side":"personal"}),
+    );
+    assert!(personal.is_array());
+    ok(
+        &a,
+        "categories",
+        json!({"day":"2026-11-10","grain":"month","side":"business"}),
+    );
+    ok(
+        &a,
+        "budget_status",
+        json!({"day":"2026-11-10","grain":"month","side":"personal"}),
+    );
+    ok(&a, "budgets", json!({"side":"business"}));
+    assert_eq!(
+        call(
+            &a,
+            "cash_flow",
+            json!({"from":"2026-11-01","to":"2026-11-30","grain":"month","side":"sideways"})
+        )["result"]["isError"],
+        true
+    );
+}

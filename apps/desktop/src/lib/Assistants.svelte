@@ -116,7 +116,7 @@
       <ol>
         <li>Install Claude Desktop and open it once.</li>
         <li>Press <b>Add Golden to Claude Desktop</b>. Golden adds itself to Claude Desktop's settings and keeps everything else there, with a copy of the old file beside it.</li>
-        <li>Quit and reopen Claude Desktop. Golden appears in its list of connectors.</li>
+        <li>Quit Claude Desktop fully (from its menu bar or tray icon, not just closing the window) and open it again. Golden appears in its list of connectors.</li>
       </ol>
       <div class="actions">
         <button class="primary" disabled={busy || !p.setup.claudeConfigPath} onclick={() => run(() => addToClaudeDesktop(invoke), "Added. Quit and reopen Claude Desktop to use Golden.")} data-testid="assist-add">Add Golden to Claude Desktop</button>

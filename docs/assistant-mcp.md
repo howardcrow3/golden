@@ -33,7 +33,9 @@ after for a plan change, never saved), `scenarios`, `compare_scenarios`, `goals`
 fields, never file contents), `household` and `progress`.
 
 Third set (`mcp_plan.rs`): `roth_conversions`, `social_security_ages`, `history_replay`,
-`compare_mixes`, `budgets`, `holdings`, `estimated_payments`, `gain_harvesting`.
+`compare_mixes`, `budgets`, `holdings`, `estimated_payments`, `gain_harvesting`, `closed_months`,
+`month_close_check`, `watch_lists`. `cash_flow`, `categories`, `budget_status` and `budgets` take an
+optional business/personal `side`.
 
 Prompts (`prompts/list`): `monthly_review`, `retirement_checkup`, `tidy_categories`, `tax_check`.
 
@@ -55,7 +57,10 @@ wait at once. These tools carry `readOnlyHint: false` and `destructiveHint: fals
 
 Settings, Assistants shows the exact command for your copy of Golden. The config file is
 `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS and
-`%APPDATA%\Claude\claude_desktop_config.json` on Windows:
+`%APPDATA%\Claude\claude_desktop_config.json` on Windows, except the Store (MSIX) build of
+Claude Desktop, which reads its own copy at
+`%LOCALAPPDATA%\Packages\Claude_<id>\LocalCache\Roaming\Claude\claude_desktop_config.json`
+(Golden looks for a `Claude_` package first):
 
 ```json
 { "mcpServers": { "golden": { "command": "/Applications/Golden.app/Contents/MacOS/golden-desktop", "args": ["--mcp"] } } }

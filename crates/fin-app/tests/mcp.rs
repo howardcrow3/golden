@@ -462,3 +462,47 @@ fn setup_shows_the_command_and_warns_about_running_from_the_disk_image() {
     .warning
     .is_some());
 }
+
+#[test]
+fn the_windows_store_build_of_claude_reads_its_packaged_copy() {
+    use fin_app::mcp::claude_config_path_with;
+    use std::path::PathBuf;
+    let env = |k: &str| match k {
+        "APPDATA" => Some("C:\\U\\Roaming".to_string()),
+        "LOCALAPPDATA" => Some("C:\\U\\Local".to_string()),
+        _ => None,
+    };
+    let pkgs = vec![
+        "Microsoft.Foo_8wekyb".to_string(),
+        "Claude_pzs8sxrjxfjjc".to_string(),
+    ];
+    assert_eq!(
+        claude_config_path_with("windows", env, &pkgs),
+        Some(
+            PathBuf::from("C:\\U\\Local")
+                .join("Packages")
+                .join("Claude_pzs8sxrjxfjjc")
+                .join("LocalCache")
+                .join("Roaming")
+                .join("Claude")
+                .join("claude_desktop_config.json")
+        )
+    );
+    // No Claude package: the classic install's folder.
+    assert_eq!(
+        claude_config_path_with("windows", env, &["Other_1".to_string()]),
+        Some(
+            PathBuf::from("C:\\U\\Roaming")
+                .join("Claude")
+                .join("claude_desktop_config.json")
+        )
+    );
+    // Packages are a Windows thing only.
+    let mac = |k: &str| (k == "HOME").then(|| "/Users/h".to_string());
+    assert_eq!(
+        claude_config_path_with("macos", mac, &pkgs),
+        Some(PathBuf::from(
+            "/Users/h/Library/Application Support/Claude/claude_desktop_config.json"
+        ))
+    );
+}
