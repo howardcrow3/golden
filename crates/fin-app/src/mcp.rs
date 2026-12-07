@@ -450,15 +450,43 @@ pub struct AssistantSetup {
     pub warning: Option<String>,
 }
 
-/// Where Claude Desktop keeps `claude_desktop_config.json`.
+/// Where Claude Desktop keeps `claude_desktop_config.json`, when it isn't the Store (MSIX)
+/// build on Windows. See `claude_config_path_with`.
 pub fn claude_config_path(
     os: &str,
     env: impl Fn(&str) -> Option<String>,
 ) -> Option<std::path::PathBuf> {
+    claude_config_path_with(os, env, &[])
+}
+
+/// Where Claude Desktop reads `claude_desktop_config.json`. On Windows the packaged (MSIX)
+/// build reads a private copy under `%LOCALAPPDATA%\Packages\Claude_<id>\LocalCache\Roaming\Claude`
+/// and ignores `%APPDATA%\Claude`, so when `windows_packages` (the folder names in
+/// `%LOCALAPPDATA%\Packages`) holds a `Claude_` package, that copy wins.
+pub fn claude_config_path_with(
+    os: &str,
+    env: impl Fn(&str) -> Option<String>,
+    windows_packages: &[String],
+) -> Option<std::path::PathBuf> {
     use std::path::PathBuf;
     let dir = match os {
         "macos" => PathBuf::from(env("HOME")?).join("Library/Application Support/Claude"),
-        "windows" => PathBuf::from(env("APPDATA")?).join("Claude"),
+        "windows" => {
+            let mut packaged: Vec<&String> = windows_packages
+                .iter()
+                .filter(|n| n.starts_with("Claude_"))
+                .collect();
+            packaged.sort();
+            match (packaged.first(), env("LOCALAPPDATA")) {
+                (Some(pkg), Some(local)) => PathBuf::from(local)
+                    .join("Packages")
+                    .join(pkg.as_str())
+                    .join("LocalCache")
+                    .join("Roaming")
+                    .join("Claude"),
+                _ => PathBuf::from(env("APPDATA")?).join("Claude"),
+            }
+        }
         _ => match env("XDG_CONFIG_HOME") {
             Some(x) if !x.is_empty() => PathBuf::from(x).join("Claude"),
             _ => PathBuf::from(env("HOME")?).join(".config/Claude"),

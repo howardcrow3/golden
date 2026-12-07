@@ -55,7 +55,10 @@ wait at once. These tools carry `readOnlyHint: false` and `destructiveHint: fals
 
 Settings, Assistants shows the exact command for your copy of Golden. The config file is
 `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS and
-`%APPDATA%\Claude\claude_desktop_config.json` on Windows:
+`%APPDATA%\Claude\claude_desktop_config.json` on Windows, except the Store (MSIX) build of
+Claude Desktop, which reads its own copy at
+`%LOCALAPPDATA%\Packages\Claude_<id>\LocalCache\Roaming\Claude\claude_desktop_config.json`
+(Golden looks for a `Claude_` package first):
 
 ```json
 { "mcpServers": { "golden": { "command": "/Applications/Golden.app/Contents/MacOS/golden-desktop", "args": ["--mcp"] } } }

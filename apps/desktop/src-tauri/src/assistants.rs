@@ -20,8 +20,22 @@ pub struct AssistantsPage {
     setup: AssistantSetup,
 }
 
+/// Folder names in %LOCALAPPDATA%\Packages (Windows), where the Store build of Claude Desktop
+/// keeps its own copy of the settings file.
+fn windows_packages() -> Vec<String> {
+    if std::env::consts::OS != "windows" {
+        return vec![];
+    }
+    let Ok(local) = std::env::var("LOCALAPPDATA") else {
+        return vec![];
+    };
+    std::fs::read_dir(std::path::Path::new(&local).join("Packages"))
+        .map(|rd| rd.flatten().filter_map(|e| e.file_name().into_string().ok()).collect())
+        .unwrap_or_default()
+}
+
 fn claude_path() -> Option<std::path::PathBuf> {
-    fin_app::mcp::claude_config_path(std::env::consts::OS, |k| std::env::var(k).ok())
+    fin_app::mcp::claude_config_path_with(std::env::consts::OS, |k| std::env::var(k).ok(), &windows_packages())
 }
 
 fn setup() -> Result<AssistantSetup, String> {
