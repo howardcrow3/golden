@@ -45,6 +45,7 @@ impl App {
             .as_deref()
             != Some("off");
         let backup_cloud = self.backups_to_cloud()?;
+        let assistants_on = self.assistant_access_on()?;
         let items = vec![
             Connection {
                 name: "Backups in cloud storage".into(),
@@ -73,6 +74,13 @@ impl App {
                 sends: "Only what an AI feature you set to Cloud needs: your question, merchant names, amounts and dates, or category totals, plus your licence key to sign in. Names, email addresses and phone numbers are replaced first unless you turn that off. Never account or routing numbers, bank sign-ins or files. Nothing is kept after the reply.".into(),
                 in_use: cloud_on,
                 when: "Off until you choose Turtle AI cloud in Settings, AI. Then only when you use a feature set to Cloud".into(),
+            },
+            Connection {
+                name: "AI assistants (MCP)".into(),
+                host: "An assistant app you set up, such as Claude Desktop, and that app's AI service".into(),
+                sends: "Whatever an assistant you connected asks Golden for: balances, transactions, budgets, plan results and tax estimates. Golden answers only on this computer, but a cloud assistant sends what it reads to its own service. Golden can't see or limit what happens after that. Every request is listed in Settings, Assistants.".into(),
+                in_use: assistants_on,
+                when: "Off until you turn it on in Settings, Assistants. Then whenever a connected assistant asks".into(),
             },
             Connection {
                 name: "Buy or manage your licence".into(),

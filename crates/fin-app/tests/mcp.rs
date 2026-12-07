@@ -11,6 +11,7 @@ fn app() -> App {
         "checking",
     )
     .unwrap();
+    app.set_assistant_access(true).unwrap();
     app
 }
 
@@ -256,4 +257,128 @@ fn planning_tool_errors_are_readable_results() {
         .as_str()
         .unwrap()
         .contains("at least one"));
+}
+
+#[test]
+fn access_is_off_until_turned_on_and_calls_say_how() {
+    let a = App::in_memory().unwrap();
+    assert!(!a.assistant_access().unwrap().enabled);
+    let r = call(&a, "accounts", json!({}));
+    assert_eq!(r["result"]["isError"], true);
+    let msg = r["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(msg.contains("Settings, Assistants"), "{msg}");
+    // Refused calls are not logged as reads.
+    assert!(a.assistant_access().unwrap().log.is_empty());
+    // The assistant can still connect and see what it could use.
+    let r = ask(&a, json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}));
+    assert!(!r["result"]["tools"].as_array().unwrap().is_empty());
+    a.set_assistant_access(true).unwrap();
+    assert_eq!(call(&a, "accounts", json!({}))["result"]["isError"], false);
+    a.set_assistant_access(false).unwrap();
+    assert_eq!(call(&a, "accounts", json!({}))["result"]["isError"], true);
+}
+
+#[test]
+fn each_call_is_logged_newest_first_without_its_answer() {
+    let a = app();
+    call(&a, "accounts", json!({}));
+    call(&a, "cash_flow", json!({"grain":"month"}));
+    let log = a.assistant_access().unwrap().log;
+    assert_eq!(log.len(), 2);
+    assert_eq!(log[0].tool, "cash_flow");
+    assert!(!log[0].ok);
+    assert_eq!(log[1].tool, "accounts");
+    assert!(log[1].ok && log[1].at > 1_700_000_000);
+    let raw = serde_json::to_string(&log).unwrap();
+    assert!(!raw.contains("350000") && !raw.contains("Checking"));
+    for _ in 0..(fin_app::mcp::LOG_KEEP + 5) {
+        call(&a, "balance_sheet", json!({}));
+    }
+    assert_eq!(
+        a.assistant_access().unwrap().log.len(),
+        fin_app::mcp::LOG_KEEP
+    );
+    assert!(a.clear_assistant_log().unwrap().log.is_empty());
+}
+
+#[test]
+fn turning_access_on_is_a_connection_that_ends_private_mode() {
+    let a = App::in_memory().unwrap();
+    let c = a.connections().unwrap();
+    let item = c.items.iter().find(|i| i.name.contains("MCP")).unwrap();
+    assert!(!item.in_use);
+    assert!(c.private);
+    a.set_assistant_access(true).unwrap();
+    let c = a.connections().unwrap();
+    assert!(
+        c.items
+            .iter()
+            .find(|i| i.name.contains("MCP"))
+            .unwrap()
+            .in_use
+    );
+    assert!(!c.private);
+}
+
+#[test]
+fn initialize_agrees_a_protocol_version_and_explains_cents() {
+    let a = app();
+    for (asked, want) in [
+        ("2025-06-18", "2025-06-18"),
+        ("2024-11-05", "2024-11-05"),
+        ("1999-01-01", fin_app::mcp::PROTOCOLS[0]),
+    ] {
+        let r = ask(
+            &a,
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":asked}}),
+        );
+        assert_eq!(r["result"]["protocolVersion"], want);
+    }
+    let r = ask(&a, json!({"jsonrpc":"2.0","id":1,"method":"initialize"}));
+    assert_eq!(r["result"]["protocolVersion"], fin_app::mcp::PROTOCOLS[0]);
+    assert!(r["result"]["instructions"]
+        .as_str()
+        .unwrap()
+        .contains("cents"));
+}
+
+#[test]
+fn every_tool_is_marked_read_only_and_local() {
+    let r = ask(
+        &app(),
+        json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
+    );
+    for t in r["result"]["tools"].as_array().unwrap() {
+        assert_eq!(t["annotations"]["readOnlyHint"], true, "{}", t["name"]);
+        assert_eq!(t["annotations"]["openWorldHint"], false, "{}", t["name"]);
+    }
+}
+
+#[test]
+fn an_unavailable_golden_still_connects_and_explains() {
+    use fin_app::mcp::handle_unavailable;
+    let why = "Golden has no data yet.";
+    let r: Value = serde_json::from_str(
+        &handle_unavailable(why, r#"{"jsonrpc":"2.0","id":1,"method":"initialize"}"#).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(r["result"]["serverInfo"]["name"], "golden");
+    let r: Value = serde_json::from_str(
+        &handle_unavailable(
+            why,
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"accounts"}}"#,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(r["result"]["isError"], true);
+    assert_eq!(r["result"]["content"][0]["text"], why);
+    let mut out = Vec::new();
+    fin_app::mcp::serve_unavailable(
+        why,
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}\n".as_bytes(),
+        &mut out,
+    )
+    .unwrap();
+    assert!(String::from_utf8(out).unwrap().contains("\"id\":3"));
 }

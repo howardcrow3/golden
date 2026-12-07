@@ -226,6 +226,27 @@ jobs:
           releaseBody: "Release notes are added when the release is published."
           releaseDraft: true
           prerelease: false
+      - name: Check the assistant server answers over a pipe
+        timeout-minutes: 3
+        # Assistant apps start `<Golden> --mcp` with pipes for stdin/stdout. The Windows build is
+        # a GUI program, so this proves its pipes work too. An empty home means no database, so
+        # Golden must still connect and explain instead of exiting.
+        shell: bash
+        run: |
+          T=apps/desktop/src-tauri/target
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            bin=$(ls "$T"/${{ matrix.target }}/release/bundle/macos/*.app/Contents/MacOS/* | head -1)
+          else
+            bin="$T/release/golden-desktop.exe"
+          fi
+          echo "::notice::Assistant command: $bin --mcp"
+          empty=$(mktemp -d)
+          reply=$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"accounts","arguments":{}}}' \
+            | HOME="$empty" APPDATA="$empty" XDG_DATA_HOME="$empty" "$bin" --mcp)
+          echo "$reply"
+          echo "$reply" | grep -q '"protocolVersion":"2025-06-18"'
+          echo "$reply" | grep -q 'Golden has no data yet'
       - name: Notarize and staple the disk image
         # Tauri notarizes the app inside; this does the .dmg itself too so Gatekeeper accepts the
         # download without a network check, then replaces the release's copy with the stapled one.

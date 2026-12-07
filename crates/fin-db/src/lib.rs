@@ -115,6 +115,9 @@ impl Db {
     fn init(conn: Connection) -> Result<Db> {
         conn.pragma_update(None, "foreign_keys", "ON")?;
         let _ = conn.pragma_update(None, "journal_mode", "WAL");
+        // The app window and `golden --mcp` can have the database open at once: wait for the
+        // other's write to finish rather than failing straight away.
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
         let mut db = Db { conn };
         migrations::run(&mut db.conn)?;
         Ok(db)

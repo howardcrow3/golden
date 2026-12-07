@@ -1300,14 +1300,24 @@ fn app_info(app: tauri::AppHandle) -> serde_json::Value {
 }
 
 fn run_mcp() -> Result<(), String> {
-    let dir = fin_app::mcp::data_dir(std::env::consts::OS, "com.highturtle.golden", |k| std::env::var(k).ok())
-        .ok_or("could not find the Golden data folder")?;
-    if !dir.join("golden.db").exists() {
-        return Err("Golden has no data yet. Open the app and import a statement first.".into());
-    }
-    let db = open_private(&dir.join("golden.db"), &OsKeyStore)?;
-    let app = Core::new(db).with_public_key(bundled_public_key());
     let stdin = std::io::stdin();
+    let dir = fin_app::mcp::data_dir(std::env::consts::OS, "com.highturtle.golden", |k| std::env::var(k).ok());
+    // When Golden can't serve data, the assistant still connects and each tool explains why,
+    // which reads better in an assistant than a server that won't start.
+    let unavailable = |why: &str| {
+        fin_app::mcp::serve_unavailable(why, stdin.lock(), std::io::stdout()).map_err(|e| e.to_string())
+    };
+    let Some(dir) = dir else {
+        return unavailable("Golden could not find its data folder on this computer.");
+    };
+    if !dir.join("golden.db").exists() {
+        return unavailable("Golden has no data yet. Open the Golden app once and import a statement first.");
+    }
+    let db = match open_private(&dir.join("golden.db"), &OsKeyStore) {
+        Ok(db) => db,
+        Err(e) => return unavailable(&format!("Golden could not open its database: {e}")),
+    };
+    let app = Core::new(db).with_public_key(bundled_public_key());
     fin_app::mcp::serve(&app, stdin.lock(), std::io::stdout()).map_err(|e| e.to_string())
 }
 
