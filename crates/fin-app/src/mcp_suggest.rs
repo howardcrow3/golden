@@ -19,6 +19,8 @@ pub(crate) fn list() -> Vec<Value> {
                "inputSchema":s(json!({"category":{"type":"string"},"monthlyCents":{"type":"integer","minimum":0},"reason":reason}),&["category","monthlyCents","reason"])}),
         json!({"name":"propose_scenario","description":"Suggest saving a what-if (in the words the what_if tool understands) as a named scenario. Nothing changes until the person approves it in Golden.",
                "inputSchema":s(json!({"name":{"type":"string"},"question":{"type":"string"},"reason":reason}),&["name","question","reason"])}),
+        json!({"name":"propose_cancel_mark","description":"Suggest putting a regular payment (payee as the recurring tool shows it) on the person's list of payments to cancel, or taking it off. Golden never contacts the merchant. Nothing changes until the person approves it in Golden.",
+               "inputSchema":s(json!({"payee":{"type":"string"},"on":{"type":"boolean"},"reason":reason}),&["payee","reason"])}),
     ];
     for t in &mut tools {
         t["annotations"] = hints.clone();
@@ -87,6 +89,10 @@ pub(crate) fn call(app: &App, name: &str, a: &Value) -> Option<Result<Value, Str
                 question: text(a, "question")?,
             })
         })(),
+        "propose_cancel_mark" => text(a, "payee").map(|payee| ProposedChange::CancelMark {
+            payee,
+            on: a.get("on").and_then(Value::as_bool).unwrap_or(true),
+        }),
         _ => return None,
     };
     Some(change.and_then(|c| {

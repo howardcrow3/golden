@@ -24,6 +24,7 @@ pub(crate) fn list() -> Vec<Value> {
         json!({"name":"closed_months","description":"Months the person has checked and closed (YYYY-MM). Lines in a closed month can't change.","inputSchema":s(json!({}),&[])}),
         json!({"name":"month_close_check","description":"Before closing a month: lines with no category, possible duplicates, balance checks and the month's totals. Nothing is closed.",
                "inputSchema":s(json!({"month":{"type":"string","description":"YYYY-MM"}}),&["month"])}),
+        json!({"name":"cancel_list","description":"Regular payments the person has marked to cancel, kept in view until they stop.","inputSchema":s(json!({}),&[])}),
         json!({"name":"watch_lists","description":"The person's watch lists: groups of categories or merchants they keep an eye on, with limits.","inputSchema":s(json!({}),&[])}),
         json!({"name":"holdings","description":"Investment holdings the person entered (ticker, value, cost, fees, account).","inputSchema":s(json!({}),&[])}),
         json!({"name":"estimated_payments","description":"Estimated tax payments recorded for a year, and the total paid (federal and state, cents).",
@@ -91,6 +92,7 @@ pub(crate) fn call(app: &App, name: &str, a: &Value) -> Option<Result<Value, Str
             .ok_or_else(|| "Missing text argument \"month\".".to_string())
             .and_then(|m| ser(app.month_close_check(m)?)),
         "watch_lists" => app.watch_lists().and_then(ser),
+        "cancel_list" => app.cancel_marks().and_then(ser),
         "holdings" => app.holdings().and_then(ser),
         "estimated_payments" => (|| {
             let year = a

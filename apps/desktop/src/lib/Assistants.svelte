@@ -77,7 +77,7 @@
         <span><b>Let assistants suggest changes</b></span>
         <input type="checkbox" checked={p.access.suggest} disabled={busy} onchange={(e) => run(() => setAssistantSuggestions((e.currentTarget as HTMLInputElement).checked, invoke))} data-testid="assist-suggest" />
       </label>
-      <p class="muted">An assistant can then suggest a category or note for a transaction, a budget, a savings goal or a what-if to save as a scenario. Nothing changes until you press Approve here.</p>
+      <p class="muted">An assistant can then suggest a category or note for a transaction, a budget, a savings goal, a payment to put on your to-cancel list, or a what-if to save as a scenario. Nothing changes until you press Approve here.</p>
       {#if pending.length}
         <h2>Waiting for your OK</h2>
         <ul class="props" data-testid="assist-pending">
