@@ -92,6 +92,22 @@ impl Db {
         Ok(())
     }
 
+    /// Write a complete, consistent copy of this database to `dest` (which must not exist) with
+    /// `VACUUM INTO`. An encrypted database is copied encrypted with the same key, so the copy
+    /// opens with `open_encrypted` and is unreadable without the key, like the original.
+    pub fn snapshot_to(&self, dest: impl AsRef<Path>) -> Result<()> {
+        let dest = dest.as_ref();
+        if dest.exists() {
+            return Err(DbError::Invalid(format!(
+                "{} already exists",
+                dest.display()
+            )));
+        }
+        let target = dest.to_string_lossy().to_string();
+        self.conn.execute("VACUUM INTO ?1", [target])?;
+        Ok(())
+    }
+
     pub fn open_in_memory() -> Result<Db> {
         Self::init(Connection::open_in_memory()?)
     }

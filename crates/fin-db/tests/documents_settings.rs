@@ -103,3 +103,27 @@ fn an_erase_that_fails_part_way_erases_nothing() {
     assert_eq!(db.list_documents("").unwrap().len(), 1);
     assert_eq!(db.get_setting("household").unwrap().as_deref(), Some("{}"));
 }
+
+#[test]
+fn snapshot_copies_everything_and_never_overwrites() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("g.db");
+    let copy = dir.path().join("copy.db");
+    let db = fin_db::Db::open(&path).unwrap();
+    db.set_setting("household", "{\"people\":[]}").unwrap();
+    db.add_account("Savings", "savings", None, None).unwrap();
+    db.snapshot_to(&copy).unwrap();
+    // Still usable after the snapshot.
+    db.set_setting("later", "1").unwrap();
+    let back = fin_db::Db::open(&copy).unwrap();
+    assert_eq!(
+        back.get_setting("household").unwrap().as_deref(),
+        Some("{\"people\":[]}")
+    );
+    assert_eq!(back.get_setting("later").unwrap(), None);
+    assert_eq!(back.accounts().unwrap().len(), 1);
+    assert!(
+        db.snapshot_to(&copy).is_err(),
+        "an existing file is never overwritten"
+    );
+}

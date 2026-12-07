@@ -14,6 +14,7 @@ mod card_signs;
 pub mod chat;
 pub mod close;
 pub mod connections;
+pub mod db_backup;
 pub mod debts;
 pub mod est_payments;
 pub mod explain;

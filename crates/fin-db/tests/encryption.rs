@@ -103,3 +103,26 @@ fn keys_with_quotes_survive_the_upgrade() {
         1
     );
 }
+
+#[test]
+fn a_snapshot_stays_encrypted_with_the_same_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("secret.db");
+    let copy = dir.path().join("copy.db");
+    {
+        let db = Db::open_encrypted(&path, "the key").unwrap();
+        db.add_account("Checking", "checking", Some("Chase"), Some("4821"))
+            .unwrap();
+        db.snapshot_to(&copy).unwrap();
+    }
+    let bytes = std::fs::read(&copy).unwrap();
+    assert!(!bytes.is_empty());
+    assert!(
+        !plain_sqlite_header(&bytes),
+        "the backup must not be plain SQLite"
+    );
+    assert!(!String::from_utf8_lossy(&bytes).contains("Chase"));
+    assert!(Db::open_encrypted(&copy, "wrong").is_err());
+    let back = Db::open_encrypted(&copy, "the key").unwrap();
+    assert_eq!(back.accounts().unwrap().len(), 1);
+}
