@@ -26,6 +26,12 @@ out (Golden's no-double-counting rule), and the server tells the assistant so wh
 answer from the saved household: `retirement_plan`, `safe_spend`, `retire_when` and
 `investment_checkup`.
 
+Second set (`crates/fin-app/src/mcp_tools.rs`): `transactions` (search, category, uncategorized,
+up to 200 lines), `ask` (plain-English questions answered from the ledger), `what_if` (before and
+after for a plan change, never saved), `scenarios`, `compare_scenarios`, `goals`, `tax_estimate`,
+`schedule_c`, `quarterly_estimate`, `withholding_check`, `documents` (vault metadata and read
+fields, never file contents), `household` and `progress`.
+
 Every tool carries `readOnlyHint: true` and `openWorldHint: false`. A test fails if a tool is
 ever added whose name suggests it imports, edits, deletes, restores or activates anything.
 
@@ -36,7 +42,7 @@ Settings, Assistants shows the exact command for your copy of Golden. The config
 `%APPDATA%\Claude\claude_desktop_config.json` on Windows:
 
 ```json
-{ "mcpServers": { "golden": { "command": "/Applications/Golden.app/Contents/MacOS/Golden", "args": ["--mcp"] } } }
+{ "mcpServers": { "golden": { "command": "/Applications/Golden.app/Contents/MacOS/golden-desktop", "args": ["--mcp"] } } }
 ```
 
 Restart Claude Desktop after changing it.

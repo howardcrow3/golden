@@ -152,6 +152,9 @@ fn base_tools() -> Value {
 /// Every tool, with hints that it only reads and never reaches outside this computer.
 fn tools() -> Value {
     let mut list = base_tools();
+    if let Some(all) = list.as_array_mut() {
+        all.extend(crate::mcp_tools::list());
+    }
     for t in list.as_array_mut().into_iter().flatten() {
         t["annotations"] = json!({"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false});
     }
@@ -248,7 +251,8 @@ fn call(app: &App, name: &str, a: &Value) -> Result<Value, String> {
             .map_err(|_| "Risk must be conservative, moderate or aggressive.".to_string())?;
             ser(app.investment_checkup(risk)?)
         }
-        _ => Err(format!("Unknown tool \"{name}\".")),
+        _ => crate::mcp_tools::call(app, name, a)
+            .unwrap_or_else(|| Err(format!("Unknown tool \"{name}\"."))),
     }
 }
 

@@ -31,6 +31,7 @@ pub mod library;
 pub mod licensing;
 pub mod localmodel;
 pub mod mcp;
+pub mod mcp_tools;
 pub mod model;
 pub mod offset;
 pub mod owners;
