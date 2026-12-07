@@ -44,7 +44,15 @@ impl App {
             .map_err(|e| e.to_string())?
             .as_deref()
             != Some("off");
+        let backup_cloud = self.backups_to_cloud()?;
         let items = vec![
+            Connection {
+                name: "Backups in cloud storage".into(),
+                host: backup_cloud.unwrap_or("A folder a cloud service syncs").into(),
+                sends: "Scheduled backups of your database, encrypted with the key in this computer's keychain, so the service stores them but can't read them. Backups go to a folder on this computer unless you choose one that a cloud service syncs.".into(),
+                in_use: backup_cloud.is_some(),
+                when: "Only if you choose a synced folder in Settings, Backups. Then on your backup schedule".into(),
+            },
             Connection {
                 name: "Built-in model download".into(),
                 host: "huggingface.co".into(),
