@@ -382,3 +382,80 @@ fn an_unavailable_golden_still_connects_and_explains() {
     .unwrap();
     assert!(String::from_utf8(out).unwrap().contains("\"id\":3"));
 }
+
+#[test]
+fn claude_desktop_config_lives_where_each_os_keeps_it() {
+    use fin_app::mcp::claude_config_path;
+    use std::path::PathBuf;
+    let env = |k: &str| match k {
+        "HOME" => Some("/Users/h".to_string()),
+        "APPDATA" => Some("C:\\Users\\h\\AppData\\Roaming".to_string()),
+        _ => None,
+    };
+    assert_eq!(
+        claude_config_path("macos", env),
+        Some(PathBuf::from(
+            "/Users/h/Library/Application Support/Claude/claude_desktop_config.json"
+        ))
+    );
+    assert_eq!(
+        claude_config_path("windows", env),
+        Some(
+            PathBuf::from("C:\\Users\\h\\AppData\\Roaming")
+                .join("Claude")
+                .join("claude_desktop_config.json")
+        )
+    );
+    assert_eq!(claude_config_path("macos", |_| None), None);
+}
+
+#[test]
+fn adding_golden_keeps_everything_else_in_the_claude_config() {
+    use fin_app::mcp::{add_to_claude_config, claude_config_has};
+    let exe = "/Applications/Golden.app/Contents/MacOS/Golden";
+    let fresh = add_to_claude_config(None, exe).unwrap();
+    assert!(claude_config_has(&fresh, exe));
+    let existing = r#"{"theme":"dark","mcpServers":{"files":{"command":"npx","args":["fs"]},"golden":{"command":"/old/Golden","args":["--mcp"]}}}"#;
+    let merged = add_to_claude_config(Some(existing), exe).unwrap();
+    let v: Value = serde_json::from_str(&merged).unwrap();
+    assert_eq!(v["theme"], "dark");
+    assert_eq!(v["mcpServers"]["files"]["command"], "npx");
+    assert_eq!(v["mcpServers"]["golden"]["command"], exe);
+    assert!(claude_config_has(&merged, exe));
+    assert!(!claude_config_has(existing, exe));
+    // Adding twice changes nothing.
+    assert_eq!(add_to_claude_config(Some(&merged), exe).unwrap(), merged);
+    // Broken or odd files are left alone.
+    assert!(add_to_claude_config(Some("{nope"), exe).is_err());
+    assert!(add_to_claude_config(Some("[1,2]"), exe).is_err());
+    assert!(add_to_claude_config(Some(r#"{"mcpServers":3}"#), exe).is_err());
+    assert!(add_to_claude_config(Some("  "), exe).is_ok());
+}
+
+#[test]
+fn setup_shows_the_command_and_warns_about_running_from_the_disk_image() {
+    use fin_app::mcp::assistant_setup;
+    let exe = "/Applications/Golden.app/Contents/MacOS/Golden";
+    let s = assistant_setup(exe, Some("/c.json"), None);
+    assert_eq!(s.command, exe);
+    assert_eq!(s.args, vec!["--mcp"]);
+    let v: Value = serde_json::from_str(&s.config_json).unwrap();
+    assert_eq!(v["mcpServers"]["golden"]["command"], exe);
+    assert!(!s.claude_has_golden && s.warning.is_none());
+    let done = fin_app::mcp::add_to_claude_config(None, exe).unwrap();
+    assert!(assistant_setup(exe, Some("/c.json"), Some(&done)).claude_has_golden);
+    assert!(assistant_setup(
+        "/Volumes/Golden/Golden.app/Contents/MacOS/Golden",
+        None,
+        None
+    )
+    .warning
+    .is_some());
+    assert!(assistant_setup(
+        "/private/var/folders/x/AppTranslocation/y/Golden.app/Contents/MacOS/Golden",
+        None,
+        None
+    )
+    .warning
+    .is_some());
+}

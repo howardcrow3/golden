@@ -1923,3 +1923,29 @@ export async function chooseBackupFolder(invoke?: Invoke): Promise<string | null
 export async function openBackupFolder(invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("open_backup_folder");
 }
+
+/** Settings, Assistants: assistant (MCP) access, what assistants read, and Claude Desktop setup. */
+export type AssistantLogEntry = { at: number; tool: string; ok: boolean };
+export type AssistantsPage = {
+  access: { enabled: boolean; log: AssistantLogEntry[] };
+  setup: {
+    command: string;
+    args: string[];
+    configJson: string;
+    claudeConfigPath: string | null;
+    claudeHasGolden: boolean;
+    warning: string | null;
+  };
+};
+export async function assistantsPage(invoke?: Invoke): Promise<AssistantsPage> {
+  return (await (await resolve(invoke))("assistants_page")) as AssistantsPage;
+}
+export async function setAssistantAccess(on: boolean, invoke?: Invoke): Promise<AssistantsPage> {
+  return (await (await resolve(invoke))("set_assistant_access", { on })) as AssistantsPage;
+}
+export async function clearAssistantLog(invoke?: Invoke): Promise<AssistantsPage> {
+  return (await (await resolve(invoke))("clear_assistant_log")) as AssistantsPage;
+}
+export async function addToClaudeDesktop(invoke?: Invoke): Promise<AssistantsPage> {
+  return (await (await resolve(invoke))("add_to_claude_desktop")) as AssistantsPage;
+}

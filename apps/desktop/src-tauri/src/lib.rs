@@ -9,6 +9,7 @@ use fin_app::keystore::{open_private, KeyStore};
 use std::sync::Mutex;
 use tauri::{Manager, State};
 
+mod assistants;
 mod backups;
 mod bank;
 mod deep_link;
@@ -1418,6 +1419,10 @@ pub fn run() {
             bank::bank_sync_all,
             bank::bank_set_paused,
             bank::bank_unlink,
+            assistants::assistants_page,
+            assistants::set_assistant_access,
+            assistants::clear_assistant_log,
+            assistants::add_to_claude_desktop,
             backups::backup_overview,
             backups::set_backup_settings,
             backups::back_up_now,
