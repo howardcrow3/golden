@@ -390,3 +390,105 @@ fn serve_with(
     }
     Ok(())
 }
+
+/// How an assistant app should start this copy of Golden, and whether Claude Desktop already
+/// does. Built from plain inputs so it can be tested on any OS.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AssistantSetup {
+    /// The program an assistant should start.
+    pub command: String,
+    pub args: Vec<String>,
+    /// A complete Claude Desktop config with only Golden in it, to copy.
+    pub config_json: String,
+    /// Where Claude Desktop keeps its config on this OS.
+    pub claude_config_path: Option<String>,
+    /// True when that file already starts this copy of Golden.
+    pub claude_has_golden: bool,
+    /// A plain-words problem with where Golden is running from, if any.
+    pub warning: Option<String>,
+}
+
+/// Where Claude Desktop keeps `claude_desktop_config.json`.
+pub fn claude_config_path(
+    os: &str,
+    env: impl Fn(&str) -> Option<String>,
+) -> Option<std::path::PathBuf> {
+    use std::path::PathBuf;
+    let dir = match os {
+        "macos" => PathBuf::from(env("HOME")?).join("Library/Application Support/Claude"),
+        "windows" => PathBuf::from(env("APPDATA")?).join("Claude"),
+        _ => match env("XDG_CONFIG_HOME") {
+            Some(x) if !x.is_empty() => PathBuf::from(x).join("Claude"),
+            _ => PathBuf::from(env("HOME")?).join(".config/Claude"),
+        },
+    };
+    Some(dir.join("claude_desktop_config.json"))
+}
+
+fn server_entry(exe: &str) -> Value {
+    json!({"command": exe, "args": ["--mcp"]})
+}
+
+/// `existing` (a Claude Desktop config, or None when there is none yet) with Golden added or
+/// updated under `mcpServers.golden`. Everything else in the file is kept. Refuses a file that
+/// isn't a JSON object rather than overwrite it.
+pub fn add_to_claude_config(existing: Option<&str>, exe: &str) -> Result<String, String> {
+    let mut v: Value = match existing.map(str::trim) {
+        None | Some("") => json!({}),
+        Some(text) => serde_json::from_str(text).map_err(|_| {
+            "Claude Desktop's settings file isn't valid JSON, so Golden left it alone. Fix or remove it, or add Golden by hand.".to_string()
+        })?,
+    };
+    let obj = v.as_object_mut().ok_or(
+        "Claude Desktop's settings file isn't in the expected shape, so Golden left it alone.",
+    )?;
+    let servers = obj.entry("mcpServers").or_insert_with(|| json!({}));
+    let servers = servers.as_object_mut().ok_or(
+        "Claude Desktop's mcpServers setting isn't in the expected shape, so Golden left it alone.",
+    )?;
+    servers.insert("golden".into(), server_entry(exe));
+    serde_json::to_string_pretty(&v).map_err(|e| e.to_string())
+}
+
+/// True when the config text starts `exe --mcp` as a server.
+pub fn claude_config_has(existing: &str, exe: &str) -> bool {
+    let Ok(v) = serde_json::from_str::<Value>(existing) else {
+        return false;
+    };
+    v.get("mcpServers")
+        .and_then(Value::as_object)
+        .map(|s| {
+            s.values().any(|e| {
+                e.get("command").and_then(Value::as_str) == Some(exe)
+                    && e.get("args")
+                        .and_then(Value::as_array)
+                        .is_some_and(|a| a.iter().any(|x| x == "--mcp"))
+            })
+        })
+        .unwrap_or(false)
+}
+
+/// Setup details for `exe`, given the text of Claude Desktop's config if it exists.
+pub fn assistant_setup(
+    exe: &str,
+    claude_path: Option<&str>,
+    claude_text: Option<&str>,
+) -> AssistantSetup {
+    let warning = if exe.contains("AppTranslocation") || exe.starts_with("/Volumes/") {
+        Some("Golden is running from the disk image or a temporary place. Move Golden to your Applications folder and open it from there, so the assistant can find it after a restart.".to_string())
+    } else {
+        None
+    };
+    AssistantSetup {
+        command: exe.to_string(),
+        args: vec!["--mcp".into()],
+        config_json: serde_json::to_string_pretty(
+            &json!({"mcpServers": {"golden": server_entry(exe)}}),
+        )
+        .unwrap_or_default(),
+        claude_config_path: claude_path.map(str::to_string),
+        claude_has_golden: claude_text.is_some_and(|t| claude_config_has(t, exe)),
+        warning,
+    }
+}
