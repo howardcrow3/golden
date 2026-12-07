@@ -45,6 +45,10 @@ pub struct AssistantAccess {
     pub enabled: bool,
     /// Newest first.
     pub log: Vec<LogEntry>,
+    /// Assistants may suggest changes for the person to approve.
+    pub suggest: bool,
+    /// Suggestions, newest first: every pending one, then the latest decided ones.
+    pub proposals: Vec<crate::proposals::Proposal>,
 }
 
 fn now_secs() -> i64 {
@@ -60,6 +64,8 @@ impl App {
         Ok(AssistantAccess {
             enabled: self.assistant_access_on()?,
             log: self.assistant_log()?,
+            suggest: self.suggestions_allowed()?,
+            proposals: self.proposals()?.into_iter().take(40).collect(),
         })
     }
 
@@ -149,14 +155,16 @@ fn base_tools() -> Value {
     ])
 }
 
-/// Every tool, with hints that it only reads and never reaches outside this computer.
+/// Every tool. Reading tools are marked read-only; all are marked as not reaching outside this computer.
 fn tools() -> Value {
     let mut list = base_tools();
     if let Some(all) = list.as_array_mut() {
         all.extend(crate::mcp_tools::list());
-    }
-    for t in list.as_array_mut().into_iter().flatten() {
-        t["annotations"] = json!({"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false});
+        for t in all.iter_mut() {
+            t["annotations"] = json!({"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false});
+        }
+        // Suggestions carry their own hints: they store a proposal, though they change nothing.
+        all.extend(crate::mcp_suggest::list());
     }
     list
 }
@@ -252,6 +260,7 @@ fn call(app: &App, name: &str, a: &Value) -> Result<Value, String> {
             ser(app.investment_checkup(risk)?)
         }
         _ => crate::mcp_tools::call(app, name, a)
+            .or_else(|| crate::mcp_suggest::call(app, name, a))
             .unwrap_or_else(|| Err(format!("Unknown tool \"{name}\"."))),
     }
 }

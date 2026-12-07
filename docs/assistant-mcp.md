@@ -35,6 +35,17 @@ fields, never file contents), `household` and `progress`.
 Every tool carries `readOnlyHint: true` and `openWorldHint: false`. A test fails if a tool is
 ever added whose name suggests it imports, edits, deletes, restores or activates anything.
 
+## Suggesting changes (approve in Golden)
+
+A second switch, **Let assistants suggest changes**, adds `propose_category`, `propose_note`,
+`propose_goal`, `propose_budget` and `propose_scenario`, plus `suggestions` to see what happened.
+A propose tool checks the change and stores it as a proposal (one setting row
+`mcp_proposal:<id>` each, so the app and the server never overwrite each other); it changes
+nothing. Golden shows a banner, and the change is made only when the person presses Approve in
+Settings, Assistants, through the same function and checks as doing it by hand (licence lock,
+closed months). An approval that no longer works is marked failed with the reason. At most 25
+wait at once. These tools carry `readOnlyHint: false` and `destructiveHint: false`.
+
 ## Setting up Claude Desktop
 
 Settings, Assistants shows the exact command for your copy of Golden. The config file is
