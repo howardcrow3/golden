@@ -47,6 +47,9 @@ pub enum ProposedChange {
     },
     /// Save a what-if as a named scenario.
     Scenario { name: String, question: String },
+    /// Put a regular payment on (or take it off) the "to cancel" list. Golden never contacts
+    /// anyone; the list only keeps it in view until it stops.
+    CancelMark { payee: String, on: bool },
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -265,6 +268,18 @@ impl App {
                     summary,
                 )
             }
+            ProposedChange::CancelMark { payee, on } => {
+                let payee = clip(&payee, 100);
+                if payee.is_empty() {
+                    return Err("Give the payee exactly as the recurring tool shows it.".into());
+                }
+                let summary = if on {
+                    format!("Add {payee} to your list of payments to cancel")
+                } else {
+                    format!("Take {payee} off your list of payments to cancel")
+                };
+                (ProposedChange::CancelMark { payee, on }, summary)
+            }
             ProposedChange::Scenario { name, question } => {
                 let (name, question) = (clip(&name, 60), clip(&question, 300));
                 if name.is_empty() {
@@ -384,6 +399,15 @@ impl App {
             } => {
                 self.set_budget(category, *monthly_cents)?;
                 Ok("Budget saved.".into())
+            }
+            ProposedChange::CancelMark { payee, on } => {
+                self.set_cancel_mark(payee, *on)?;
+                Ok(if *on {
+                    "Added to the to-cancel list."
+                } else {
+                    "Taken off the to-cancel list."
+                }
+                .into())
             }
             ProposedChange::Scenario { name, question } => {
                 let today = (self.clock)();

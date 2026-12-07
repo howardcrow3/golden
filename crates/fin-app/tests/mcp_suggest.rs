@@ -317,3 +317,31 @@ fn the_settings_page_shows_suggestions_and_the_choice() {
     a.set_suggestions_allowed(false).unwrap();
     assert!(!a.assistant_access().unwrap().suggest);
 }
+
+#[test]
+fn a_payment_goes_on_the_cancel_list_only_when_approved() {
+    let mut a = app();
+    let (failed, text) = call(
+        &a,
+        "propose_cancel_mark",
+        json!({"payee":"STREAMFLIX","reason":"Unused for 3 months"}),
+    );
+    assert!(!failed, "{text}");
+    assert!(text.contains("STREAMFLIX"));
+    assert!(a.cancel_marks().unwrap().is_empty());
+    let (_, list) = call(&a, "cancel_list", json!({}));
+    assert_eq!(list, "[]");
+    let id = a.pending_proposals().unwrap()[0].id.clone();
+    a.approve_proposal(&id).unwrap();
+    assert_eq!(a.cancel_marks().unwrap(), vec!["STREAMFLIX"]);
+    let (_, _) = call(
+        &a,
+        "propose_cancel_mark",
+        json!({"payee":"STREAMFLIX","on":false,"reason":"kept"}),
+    );
+    let id = a.pending_proposals().unwrap()[0].id.clone();
+    assert!(a.pending_proposals().unwrap()[0].summary.contains("off"));
+    a.approve_proposal(&id).unwrap();
+    assert!(a.cancel_marks().unwrap().is_empty());
+    assert!(call(&a, "propose_cancel_mark", json!({"payee":"  ","reason":""})).0);
+}
