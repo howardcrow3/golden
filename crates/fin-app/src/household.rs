@@ -120,6 +120,22 @@ pub struct Household {
     /// A planned move to another state: its income tax applies from that year.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub move_to: Option<MoveRow>,
+    /// Accounts left alone until the first person reaches an age (required distributions
+    /// still come out).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold: Option<HoldRow>,
+}
+
+/// The first person's age before which each kind of account is not drawn on for spending.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HoldRow {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taxable: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traditional: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roth: Option<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -293,6 +309,7 @@ impl From<LegacyHousehold> for Household {
             traditional_first_bp: None,
             needs_cents: None,
             move_to: None,
+            hold: None,
         }
     }
 }
@@ -416,6 +433,15 @@ impl Household {
             }
             if !(1900..=2200).contains(&m.year) {
                 return Err("Enter the year of the move, like 2030.".into());
+            }
+        }
+        if let Some(h) = &self.hold {
+            if [h.taxable, h.traditional, h.roth]
+                .into_iter()
+                .flatten()
+                .any(|a| !(1..=120).contains(&a))
+            {
+                return Err("Enter the age to start using an account, like 60.".into());
             }
         }
         if [
@@ -710,6 +736,15 @@ impl Household {
                     year: m.year,
                     state: m.state.to_ascii_uppercase(),
                 }),
+            hold: self
+                .hold
+                .as_ref()
+                .map(|h| fin_plan::projection::PotHold {
+                    taxable: h.taxable,
+                    traditional: h.traditional,
+                    roth: h.roth,
+                })
+                .unwrap_or_default(),
         })
     }
 }

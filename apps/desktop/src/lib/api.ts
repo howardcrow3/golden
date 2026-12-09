@@ -456,6 +456,8 @@ export interface Household {
   locality?: string;
   /** A planned move to another state: its income tax applies from that year. */
   moveTo?: { year: number; state: string };
+  /** The first person's age before which each kind of account is left alone. */
+  hold?: { taxable?: number; traditional?: number; roth?: number };
   /** Your own healthcare figures instead of the built-in estimates. */
   healthDetail?: HealthRow;
   /** First person's share of the pre-tax balance in basis points; missing means split by pay. */

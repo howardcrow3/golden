@@ -288,6 +288,13 @@
         <option value="blended">Cash, then all three in proportion</option>
       </select>
     </label>
+    <details class="hold" open={!!(f.holdTaxable || f.holdTraditional || f.holdRoth)}>
+      <summary>Leave an account alone until an age</summary>
+      <p class="hint">For money you can't or don't want to touch yet, like a 401(k) before 59½ or savings kept for heirs. Required distributions still come out. If this lowers your chance of success, the plan update shows it.</p>
+      <label>Taxable from age <input bind:value={f.holdTaxable} size="4" inputmode="numeric" aria-label="Taxable from age" placeholder="Any time" /></label>
+      <label>Traditional from age <input bind:value={f.holdTraditional} size="4" inputmode="numeric" aria-label="Traditional from age" placeholder="Any time" /></label>
+      <label>Roth from age <input bind:value={f.holdRoth} size="4" inputmode="numeric" aria-label="Roth from age" placeholder="Any time" /></label>
+    </details>
     <label class="check">
       <input type="checkbox" bind:checked={f.medicare} aria-label="Include Medicare premiums" />
       Include Medicare premiums from 65, with the income surcharge (IRMAA)

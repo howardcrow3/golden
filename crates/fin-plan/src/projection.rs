@@ -156,6 +156,25 @@ pub struct PlanInput {
     /// A move to another state: from that year its income tax applies, and the city or
     /// county tax (which belongs to the old state) stops.
     pub moved_to: Option<StateMove>,
+    /// The primary person's age before which an account type is left alone when paying for
+    /// spending (a pension-style 401(k) that can't be touched yet, or taxable money kept for
+    /// heirs). Required distributions still come out. None means it can be drawn any time.
+    pub hold: PotHold,
+}
+
+/// The earliest age (of the primary person) each kind of account may be drawn on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PotHold {
+    pub taxable: Option<i32>,
+    pub traditional: Option<i32>,
+    pub roth: Option<i32>,
+}
+
+impl PotHold {
+    /// Whether nothing is held back.
+    pub fn is_empty(&self) -> bool {
+        self.taxable.is_none() && self.traditional.is_none() && self.roth.is_none()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -654,6 +673,18 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
                     t
                 };
                 take(&mut a.cash, &mut left, &mut withdrawn);
+                // Accounts held back until an age sit out this year's draw.
+                let age_now = primary.age_on(chrono_start(year));
+                let held = |h: Option<i32>, v: &mut Money| -> Money {
+                    if h.is_some_and(|from| age_now < from) {
+                        std::mem::replace(v, Money::ZERO)
+                    } else {
+                        Money::ZERO
+                    }
+                };
+                let held_t = held(input.hold.taxable, &mut a.taxable);
+                let held_r = held(input.hold.traditional, &mut a.traditional);
+                let held_o = held(input.hold.roth, &mut a.roth);
                 if input.withdrawal_order == WithdrawalOrder::Blended {
                     let (t0, r0, o0) = (a.taxable, a.traditional, a.roth);
                     let pool = t0 + r0 + o0;
@@ -704,6 +735,9 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
                         }
                     }
                 }
+                a.taxable += held_t;
+                a.traditional += held_r;
+                a.roth += held_o;
                 final_ord = ord;
                 final_gains = gains;
                 // Pre-tax money taken before 59 and a half carries a 10% penalty.
@@ -883,6 +917,7 @@ pub(crate) mod fixtures {
             traditional_split: vec![],
             locality: None,
             moved_to: None,
+            hold: PotHold::default(),
         }
     }
 }
@@ -1590,6 +1625,36 @@ mod tests {
             .zip(&b.rows)
             .any(|(x, y)| x.age >= 75 && x.rmd > Money::ZERO && x.income_tax < y.income_tax);
         assert!(found, "giving never lowered tax");
+    }
+
+    #[test]
+    fn a_held_account_sits_out_until_its_age() {
+        let base = retired();
+        let mut held = base.clone();
+        held.hold.traditional = Some(70);
+        let (b, h) = (project_constant(&base, 0.03), project_constant(&held, 0.03));
+        // Standard order draws pre-tax first, so the base plan has taxable income now.
+        assert!(b.rows[0].agi > Money::ZERO);
+        // Held back, the first years come from Roth instead, with no income to tax.
+        assert_eq!(h.rows[0].agi, Money::ZERO);
+        assert_eq!(h.rows[0].taxes, Money::ZERO);
+        assert!(h.rows[0].withdrawals < b.rows[0].withdrawals);
+        let at70 = h.rows.iter().find(|r| r.age == 70).unwrap();
+        assert!(at70.agi > Money::ZERO);
+    }
+
+    #[test]
+    fn holding_every_account_back_runs_the_plan_short() {
+        let mut held = retired();
+        held.hold = PotHold {
+            taxable: Some(200),
+            traditional: Some(200),
+            roth: Some(200),
+        };
+        assert!(!held.hold.is_empty());
+        let p = project_constant(&held, 0.03);
+        assert_eq!(p.depleted_year, Some(held.start_year));
+        assert!(project_constant(&retired(), 0.03).depleted_year.is_none());
     }
 }
 

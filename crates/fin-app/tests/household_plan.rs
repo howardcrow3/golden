@@ -339,3 +339,28 @@ fn a_switched_off_event_stays_listed_but_leaves_the_plan() {
     h.events[0].off = false;
     assert!(!serde_json::to_string(&h).unwrap().contains("\"off\""));
 }
+
+#[test]
+fn held_accounts_reach_the_plan_and_bad_ages_are_refused() {
+    use fin_app::household::HoldRow;
+    let app = app();
+    let mut h = app.household().unwrap();
+    h.hold = Some(HoldRow {
+        taxable: None,
+        traditional: Some(60),
+        roth: Some(65),
+    });
+    app.save_household(&h).unwrap();
+    let plan = app.household().unwrap().plan_input(TODAY()).unwrap();
+    assert_eq!(plan.hold.traditional, Some(60));
+    assert_eq!(plan.hold.roth, Some(65));
+    assert_eq!(plan.hold.taxable, None);
+    // Nothing held back is the default, and old saved households read the same way.
+    h.hold = None;
+    assert!(h.plan_input(TODAY()).unwrap().hold.is_empty());
+    h.hold = Some(HoldRow {
+        traditional: Some(0),
+        ..Default::default()
+    });
+    assert!(app.save_household(&h).is_err());
+}

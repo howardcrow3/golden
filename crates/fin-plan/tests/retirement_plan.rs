@@ -78,6 +78,7 @@ fn household(spending: i64, state: &str) -> PlanInput {
         traditional_split: vec![],
         locality: None,
         moved_to: None,
+        hold: Default::default(),
     }
 }
 
