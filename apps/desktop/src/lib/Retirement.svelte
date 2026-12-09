@@ -32,6 +32,7 @@
   import CashFlowSankey from "./CashFlowSankey.svelte";
   import Refine from "./Refine.svelte";
   import NeedsWants from "./NeedsWants.svelte";
+  import { RISK_LEVELS, riskOf, withRisk, type RiskLevel } from "./riskLevel";
   import { localToday } from "./localDate";
   import PlanDelta from "./PlanDelta.svelte";
   import PlanCheck from "./PlanCheck.svelte";
@@ -241,6 +242,12 @@
       </label>
     {/if}
     <label>Roth <input bind:value={f.roth} aria-label="Roth" inputmode="numeric" /></label>
+    <label>How you invest
+      <select value={riskOf(f.picks)} onchange={(e) => { const v = e.currentTarget.value; if (f && v !== "custom") f.picks = withRisk(f.picks, v as RiskLevel); }} aria-label="How you invest">
+        {#each RISK_LEVELS as r}<option value={r.level}>{r.label}</option>{/each}
+        {#if riskOf(f.picks) === "custom"}<option value="custom">Your own return and swings (see assumptions)</option>{/if}
+      </select>
+    </label>
     <label>Spending in retirement
       <select bind:value={f.spendingRule} aria-label="Spending rule">
         <option value="fixed">The same amount every year</option>
