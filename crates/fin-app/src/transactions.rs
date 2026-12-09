@@ -2,7 +2,7 @@
 //! (saved in the database) and applied to other transactions that still have no category.
 use crate::{parse_day, App};
 use fin_ledger::rules::Rule;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 const RULES_KEY: &str = "user_rules";
@@ -54,12 +54,28 @@ pub struct SplitPart {
     pub side: Option<String>,
 }
 
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Recategorized {
     pub category: String,
     /// Other transactions that got the category because of the remembered rule.
     pub also_updated: usize,
+    /// Hand this back to `undo_category` to put everything as it was.
+    pub undo: CategoryUndo,
+}
+
+/// What one `set_category` changed, so it can be undone.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryUndo {
+    pub id: i64,
+    pub previous: Option<String>,
+    /// Lines that were uncategorized and got filed by the remembered merchant.
+    #[serde(default)]
+    pub also: Vec<i64>,
+    /// The learned rules before this change; None when nothing was remembered.
+    #[serde(default)]
+    pub rules_before: Option<Vec<Rule>>,
 }
 
 fn split_tags(s: &str) -> Vec<String> {
@@ -261,6 +277,8 @@ impl App {
             .set_txn_category(id, Some(category))
             .map_err(|e| e.to_string())?;
         let mut also = 0;
+        let mut also_ids = vec![];
+        let rules_before = remember.then(|| self.rules.user_rules());
         if remember {
             self.rules.learn(&txn.payee, category);
             let json =
@@ -282,12 +300,50 @@ impl App {
                         .set_txn_category(other.id, Some(&c))
                         .map_err(|e| e.to_string())?;
                     also += 1;
+                    also_ids.push(other.id);
                 }
             }
         }
         Ok(Recategorized {
             category: category.to_string(),
             also_updated: also,
+            undo: CategoryUndo {
+                id,
+                previous: txn.category.clone(),
+                also: also_ids,
+                rules_before,
+            },
         })
+    }
+
+    /// Put back what one `set_category` changed: the line's old category, the other lines
+    /// it filed, and the learned merchant rules. Lines in a month closed since are left.
+    pub fn undo_category(&mut self, undo: &CategoryUndo) -> Result<(), String> {
+        self.require_edit()?;
+        let txn = self.db.get_txn(undo.id).map_err(|e| e.to_string())?;
+        self.ensure_open(txn.day)?;
+        self.db
+            .set_txn_category(undo.id, undo.previous.as_deref())
+            .map_err(|e| e.to_string())?;
+        for &other in &undo.also {
+            let Ok(t) = self.db.get_txn(other) else {
+                continue;
+            };
+            if self.is_month_closed(t.day)? {
+                continue;
+            }
+            self.db
+                .set_txn_category(other, None)
+                .map_err(|e| e.to_string())?;
+        }
+        if let Some(before) = &undo.rules_before {
+            self.rules.set_user_rules(before.clone());
+            let json =
+                serde_json::to_string(&self.rules.user_rules()).map_err(|e| e.to_string())?;
+            self.db
+                .set_setting(RULES_KEY, &json)
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
 }

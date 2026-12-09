@@ -3,7 +3,7 @@ use fin_app::budget::BudgetRow;
 use fin_app::chat::{Change, WhatIfReply};
 use fin_app::household::{AssumptionRow, Household};
 use fin_app::licensing::LicenseStatus;
-use fin_app::transactions::{Recategorized, TxnRow};
+use fin_app::transactions::{CategoryUndo, Recategorized, TxnRow};
 use fin_app::{AccountRow, App as Core, CategoryRow, ImportReport, PeriodRow};
 use fin_app::keystore::{open_private, KeyStore};
 use std::sync::Mutex;
@@ -133,6 +133,11 @@ fn category_choices(state: Shared) -> Result<Vec<String>, String> {
 #[tauri::command]
 fn set_category(state: Shared, id: i64, category: String, remember: bool) -> Result<Recategorized, String> {
     lock(&state)?.set_category(id, &category, remember)
+}
+
+#[tauri::command]
+fn undo_category(state: Shared, undo: CategoryUndo) -> Result<(), String> {
+    lock(&state)?.undo_category(&undo)
 }
 
 #[tauri::command]
@@ -442,6 +447,32 @@ async fn plan_summary(state: Shared<'_>) -> Result<fin_app::plan_summary::PlanSu
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Whether the person has saved their own household (rather than seeing the example).
+#[tauri::command]
+fn household_is_saved(state: Shared) -> Result<bool, String> {
+    lock(&state)?.household_is_saved()
+}
+
+/// What Golden already knows (balances by bucket, spending from statements) for the setup interview.
+#[tauri::command]
+fn interview_prefill(state: Shared) -> Result<fin_app::interview::Prefill, String> {
+    lock(&state)?.interview_prefill()
+}
+
+/// Run an unsaved household, for the live result in the setup interview. Nothing is saved.
+#[tauri::command]
+async fn preview_household(
+    state: Shared<'_>,
+    household: fin_app::household::Household,
+    runs: usize,
+) -> Result<QuickPlanResult, String> {
+    let (plan, picks) = lock(&state)?.preview_household(&household)?;
+    let runs = runs.clamp(50, 1000);
+    tauri::async_runtime::spawn_blocking(move || quickplan::run_plan(&plan, &picks, runs))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// The most the saved household can spend a year while the plan works in `target` of the trials.
@@ -957,6 +988,26 @@ fn set_budget(state: Shared, category: String, monthly_cents: i64, side: Option<
 #[tauri::command]
 fn budget_fill(state: Shared, day: String, months: u32, side: Option<String>) -> Result<fin_app::budget_fill::BudgetFill, String> {
     lock(&state)?.budget_fill(&day, months, side.as_deref())
+}
+
+#[tauri::command]
+fn budget_groups(state: Shared, day: String, side: Option<String>) -> Result<Vec<fin_app::budget_groups::BudgetGroup>, String> {
+    lock(&state)?.budget_groups(&day, side.as_deref())
+}
+
+#[tauri::command]
+fn set_budget_kind(state: Shared, category: String, kind: String) -> Result<(), String> {
+    lock(&state)?.set_budget_kind(&category, &kind)
+}
+
+#[tauri::command]
+fn needs_wants(state: Shared, day: String) -> Result<fin_app::needs_wants::NeedsWants, String> {
+    lock(&state)?.needs_wants(&day)
+}
+
+#[tauri::command]
+fn set_category_need(state: Shared, category: String, need: Option<bool>) -> Result<(), String> {
+    lock(&state)?.set_category_need(&category, need)
 }
 
 #[tauri::command]
@@ -1614,6 +1665,10 @@ pub fn run() {
             keep_assumption,
             keep_all_assumptions,
             apply_budget_fill,
+            budget_groups,
+            set_budget_kind,
+            needs_wants,
+            set_category_need,
             watch_lists,
             save_watch_lists,
             add_holding,
@@ -1621,6 +1676,7 @@ pub fn run() {
             set_cancel_mark,
             set_budget_rollover,
             set_category,
+            undo_category,
             set_note_tags,
             smart_rules,
             save_smart_rule,
@@ -1639,6 +1695,9 @@ pub fn run() {
             assumptions,
             run_plan,
             plan_summary,
+            interview_prefill,
+            household_is_saved,
+            preview_household,
             safe_spend,
             retire_when,
             roth_explore,

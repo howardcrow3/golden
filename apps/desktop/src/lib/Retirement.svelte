@@ -2,7 +2,8 @@
   import Explain from "./Explain.svelte";
   import { getHousehold, LOCALITIES, runPlan, saveHousehold, type Household, type Invoke, type QuickPlanResult } from "./api";
   import { verdict } from "./chart";
-  import { formatCents, formatPercent } from "./money";
+  import { formatCents, formatPercent, parseDollars } from "./money";
+  import { ageAtYearEnd, limitHint } from "./limits";
   import { fromForm, newChild, newHome, newPerson, newStream, removePerson, toForm, yearHints, type Form } from "./household";
   import Assumptions from "./Assumptions.svelte";
   import Allocate from "./Allocate.svelte";
@@ -30,8 +31,11 @@
   import Progress from "./Progress.svelte";
   import CashFlowSankey from "./CashFlowSankey.svelte";
   import Refine from "./Refine.svelte";
+  import NeedsWants from "./NeedsWants.svelte";
+  import { localToday } from "./localDate";
   import PlanDelta from "./PlanDelta.svelte";
   import PlanCheck from "./PlanCheck.svelte";
+  import Interview from "./Interview.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
   let f = $state<Form | null>(null);
@@ -40,6 +44,7 @@
   let busy = $state(false);
   let trials = $state(400);
   let saved = $state(0);
+  let interviewing = $state(false);
   /** The result before the latest change, for the "Plan updated" card. */
   let previous = $state<QuickPlanResult | null>(null);
   const thisYear = new Date().getFullYear();
@@ -105,7 +110,12 @@
 <h1>Retirement</h1>
 <p class="sub">Your household, saved on this computer. Change a number, then run the plan.</p>
 
-{#if f}
+{#if interviewing}
+  <Interview {invoke} oncancel={() => (interviewing = false)} ondone={async () => { interviewing = false; saved += 1; await reloadHousehold(); }} />
+{:else}
+  <p><button type="button" onclick={() => (interviewing = true)}>Guided setup: 6 short steps</button></p>
+{/if}
+{#if f && !interviewing}
   {#if scoreHousehold}<PlannerScore household={scoreHousehold} />{/if}
   <PlanCheck {invoke} version={saved} />
   <Refine {invoke} version={saved} onpick={(key, label) => { if (f) f.picks = { ...f.picks, [key]: label }; rerun(); }} />
@@ -191,6 +201,8 @@
           <label>Employer match <input bind:value={s.match} aria-label={`Employer match ${i + 1}`} inputmode="numeric" /></label>
           <label>HSA saving <input bind:value={s.hsa} aria-label={`HSA saving ${i + 1}`} inputmode="numeric" /></label>
           <label class="check"><input type="checkbox" bind:checked={s.selfEmployed} aria-label={`Self-employed ${i + 1}`} /> Self-employed</label>
+          {@const lh = limitHint(ageAtYearEnd(f.people[s.person]?.birthDate ?? ""), parseDollars(String(s.contribution ?? "")), parseDollars(String(s.hsa ?? "")))}
+          <p class="hint limit" class:over={lh.over} data-testid="limit-hint">{lh.text}</p>
         {/if}
         <button type="button" onclick={() => f!.streams.splice(i, 1)} aria-label={`Remove income ${i + 1}`}>Remove</button>
       </div>
@@ -237,6 +249,10 @@
         <option value="vpw">Variable: spend down evenly to age 95</option>
       </select>
     </label>
+    {#if f.spendingRule === "guardrails" || f.spendingRule === "percent"}
+      <label>Never cut below (needs) per year <input bind:value={f.needs} aria-label="Needs per year" inputmode="numeric" placeholder={f.spendingRule === "percent" ? "A quarter of spending" : "No floor"} /></label>
+      <NeedsWants day={localToday().toISOString().slice(0, 10)} {invoke} onuse={(c) => { if (f) f.needs = String(Math.round(c / 100)); }} />
+    {/if}
     <label>Draw accounts in this order
       <select bind:value={f.withdrawalOrder} aria-label="Withdrawal order">
         <option value="standard">Cash, taxable, traditional, then Roth</option>
@@ -329,6 +345,7 @@
   .sub { color: var(--muted); margin: 0 0 20px; }
   .controls { display: flex; gap: 16px; flex-wrap: wrap; align-items: end; margin-bottom: 12px; }
   .hint { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .hint.over { color: var(--danger, #b42318); }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   input[type="number"] { width: 130px; }
   input { width: 150px; }

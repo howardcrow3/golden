@@ -446,6 +446,8 @@ export interface Household {
   health?: boolean;
   /** Yearly charitable giving, part of spending. */
   givingCents?: number;
+  /** Yearly spending on needs: guardrails and the 4% rule never cut below it. */
+  needsCents?: number;
   /** The home, with a mortgage and an optional sale. */
   home?: HomeRow | null;
   /** Children: childcare, college and the child tax credit. */
@@ -557,6 +559,28 @@ export interface PlanCheck {
 /** Is my plan complete? What it's missing, each with where to fix it. */
 export async function planCheck(invoke?: Invoke): Promise<PlanCheck> {
   return (await (await resolve(invoke))("plan_check")) as PlanCheck;
+}
+export interface Prefill {
+  cashCents: number;
+  taxableCents: number;
+  traditionalCents: number;
+  rothCents: number;
+  accounts: { name: string; bucket: "cash" | "taxable" | "traditional" | "roth"; cents: number }[];
+  spendingCents: number | null;
+  spendingMonths: number;
+  debtsCents: number;
+}
+/** What Golden already knows from accounts and statements, for the setup interview. */
+export async function interviewPrefill(invoke?: Invoke): Promise<Prefill> {
+  return (await (await resolve(invoke))("interview_prefill")) as Prefill;
+}
+/** Whether the household is the person's own (false while the example is shown). */
+export async function householdIsSaved(invoke?: Invoke): Promise<boolean> {
+  return Boolean(await (await resolve(invoke))("household_is_saved"));
+}
+/** Run a household without saving it (live results while answering). */
+export async function previewHousehold(household: Household, runs = 200, invoke?: Invoke): Promise<QuickPlanResult> {
+  return (await (await resolve(invoke))("preview_household", { household, runs })) as QuickPlanResult;
 }
 export async function getAssumptions(invoke?: Invoke): Promise<AssumptionRow[]> {
   return (await (await resolve(invoke))("assumptions")) as AssumptionRow[];
@@ -724,9 +748,20 @@ export interface TxnRow {
   /** Left out of spending, income and budgets; still counts in the balance. */
   hidden?: boolean;
 }
+export interface CategoryUndo {
+  id: number;
+  previous: string | null;
+  also: number[];
+  rulesBefore: unknown[] | null;
+}
 export interface Recategorized {
   category: string;
   alsoUpdated: number;
+  undo?: CategoryUndo;
+}
+/** Put back what one setCategory changed (the line, lines it filed, and the learned merchant). */
+export async function undoCategory(undo: CategoryUndo, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("undo_category", { undo });
 }
 export async function listTransactions(from: string, to: string, onlyUncategorized: boolean, invoke?: Invoke): Promise<TxnRow[]> {
   return (await (await resolve(invoke))("transactions", { from, to, onlyUncategorized })) as TxnRow[];
@@ -878,6 +913,53 @@ export async function budgetFill(day: string, months: number, invoke?: Invoke, s
 /** Set several monthly budgets at once; with `total`, the overall budget becomes their sum. */
 export async function applyBudgetFill(picks: { category: string; monthlyCents: number }[], total: boolean, invoke?: Invoke, side?: SideFilter): Promise<void> {
   await (await resolve(invoke))("apply_budget_fill", withSide({ picks, total }, side));
+}
+export type BudgetKind = "fixed" | "flexible" | "nonMonthly";
+export interface BudgetGroupRow {
+  category: string;
+  kind: BudgetKind;
+  guessed: boolean;
+  budgetCents: number;
+  spentCents: number;
+  remainingCents: number;
+  yearBudgetCents: number;
+  yearSpentCents: number;
+}
+export interface BudgetGroup {
+  kind: BudgetKind;
+  label: string;
+  budgetCents: number;
+  spentCents: number;
+  remainingCents: number;
+  rows: BudgetGroupRow[];
+}
+/** This month's budgets grouped as fixed, flexible and non-monthly. */
+export async function budgetGroups(day: string, invoke?: Invoke, side?: SideFilter): Promise<BudgetGroup[]> {
+  return (await (await resolve(invoke))("budget_groups", withSide({ day }, side))) as BudgetGroup[];
+}
+/** Move a category to a group; "" lets Golden guess again. */
+export async function setBudgetKind(category: string, kind: BudgetKind | "", invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_budget_kind", { category, kind });
+}
+export interface NeedRow {
+  category: string;
+  annualCents: number;
+  need: boolean;
+  guessed: boolean;
+}
+export interface NeedsWants {
+  months: number;
+  needsCents: number;
+  wantsCents: number;
+  rows: NeedRow[];
+}
+/** The last 12 whole months of spending split into needs and wants, per year. */
+export async function needsWants(day: string, invoke?: Invoke): Promise<NeedsWants> {
+  return (await (await resolve(invoke))("needs_wants", { day })) as NeedsWants;
+}
+/** Mark a category as a need or a want; null lets Golden guess again. */
+export async function setCategoryNeed(category: string, need: boolean | null, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_category_need", { category, need });
 }
 export async function setBudget(category: string, monthlyCents: number, invoke?: Invoke, side?: SideFilter): Promise<void> {
   await (await resolve(invoke))("set_budget", withSide({ category, monthlyCents }, side));

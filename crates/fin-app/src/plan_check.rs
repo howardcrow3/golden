@@ -216,7 +216,7 @@ impl App {
         let paid_mortgage = sheet.debts.iter().any(|l| {
             l.kind.to_ascii_lowercase().contains("mortgage")
                 || l.name.to_ascii_lowercase().contains("mortgage")
-        }) || self.spent_on("mortgage")?;
+        }) || self.mortgage_paid_in_year()? > 0;
         if h.home.is_none() && paid_mortgage {
             gaps.push(gap(
                 "home",
@@ -224,6 +224,50 @@ impl App {
                 "Your books show a mortgage, but the plan has no home: its value, the loan and when it's paid off.".into(),
                 "Retirement",
                 Some("Home value"),
+                false,
+            ));
+        }
+
+        // Things entered twice or left hanging (ONB-10).
+        if let Some(home) = &h.home {
+            let mortgage = self.mortgage_paid_in_year()?;
+            if saved && home.mortgage_balance_cents > 0 && mortgage > 0 {
+                gaps.push(gap(
+                    "mortgage_twice",
+                    "Mortgage counted twice?",
+                    format!(
+                        "Your home's loan is in the plan, and your books show {} of mortgage payments in the last year. If your spending figure includes them, take them out so they aren't paid twice.",
+                        dollars(mortgage)
+                    ),
+                    "Retirement",
+                    Some("Spending per year"),
+                    true,
+                ));
+            }
+            if home.sell_year.is_some()
+                && home.replacement_cost_cents == 0
+                && home.rent_after_cents == 0
+            {
+                gaps.push(gap(
+                    "after_sale",
+                    "Where you live after selling",
+                    "The plan sells the home but has no next home or rent after it.".into(),
+                    "Retirement",
+                    Some("Rent after selling"),
+                    false,
+                ));
+            }
+        }
+        if saved && h.spending_cents > 0 && h.cash_cents > h.spending_cents * 2 {
+            gaps.push(gap(
+                "idle_cash",
+                "Cash with no job",
+                format!(
+                    "The plan holds {} in cash, more than two years of spending. Cash often earns less than prices rise; decide what it's for.",
+                    dollars(h.cash_cents)
+                ),
+                "Retirement",
+                Some("Cash"),
                 false,
             ));
         }
@@ -265,20 +309,29 @@ impl App {
         })
     }
 
-    /// Whether any spending in the last year is filed under `category` (case ignored).
-    fn spent_on(&self, category: &str) -> Result<bool, String> {
+    /// Mortgage payments in the last year: lines filed under Mortgage, or whose payee says
+    /// mortgage (the built-in rules file those under Housing). A positive amount.
+    fn mortgage_paid_in_year(&self) -> Result<i64, String> {
         let today = (self.clock)();
         let from = today - chrono::Duration::days(365);
-        Ok(self
+        let netted = self.db.netted_ids().map_err(|e| e.to_string())?;
+        let hidden = self.db.hidden_ids().map_err(|e| e.to_string())?;
+        Ok(-self
             .db
             .txns_between(from, today)
             .map_err(|e| e.to_string())?
             .iter()
-            .any(|t| {
+            .filter(|t| {
                 t.amount.cents() < 0
-                    && t.category
+                    && !netted.contains(&t.id)
+                    && !hidden.contains(&t.id)
+                    && (t
+                        .category
                         .as_deref()
-                        .is_some_and(|c| c.eq_ignore_ascii_case(category))
-            }))
+                        .is_some_and(|c| c.eq_ignore_ascii_case("mortgage"))
+                        || t.payee.to_ascii_lowercase().contains("mortgage"))
+            })
+            .map(|t| t.amount.cents())
+            .sum::<i64>())
     }
 }

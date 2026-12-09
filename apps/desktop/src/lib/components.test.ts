@@ -559,6 +559,17 @@ describe("Transactions", () => {
     const call = log.find(([c]) => c === "set_category")![1] as { id: number; category: string; remember: boolean };
     expect(call).toEqual({ id: 2, category: "Hobbies", remember: true });
   });
+  it("offers Undo after filing a line and sends the undo back", async () => {
+    const log: [string, Record<string, unknown> | undefined][] = [];
+    const undo = { id: 2, previous: null, also: [5], rulesBefore: [] };
+    const inner = fake(log, 1);
+    render(Transactions, { invoke: async (cmd: string, args?: Record<string, unknown>) => (cmd === "set_category" ? (log.push([cmd, args]), { category: "Hobbies", alsoUpdated: 1, undo }) : inner(cmd, args)) });
+    const input = await screen.findByLabelText("Category for MYSTERY VENDOR 22 on 2026-10-09");
+    await fireEvent.change(input, { target: { value: "Hobbies" } });
+    await fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(log.find(([c]) => c === "undo_category")?.[1]).toEqual({ undo }));
+    expect((await screen.findByRole("status")).textContent).toBe("Undone.");
+  });
   it("can turn off remembering and filter to lines that need a category", async () => {
     const log: [string, Record<string, unknown> | undefined][] = [];
     render(Transactions, { invoke: fake(log) });
