@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { TOUR } from "./tour";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import Ask from "./Ask.svelte";
 
@@ -37,5 +38,23 @@ describe("Ask", () => {
     render(Ask, { invoke: async () => { throw new Error("locked"); } });
     await fireEvent.click(screen.getByRole("button", { name: "What is my net worth?" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/locked/);
+  });
+  it("runs a tour against the user's own numbers, stop by stop", async () => {
+    const calls: string[] = [];
+    const onnavigate = vi.fn();
+    render(Ask, { props: { invoke: async (c: string, a?: Record<string, unknown>) => (c.startsWith("ai_") || calls.push(String(a?.question)), answer), onnavigate } });
+    await fireEvent.click(screen.getByRole("button", { name: "Show me around with my own numbers" }));
+    expect((await screen.findByTestId("tour")).textContent).toContain(`Tour 1 of ${TOUR.length}: Where your money goes`);
+    await screen.findByTestId("answer");
+    expect(calls).toEqual([TOUR[0].question]);
+    await fireEvent.click(screen.getByRole("button", { name: "Open Transactions" }));
+    expect(onnavigate).toHaveBeenCalledWith("Transactions");
+    for (let i = 1; i < TOUR.length; i++) {
+      await fireEvent.click(screen.getByRole("button", { name: "Next" }));
+      await vi.waitFor(() => expect(calls.length).toBe(i + 1));
+    }
+    expect(calls).toEqual(TOUR.map((t) => t.question));
+    await fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByTestId("tour")).toBeNull();
   });
 });
