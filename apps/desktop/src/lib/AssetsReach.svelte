@@ -3,7 +3,17 @@
   import { formatCents, parseDollars } from "./money";
 
   /** "Retire when savings reach $X": when the middle outcome first gets there. */
-  let { result }: { result: QuickPlanResult } = $props();
+  let {
+    result,
+    retireAge = null,
+    onretire,
+  }: {
+    result: QuickPlanResult;
+    /** The first person's planned retirement age; the button shows only when the target comes sooner. */
+    retireAge?: number | null;
+    /** Retire at the age the target is reached. Before retirement the plan is unchanged, so the answer holds. */
+    onretire?: (age: number) => void;
+  } = $props();
   let target = $state("1,000,000");
   let hit = $derived.by(() => {
     const c = parseDollars(target);
@@ -19,6 +29,9 @@
     <p data-testid="assets-reach-answer">
       {#if hit.row}
         In {hit.row.year}, at age {hit.row.age}, in the middle outcome (today's dollars).
+        {#if onretire && retireAge != null && hit.row.age < retireAge}
+          <button type="button" onclick={() => onretire?.(hit!.row!.age)}>Retire at {hit.row.age} instead of {retireAge}</button>
+        {/if}
       {:else}
         Not within the plan: the middle outcome never reaches {formatCents(hit.cents, { whole: true })}.
       {/if}

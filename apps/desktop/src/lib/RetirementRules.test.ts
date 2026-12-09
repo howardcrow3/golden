@@ -142,3 +142,14 @@ describe("retirement match formula", () => {
     expect((screen.getByLabelText("Employer match 1") as HTMLInputElement).value).toBe("5400");
   });
 });
+
+describe("accounts left alone until an age", () => {
+  it("round-trips held accounts and refuses a bad age", () => {
+    const f = toForm({ ...household, hold: { traditional: 60, roth: 65 } });
+    expect([f.holdTaxable, f.holdTraditional, f.holdRoth]).toEqual(["", "60", "65"]);
+    expect(fromForm(f).hold).toEqual({ traditional: 60, roth: 65 });
+    expect(fromForm(toForm(household)).hold).toBeUndefined();
+    expect(() => fromForm({ ...f, holdTaxable: "sixty" })).toThrow(/Taxable from age/);
+    expect(() => fromForm({ ...f, holdRoth: "0" })).toThrow(/Roth from age/);
+  });
+});

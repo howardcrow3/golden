@@ -30,6 +30,10 @@ export interface Form {
   /** A planned move: the year and the two-letter state; both empty for none. */
   moveYear: string;
   moveState: string;
+  /** The first person's age before which each account is left alone; empty for any time. */
+  holdTaxable?: string;
+  holdTraditional?: string;
+  holdRoth?: string;
   healthDetail: HealthForm;
   /** The first person's share of the pre-tax balance as a percentage; empty to split by pay. */
   traditionalFirst: string;
@@ -137,6 +141,9 @@ export function toForm(h: Household): Form {
     locality: h.locality ?? "",
     moveYear: h.moveTo ? String(h.moveTo.year) : "",
     moveState: h.moveTo?.state ?? "",
+    holdTaxable: h.hold?.taxable?.toString() ?? "",
+    holdTraditional: h.hold?.traditional?.toString() ?? "",
+    holdRoth: h.hold?.roth?.toString() ?? "",
     traditionalFirst: h.traditionalFirstBp == null ? "" : String(h.traditionalFirstBp / 100),
     healthDetail: h.healthDetail
       ? {
@@ -165,6 +172,21 @@ function moveOf(f: Form): { moveTo?: { year: number; state: string } } {
   if (!/^\d{4}$/.test(y)) throw new Error("Move: enter the year, like 2030.");
   if (!/^[A-Z]{2}$/.test(st)) throw new Error("Move: enter the new state as two letters, like FL.");
   return { moveTo: { year: Number(y), state: st } };
+}
+
+/** The accounts held back until an age, or nothing when none is. */
+export function holdOf(f: Pick<Form, "holdTaxable" | "holdTraditional" | "holdRoth">): { hold?: { taxable?: number; traditional?: number; roth?: number } } {
+  const hold: { taxable?: number; traditional?: number; roth?: number } = {};
+  const one = (text: string | undefined, label: string, key: "taxable" | "traditional" | "roth") => {
+    const t = (text ?? "").trim();
+    if (!t) return;
+    if (!/^\d{1,3}$/.test(t) || Number(t) < 1 || Number(t) > 120) throw new Error(`${label}: enter an age like 60, or leave it empty.`);
+    hold[key] = Number(t);
+  };
+  one(f.holdTaxable, "Taxable from age", "taxable");
+  one(f.holdTraditional, "Traditional from age", "traditional");
+  one(f.holdRoth, "Roth from age", "roth");
+  return Object.keys(hold).length ? { hold } : {};
 }
 
 function money(text: string, label: string): number {
@@ -252,6 +274,7 @@ export function fromForm(f: Form): Household {
       : {}),
     ...(f.locality ? { locality: f.locality } : {}),
     ...(moveOf(f)),
+    ...(holdOf(f)),
     ...(f.traditionalFirst.trim() !== "" && f.people.length >= 2 ? { traditionalFirstBp: pct(f.traditionalFirst, "Pre-tax share", 100) } : {}),
     ...(f.children.length > 0
       ? {

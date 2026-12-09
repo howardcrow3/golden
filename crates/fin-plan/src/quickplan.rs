@@ -206,6 +206,7 @@ pub fn run(req: &QuickPlanRequest) -> Result<QuickPlanResult, String> {
         traditional_split: vec![],
         locality: None,
         moved_to: None,
+        hold: Default::default(),
     };
     run_plan(&plan, &req.picks, req.runs)
 }
