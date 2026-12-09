@@ -74,6 +74,13 @@ impl App {
         })
     }
 
+    pub(crate) fn budget_scope_pub(
+        &self,
+        side: Option<&str>,
+    ) -> Result<(&'static str, Option<Side>), String> {
+        self.budget_scope(side)
+    }
+
     /// Budgets for a side ("personal", "business", or None / "all").
     pub fn side_budgets(&self, side: Option<&str>) -> Result<Budgets, String> {
         let (key, _) = self.budget_scope(side)?;

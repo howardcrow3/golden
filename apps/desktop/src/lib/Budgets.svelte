@@ -4,6 +4,7 @@
   import { type Grain } from "./grain";
   import { formatCents, parseDollars } from "./money";
   import { budgetCsv } from "./report";
+  import BudgetFill from "./BudgetFill.svelte";
   import { expectedIncome, leftToAssign } from "./budgetAssign";
   import { monthEnd } from "./spendToday";
   import { upcoming } from "./upcoming";
@@ -17,6 +18,8 @@
   let error = $state("");
   let version = $state(0);
   let savedTo = $state("");
+  let filling = $state(false);
+  let filled = $state("");
   let incomeCents = $state<number | null>(null);
   let assign = $derived(incomeCents === null ? null : leftToAssign(incomeCents, rows));
 
@@ -104,8 +107,14 @@
   <section class="tb-section" data-testid="budgets">
     <h2>{side === "business" ? "Business budgets" : side === "personal" ? "Personal budgets" : "Budgets"} this {grain}</h2>
     {#if rows.length === 0}
-      <p class="muted">No budgets yet. Set one below, per month.</p>
+      <p class="muted">No budgets yet. Set one below, per month, or start from your average spending.</p>
     {/if}
+    {#if filling}
+      <BudgetFill day={iso(today)} {side} {invoke} oncancel={() => (filling = false)} ondone={(n) => { filling = false; filled = `${n} ${n === 1 ? "budget" : "budgets"} set from your spending.`; version += 1; }} />
+    {:else}
+      <p><button type="button" onclick={() => { filled = ""; filling = true; }}>Fill from my spending</button></p>
+    {/if}
+    {#if filled}<p role="status" class="muted small">{filled}</p>{/if}
     {#if assign && rows.some((r) => r.category !== "Total")}
       <p class="assign" data-testid="left-to-assign" class:over={assign.leftCents < 0}>
         {#if assign.leftCents >= 0}
