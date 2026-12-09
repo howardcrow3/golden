@@ -27,6 +27,9 @@ export interface Form {
   home: HomeForm | null;
   children: ChildForm[];
   locality: string;
+  /** A planned move: the year and the two-letter state; both empty for none. */
+  moveYear: string;
+  moveState: string;
   healthDetail: HealthForm;
   /** The first person's share of the pre-tax balance as a percentage; empty to split by pay. */
   traditionalFirst: string;
@@ -132,6 +135,8 @@ export function toForm(h: Household): Form {
         }
       : null,
     locality: h.locality ?? "",
+    moveYear: h.moveTo ? String(h.moveTo.year) : "",
+    moveState: h.moveTo?.state ?? "",
     traditionalFirst: h.traditionalFirstBp == null ? "" : String(h.traditionalFirstBp / 100),
     healthDetail: h.healthDetail
       ? {
@@ -151,6 +156,15 @@ export function toForm(h: Household): Form {
       college: dollars(c.collegeCents),
     })),
   };
+}
+
+function moveOf(f: Form): { moveTo?: { year: number; state: string } } {
+  const y = (f.moveYear ?? "").trim();
+  const st = (f.moveState ?? "").trim().toUpperCase();
+  if (!y && !st) return {};
+  if (!/^\d{4}$/.test(y)) throw new Error("Move: enter the year, like 2030.");
+  if (!/^[A-Z]{2}$/.test(st)) throw new Error("Move: enter the new state as two letters, like FL.");
+  return { moveTo: { year: Number(y), state: st } };
 }
 
 function money(text: string, label: string): number {
@@ -237,6 +251,7 @@ export function fromForm(f: Form): Household {
         }
       : {}),
     ...(f.locality ? { locality: f.locality } : {}),
+    ...(moveOf(f)),
     ...(f.traditionalFirst.trim() !== "" && f.people.length >= 2 ? { traditionalFirstBp: pct(f.traditionalFirst, "Pre-tax share", 100) } : {}),
     ...(f.children.length > 0
       ? {

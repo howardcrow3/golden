@@ -153,6 +153,25 @@ pub struct PlanInput {
     pub traditional_split: Vec<f64>,
     /// A city or county income tax (a key from `local::LOCALITIES`) in the household's state.
     pub locality: Option<String>,
+    /// A move to another state: from that year its income tax applies, and the city or
+    /// county tax (which belongs to the old state) stops.
+    pub moved_to: Option<StateMove>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StateMove {
+    pub year: i32,
+    pub state: String,
+}
+
+impl PlanInput {
+    /// The state whose income tax applies in `year`.
+    pub fn state_in(&self, year: i32) -> &str {
+        match &self.moved_to {
+            Some(m) if year >= m.year => &m.state,
+            _ => &self.state,
+        }
+    }
 }
 
 impl PlanInput {
@@ -322,7 +341,7 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
             .locality
             .as_deref()
             .and_then(crate::local::find)
-            .filter(|l| l.state.eq_ignore_ascii_case(&input.state));
+            .filter(|l| l.state.eq_ignore_ascii_case(input.state_in(year)));
         let mut se = crate::tax::federal::SelfEmploymentTax {
             tax: Money::ZERO,
             deduction: Money::ZERO,
@@ -417,7 +436,7 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
                 federal_tax: f.income_tax,
             };
             let (st, st_taxable) = states
-                .with_retirement(&input.state, input.filing, f.agi, taxable_ss, &ret)
+                .with_retirement(input.state_in(year), input.filing, f.agi, taxable_ss, &ret)
                 .unwrap_or((Money::ZERO, Money::ZERO));
             let lt = locality.map_or(Money::ZERO, |l| {
                 crate::local::tax_with_state(
@@ -863,6 +882,7 @@ pub(crate) mod fixtures {
             charity: Money::ZERO,
             traditional_split: vec![],
             locality: None,
+            moved_to: None,
         }
     }
 }

@@ -282,3 +282,33 @@ fn the_pre_tax_owner_share_can_be_set_and_is_checked() {
     let (plan, _) = app.plan(TODAY()).unwrap();
     assert!(plan.traditional_split.len() <= 1);
 }
+
+#[test]
+fn a_planned_move_reaches_the_plan_and_is_checked() {
+    use fin_app::household::MoveRow;
+    let today = fin_core::NaiveDate::from_ymd_opt(2026, 11, 16).unwrap();
+    let app = fin_app::App::in_memory()
+        .unwrap()
+        .with_clock(|| fin_core::NaiveDate::from_ymd_opt(2026, 11, 16).unwrap());
+    let mut h = app.household().unwrap();
+    h.state = "CA".into();
+    h.move_to = Some(MoveRow {
+        year: 2032,
+        state: "fl".into(),
+    });
+    app.save_household(&h).unwrap();
+    let plan = app.household().unwrap().plan_input(today).unwrap();
+    let m = plan.moved_to.unwrap();
+    assert_eq!((m.year, m.state.as_str()), (2032, "FL"));
+    // Moving to the same state is no move.
+    h.move_to = Some(MoveRow {
+        year: 2032,
+        state: "CA".into(),
+    });
+    assert!(h.plan_input(today).unwrap().moved_to.is_none());
+    h.move_to = Some(MoveRow {
+        year: 2032,
+        state: "Florida".into(),
+    });
+    assert!(app.save_household(&h).is_err());
+}

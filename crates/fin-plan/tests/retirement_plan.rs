@@ -77,6 +77,7 @@ fn household(spending: i64, state: &str) -> PlanInput {
         charity: Money::ZERO,
         traditional_split: vec![],
         locality: None,
+        moved_to: None,
     }
 }
 
@@ -157,4 +158,28 @@ fn alabama_takes_the_years_federal_tax_off_state_income() {
         without - al_tax > Money::from_dollars(500),
         "{without:?} {al_tax:?}"
     );
+}
+
+#[test]
+fn a_planned_move_switches_state_tax_from_that_year() {
+    use fin_plan::projection::StateMove;
+    let ca = household(150_000, "CA");
+    let mut moving = ca.clone();
+    moving.moved_to = Some(StateMove {
+        year: 2031,
+        state: "TX".into(),
+    });
+    assert_eq!(moving.state_in(2030), "CA");
+    assert_eq!(moving.state_in(2031), "TX");
+    let stay = project_constant(&ca, 0.035);
+    let go = project_constant(&moving, 0.035);
+    let tx = project_constant(&household(150_000, "TX"), 0.035);
+    // Same taxes as staying until the move, lower after it.
+    let tax = |p: &fin_plan::projection::Projection, y: i32| {
+        p.rows.iter().find(|r| r.year == y).unwrap().taxes
+    };
+    assert_eq!(tax(&go, 2030), tax(&stay, 2030));
+    assert!(tax(&go, 2032) < tax(&stay, 2032));
+    assert!(go.final_balance() > stay.final_balance());
+    assert!(go.final_balance() < tx.final_balance());
 }

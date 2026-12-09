@@ -454,6 +454,8 @@ export interface Household {
   children?: ChildRow[];
   /** Key of a city or county income tax, such as "nyc". */
   locality?: string;
+  /** A planned move to another state: its income tax applies from that year. */
+  moveTo?: { year: number; state: string };
   /** Your own healthcare figures instead of the built-in estimates. */
   healthDetail?: HealthRow;
   /** First person's share of the pre-tax balance in basis points; missing means split by pay. */

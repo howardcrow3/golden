@@ -225,6 +225,8 @@
         </select>
       </label>
     {/if}
+    <label>Move to state <input bind:value={f.moveState} maxlength="2" size="3" aria-label="Move to state" placeholder="FL" /></label>
+    <label>in year <input bind:value={f.moveYear} size="5" aria-label="Move year" placeholder={f.home?.sellYear || "2032"} /></label>
     <label>Filing
       <select bind:value={f.filing} aria-label="Filing status">
         <option value="single">Single</option>
