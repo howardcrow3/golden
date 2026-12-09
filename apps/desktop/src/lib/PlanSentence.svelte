@@ -6,7 +6,7 @@
 
   $effect(() => {
     planSummary(invoke)
-      .then((r) => (s = r))
+      .then((r) => (s = r && typeof r.sentence === "string" ? r : null))
       // A plan that can't run yet (missing birthdates, say) shows nothing here.
       .catch(() => (s = null));
   });

@@ -11,7 +11,8 @@
     asked = true;
     error = "";
     try {
-      check = await planCheck(invoke);
+      const c = await planCheck(invoke);
+      check = c && Array.isArray(c.gaps) ? c : null;
     } catch (e) {
       check = null;
       error = e instanceof Error ? e.message : String(e);
