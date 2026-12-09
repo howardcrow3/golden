@@ -114,6 +114,15 @@ fn m_title(m: &str) -> String {
         .unwrap_or_default()
 }
 
+/// "Is my plan complete?", "What's missing from my plan?", "What am I missing?"
+pub fn asks_plan_check(q: &str) -> bool {
+    let q = q.to_ascii_lowercase();
+    let plan = q.contains("plan") || q.contains("set up") || q.contains("setup");
+    (plan && (q.contains("complete") || q.contains("missing") || q.contains("finished")))
+        || q.contains("what am i missing")
+        || q.contains("anything missing")
+}
+
 fn intent(q: &str) -> Option<Intent> {
     let q = q.to_ascii_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| q.contains(w));
@@ -414,6 +423,19 @@ impl App {
         let q = question.trim();
         if q.is_empty() {
             return Ok(Answer::not_understood());
+        }
+        if asks_plan_check(q) {
+            let c = self.plan_check()?;
+            let mut text = c.summary.clone();
+            for g in &c.gaps {
+                text.push_str(&format!("\n• {}: {} ({} page)", g.title, g.detail, g.page));
+            }
+            return Ok(Answer {
+                understood: true,
+                text,
+                facts: vec![],
+                behind: vec![],
+            });
         }
         let query = match self.rules_query(q, today)? {
             Some(query) => Some(query),

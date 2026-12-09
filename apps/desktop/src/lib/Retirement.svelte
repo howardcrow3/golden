@@ -30,6 +30,8 @@
   import Progress from "./Progress.svelte";
   import CashFlowSankey from "./CashFlowSankey.svelte";
   import Refine from "./Refine.svelte";
+  import PlanDelta from "./PlanDelta.svelte";
+  import PlanCheck from "./PlanCheck.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
   let f = $state<Form | null>(null);
@@ -38,6 +40,8 @@
   let busy = $state(false);
   let trials = $state(400);
   let saved = $state(0);
+  /** The result before the latest change, for the "Plan updated" card. */
+  let previous = $state<QuickPlanResult | null>(null);
   const thisYear = new Date().getFullYear();
 
   $effect(() => {
@@ -51,6 +55,7 @@
     try {
       f = toForm(await getHousehold(invoke));
       result = null;
+      previous = null;
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
@@ -63,9 +68,12 @@
     try {
       await saveHousehold(fromForm(f), invoke);
       saved += 1;
+      const before = result;
       result = await runPlan(trials, invoke);
+      previous = before;
     } catch (e) {
       result = null;
+      previous = null;
       error = e instanceof Error ? e.message : String(e);
     } finally {
       busy = false;
@@ -75,7 +83,9 @@
   async function rerun() {
     if (!result) return;
     try {
+      const before = result;
       result = await runPlan(trials, invoke);
+      previous = before;
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
@@ -97,6 +107,7 @@
 
 {#if f}
   {#if scoreHousehold}<PlannerScore household={scoreHousehold} />{/if}
+  <PlanCheck {invoke} version={saved} />
   <Refine {invoke} version={saved} onpick={(key, label) => { if (f) f.picks = { ...f.picks, [key]: label }; rerun(); }} />
 <form onsubmit={(e) => { e.preventDefault(); run(); }}>
   <section class="tb-section" aria-label="People">
@@ -267,6 +278,7 @@
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 {#if result && v}
   <section class="tb-section">
+    {#if previous}<PlanDelta before={previous} after={result} ondismiss={() => (previous = null)} />{/if}
     <h2>Chance the money lasts to {result.horizonAge}</h2>
     <div class="big num" data-testid="success">{formatPercent(result.successRate, 0)} <span class={v.tone}>{v.label}</span></div>
     <p class="range num">

@@ -428,6 +428,22 @@ async fn run_plan(state: Shared<'_>, runs: usize) -> Result<QuickPlanResult, Str
         .map_err(|e| e.to_string())?
 }
 
+/// The saved plan in one sentence, for the top of Overview.
+#[tauri::command]
+async fn plan_summary(state: Shared<'_>) -> Result<fin_app::plan_summary::PlanSummary, String> {
+    let (h, plan, picks, example) = {
+        let app = lock(&state)?;
+        let (plan, picks) = app.plan(today())?;
+        (app.household()?, plan, picks, !app.household_is_saved()?)
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let r = quickplan::run_plan(&plan, &picks, fin_app::plan_summary::SUMMARY_RUNS)?;
+        fin_app::plan_summary::summarize(&h, &r, today(), example)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// The most the saved household can spend a year while the plan works in `target` of the trials.
 #[tauri::command]
 async fn safe_spend(
@@ -966,6 +982,11 @@ fn keep_assumption(state: Shared, key: String) -> Result<fin_app::refine::Refine
 #[tauri::command]
 fn keep_all_assumptions(state: Shared) -> Result<fin_app::refine::Refine, String> {
     lock(&state)?.keep_all_assumptions()
+}
+
+#[tauri::command]
+fn plan_check(state: Shared) -> Result<fin_app::plan_check::PlanCheck, String> {
+    lock(&state)?.plan_check()
 }
 
 #[tauri::command]
@@ -1589,6 +1610,7 @@ pub fn run() {
             set_budget,
             budget_fill,
             refine_plan,
+            plan_check,
             keep_assumption,
             keep_all_assumptions,
             apply_budget_fill,
@@ -1616,6 +1638,7 @@ pub fn run() {
             set_pick,
             assumptions,
             run_plan,
+            plan_summary,
             safe_spend,
             retire_when,
             roth_explore,
