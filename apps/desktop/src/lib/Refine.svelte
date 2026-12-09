@@ -16,7 +16,10 @@
     withdrawal_order: "Withdrawal order",
     health: "Include healthcare estimates",
     medicare: "Include Medicare premiums",
+    needs: "Needs per year",
   };
+  /** Values that can only be kept for now (no other choice yet). */
+  const FIXED = new Set(["leftover"]);
 
   async function load() {
     try {
@@ -102,7 +105,7 @@
           {:else}
             <span class="muted small">{item.status === "kept" ? "Kept" : "Yours"}</span>
           {/if}
-          <button type="button" onclick={() => change(item)} aria-label={`Change ${item.label}`}>Change</button>
+          {#if !FIXED.has(item.key)}<button type="button" onclick={() => change(item)} aria-label={`Change ${item.label}`}>Change</button>{/if}
         </div>
         {#if changing === item.key && item.pickKey && options[item.pickKey]}
           {@const row = options[item.pickKey]}

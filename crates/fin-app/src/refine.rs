@@ -179,6 +179,35 @@ impl App {
             h.spending_rule != "fixed",
             None,
         );
+        if h.spending_rule == "guardrails" || h.spending_rule == "percent" {
+            push(
+                "needs".into(),
+                "spending",
+                "Spending is never cut below".into(),
+                match h.needs_cents {
+                    Some(c) => format!("{} a year (your needs)", dollars(c)),
+                    None if h.spending_rule == "percent" => {
+                        format!(
+                            "{} a year (a quarter of spending)",
+                            dollars(h.spending_cents / 4)
+                        )
+                    }
+                    None => "No floor".into(),
+                },
+                "Set your needs so a bad year only trims wants, not rent and groceries.",
+                h.needs_cents.is_some(),
+                None,
+            );
+        }
+        push(
+            "leftover".into(),
+            "retirement",
+            "Money left over each year".into(),
+            "Invested in a taxable account".into(),
+            "Pay that isn't spent or put in a retirement account keeps growing for you.",
+            false,
+            None,
+        );
         push(
             "withdrawal_order".into(),
             "retirement",
