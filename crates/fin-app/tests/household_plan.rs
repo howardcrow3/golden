@@ -312,3 +312,30 @@ fn a_planned_move_reaches_the_plan_and_is_checked() {
     });
     assert!(app.save_household(&h).is_err());
 }
+
+#[test]
+fn a_switched_off_event_stays_listed_but_leaves_the_plan() {
+    use fin_app::household::{EventRow, Household};
+    let today = fin_core::NaiveDate::from_ymd_opt(2026, 11, 16).unwrap();
+    let mut h = Household::sample();
+    h.events.push(EventRow {
+        label: "Boat".into(),
+        year: 2030,
+        cents: 5_000_000,
+        off: false,
+    });
+    let on = h.plan_input(today).unwrap();
+    assert!(on
+        .one_time_costs
+        .iter()
+        .any(|c| c.year == 2030 && c.amount.cents() == 5_000_000));
+    h.events[0].off = true;
+    let off = h.plan_input(today).unwrap();
+    assert!(!off
+        .one_time_costs
+        .iter()
+        .any(|c| c.amount.cents() == 5_000_000));
+    // Saved without the flag when on, so older versions read it the same way.
+    h.events[0].off = false;
+    assert!(!serde_json::to_string(&h).unwrap().contains("\"off\""));
+}

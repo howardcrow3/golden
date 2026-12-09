@@ -20,6 +20,7 @@
   import Alerts from "./Alerts.svelte";
   import CareCostPicker from "./CareCostPicker.svelte";
   import AcaCover from "./AcaCover.svelte";
+  import PlannedEvents from "./PlannedEvents.svelte";
   import SelfEmployedRoom from "./SelfEmployedRoom.svelte";
   import PlanFromBooks from "./PlanFromBooks.svelte";
   import Backtest from "./Backtest.svelte";
@@ -212,6 +213,8 @@
     <button type="button" onclick={() => f!.streams.push(newStream(false, thisYear))}>Add income</button>
     <button type="button" onclick={() => f!.streams.push(newStream(true, thisYear))}>Add one-time income</button>
   </section>
+
+  <PlannedEvents bind:events={f.events} {thisYear} />
 
   <section class="card controls" aria-label="Household">
     <label>State <input bind:value={f.state} maxlength="2" size="3" aria-label="State" /></label>

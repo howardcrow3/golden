@@ -480,6 +480,8 @@ export interface EventRow {
   label: string;
   year: number;
   cents: number;
+  /** Switched off: kept in the list but left out of the plan. */
+  off?: boolean;
 }
 export interface OptionRow {
   label: string;

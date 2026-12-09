@@ -683,6 +683,7 @@ impl Household {
                 let mut costs: Vec<fin_plan::projection::OneTimeCost> = self
                     .events
                     .iter()
+                    .filter(|e| !e.off)
                     .map(|e| fin_plan::projection::OneTimeCost {
                         year: e.year,
                         amount: Money::from_cents(e.cents),
@@ -720,6 +721,9 @@ pub struct EventRow {
     pub label: String,
     pub year: i32,
     pub cents: i64,
+    /// Switched off: kept in the list but left out of the plan, to compare with and without.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
