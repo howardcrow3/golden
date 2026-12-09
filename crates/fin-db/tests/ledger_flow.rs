@@ -268,3 +268,70 @@ fn cash_flow_follows_split_parts_and_leaves_out_transfer_parts() {
     assert_eq!(t.spending.cents(), by_cat);
     assert_eq!((t.income.cents(), t.count), (0, 2));
 }
+
+#[test]
+fn hidden_lines_leave_totals_but_not_the_balance() {
+    let (db, a) = seeded();
+    let before = db.balance(a).unwrap();
+    let oct = d(2026, 10, 1);
+    let grocer = db.txns_between(oct, d(2026, 10, 31)).unwrap()[2].id;
+    db.set_txn_hidden(grocer, true).unwrap();
+    assert_eq!(
+        db.hidden_ids().unwrap().into_iter().collect::<Vec<_>>(),
+        vec![grocer]
+    );
+    let t = db
+        .totals(oct, d(2026, 10, 31), Grain::Month)
+        .unwrap()
+        .remove(0);
+    assert_eq!(t.spending.cents(), 150_000 + 6_000);
+    let by_cat = db
+        .category_totals(PeriodKey::containing(Grain::Month, oct), Metric::Spending)
+        .unwrap();
+    assert!(by_cat.contains(&("Groceries".to_string(), Money::from_cents(6_000))));
+    assert_eq!(db.balance(a).unwrap(), before, "the money still moved");
+    db.set_txn_hidden(grocer, false).unwrap();
+    let t = db
+        .totals(oct, d(2026, 10, 31), Grain::Month)
+        .unwrap()
+        .remove(0);
+    assert_eq!(t.spending.cents(), 150_000 + 10_500);
+}
+
+#[test]
+fn hidden_split_lines_leave_totals_too() {
+    let db = Db::open_in_memory().unwrap();
+    let a = db.add_account("Checking", "checking", None, None).unwrap();
+    let id = db
+        .add_txn(&row(a, d(2026, 10, 5), -10_000, "Store", Some("Groceries")))
+        .unwrap()
+        .unwrap();
+    db.set_splits(id, &[("Groceries".into(), -6_000), ("Home".into(), -4_000)])
+        .unwrap();
+    db.set_txn_hidden(id, true).unwrap();
+    let oct = PeriodKey::containing(Grain::Month, d(2026, 10, 1));
+    assert!(db
+        .category_totals(oct, Metric::Spending)
+        .unwrap()
+        .is_empty());
+    let t = db
+        .totals(d(2026, 10, 1), d(2026, 10, 31), Grain::Month)
+        .unwrap()
+        .remove(0);
+    assert_eq!((t.spending.cents(), t.count), (0, 0));
+}
+
+#[test]
+fn merchant_names_set_and_clear() {
+    let (db, _) = seeded();
+    let id = db.txns_between(d(2026, 10, 1), d(2026, 10, 1)).unwrap()[0].id;
+    db.set_txn_merchant(id, Some("  Acme Corp ")).unwrap();
+    assert_eq!(
+        db.txn_merchants().unwrap().get(&id).map(String::as_str),
+        Some("Acme Corp")
+    );
+    db.set_txn_merchant(id, Some("   ")).unwrap();
+    assert!(db.txn_merchants().unwrap().is_empty(), "blank clears");
+    assert!(db.set_txn_merchant(999_999, Some("x")).is_err());
+    assert!(db.set_txn_hidden(999_999, true).is_err());
+}
