@@ -738,6 +738,26 @@ export async function importFile(name: string, bytes: Uint8Array, account: strin
   const call = await resolve(invoke);
   return (await call("import_file", { name, bytes: Array.from(bytes), account, kind })) as ImportReport;
 }
+export interface ColumnPick {
+  date: number | null;
+  description: number | null;
+  amount: number | null;
+  debit: number | null;
+  credit: number | null;
+}
+export interface CsvPreview {
+  headers: string[];
+  rows: string[][];
+  guess: ColumnPick;
+}
+/** The first rows of a CSV with Golden's guess at which column is which. */
+export async function csvPreview(bytes: Uint8Array, invoke?: Invoke): Promise<CsvPreview> {
+  return (await (await resolve(invoke))("csv_preview", { bytes: Array.from(bytes) })) as CsvPreview;
+}
+/** Import a CSV using the columns the person picked. */
+export async function importFileMapped(name: string, bytes: Uint8Array, account: string, kind: string, pick: ColumnPick, invoke?: Invoke): Promise<ImportReport> {
+  return (await (await resolve(invoke))("import_file_mapped", { name, bytes: Array.from(bytes), account, kind, pick })) as ImportReport;
+}
 export async function libraryFolder(invoke?: Invoke): Promise<string | null> {
   return (await (await resolve(invoke))("library_folder")) as string | null;
 }

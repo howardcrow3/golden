@@ -73,6 +73,29 @@ async fn import_file(app: tauri::AppHandle, name: String, bytes: Vec<u8>, accoun
     .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+fn csv_preview(state: Shared, bytes: Vec<u8>) -> Result<fin_app::csv_mapping::CsvPreview, String> {
+    lock(&state)?.csv_preview(&bytes)
+}
+
+#[tauri::command]
+async fn import_file_mapped(
+    app: tauri::AppHandle,
+    name: String,
+    bytes: Vec<u8>,
+    account: String,
+    kind: String,
+    pick: fin_app::csv_mapping::ColumnPick,
+) -> Result<ImportReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<Core>>();
+        let mut core = lock(&state)?;
+        core.import_file_mapped(&name, &bytes, &account, &kind, &pick)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Import every new statement in a folder (OFX/QFX name their own account; CSV uses `account`).
 #[tauri::command]
 async fn import_folder(app: tauri::AppHandle, path: String, account: String, kind: String) -> Result<fin_app::folder::FolderReport, String> {
@@ -1685,6 +1708,8 @@ pub fn run() {
             set_category_need,
             aca_estimate,
             stress_test,
+            csv_preview,
+            import_file_mapped,
             watch_lists,
             save_watch_lists,
             add_holding,

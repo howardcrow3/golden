@@ -126,9 +126,31 @@ describe("Import", () => {
       throw new Error("could not find a date column");
     };
     render(Import, { invoke });
-    const file = new File(["x"], "bad.csv");
+    const file = new File(["x"], "bad.ofx");
     await fireEvent.change(screen.getByLabelText("Statement files"), { target: { files: [file] } });
-    expect((await screen.findByRole("alert")).textContent).toMatch(/bad\.csv: could not find a date column/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/bad\.ofx: could not find a date column/);
+  });
+  it("asks which column is which when a CSV's headings aren't recognised", async () => {
+    const calls: [string, Record<string, unknown> | undefined][] = [];
+    const report = { account: "Checking", parsed: 2, added: 2, skippedDuplicates: 0, uncategorized: 0, totalCents: 100, periodEnd: null, filedAs: null };
+    const invoke = async (cmd: string, args?: Record<string, unknown>) => {
+      calls.push([cmd, args]);
+      if (cmd === "library_folder") return null;
+      if (cmd === "import_file") throw new Error("could not find a date column");
+      if (cmd === "csv_preview") return { headers: ["When", "Who", "How much"], rows: [["10/01/2026", "Bakery", "-4.50"]], guess: { date: 0, description: 1, amount: null, debit: null, credit: null } };
+      if (cmd === "import_file_mapped") return report;
+      return undefined;
+    };
+    render(Import, { invoke });
+    await fireEvent.change(screen.getByLabelText("Statement files"), { target: { files: [new File(["When,Who,How much\n"], "odd.csv")] } });
+    await screen.findByTestId("column-mapper");
+    expect(screen.getByText("Bakery")).toBeTruthy();
+    await fireEvent.change(screen.getByLabelText("Column for Amount (minus for money out)"), { target: { value: "2" } });
+    await fireEvent.click(screen.getByText("Import with these columns"));
+    await screen.findByTestId("report");
+    const pick = (calls.find(([c]) => c === "import_file_mapped")![1] as { pick: unknown }).pick;
+    expect(pick).toEqual({ date: 0, description: 1, amount: 2, debit: null, credit: null });
+    expect(screen.queryByTestId("column-mapper")).toBeNull();
   });
 });
 
