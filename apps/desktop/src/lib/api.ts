@@ -961,6 +961,20 @@ export async function needsWants(day: string, invoke?: Invoke): Promise<NeedsWan
 export async function setCategoryNeed(category: string, need: boolean | null, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("set_category_need", { category, need });
 }
+export interface AcaEstimate {
+  benchmarkCents: number;
+  fplPercent: number;
+  expectedCents: number;
+  creditCents: number;
+  netCents: number;
+  netPerPersonCents: number;
+  cliffCents: number;
+  medicaidLikely: boolean;
+}
+/** 2026 marketplace cover before Medicare: benchmark premium, premium tax credit and net cost. */
+export async function acaEstimate(ages: number[], householdSize: number, incomeCents: number, invoke?: Invoke): Promise<AcaEstimate> {
+  return (await (await resolve(invoke))("aca_estimate", { ages, householdSize, incomeCents })) as AcaEstimate;
+}
 export async function setBudget(category: string, monthlyCents: number, invoke?: Invoke, side?: SideFilter): Promise<void> {
   await (await resolve(invoke))("set_budget", withSide({ category, monthlyCents }, side));
 }
