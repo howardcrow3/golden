@@ -21,6 +21,7 @@
   import CareCostPicker from "./CareCostPicker.svelte";
   import AcaCover from "./AcaCover.svelte";
   import PlannedEvents from "./PlannedEvents.svelte";
+  import PlanMetrics from "./PlanMetrics.svelte";
   import SelfEmployedRoom from "./SelfEmployedRoom.svelte";
   import PlanFromBooks from "./PlanFromBooks.svelte";
   import Backtest from "./Backtest.svelte";
@@ -349,6 +350,7 @@
     <RentBuy {invoke} />
     <CashFlowSankey {result} />
     <Alerts {result} />
+    {#if scoreHousehold}<PlanMetrics household={scoreHousehold} {result} {thisYear} />{/if}
     <Milestones {result} />
     <SelfEmployedRoom {result} />
     <Legacy {result} />
