@@ -23,6 +23,9 @@
   import PlannedEvents from "./PlannedEvents.svelte";
   import PlanMetrics from "./PlanMetrics.svelte";
   import StressTest from "./StressTest.svelte";
+  import Rental from "./Rental.svelte";
+  import AssetsReach from "./AssetsReach.svelte";
+  import TaxPlanSearch from "./TaxPlanSearch.svelte";
   import SelfEmployedRoom from "./SelfEmployedRoom.svelte";
   import PlanFromBooks from "./PlanFromBooks.svelte";
   import Backtest from "./Backtest.svelte";
@@ -344,16 +347,19 @@
     <StressTest {invoke} refresh={result} />
     <SsExplorer {invoke} refresh={result} />
     <RothExplorer {invoke} refresh={result} />
+    <TaxPlanSearch {invoke} refresh={result} onuse={(o) => { if (f) f.withdrawalOrder = o; }} />
     <Sepp {invoke} />
     <Daf {invoke} />
     <Harvest {invoke} />
     <Investments {invoke} />
     <PlanFile {invoke} onimported={reloadHousehold} />
     <RentBuy {invoke} />
+    <Rental onadd={(label, c) => { if (f) { const st = newStream(false, thisYear); f.streams.push({ ...st, label, kind: "other", amount: String(Math.round(c / 100)) }); } }} />
     <CashFlowSankey {result} />
     <Alerts {result} />
     {#if scoreHousehold}<PlanMetrics household={scoreHousehold} {result} {thisYear} />{/if}
     <Milestones {result} />
+    <AssetsReach {result} />
     <SelfEmployedRoom {result} />
     <Legacy {result} />
     <TaxInsights {result} household={scoreHousehold} />

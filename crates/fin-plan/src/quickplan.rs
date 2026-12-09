@@ -287,6 +287,80 @@ pub fn roth_explore(
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct TaxPlanRow {
+    /// "standard", "traditional_first", "roth_first" or "blended".
+    pub withdrawal_order: String,
+    pub conversion: String,
+    pub lifetime_tax_cents: i64,
+    pub legacy_cents: i64,
+    pub success_rate: f64,
+    /// The plan as saved (its order, no conversions).
+    pub current: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TaxPlanSearch {
+    /// Best first: most after-tax money left for heirs, among plans whose chance of success
+    /// is within two points of the current one.
+    pub rows: Vec<TaxPlanRow>,
+    pub tried: usize,
+}
+
+/// "Find a better tax plan": every withdrawal order with every Roth conversion strategy.
+pub fn tax_plan_search(
+    plan: &PlanInput,
+    picks: &Picks,
+    until_age: i32,
+) -> Result<TaxPlanSearch, String> {
+    use crate::projection::WithdrawalOrder as W;
+    let orders = [
+        (W::Standard, "standard"),
+        (W::TraditionalFirst, "traditional_first"),
+        (W::RothFirst, "roth_first"),
+        (W::Blended, "blended"),
+    ];
+    let options = crate::roth::standard_options(plan, until_age.clamp(50, 90));
+    let mut rows = vec![];
+    for (order, key) in orders {
+        let mut p = plan.clone();
+        p.withdrawal_order = order;
+        let out = crate::roth::explore(
+            &p,
+            &Assumptions::defaults(),
+            picks,
+            &options,
+            100,
+            20_260_101,
+        )
+        .map_err(|e| e.to_string())?;
+        for (o, opt) in out.into_iter().zip(&options) {
+            rows.push(TaxPlanRow {
+                withdrawal_order: key.into(),
+                conversion: o.label,
+                lifetime_tax_cents: o.lifetime_tax.cents(),
+                legacy_cents: o.after_tax_legacy.cents(),
+                success_rate: o.success_rate,
+                current: order == plan.withdrawal_order && opt.conversion.is_none(),
+            });
+        }
+    }
+    let tried = rows.len();
+    let base = rows
+        .iter()
+        .find(|r| r.current)
+        .map_or(0.0, |r| r.success_rate);
+    rows.retain(|r| r.current || r.success_rate >= base - 0.02);
+    rows.sort_by(|a, b| {
+        b.legacy_cents
+            .cmp(&a.legacy_cents)
+            .then(a.lifetime_tax_cents.cmp(&b.lifetime_tax_cents))
+    });
+    Ok(TaxPlanSearch { rows, tried })
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct SsRow {
     pub claim_age: i32,
     /// Yearly benefit per person at this claiming age.

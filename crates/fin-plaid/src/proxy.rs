@@ -16,6 +16,11 @@ pub fn link_token_body(licence: &str, client_user_id: &str) -> Value {
     json!({ "licence": licence, "client_user_id": client_user_id })
 }
 
+/// A link token for signing in to an already linked bank again (Plaid's update mode).
+pub fn relink_token_body(licence: &str, client_user_id: &str, access_token: &str) -> Value {
+    json!({ "licence": licence, "client_user_id": client_user_id, "access_token": access_token })
+}
+
 pub fn exchange_body(licence: &str, public_token: &str) -> Value {
     json!({ "licence": licence, "public_token": public_token })
 }

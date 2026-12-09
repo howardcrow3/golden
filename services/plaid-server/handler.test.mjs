@@ -65,6 +65,10 @@ test("link token and exchange bodies", () => {
   assert.equal(t.user.client_user_id, "u1");
   assert.equal(plaidBody("/link/exchange", { public_token: "p" }, creds).public_token, "p");
   assert.equal(plaidBody("/nope", {}, creds), null);
+  // Update mode: sign in to an existing bank again.
+  const u = plaidBody("/link/token", { client_user_id: "u1", access_token: "acc" }, creds);
+  assert.equal(u.access_token, "acc");
+  assert.equal(u.products, undefined);
 });
 
 test("no licence means 403 and Plaid is never called", async () => {

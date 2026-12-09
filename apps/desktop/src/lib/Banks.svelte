@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     bankConnect,
+    bankRelink,
     bankFinishLink,
     bankItems,
     bankSetPaused,
@@ -60,6 +61,13 @@
     await run(async () => {
       await bankConnect(invoke);
       note = "Your browser opened your bank's sign-in. Come back here when you're done.";
+    });
+  }
+
+  async function relink(i: BankItem) {
+    await run(async () => {
+      await bankRelink(i.itemId, invoke);
+      note = `Your browser opened ${i.institution}'s sign-in. Come back here when you're done.`;
     });
   }
 
@@ -129,8 +137,8 @@
           <div class="head"><b>{i.institution}</b><span class="pill">{STATUS[i.status] ?? i.status}</span></div>
           <p class="health" class:err={bankHealth(i, today.toISOString().slice(0, 10)).level === "bad"} class:warn={bankHealth(i, today.toISOString().slice(0, 10)).level === "warn"} data-testid="bank-health">{bankHealth(i, today.toISOString().slice(0, 10)).text}</p>
           {#if i.status === "login_required"}
-            <p>Connect it again: your history stays, nothing is counted twice, and this old connection is paused for you.
-              <button type="button" onclick={connect} disabled={busy}>Sign in to {i.institution} again</button></p>
+            <p>Sign in again in your browser: the connection, its history and its place in the sync all stay.
+              <button type="button" onclick={() => relink(i)} disabled={busy}>Sign in to {i.institution} again</button></p>
           {/if}
           <div class="row">
             {#if i.status !== "login_required"}

@@ -114,6 +114,6 @@ describe("Banks", () => {
     expect(health[0].textContent).toContain("19 days ago");
     expect(health[1].textContent).toContain("sign in again");
     await fireEvent.click(screen.getByRole("button", { name: "Sign in to Ally again" }));
-    await waitFor(() => expect(calls.some(([c]) => c === "bank_connect")).toBe(true));
+    await waitFor(() => expect(calls.find(([c]) => c === "bank_relink")?.[1]).toEqual({ itemId: "i2" }));
   });
 });

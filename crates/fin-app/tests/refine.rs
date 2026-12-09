@@ -152,3 +152,24 @@ fn lists_the_leftover_rule_and_the_needs_floor_for_guardrails() {
         ("$30,000 a year (your needs)", "yours")
     );
 }
+
+#[test]
+fn with_healthcare_on_lists_the_care_cost_against_the_state_median() {
+    let a = fin_app::App::in_memory()
+        .unwrap()
+        .with_clock(|| fin_core::NaiveDate::from_ymd_opt(2026, 12, 9).unwrap());
+    assert!(a
+        .refine_plan()
+        .unwrap()
+        .items
+        .iter()
+        .all(|i| i.key != "ltc_cost"));
+    let mut h = a.household().unwrap();
+    h.health = true;
+    h.state = "TX".into();
+    a.save_household(&h).unwrap();
+    let r = a.refine_plan().unwrap();
+    let item = r.items.iter().find(|i| i.key == "ltc_cost").unwrap();
+    assert_eq!(item.status, "assumed");
+    assert!(item.value.contains("TX median"), "{}", item.value);
+}

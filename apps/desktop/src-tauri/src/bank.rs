@@ -144,6 +144,20 @@ pub async fn bank_connect(app: tauri::AppHandle) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
+/// Sign in to a linked bank again (Plaid's update mode): same connection, same history.
+#[tauri::command]
+pub async fn bank_relink(app: tauri::AppHandle, item_id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let base = service_base()?;
+        let state = app.state::<Mutex<Core>>();
+        let token = lock(&state)?.bank_relink_token(&Https, &Keychain, &item_id)?;
+        let state = app.state::<PendingLink>().start();
+        crate::open_in_browser(&fin_plaid::link::page_url(base, &token, &state))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn bank_finish_link(
     app: tauri::AppHandle,

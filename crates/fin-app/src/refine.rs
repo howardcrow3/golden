@@ -230,6 +230,38 @@ impl App {
             h.health,
             None,
         );
+        if h.health {
+            let ltc_cents = h
+                .health_detail
+                .as_ref()
+                .map_or(11_000_000, |d| d.ltc_annual_cents);
+            let state = h.state.to_ascii_uppercase();
+            let median =
+                fin_plan::carecost::cost(&state, fin_plan::carecost::Care::NursingHomeSemiPrivate);
+            let near = (ltc_cents - median.annual.cents()).abs() <= 100_000;
+            let place = if median.national_fallback {
+                "the national median".to_string()
+            } else {
+                format!("the {state} median")
+            };
+            push(
+                "ltc_cost".into(),
+                "health",
+                "Long-term care cost".into(),
+                if near {
+                    format!("{} a year ({place}, semi-private nursing home)", dollars(ltc_cents))
+                } else {
+                    format!(
+                        "{} a year ({place} is {})",
+                        dollars(ltc_cents),
+                        dollars(median.annual.cents())
+                    )
+                },
+                "Care costs differ a lot by state; pick a type of care under Healthcare to use your state's figure.",
+                false,
+                None,
+            );
+        }
         push(
             "medicare".into(),
             "health",
