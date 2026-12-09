@@ -199,3 +199,20 @@ fn stress_tests_are_never_better_than_steady_returns() {
     assert!(crash.final_cents < steady.final_cents);
     assert!(crash.what.contains("30%"));
 }
+
+#[test]
+fn the_tax_plan_search_tries_every_order_with_every_conversion() {
+    let mut plan = household(100_000, "CA");
+    plan.accounts.traditional = Money::from_dollars(1_500_000);
+    let r = fin_plan::quickplan::tax_plan_search(&plan, &Default::default(), 75).unwrap();
+    assert_eq!(r.tried, 20);
+    assert_eq!(r.rows.iter().filter(|x| x.current).count(), 1);
+    // Best first by after-tax legacy.
+    for w in r.rows.windows(2) {
+        assert!(w[0].legacy_cents >= w[1].legacy_cents);
+    }
+    let current = r.rows.iter().find(|x| x.current).unwrap();
+    assert_eq!(current.withdrawal_order, "standard");
+    assert_eq!(current.conversion, "No conversions");
+    assert!(r.rows[0].legacy_cents >= current.legacy_cents);
+}

@@ -522,6 +522,15 @@ async fn roth_explore(
         .map_err(|e| e.to_string())?
 }
 
+/// Every withdrawal order with every Roth conversion strategy, best first.
+#[tauri::command]
+async fn tax_plan_search(state: Shared<'_>, until_age: i32) -> Result<quickplan::TaxPlanSearch, String> {
+    let (plan, picks) = lock(&state)?.plan(today())?;
+    tauri::async_runtime::spawn_blocking(move || quickplan::tax_plan_search(&plan, &picks, until_age))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Compare Social Security claiming ages 62 to 70 for the saved household.
 #[tauri::command]
 async fn ss_explore(state: Shared<'_>) -> Result<quickplan::SsExplore, String> {
@@ -1743,6 +1752,7 @@ pub fn run() {
             safe_spend,
             retire_when,
             roth_explore,
+            tax_plan_search,
             sepp,
             vault_add,
             vault_list,

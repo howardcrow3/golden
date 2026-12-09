@@ -25,6 +25,7 @@
   import StressTest from "./StressTest.svelte";
   import Rental from "./Rental.svelte";
   import AssetsReach from "./AssetsReach.svelte";
+  import TaxPlanSearch from "./TaxPlanSearch.svelte";
   import SelfEmployedRoom from "./SelfEmployedRoom.svelte";
   import PlanFromBooks from "./PlanFromBooks.svelte";
   import Backtest from "./Backtest.svelte";
@@ -346,6 +347,7 @@
     <StressTest {invoke} refresh={result} />
     <SsExplorer {invoke} refresh={result} />
     <RothExplorer {invoke} refresh={result} />
+    <TaxPlanSearch {invoke} refresh={result} onuse={(o) => { if (f) f.withdrawalOrder = o; }} />
     <Sepp {invoke} />
     <Daf {invoke} />
     <Harvest {invoke} />

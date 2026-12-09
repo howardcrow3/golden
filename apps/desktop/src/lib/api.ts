@@ -666,6 +666,22 @@ export interface StressResult {
 export async function stressTest(invoke?: Invoke): Promise<StressResult> {
   return (await (await resolve(invoke))("stress_test")) as StressResult;
 }
+export interface TaxPlanRow {
+  withdrawalOrder: string;
+  conversion: string;
+  lifetimeTaxCents: number;
+  legacyCents: number;
+  successRate: number;
+  current: boolean;
+}
+export interface TaxPlanSearch {
+  rows: TaxPlanRow[];
+  tried: number;
+}
+/** Every withdrawal order with every Roth conversion strategy, most after-tax legacy first. */
+export async function taxPlanSearch(untilAge: number, invoke?: Invoke): Promise<TaxPlanSearch> {
+  return (await (await resolve(invoke))("tax_plan_search", { untilAge })) as TaxPlanSearch;
+}
 export async function backtest(stockShare: number, invoke?: Invoke): Promise<BacktestResult> {
   return (await (await resolve(invoke))("backtest", { stockShare })) as BacktestResult;
 }
