@@ -2,6 +2,7 @@
   import { ask, type AskAnswer, type Invoke } from "./api";
   import { formatCents } from "./money";
   import EngineChip from "./EngineChip.svelte";
+  import { loadFocus, orderExamples } from "./focus";
   import AiNoticeBanner from "./AiNoticeBanner.svelte";
 
   let { invoke, compact = false }: { invoke?: Invoke; compact?: boolean } = $props();
@@ -12,12 +13,12 @@
   let error = $state("");
   let asked = $state(0);
 
-  const examples = [
+  const examples = orderExamples([
     "How much did I spend last month?",
     "What did I earn this year?",
     "How much did I save last quarter?",
     "What is my net worth?",
-  ];
+  ], loadFocus());
 
   async function go(q: string) {
     const question = q.trim();

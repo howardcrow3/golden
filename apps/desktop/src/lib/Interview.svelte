@@ -2,6 +2,7 @@
   import { getHousehold, householdIsSaved, interviewPrefill, previewHousehold, saveHousehold, type Invoke, type Prefill, type QuickPlanResult } from "./api";
   import { fromForm, newPerson, toForm, type Form } from "./household";
   import { STEPS, findPay, missing, payIndex, startForm } from "./interview";
+  import { FOCI, loadFocus, saveFocus, type FocusKey } from "./focus";
   import { formatCents, formatPercent } from "./money";
   import { verdict } from "./chart";
 
@@ -86,6 +87,8 @@
     f.picks = picks;
   }
 
+  let focus = $state<FocusKey | "">(loadFocus());
+
   async function finish() {
     if (!f) return;
     error = "";
@@ -97,6 +100,7 @@
     saving = true;
     try {
       await saveHousehold(fromForm(f), invoke);
+      saveFocus(focus);
       ondone?.();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -200,6 +204,14 @@
               <option value="Age 90">Age 90</option>
               <option value="Age 95">Age 95</option>
               <option value="Age 100">Age 100</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <label>What do you most want to know?
+            <select bind:value={focus} aria-label="What do you most want to know">
+              <option value="">Nothing in particular</option>
+              {#each FOCI as q}<option value={q.key}>{q.label}</option>{/each}
             </select>
           </label>
         </div>

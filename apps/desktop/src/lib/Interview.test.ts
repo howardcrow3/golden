@@ -83,8 +83,10 @@ describe("Interview", () => {
     expect(screen.getByTestId("from-statements").textContent).toContain("$64,000 a year");
     await fireEvent.click(screen.getByText("Next"));
     await fireEvent.change(screen.getByLabelText("Plan until age"), { target: { value: "Age 100" } });
+    await fireEvent.change(screen.getByLabelText("What do you most want to know"), { target: { value: "retire" } });
     await fireEvent.click(screen.getByText("Save my plan"));
     await waitFor(() => expect(ondone).toHaveBeenCalled());
+    expect(localStorage.getItem("golden.focus")).toBe("retire");
     const saved = invoke.mock.calls.find(([c]) => c === "save_household")![1] as unknown as { household: { people: { birthDate: string }[]; streams: { annualCents: number; label: string }[]; picks: Record<string, string>; cashCents: number } };
     expect(saved.household.people[0].birthDate).toBe("1980-03-02");
     expect(saved.household.streams[0]).toMatchObject({ label: "Pay", annualCents: 12000000 });
