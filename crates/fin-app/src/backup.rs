@@ -14,7 +14,8 @@ use std::path::{Path, PathBuf};
 
 /// Everything the person entered. Left out: the licence and trial, bank sign-in tokens, and
 /// things that belong to one computer (folder paths, the local model, files already imported).
-const INCLUDED_SETTINGS: [&str; 20] = [
+const INCLUDED_SETTINGS: [&str; 21] = [
+    "smart_rules",
     "household",
     "prior_year_tax",
     "estimated_payments",
@@ -68,6 +69,8 @@ impl App {
         let side_by = self.db.txn_side_by().map_err(|e| e.to_string())?;
         let line_owners = self.db.txn_owners().map_err(|e| e.to_string())?;
         let part_owners = self.db.split_owners().map_err(|e| e.to_string())?;
+        let merchants = self.db.txn_merchants().map_err(|e| e.to_string())?;
+        let hidden = self.db.hidden_ids().map_err(|e| e.to_string())?;
         let transactions: Vec<Value> = txns
             .into_iter()
             .map(|t| {
@@ -79,6 +82,12 @@ impl App {
                     "amountCents": t.amount.cents(),
                     "category": t.category,
                 });
+                if let Some(m) = merchants.get(&t.id) {
+                    row["merchant"] = json!(m);
+                }
+                if hidden.contains(&t.id) {
+                    row["hidden"] = json!(true);
+                }
                 if let Some((note, tags)) = extras.get(&t.id) {
                     row["note"] = json!(note);
                     row["tags"] = json!(tags);
@@ -220,6 +229,8 @@ impl App {
                 category: t["category"].as_str(),
                 note: t["note"].as_str().unwrap_or_default(),
                 tags: t["tags"].as_str().unwrap_or_default(),
+                merchant: t["merchant"].as_str(),
+                hidden: t["hidden"].as_bool().unwrap_or(false),
                 parts: splits
                     .iter()
                     .map(|p| {
@@ -366,6 +377,8 @@ impl App {
             .collect();
         let documents_restored = self.restore_documents(&documents, &by_position)?;
         self.load_saved_rules();
+        // Restored smart rules run on lines that arrive later, not on the restored ones.
+        self.mark_rules_seen()?;
         // The household may have just come back: the cloud must keep those names out too.
         self.refresh_ai_names();
         self.refresh_interpreter();
@@ -403,6 +416,8 @@ struct LineIn<'a> {
     category: Option<&'a str>,
     note: &'a str,
     tags: &'a str,
+    merchant: Option<&'a str>,
+    hidden: bool,
     parts: Vec<(String, i64, Option<Side>)>,
     part_owners: Vec<Option<Owner>>,
     side: Option<Side>,
@@ -611,6 +626,7 @@ impl App {
         let have_splits = self.db.all_splits().map_err(|e| e.to_string())?;
         let have_sides = self.db.txn_sides().map_err(|e| e.to_string())?;
         let have_owners = self.db.txn_owners().map_err(|e| e.to_string())?;
+        let have_merchants = self.db.txn_merchants().map_err(|e| e.to_string())?;
         let mut copies: std::collections::HashMap<(i64, String, i64, &str, &str), usize> =
             Default::default();
         let mut ids = Vec::with_capacity(rows.len());
@@ -632,6 +648,16 @@ impl App {
             let Some(id) = id else {
                 continue;
             };
+            if t.merchant.is_some() && !have_merchants.contains_key(&id) {
+                self.db
+                    .set_txn_merchant(id, t.merchant)
+                    .map_err(|e| e.to_string())?;
+            }
+            if t.hidden {
+                self.db
+                    .set_txn_hidden(id, true)
+                    .map_err(|e| e.to_string())?;
+            }
             if (!t.note.is_empty() || !t.tags.is_empty()) && !have_extras.contains_key(&id) {
                 self.db
                     .set_txn_note_tags(id, t.note, t.tags)

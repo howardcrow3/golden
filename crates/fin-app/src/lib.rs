@@ -50,6 +50,7 @@ pub mod retire_when;
 pub mod scenarios;
 pub mod schedule_c;
 pub mod setup;
+pub mod smart_rules;
 pub mod split_rules;
 pub mod ssa;
 pub mod subscriptions;
@@ -310,6 +311,7 @@ impl App {
         // next sync, so nothing is counted twice in between.
         self.db.reconcile_bank(acct).map_err(|e| e.to_string())?;
         self.mark_transfers()?;
+        self.apply_smart_rules_to_new()?;
         self.apply_side_rules()?;
         self.apply_split_rules()?;
         self.mark_refunds()?;

@@ -36,6 +36,11 @@ pub struct TxnRow {
     pub owner: String,
     /// The owner was set by hand on this line, rather than coming from its account.
     pub owner_by_hand: bool,
+    /// The merchant name to show instead of the bank's text, if one was set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub merchant: Option<String>,
+    /// Left out of spending, income and budgets (still in the balance).
+    pub hidden: bool,
 }
 
 #[derive(Debug, Serialize, serde::Deserialize, Clone, PartialEq, Eq)]
@@ -174,6 +179,8 @@ impl App {
         let hand_sides = self.db.txn_sides().map_err(|e| e.to_string())?;
         let side_by = self.db.txn_side_by().map_err(|e| e.to_string())?;
         let owners = self.owners()?;
+        let merchants = self.db.txn_merchants().map_err(|e| e.to_string())?;
+        let hidden = self.db.hidden_ids().map_err(|e| e.to_string())?;
         let hand_owners = self.db.txn_owners().map_err(|e| e.to_string())?;
         let mut rows = self
             .db
@@ -191,6 +198,8 @@ impl App {
                     .or_else(|| account_sides.get(&t.account.0).copied())
                     .unwrap_or(fin_db::sides::Side::Personal);
                 TxnRow {
+                    merchant: merchants.get(&t.id).cloned(),
+                    hidden: hidden.contains(&t.id),
                     owner: owners.line(t.id, t.account.0).as_str().to_string(),
                     owner_by_hand: hand_owners.contains_key(&t.id),
                     side: side.as_str().to_string(),
