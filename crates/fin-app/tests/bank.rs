@@ -592,3 +592,69 @@ fn items_saved_before_health_fields_still_load() {
         ("", "")
     );
 }
+
+#[test]
+fn signing_in_again_keeps_the_same_connection_and_history() {
+    let mut app = app_with_plaid(true);
+    let (f, s) = (Fake::default(), Secrets::default());
+    linked(&mut app, &f, &s);
+    f.on(
+        "/transactions/sync",
+        400,
+        json!({"error_code": "ITEM_LOGIN_REQUIRED", "error_message": "x"}),
+    );
+    assert!(app.bank_sync(&f, &s, "item-1").is_err());
+    f.on("/link/token", 200, json!({"link_token": "link-update"}));
+    assert_eq!(
+        app.bank_relink_token(&f, &s, "item-1").unwrap(),
+        "link-update"
+    );
+    let (_, body) = f.sent.borrow().last().cloned().unwrap();
+    assert_eq!(body["access_token"], "access-1");
+    // Back from Plaid: the same item syncs again; nothing is exchanged.
+    f.on(
+        "/transactions/sync",
+        200,
+        page(json!([tx("t3", "2026-11-20", 9.0, "CAFE")]), "c2"),
+    );
+    let before = f.sent.borrow().len();
+    let r = app.bank_finish_link(&f, &s, "public-2", "Chase").unwrap();
+    assert_eq!(r.added, 1);
+    assert!(f.sent.borrow()[before..]
+        .iter()
+        .all(|(p, _)| p != "/link/exchange"));
+    let items = app.bank_items().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(
+        (items[0].status.as_str(), items[0].cursor.as_str()),
+        ("active", "c2")
+    );
+}
+
+#[test]
+fn an_older_service_falls_back_to_linking_as_new() {
+    let mut app = app_with_plaid(true);
+    let (f, s) = (Fake::default(), Secrets::default());
+    linked(&mut app, &f, &s);
+    f.on("/link/token", 200, json!({"link_token": "link-new"}));
+    app.bank_relink_token(&f, &s, "item-1").unwrap();
+    // The old sign-in still fails, so the returned token is exchanged as a new connection.
+    f.on(
+        "/transactions/sync",
+        400,
+        json!({"error_code": "ITEM_LOGIN_REQUIRED", "error_message": "x"}),
+    );
+    f.on(
+        "/link/exchange",
+        200,
+        json!({"access_token": "access-2", "item_id": "item-2"}),
+    );
+    let _ = app.bank_finish_link(&f, &s, "public-2", "Chase");
+    assert!(f.sent.borrow().iter().any(|(p, _)| p == "/link/exchange"));
+    assert!(app
+        .bank_items()
+        .unwrap()
+        .iter()
+        .any(|i| i.item_id == "item-2"));
+    assert!(app.bank_relink_token(&f, &s, "nope").is_err());
+}

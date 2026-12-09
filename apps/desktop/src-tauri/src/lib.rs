@@ -1600,6 +1600,7 @@ pub fn run() {
             turtle_ai::ai_cloud_status,
             bank::bank_items,
             bank::bank_connect,
+            bank::bank_relink,
             bank::bank_finish_link,
             bank::bank_sync_all,
             bank::bank_set_paused,

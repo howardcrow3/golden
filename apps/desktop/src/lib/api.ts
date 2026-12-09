@@ -1938,6 +1938,10 @@ export async function bankItems(invoke?: Invoke): Promise<BankItem[]> {
   return (await (await resolve(invoke))("bank_items")) as BankItem[];
 }
 /** Opens the bank sign-in page in the browser; the app is sent back a link when it finishes. */
+/** Open Plaid's window to sign in to a linked bank again, keeping its history. */
+export async function bankRelink(itemId: string, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("bank_relink", { itemId });
+}
 export async function bankConnect(invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("bank_connect");
 }

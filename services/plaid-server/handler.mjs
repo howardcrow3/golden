@@ -107,7 +107,11 @@ export function plaidBody(path, input, creds) {
         client_name: "Golden",
         language: "en",
         country_codes: ["US"],
-        products: ["transactions"],
+        // With an access token, Link opens in update mode to sign in to an existing bank
+        // again; Plaid wants no products then.
+        ...(typeof input.access_token === "string" && input.access_token
+          ? { access_token: input.access_token }
+          : { products: ["transactions"] }),
         user: { client_user_id: String(input.client_user_id ?? "golden-user").slice(0, 64) },
       };
     case "/link/exchange":

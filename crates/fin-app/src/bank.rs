@@ -23,6 +23,8 @@ pub trait SecretStore {
 }
 
 const ITEMS: &str = "bank.items";
+/// The bank being signed in to again, while Plaid's window is open.
+const RELINKING: &str = "bank.relinking";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -126,6 +128,53 @@ impl App {
         Ok(r.link_token)
     }
 
+    /// A one-time token for signing in to a linked bank again (after "sign in again"). The
+    /// bank keeps its connection, history and sync position.
+    pub fn bank_relink_token(
+        &self,
+        t: &dyn BankTransport,
+        secrets: &dyn SecretStore,
+        item_id: &str,
+    ) -> Result<String, String> {
+        self.require_edit()?;
+        let lic = self.bank_licence()?;
+        if !self.bank_items()?.iter().any(|i| i.item_id == item_id) {
+            return Err("That bank is not linked.".into());
+        }
+        let token = secrets
+            .get(&secret_key(item_id))?
+            .ok_or("The saved sign-in for this bank is missing. Connect it again.")?;
+        let user = self.db.set_setting_if_absent("bank.user", &random_id());
+        let user = user.map_err(|e| e.to_string())?;
+        let r: LinkToken = call(
+            t,
+            proxy::PATH_LINK_TOKEN,
+            &proxy::relink_token_body(&lic, &user, &token),
+        )
+        .map_err(say)?;
+        self.db
+            .set_setting(RELINKING, item_id)
+            .map_err(|e| e.to_string())?;
+        Ok(r.link_token)
+    }
+
+    /// After signing in again: the same connection works again, so sync it. If it still
+    /// can't sync (an older service opened a fresh sign-in instead), link it as new, which
+    /// pauses the old connection without counting anything twice.
+    fn finish_relink(
+        &mut self,
+        t: &dyn BankTransport,
+        secrets: &dyn SecretStore,
+        item_id: &str,
+    ) -> Option<BankSyncReport> {
+        let mut items = self.bank_items().ok()?;
+        let at = items.iter().position(|i| i.item_id == item_id)?;
+        items[at].status = "active".into();
+        items[at].last_error = String::new();
+        self.save_bank_items(&items).ok()?;
+        self.bank_sync(t, secrets, item_id).ok()
+    }
+
     /// Trade the token Plaid's window returned for a lasting one, keep it in the keychain, and
     /// pull the first batch of transactions.
     pub fn bank_finish_link(
@@ -137,6 +186,19 @@ impl App {
     ) -> Result<BankSyncReport, String> {
         self.require_edit()?;
         let lic = self.bank_licence()?;
+        let relinking = self
+            .db
+            .get_setting(RELINKING)
+            .map_err(|e| e.to_string())?
+            .filter(|s| !s.is_empty());
+        if let Some(item_id) = relinking {
+            self.db
+                .set_setting(RELINKING, "")
+                .map_err(|e| e.to_string())?;
+            if let Some(report) = self.finish_relink(t, secrets, &item_id) {
+                return Ok(report);
+            }
+        }
         let ex: Exchanged = call(
             t,
             proxy::PATH_EXCHANGE,
