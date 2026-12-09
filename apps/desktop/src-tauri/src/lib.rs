@@ -1001,6 +1001,16 @@ fn set_budget_kind(state: Shared, category: String, kind: String) -> Result<(), 
 }
 
 #[tauri::command]
+fn needs_wants(state: Shared, day: String) -> Result<fin_app::needs_wants::NeedsWants, String> {
+    lock(&state)?.needs_wants(&day)
+}
+
+#[tauri::command]
+fn set_category_need(state: Shared, category: String, need: Option<bool>) -> Result<(), String> {
+    lock(&state)?.set_category_need(&category, need)
+}
+
+#[tauri::command]
 fn apply_budget_fill(
     state: Shared,
     picks: Vec<fin_app::budget_fill::BudgetPick>,
@@ -1657,6 +1667,8 @@ pub fn run() {
             apply_budget_fill,
             budget_groups,
             set_budget_kind,
+            needs_wants,
+            set_category_need,
             watch_lists,
             save_watch_lists,
             add_holding,

@@ -31,6 +31,8 @@
   import Progress from "./Progress.svelte";
   import CashFlowSankey from "./CashFlowSankey.svelte";
   import Refine from "./Refine.svelte";
+  import NeedsWants from "./NeedsWants.svelte";
+  import { localToday } from "./localDate";
   import PlanDelta from "./PlanDelta.svelte";
   import PlanCheck from "./PlanCheck.svelte";
   import Interview from "./Interview.svelte";
@@ -247,6 +249,10 @@
         <option value="vpw">Variable: spend down evenly to age 95</option>
       </select>
     </label>
+    {#if f.spendingRule === "guardrails" || f.spendingRule === "percent"}
+      <label>Never cut below (needs) per year <input bind:value={f.needs} aria-label="Needs per year" inputmode="numeric" placeholder={f.spendingRule === "percent" ? "A quarter of spending" : "No floor"} /></label>
+      <NeedsWants day={localToday().toISOString().slice(0, 10)} {invoke} onuse={(c) => { if (f) f.needs = String(Math.round(c / 100)); }} />
+    {/if}
     <label>Draw accounts in this order
       <select bind:value={f.withdrawalOrder} aria-label="Withdrawal order">
         <option value="standard">Cash, taxable, traditional, then Roth</option>

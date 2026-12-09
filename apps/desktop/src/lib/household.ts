@@ -21,6 +21,8 @@ export interface Form {
   medicare: boolean;
   health: boolean;
   giving: string;
+  /** Yearly needs: the floor guardrails and the 4% rule never cut below. Empty for none. */
+  needs: string;
   /** The home, when it is part of the plan. */
   home: HomeForm | null;
   children: ChildForm[];
@@ -115,6 +117,7 @@ export function toForm(h: Household): Form {
     medicare: h.medicare ?? true,
     health: h.health ?? false,
     giving: dollars(h.givingCents ?? 0),
+    needs: h.needsCents == null ? "" : dollars(h.needsCents),
     home: h.home
       ? {
           value: dollars(h.home.valueCents),
@@ -204,6 +207,7 @@ export function fromForm(f: Form): Household {
     medicare: f.medicare,
     ...(f.health ? { health: true } : {}),
     ...(money(f.giving || "0", "Charitable giving") > 0 ? { givingCents: money(f.giving, "Charitable giving") } : {}),
+    ...((f.needs ?? "").trim() ? { needsCents: money(f.needs, "Needs per year") } : {}),
     ...(f.home
       ? {
           home: {

@@ -112,6 +112,11 @@ pub struct Household {
     /// the second person owns the rest. Missing means split by each person's share of pay.
     #[serde(default)]
     pub traditional_first_bp: Option<i32>,
+    /// Yearly spending on needs (housing, food, insurance, bills). Guardrails and the 4% rule
+    /// never cut spending below it, so only wants are trimmed. Missing means no floor for
+    /// guardrails and a quarter of spending for the 4% rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs_cents: Option<i64>,
 }
 
 /// Healthcare estimates you can change. Money in cents; percentages in basis points.
@@ -187,12 +192,13 @@ impl Household {
             // 4% of the portfolio each year, never below a quarter of planned spending.
             "percent" => SpendingRule::PercentOfPortfolio {
                 rate: 0.04,
-                floor: Money::from_cents(self.spending_cents / 4),
+                floor: Money::from_cents(self.needs_cents.unwrap_or(self.spending_cents / 4)),
             },
             "vpw" => SpendingRule::Vpw { rate: 0.03 },
             "guardrails" => SpendingRule::Guardrails {
                 band: 0.2,
                 step: 0.1,
+                floor: Money::from_cents(self.needs_cents.unwrap_or(0).max(0)),
             },
             _ => return Err("Choose a spending rule from the list.".into()),
         })
@@ -275,6 +281,7 @@ impl From<LegacyHousehold> for Household {
             locality: None,
             health_detail: None,
             traditional_first_bp: None,
+            needs_cents: None,
         }
     }
 }

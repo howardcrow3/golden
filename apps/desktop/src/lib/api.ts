@@ -446,6 +446,8 @@ export interface Household {
   health?: boolean;
   /** Yearly charitable giving, part of spending. */
   givingCents?: number;
+  /** Yearly spending on needs: guardrails and the 4% rule never cut below it. */
+  needsCents?: number;
   /** The home, with a mortgage and an optional sale. */
   home?: HomeRow | null;
   /** Children: childcare, college and the child tax credit. */
@@ -938,6 +940,26 @@ export async function budgetGroups(day: string, invoke?: Invoke, side?: SideFilt
 /** Move a category to a group; "" lets Golden guess again. */
 export async function setBudgetKind(category: string, kind: BudgetKind | "", invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("set_budget_kind", { category, kind });
+}
+export interface NeedRow {
+  category: string;
+  annualCents: number;
+  need: boolean;
+  guessed: boolean;
+}
+export interface NeedsWants {
+  months: number;
+  needsCents: number;
+  wantsCents: number;
+  rows: NeedRow[];
+}
+/** The last 12 whole months of spending split into needs and wants, per year. */
+export async function needsWants(day: string, invoke?: Invoke): Promise<NeedsWants> {
+  return (await (await resolve(invoke))("needs_wants", { day })) as NeedsWants;
+}
+/** Mark a category as a need or a want; null lets Golden guess again. */
+export async function setCategoryNeed(category: string, need: boolean | null, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_category_need", { category, need });
 }
 export async function setBudget(category: string, monthlyCents: number, invoke?: Invoke, side?: SideFilter): Promise<void> {
   await (await resolve(invoke))("set_budget", withSide({ category, monthlyCents }, side));

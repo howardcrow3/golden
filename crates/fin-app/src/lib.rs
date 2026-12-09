@@ -38,6 +38,7 @@ pub(crate) mod mcp_plan;
 pub(crate) mod mcp_suggest;
 pub mod mcp_tools;
 pub mod model;
+pub mod needs_wants;
 pub mod offset;
 pub mod owners;
 pub mod paystub;

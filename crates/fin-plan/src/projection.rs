@@ -79,8 +79,9 @@ pub enum SpendingRule {
     Vpw { rate: f64 },
     /// Guyton-Klinger style guardrails: start at `annual_spending`; if the withdrawal rate drifts
     /// more than `band` (e.g. 0.2 = 20%) above the starting rate, cut spending by `step`; if it
-    /// drifts that far below, raise spending by `step`.
-    Guardrails { band: f64, step: f64 },
+    /// drifts that far below, raise spending by `step`. Cuts never go below `floor` (the
+    /// household's needs), so only wants are trimmed.
+    Guardrails { band: f64, step: f64, floor: Money },
 }
 
 /// The order accounts are drawn on when income does not cover spending.
@@ -453,13 +454,13 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
                     };
                     spend_now = portfolio.mul_rate(factor);
                 }
-                SpendingRule::Guardrails { band, step } => {
+                SpendingRule::Guardrails { band, step, floor } => {
                     if portfolio > Money::ZERO {
                         let start = *start_rate
                             .get_or_insert(spend_now.cents() as f64 / portfolio.cents() as f64);
                         let now = spend_now.cents() as f64 / portfolio.cents() as f64;
                         if now > start * (1.0 + band) {
-                            spend_now = spend_now.mul_rate(1.0 - step);
+                            spend_now = spend_now.mul_rate(1.0 - step).max(floor.min(spend_now));
                         } else if now < start * (1.0 - band) {
                             spend_now = spend_now.mul_rate(1.0 + step);
                         }
@@ -1112,6 +1113,7 @@ mod tests {
         i.spending_rule = SpendingRule::Guardrails {
             band: 0.2,
             step: 0.1,
+            floor: Money::ZERO,
         };
         let bad = project(&i, &|y| if y < 3 { -0.25 } else { 0.0 });
         assert!(bad.rows.last().unwrap().spending < Money::from_dollars(40_000));
@@ -1126,6 +1128,30 @@ mod tests {
     }
 
     #[test]
+    fn guardrail_cuts_stop_at_the_needs_floor() {
+        let mut i = retired();
+        i.spending_rule = SpendingRule::Guardrails {
+            band: 0.2,
+            step: 0.1,
+            floor: Money::from_dollars(34_000),
+        };
+        let bad = project(&i, &|y| if y < 3 { -0.25 } else { 0.0 });
+        for r in &bad.rows {
+            if r.end_balance > Money::ZERO {
+                assert!(
+                    r.spending >= Money::from_dollars(34_000),
+                    "{:?}",
+                    r.spending
+                );
+            }
+        }
+        assert!(bad
+            .rows
+            .iter()
+            .any(|r| r.spending < Money::from_dollars(40_000)));
+    }
+
+    #[test]
     fn guardrails_help_a_plan_that_fixed_spending_cannot_carry() {
         let mut fixed = retired();
         fixed.annual_spending = Money::from_dollars(55_000);
@@ -1133,6 +1159,7 @@ mod tests {
         guard.spending_rule = SpendingRule::Guardrails {
             band: 0.2,
             step: 0.1,
+            floor: Money::ZERO,
         };
         let f = project_constant(&fixed, 0.0);
         let g = project_constant(&guard, 0.0);
