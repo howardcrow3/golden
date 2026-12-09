@@ -23,6 +23,7 @@
   import PlannedEvents from "./PlannedEvents.svelte";
   import PlanMetrics from "./PlanMetrics.svelte";
   import StressTest from "./StressTest.svelte";
+  import Rental from "./Rental.svelte";
   import SelfEmployedRoom from "./SelfEmployedRoom.svelte";
   import PlanFromBooks from "./PlanFromBooks.svelte";
   import Backtest from "./Backtest.svelte";
@@ -350,6 +351,7 @@
     <Investments {invoke} />
     <PlanFile {invoke} onimported={reloadHousehold} />
     <RentBuy {invoke} />
+    <Rental onadd={(label, c) => { if (f) { const st = newStream(false, thisYear); f.streams.push({ ...st, label, kind: "other", amount: String(Math.round(c / 100)) }); } }} />
     <CashFlowSankey {result} />
     <Alerts {result} />
     {#if scoreHousehold}<PlanMetrics household={scoreHousehold} {result} {thisYear} />{/if}
