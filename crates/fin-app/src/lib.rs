@@ -45,6 +45,7 @@ pub mod progress;
 pub mod proposals;
 pub mod receipts;
 pub mod recurring;
+pub mod refine;
 pub mod refunds;
 pub mod report;
 pub mod retire_when;

@@ -954,6 +954,21 @@ fn apply_budget_fill(
 }
 
 #[tauri::command]
+fn refine_plan(state: Shared) -> Result<fin_app::refine::Refine, String> {
+    lock(&state)?.refine_plan()
+}
+
+#[tauri::command]
+fn keep_assumption(state: Shared, key: String) -> Result<fin_app::refine::Refine, String> {
+    lock(&state)?.keep_assumption(&key)
+}
+
+#[tauri::command]
+fn keep_all_assumptions(state: Shared) -> Result<fin_app::refine::Refine, String> {
+    lock(&state)?.keep_all_assumptions()
+}
+
+#[tauri::command]
 fn balance_sheet(state: Shared) -> Result<fin_app::balance::BalanceSheet, String> {
     lock(&state)?.balance_sheet()
 }
@@ -1573,6 +1588,9 @@ pub fn run() {
             apply_paystub,
             set_budget,
             budget_fill,
+            refine_plan,
+            keep_assumption,
+            keep_all_assumptions,
             apply_budget_fill,
             watch_lists,
             save_watch_lists,

@@ -499,6 +499,32 @@ export async function saveHousehold(household: Household, invoke?: Invoke): Prom
 export async function setPick(key: string, label: string, invoke?: Invoke): Promise<Household> {
   return (await (await resolve(invoke))("set_pick", { key, label })) as Household;
 }
+export interface RefineItem {
+  key: string;
+  area: "market" | "retirement" | "spending" | "health" | "income";
+  label: string;
+  value: string;
+  why: string;
+  /** "assumed" needs a look; "kept" was looked at; "yours" was set by you. */
+  status: "assumed" | "kept" | "yours";
+  /** For assumptions with options: the key for setPick. */
+  pickKey?: string;
+}
+export interface Refine {
+  example: boolean;
+  items: RefineItem[];
+  toReview: number;
+}
+/** Every value the plan assumed for you, assumed ones first. */
+export async function refinePlan(invoke?: Invoke): Promise<Refine> {
+  return (await (await resolve(invoke))("refine_plan")) as Refine;
+}
+export async function keepAssumption(key: string, invoke?: Invoke): Promise<Refine> {
+  return (await (await resolve(invoke))("keep_assumption", { key })) as Refine;
+}
+export async function keepAllAssumptions(invoke?: Invoke): Promise<Refine> {
+  return (await (await resolve(invoke))("keep_all_assumptions")) as Refine;
+}
 export async function getAssumptions(invoke?: Invoke): Promise<AssumptionRow[]> {
   return (await (await resolve(invoke))("assumptions")) as AssumptionRow[];
 }

@@ -14,7 +14,8 @@ use std::path::{Path, PathBuf};
 
 /// Everything the person entered. Left out: the licence and trial, bank sign-in tokens, and
 /// things that belong to one computer (folder paths, the local model, files already imported).
-const INCLUDED_SETTINGS: [&str; 21] = [
+const INCLUDED_SETTINGS: [&str; 22] = [
+    "refine.kept",
     "smart_rules",
     "household",
     "prior_year_tax",
