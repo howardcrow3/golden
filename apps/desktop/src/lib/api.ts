@@ -538,6 +538,26 @@ export interface PlanSummary {
 export async function planSummary(invoke?: Invoke): Promise<PlanSummary> {
   return (await (await resolve(invoke))("plan_summary")) as PlanSummary;
 }
+export interface PlanGap {
+  key: string;
+  title: string;
+  detail: string;
+  /** The sidebar page that fixes it. */
+  page: string;
+  /** The field on that page, by its label. */
+  field?: string;
+  weight: "high" | "normal";
+}
+export interface PlanCheck {
+  complete: boolean;
+  gaps: PlanGap[];
+  looksGood: string[];
+  summary: string;
+}
+/** Is my plan complete? What it's missing, each with where to fix it. */
+export async function planCheck(invoke?: Invoke): Promise<PlanCheck> {
+  return (await (await resolve(invoke))("plan_check")) as PlanCheck;
+}
 export async function getAssumptions(invoke?: Invoke): Promise<AssumptionRow[]> {
   return (await (await resolve(invoke))("assumptions")) as AssumptionRow[];
 }

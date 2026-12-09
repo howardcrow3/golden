@@ -39,6 +39,7 @@ pub mod model;
 pub mod offset;
 pub mod owners;
 pub mod paystub;
+pub mod plan_check;
 pub mod plan_link;
 pub mod plan_summary;
 pub mod planfile;

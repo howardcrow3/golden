@@ -31,6 +31,7 @@
   import CashFlowSankey from "./CashFlowSankey.svelte";
   import Refine from "./Refine.svelte";
   import PlanDelta from "./PlanDelta.svelte";
+  import PlanCheck from "./PlanCheck.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
   let f = $state<Form | null>(null);
@@ -106,6 +107,7 @@
 
 {#if f}
   {#if scoreHousehold}<PlannerScore household={scoreHousehold} />{/if}
+  <PlanCheck {invoke} version={saved} />
   <Refine {invoke} version={saved} onpick={(key, label) => { if (f) f.picks = { ...f.picks, [key]: label }; rerun(); }} />
 <form onsubmit={(e) => { e.preventDefault(); run(); }}>
   <section class="tb-section" aria-label="People">

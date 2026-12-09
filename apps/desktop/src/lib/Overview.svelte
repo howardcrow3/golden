@@ -3,6 +3,7 @@
   import ThisPeriod from "./ThisPeriod.svelte";
   import GettingStarted from "./GettingStarted.svelte";
   import PlanSentence from "./PlanSentence.svelte";
+  import PlanCheck from "./PlanCheck.svelte";
   import CashFlow from "./CashFlow.svelte";
   import Budgets from "./Budgets.svelte";
   import Forecast from "./Forecast.svelte";
@@ -39,6 +40,7 @@
 <h1>Overview</h1>
 <p class="sub">Import a statement to see your own numbers here.</p>
 <PlanSentence {invoke} {onnavigate} />
+<PlanCheck {invoke} {onnavigate} />
 
 <div class="tb-seg grain" role="group" aria-label="Time grain">
   {#each GRAINS as g}

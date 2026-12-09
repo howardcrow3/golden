@@ -21,6 +21,7 @@ pub(crate) fn list() -> Vec<Value> {
                "inputSchema":s(json!({"stockShares":{"type":"array","items":share,"minItems":1,"maxItems":MAX_MIXES}}),&["stockShares"])}),
         json!({"name":"budgets","description":"Every monthly budget by category, the overall budget and rollover settings (cents). With the business side on, side picks personal or business budgets.",
                "inputSchema":s(json!({"side":{"type":"string","enum":["all","personal","business"]}}),&[])}),
+        json!({"name":"plan_check","description":"Is the retirement plan complete? What it is missing or may have wrong (no Social Security, spending far from the books, healthcare left out, values Golden assumed), each with the page that fixes it.","inputSchema":s(json!({}),&[])}),
         json!({"name":"closed_months","description":"Months the person has checked and closed (YYYY-MM). Lines in a closed month can't change.","inputSchema":s(json!({}),&[])}),
         json!({"name":"month_close_check","description":"Before closing a month: lines with no category, possible duplicates, balance checks and the month's totals. Nothing is closed.",
                "inputSchema":s(json!({"month":{"type":"string","description":"YYYY-MM"}}),&["month"])}),
@@ -86,6 +87,7 @@ pub(crate) fn call(app: &App, name: &str, a: &Value) -> Option<Result<Value, Str
         })(),
         "budgets" => app.side_budgets(crate::mcp::side(a)).and_then(ser),
         "closed_months" => app.closed_months().and_then(ser),
+        "plan_check" => app.plan_check().and_then(ser),
         "month_close_check" => a
             .get("month")
             .and_then(Value::as_str)

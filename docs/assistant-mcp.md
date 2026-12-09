@@ -33,7 +33,7 @@ after for a plan change, never saved), `scenarios`, `compare_scenarios`, `goals`
 fields, never file contents), `household` and `progress`.
 
 Third set (`mcp_plan.rs`): `roth_conversions`, `social_security_ages`, `history_replay`,
-`compare_mixes`, `budgets`, `holdings`, `estimated_payments`, `gain_harvesting`, `closed_months`,
+`compare_mixes`, `budgets`, `holdings`, `estimated_payments`, `gain_harvesting`, `closed_months`, `plan_check`,
 `month_close_check`, `watch_lists`, `cancel_list`. `cash_flow`, `categories`, `budget_status` and `budgets` take an
 optional business/personal `side`.
 
