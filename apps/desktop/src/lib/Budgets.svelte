@@ -5,6 +5,7 @@
   import { formatCents, parseDollars } from "./money";
   import { budgetCsv } from "./report";
   import BudgetFill from "./BudgetFill.svelte";
+  import BudgetGroups from "./BudgetGroups.svelte";
   import { expectedIncome, leftToAssign } from "./budgetAssign";
   import { monthEnd } from "./spendToday";
   import { upcoming } from "./upcoming";
@@ -21,6 +22,15 @@
   let filling = $state(false);
   let filled = $state("");
   let incomeCents = $state<number | null>(null);
+  const GROUPED_KEY = "golden.budgets.grouped";
+  let grouped = $state(readGrouped());
+  function readGrouped(): boolean {
+    try { return localStorage.getItem(GROUPED_KEY) === "1"; } catch { return false; }
+  }
+  function setGrouped(on: boolean) {
+    grouped = on;
+    try { localStorage.setItem(GROUPED_KEY, on ? "1" : "0"); } catch { /* ignore */ }
+  }
   let assign = $derived(incomeCents === null ? null : leftToAssign(incomeCents, rows));
 
   const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -124,6 +134,12 @@
         {/if}
       </p>
     {/if}
+    {#if grain === "month" && rows.some((r) => r.category !== "Total")}
+      <label class="small muted"><input type="checkbox" checked={grouped} onchange={(e) => setGrouped(e.currentTarget.checked)} /> Group as fixed, flexible and non-monthly</label>
+    {/if}
+    {#if grouped && grain === "month" && rows.some((r) => r.category !== "Total")}
+      <BudgetGroups day={iso(today)} {side} {version} {invoke} />
+    {:else}
     {#each rows as r}
       <div class="row" data-testid="budget-row">
         <div class="head">
@@ -148,6 +164,7 @@
         </div>
       </div>
     {/each}
+    {/if}
     <form
       class="set"
       onsubmit={(e) => {

@@ -991,6 +991,16 @@ fn budget_fill(state: Shared, day: String, months: u32, side: Option<String>) ->
 }
 
 #[tauri::command]
+fn budget_groups(state: Shared, day: String, side: Option<String>) -> Result<Vec<fin_app::budget_groups::BudgetGroup>, String> {
+    lock(&state)?.budget_groups(&day, side.as_deref())
+}
+
+#[tauri::command]
+fn set_budget_kind(state: Shared, category: String, kind: String) -> Result<(), String> {
+    lock(&state)?.set_budget_kind(&category, &kind)
+}
+
+#[tauri::command]
 fn apply_budget_fill(
     state: Shared,
     picks: Vec<fin_app::budget_fill::BudgetPick>,
@@ -1645,6 +1655,8 @@ pub fn run() {
             keep_assumption,
             keep_all_assumptions,
             apply_budget_fill,
+            budget_groups,
+            set_budget_kind,
             watch_lists,
             save_watch_lists,
             add_holding,

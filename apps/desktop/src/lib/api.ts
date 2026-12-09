@@ -912,6 +912,33 @@ export async function budgetFill(day: string, months: number, invoke?: Invoke, s
 export async function applyBudgetFill(picks: { category: string; monthlyCents: number }[], total: boolean, invoke?: Invoke, side?: SideFilter): Promise<void> {
   await (await resolve(invoke))("apply_budget_fill", withSide({ picks, total }, side));
 }
+export type BudgetKind = "fixed" | "flexible" | "nonMonthly";
+export interface BudgetGroupRow {
+  category: string;
+  kind: BudgetKind;
+  guessed: boolean;
+  budgetCents: number;
+  spentCents: number;
+  remainingCents: number;
+  yearBudgetCents: number;
+  yearSpentCents: number;
+}
+export interface BudgetGroup {
+  kind: BudgetKind;
+  label: string;
+  budgetCents: number;
+  spentCents: number;
+  remainingCents: number;
+  rows: BudgetGroupRow[];
+}
+/** This month's budgets grouped as fixed, flexible and non-monthly. */
+export async function budgetGroups(day: string, invoke?: Invoke, side?: SideFilter): Promise<BudgetGroup[]> {
+  return (await (await resolve(invoke))("budget_groups", withSide({ day }, side))) as BudgetGroup[];
+}
+/** Move a category to a group; "" lets Golden guess again. */
+export async function setBudgetKind(category: string, kind: BudgetKind | "", invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_budget_kind", { category, kind });
+}
 export async function setBudget(category: string, monthlyCents: number, invoke?: Invoke, side?: SideFilter): Promise<void> {
   await (await resolve(invoke))("set_budget", withSide({ category, monthlyCents }, side));
 }

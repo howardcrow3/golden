@@ -10,6 +10,7 @@ pub mod balance;
 pub mod bank;
 pub mod budget;
 pub mod budget_fill;
+pub mod budget_groups;
 pub mod business;
 mod card_signs;
 pub mod chat;
