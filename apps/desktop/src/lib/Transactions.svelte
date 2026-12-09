@@ -1,6 +1,6 @@
 <script lang="ts">
   import { localToday } from "./localDate";
-  import { businessEnabled, categoryChoices, exportBackup, exportHouseholdWorkbook, exportTransactions, exportTransactionsXlsx, listTransactions, ownerChoices, setTxnOwner, restoreBackup, saveSplit, setCategory, setHidden, setNoteTags, setSplits, setTxnSide, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow } from "./api";
+  import { businessEnabled, categoryChoices, exportBackup, exportHouseholdWorkbook, exportTransactions, exportTransactionsXlsx, listTransactions, ownerChoices, setTxnOwner, restoreBackup, saveSplit, setCategory, setHidden, setNoteTags, setSplits, setTxnSide, undoCategory, type CategoryUndo, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow } from "./api";
   import CategorySuggest from "./CategorySuggest.svelte";
   import Rules from "./Rules.svelte";
   import SideSuggest from "./SideSuggest.svelte";
@@ -25,6 +25,28 @@
   let totals = $derived(sumTxns(shown));
   let view = $state<"list" | "board">("list");
   let showRules = $state(false);
+  // The last category change, so the status line can offer Undo.
+  let undos = $state<CategoryUndo[]>([]);
+  let undoNote = $state("");
+
+  function offerUndo(list: (CategoryUndo | undefined)[], text: string) {
+    undos = list.filter((u): u is CategoryUndo => !!u);
+    undoNote = text;
+    note = text;
+  }
+
+  async function undoLast() {
+    const list = undos;
+    undos = [];
+    error = "";
+    try {
+      for (const u of [...list].reverse()) await undoCategory(u, invoke);
+      note = "Undone.";
+      await load();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
 
   async function toggleHidden(row: TxnRow) {
     note = "";
@@ -187,8 +209,9 @@
     error = "";
     try {
       const ids = [...selected];
-      for (const id of ids) await setCategory(id, v, remember, invoke);
-      note = `Filed ${ids.length} ${ids.length === 1 ? "line" : "lines"} under ${v}.`;
+      const done = [];
+      for (const id of ids) done.push((await setCategory(id, v, remember, invoke)).undo);
+      offerUndo(done, `Filed ${ids.length} ${ids.length === 1 ? "line" : "lines"} under ${v}.`);
       selected = new Set();
       bulkCategory = "";
       lastIdx = null;
@@ -298,7 +321,7 @@
     note = "";
     try {
       const r = await setCategory(row.id, v, remember, invoke);
-      note = r.alsoUpdated > 0 ? `Filed under ${r.category}, and ${r.alsoUpdated} more from the same merchant.` : `Filed under ${r.category}.`;
+      offerUndo([r.undo], r.alsoUpdated > 0 ? `Filed under ${r.category}, and ${r.alsoUpdated} more from the same merchant.` : `Filed under ${r.category}.`);
       await load();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -328,7 +351,7 @@
 {#if business}<SideSuggest {invoke} ondone={load} />{/if}
 
 {#if error}<p class="err" role="alert">{error}</p>{/if}
-{#if note}<p role="status">{note}</p>{/if}
+{#if note}<p role="status">{note}{#if undos.length > 0 && note === undoNote} <button type="button" class="link" onclick={undoLast}>Undo</button>{/if}</p>{/if}
 
 <datalist id="categories">{#each choices as c}<option value={c}></option>{/each}</datalist>
 

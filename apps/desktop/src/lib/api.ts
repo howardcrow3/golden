@@ -746,9 +746,20 @@ export interface TxnRow {
   /** Left out of spending, income and budgets; still counts in the balance. */
   hidden?: boolean;
 }
+export interface CategoryUndo {
+  id: number;
+  previous: string | null;
+  also: number[];
+  rulesBefore: unknown[] | null;
+}
 export interface Recategorized {
   category: string;
   alsoUpdated: number;
+  undo?: CategoryUndo;
+}
+/** Put back what one setCategory changed (the line, lines it filed, and the learned merchant). */
+export async function undoCategory(undo: CategoryUndo, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("undo_category", { undo });
 }
 export async function listTransactions(from: string, to: string, onlyUncategorized: boolean, invoke?: Invoke): Promise<TxnRow[]> {
   return (await (await resolve(invoke))("transactions", { from, to, onlyUncategorized })) as TxnRow[];

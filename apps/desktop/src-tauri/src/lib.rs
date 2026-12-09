@@ -3,7 +3,7 @@ use fin_app::budget::BudgetRow;
 use fin_app::chat::{Change, WhatIfReply};
 use fin_app::household::{AssumptionRow, Household};
 use fin_app::licensing::LicenseStatus;
-use fin_app::transactions::{Recategorized, TxnRow};
+use fin_app::transactions::{CategoryUndo, Recategorized, TxnRow};
 use fin_app::{AccountRow, App as Core, CategoryRow, ImportReport, PeriodRow};
 use fin_app::keystore::{open_private, KeyStore};
 use std::sync::Mutex;
@@ -133,6 +133,11 @@ fn category_choices(state: Shared) -> Result<Vec<String>, String> {
 #[tauri::command]
 fn set_category(state: Shared, id: i64, category: String, remember: bool) -> Result<Recategorized, String> {
     lock(&state)?.set_category(id, &category, remember)
+}
+
+#[tauri::command]
+fn undo_category(state: Shared, undo: CategoryUndo) -> Result<(), String> {
+    lock(&state)?.undo_category(&undo)
 }
 
 #[tauri::command]
@@ -1647,6 +1652,7 @@ pub fn run() {
             set_cancel_mark,
             set_budget_rollover,
             set_category,
+            undo_category,
             set_note_tags,
             smart_rules,
             save_smart_rule,

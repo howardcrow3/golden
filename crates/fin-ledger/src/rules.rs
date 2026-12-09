@@ -98,6 +98,12 @@ impl RuleSet {
         }
     }
 
+    /// Replace every learned rule with `saved` (used to undo a learn).
+    pub fn set_user_rules(&mut self, saved: Vec<Rule>) {
+        self.rules.retain(|r| !r.user);
+        self.load_user_rules(saved);
+    }
+
     /// Every category name the built-in and learned rules can produce, sorted.
     pub fn category_names(&self) -> Vec<String> {
         let mut v: Vec<String> = self.rules.iter().map(|r| r.category.clone()).collect();

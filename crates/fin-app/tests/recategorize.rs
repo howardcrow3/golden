@@ -142,3 +142,48 @@ fn an_expired_trial_cannot_recategorize() {
         .unwrap_err()
         .contains("trial"));
 }
+
+#[test]
+fn undo_puts_back_the_line_the_other_lines_and_the_rule() {
+    let mut app = loaded();
+    let id = mystery_22(&app);
+    let r = app.set_category(id, "Hobbies", true).unwrap();
+    assert_eq!(r.undo.also.len(), 1);
+    assert_eq!(r.undo.previous, None);
+    app.undo_category(&r.undo).unwrap();
+    // Both mystery lines need a category again.
+    let todo = app.transactions("2026-10-01", "2026-10-31", true).unwrap();
+    assert_eq!(todo.len(), 2);
+    // The merchant is forgotten: a new import of it is not filed as Hobbies.
+    app.import_statement(
+        "Date,Description,Amount\n10/20/2026,MYSTERY VENDOR 40,-7.00\n".as_bytes(),
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    let todo = app.transactions("2026-10-01", "2026-10-31", true).unwrap();
+    assert_eq!(todo.len(), 3);
+}
+
+#[test]
+fn undo_of_a_one_off_change_restores_the_old_category() {
+    let mut app = loaded();
+    let netflix = app
+        .transactions("2026-10-01", "2026-10-31", false)
+        .unwrap()
+        .into_iter()
+        .find(|t| t.payee.starts_with("NETFLIX"))
+        .unwrap();
+    let before = netflix.category.clone();
+    assert!(before.is_some());
+    let r = app.set_category(netflix.id, "Fun", false).unwrap();
+    assert!(r.undo.rules_before.is_none());
+    app.undo_category(&r.undo).unwrap();
+    let after = app
+        .transactions("2026-10-01", "2026-10-31", false)
+        .unwrap()
+        .into_iter()
+        .find(|t| t.id == netflix.id)
+        .unwrap();
+    assert_eq!(after.category, before);
+}
