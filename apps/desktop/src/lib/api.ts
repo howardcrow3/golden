@@ -525,6 +525,19 @@ export async function keepAssumption(key: string, invoke?: Invoke): Promise<Refi
 export async function keepAllAssumptions(invoke?: Invoke): Promise<Refine> {
   return (await (await resolve(invoke))("keep_all_assumptions")) as Refine;
 }
+export interface PlanSummary {
+  sentence: string;
+  tone: "good" | "ok" | "bad";
+  successRate: number;
+  horizonAge: number;
+  monthlySpendingCents: number;
+  retireAge: number | null;
+  example: boolean;
+}
+/** The saved plan in one sentence. */
+export async function planSummary(invoke?: Invoke): Promise<PlanSummary> {
+  return (await (await resolve(invoke))("plan_summary")) as PlanSummary;
+}
 export async function getAssumptions(invoke?: Invoke): Promise<AssumptionRow[]> {
   return (await (await resolve(invoke))("assumptions")) as AssumptionRow[];
 }
