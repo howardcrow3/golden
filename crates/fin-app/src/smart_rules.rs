@@ -8,7 +8,10 @@
 use crate::business::{far_future, far_past, side_filter};
 use crate::split_rules::{parts_for, SplitShare};
 use crate::App;
-use fin_ledger::smart_rules::{evaluate, next_id, Facts, Outcome, SmartRule};
+use fin_ledger::smart_rules::{evaluate, next_id, Facts, Outcome};
+pub use fin_ledger::smart_rules::{
+    Actions, Conditions, MerchantCondition, Share, SmartRule, TextMatch,
+};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 

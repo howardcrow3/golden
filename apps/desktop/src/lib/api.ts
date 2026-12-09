@@ -660,6 +660,10 @@ export interface TxnRow {
   owner?: string;
   /** The owner was set on this line by hand rather than coming from its account. */
   ownerByHand?: boolean;
+  /** The merchant name shown instead of the bank's text, when one was set (by hand or a rule). */
+  merchant?: string;
+  /** Left out of spending, income and budgets; still counts in the balance. */
+  hidden?: boolean;
 }
 export interface Recategorized {
   category: string;
@@ -687,6 +691,72 @@ export async function setSplits(id: number, parts: { category: string; cents: nu
 /** As setSplits; with `remember`, the merchant's new lines are split the same way (by share). Returns how many other lines were split. */
 export async function saveSplit(id: number, parts: { category: string; cents: number; side?: string }[], remember: boolean, invoke?: Invoke): Promise<number> {
   return Number((await (await resolve(invoke))("set_splits", { id, parts, remember })) ?? 0);
+}
+export type TextMatch = "contains" | "exact" | "startsWith";
+export interface RuleConditions {
+  merchant?: { how: TextMatch; text: string };
+  direction?: "in" | "out";
+  /** Sizes in cents, ignoring sign, inclusive. */
+  minCents?: number;
+  maxCents?: number;
+  accounts?: number[];
+  owners?: string[];
+  /** The line's category now; "" is uncategorized. */
+  categories?: string[];
+}
+export interface RuleActions {
+  category?: string;
+  rename?: string;
+  addTags?: string[];
+  hide?: boolean;
+  side?: Side;
+  /** Shares in hundredths of a percent; they add up to 10000. */
+  split?: { category: string; basisPoints: number; side?: Side }[];
+}
+export interface SmartRule {
+  /** 0 for a new rule. */
+  id: number;
+  name: string;
+  enabled: boolean;
+  when: RuleConditions;
+  then: RuleActions;
+}
+export interface SmartRuleRow extends SmartRule {
+  summary: string;
+}
+export interface RulePreview {
+  summary: string;
+  matched: number;
+  wouldChange: number;
+  closed: number;
+  lines: { id: number; day: string; payee: string; amountCents: number; account: string; changes: string[] }[];
+}
+/** Saved smart rules, in the order they run. */
+export async function listSmartRules(invoke?: Invoke): Promise<SmartRuleRow[]> {
+  return (await (await resolve(invoke))("smart_rules")) as SmartRuleRow[];
+}
+export async function saveSmartRule(rule: SmartRule, invoke?: Invoke): Promise<SmartRuleRow> {
+  return (await (await resolve(invoke))("save_smart_rule", { rule })) as SmartRuleRow;
+}
+export async function deleteSmartRule(id: number, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("delete_smart_rule", { id });
+}
+export async function moveSmartRule(id: number, up: boolean, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("move_smart_rule", { id, up });
+}
+/** What a rule would change on existing lines; changes nothing. */
+export async function previewSmartRule(rule: SmartRule, invoke?: Invoke): Promise<RulePreview> {
+  return (await (await resolve(invoke))("preview_smart_rule", { rule })) as RulePreview;
+}
+/** Apply a saved rule to existing lines (open months). Returns how many changed. */
+export async function applySmartRule(id: number, invoke?: Invoke): Promise<number> {
+  return Number((await (await resolve(invoke))("apply_smart_rule", { id })) ?? 0);
+}
+export async function setMerchantName(id: number, name: string | null, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_merchant_name", { id, name });
+}
+export async function setHidden(id: number, hidden: boolean, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_hidden", { id, hidden });
 }
 export async function exportTransactions(from: string, to: string, invoke?: Invoke, side?: Side): Promise<string> {
   return (await (await resolve(invoke))("export_transactions", side ? { from, to, side } : { from, to })) as string;
