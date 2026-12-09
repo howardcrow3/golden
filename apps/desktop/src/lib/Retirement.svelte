@@ -24,6 +24,7 @@
   import PlanMetrics from "./PlanMetrics.svelte";
   import StressTest from "./StressTest.svelte";
   import Rental from "./Rental.svelte";
+  import AssetsReach from "./AssetsReach.svelte";
   import SelfEmployedRoom from "./SelfEmployedRoom.svelte";
   import PlanFromBooks from "./PlanFromBooks.svelte";
   import Backtest from "./Backtest.svelte";
@@ -356,6 +357,7 @@
     <Alerts {result} />
     {#if scoreHousehold}<PlanMetrics household={scoreHousehold} {result} {thisYear} />{/if}
     <Milestones {result} />
+    <AssetsReach {result} />
     <SelfEmployedRoom {result} />
     <Legacy {result} />
     <TaxInsights {result} household={scoreHousehold} />
