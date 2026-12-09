@@ -2,7 +2,8 @@
   import Explain from "./Explain.svelte";
   import { getHousehold, LOCALITIES, runPlan, saveHousehold, type Household, type Invoke, type QuickPlanResult } from "./api";
   import { verdict } from "./chart";
-  import { formatCents, formatPercent } from "./money";
+  import { formatCents, formatPercent, parseDollars } from "./money";
+  import { ageAtYearEnd, limitHint } from "./limits";
   import { fromForm, newChild, newHome, newPerson, newStream, removePerson, toForm, yearHints, type Form } from "./household";
   import Assumptions from "./Assumptions.svelte";
   import Allocate from "./Allocate.svelte";
@@ -198,6 +199,8 @@
           <label>Employer match <input bind:value={s.match} aria-label={`Employer match ${i + 1}`} inputmode="numeric" /></label>
           <label>HSA saving <input bind:value={s.hsa} aria-label={`HSA saving ${i + 1}`} inputmode="numeric" /></label>
           <label class="check"><input type="checkbox" bind:checked={s.selfEmployed} aria-label={`Self-employed ${i + 1}`} /> Self-employed</label>
+          {@const lh = limitHint(ageAtYearEnd(f.people[s.person]?.birthDate ?? ""), parseDollars(String(s.contribution ?? "")), parseDollars(String(s.hsa ?? "")))}
+          <p class="hint limit" class:over={lh.over} data-testid="limit-hint">{lh.text}</p>
         {/if}
         <button type="button" onclick={() => f!.streams.splice(i, 1)} aria-label={`Remove income ${i + 1}`}>Remove</button>
       </div>
@@ -336,6 +339,7 @@
   .sub { color: var(--muted); margin: 0 0 20px; }
   .controls { display: flex; gap: 16px; flex-wrap: wrap; align-items: end; margin-bottom: 12px; }
   .hint { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .hint.over { color: var(--danger, #b42318); }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   input[type="number"] { width: 130px; }
   input { width: 150px; }
