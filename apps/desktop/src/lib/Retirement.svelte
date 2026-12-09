@@ -366,7 +366,7 @@
     <Alerts {result} />
     {#if scoreHousehold}<PlanMetrics household={scoreHousehold} {result} {thisYear} />{/if}
     <Milestones {result} />
-    <AssetsReach {result} />
+    <AssetsReach {result} retireAge={f?.people[0]?.retireAge ?? null} onretire={(age) => { if (f?.people[0]) f.people[0].retireAge = age; }} />
     <SelfEmployedRoom {result} />
     <Legacy {result} />
     <TaxInsights {result} household={scoreHousehold} />
