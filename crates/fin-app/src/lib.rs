@@ -26,6 +26,7 @@ pub mod goals;
 pub mod history;
 pub mod household;
 pub mod insights;
+pub mod interview;
 pub mod investments;
 pub mod keystore;
 pub mod library;

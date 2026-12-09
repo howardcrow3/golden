@@ -32,6 +32,7 @@
   import Refine from "./Refine.svelte";
   import PlanDelta from "./PlanDelta.svelte";
   import PlanCheck from "./PlanCheck.svelte";
+  import Interview from "./Interview.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
   let f = $state<Form | null>(null);
@@ -40,6 +41,7 @@
   let busy = $state(false);
   let trials = $state(400);
   let saved = $state(0);
+  let interviewing = $state(false);
   /** The result before the latest change, for the "Plan updated" card. */
   let previous = $state<QuickPlanResult | null>(null);
   const thisYear = new Date().getFullYear();
@@ -105,7 +107,12 @@
 <h1>Retirement</h1>
 <p class="sub">Your household, saved on this computer. Change a number, then run the plan.</p>
 
-{#if f}
+{#if interviewing}
+  <Interview {invoke} oncancel={() => (interviewing = false)} ondone={async () => { interviewing = false; saved += 1; await reloadHousehold(); }} />
+{:else}
+  <p><button type="button" onclick={() => (interviewing = true)}>Guided setup: 6 short steps</button></p>
+{/if}
+{#if f && !interviewing}
   {#if scoreHousehold}<PlannerScore household={scoreHousehold} />{/if}
   <PlanCheck {invoke} version={saved} />
   <Refine {invoke} version={saved} onpick={(key, label) => { if (f) f.picks = { ...f.picks, [key]: label }; rerun(); }} />

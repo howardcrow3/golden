@@ -444,6 +444,32 @@ async fn plan_summary(state: Shared<'_>) -> Result<fin_app::plan_summary::PlanSu
     .map_err(|e| e.to_string())?
 }
 
+/// Whether the person has saved their own household (rather than seeing the example).
+#[tauri::command]
+fn household_is_saved(state: Shared) -> Result<bool, String> {
+    lock(&state)?.household_is_saved()
+}
+
+/// What Golden already knows (balances by bucket, spending from statements) for the setup interview.
+#[tauri::command]
+fn interview_prefill(state: Shared) -> Result<fin_app::interview::Prefill, String> {
+    lock(&state)?.interview_prefill()
+}
+
+/// Run an unsaved household, for the live result in the setup interview. Nothing is saved.
+#[tauri::command]
+async fn preview_household(
+    state: Shared<'_>,
+    household: fin_app::household::Household,
+    runs: usize,
+) -> Result<QuickPlanResult, String> {
+    let (plan, picks) = lock(&state)?.preview_household(&household)?;
+    let runs = runs.clamp(50, 1000);
+    tauri::async_runtime::spawn_blocking(move || quickplan::run_plan(&plan, &picks, runs))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// The most the saved household can spend a year while the plan works in `target` of the trials.
 #[tauri::command]
 async fn safe_spend(
@@ -1639,6 +1665,9 @@ pub fn run() {
             assumptions,
             run_plan,
             plan_summary,
+            interview_prefill,
+            household_is_saved,
+            preview_household,
             safe_spend,
             retire_when,
             roth_explore,

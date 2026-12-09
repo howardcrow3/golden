@@ -558,6 +558,28 @@ export interface PlanCheck {
 export async function planCheck(invoke?: Invoke): Promise<PlanCheck> {
   return (await (await resolve(invoke))("plan_check")) as PlanCheck;
 }
+export interface Prefill {
+  cashCents: number;
+  taxableCents: number;
+  traditionalCents: number;
+  rothCents: number;
+  accounts: { name: string; bucket: "cash" | "taxable" | "traditional" | "roth"; cents: number }[];
+  spendingCents: number | null;
+  spendingMonths: number;
+  debtsCents: number;
+}
+/** What Golden already knows from accounts and statements, for the setup interview. */
+export async function interviewPrefill(invoke?: Invoke): Promise<Prefill> {
+  return (await (await resolve(invoke))("interview_prefill")) as Prefill;
+}
+/** Whether the household is the person's own (false while the example is shown). */
+export async function householdIsSaved(invoke?: Invoke): Promise<boolean> {
+  return Boolean(await (await resolve(invoke))("household_is_saved"));
+}
+/** Run a household without saving it (live results while answering). */
+export async function previewHousehold(household: Household, runs = 200, invoke?: Invoke): Promise<QuickPlanResult> {
+  return (await (await resolve(invoke))("preview_household", { household, runs })) as QuickPlanResult;
+}
 export async function getAssumptions(invoke?: Invoke): Promise<AssumptionRow[]> {
   return (await (await resolve(invoke))("assumptions")) as AssumptionRow[];
 }
