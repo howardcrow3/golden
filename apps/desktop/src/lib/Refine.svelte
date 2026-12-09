@@ -20,8 +20,11 @@
 
   async function load() {
     try {
-      data = await refinePlan(invoke);
-      const rows = await getAssumptions(invoke).catch(() => [] as AssumptionRow[]);
+      const r = await refinePlan(invoke);
+      // Show nothing until there is a real answer.
+      data = r && Array.isArray(r.items) ? r : null;
+      const got = await getAssumptions(invoke).catch(() => [] as AssumptionRow[]);
+      const rows = Array.isArray(got) ? got : [];
       options = Object.fromEntries(rows.map((r) => [r.key, r]));
       error = "";
     } catch (e) {
