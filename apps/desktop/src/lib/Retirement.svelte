@@ -22,6 +22,7 @@
   import AcaCover from "./AcaCover.svelte";
   import PlannedEvents from "./PlannedEvents.svelte";
   import PlanMetrics from "./PlanMetrics.svelte";
+  import StressTest from "./StressTest.svelte";
   import SelfEmployedRoom from "./SelfEmployedRoom.svelte";
   import PlanFromBooks from "./PlanFromBooks.svelte";
   import Backtest from "./Backtest.svelte";
@@ -340,6 +341,7 @@
     <SafeSpend {invoke} refresh={result} />
     <RetireWhen {invoke} refresh={result} />
     <Backtest {invoke} refresh={result} />
+    <StressTest {invoke} refresh={result} />
     <SsExplorer {invoke} refresh={result} />
     <RothExplorer {invoke} refresh={result} />
     <Sepp {invoke} />

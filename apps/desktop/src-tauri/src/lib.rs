@@ -517,6 +517,15 @@ async fn backtest(state: Shared<'_>, stock_share: f64) -> Result<quickplan::Back
         .map_err(|e| e.to_string())?
 }
 
+/// The saved household's plan through a crash at retirement, a lost decade and other bad stretches.
+#[tauri::command]
+async fn stress_test(state: Shared<'_>) -> Result<fin_plan::stress::StressResult, String> {
+    let (plan, picks) = lock(&state)?.plan(today())?;
+    tauri::async_runtime::spawn_blocking(move || fin_plan::stress::run(&plan, &picks))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// The same replay for several stock/bond mixes, for a side-by-side table.
 #[tauri::command]
 async fn backtest_compare(state: Shared<'_>, shares: Vec<f64>) -> Result<Vec<quickplan::MixRow>, String> {
@@ -1675,6 +1684,7 @@ pub fn run() {
             needs_wants,
             set_category_need,
             aca_estimate,
+            stress_test,
             watch_lists,
             save_watch_lists,
             add_holding,

@@ -27,4 +27,5 @@ pub mod safespend;
 pub mod scenario;
 pub mod sepp;
 pub mod ss;
+pub mod stress;
 pub mod tax;

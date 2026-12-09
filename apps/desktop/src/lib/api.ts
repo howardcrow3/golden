@@ -649,6 +649,23 @@ export interface BacktestResult {
   worst: number[];
 }
 
+export interface StressRow {
+  key: string;
+  name: string;
+  what: string;
+  succeeded: boolean;
+  depletedYear: number | null;
+  finalCents: number;
+}
+export interface StressResult {
+  retireYear: number;
+  baseReturn: number;
+  rows: StressRow[];
+}
+/** The saved plan through a crash at retirement, a lost decade and other bad stretches. */
+export async function stressTest(invoke?: Invoke): Promise<StressResult> {
+  return (await (await resolve(invoke))("stress_test")) as StressResult;
+}
 export async function backtest(stockShare: number, invoke?: Invoke): Promise<BacktestResult> {
   return (await (await resolve(invoke))("backtest", { stockShare })) as BacktestResult;
 }
