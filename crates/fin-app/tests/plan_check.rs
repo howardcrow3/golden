@@ -115,3 +115,39 @@ fn ask_answers_is_my_plan_complete() {
         .text
         .starts_with("Not yet"));
 }
+
+#[test]
+fn a_mortgage_in_both_spending_and_the_home_is_flagged() {
+    let mut a = app();
+    let mut h = Household::sample();
+    h.home = Some(fin_app::household::HomeRow {
+        value_cents: 50_000_000,
+        basis_cents: 30_000_000,
+        mortgage_balance_cents: 20_000_000,
+        mortgage_rate_bp: 450,
+        mortgage_years_left: 20,
+        sell_year: Some(2040),
+        selling_cost_bp: 600,
+        replacement_cost_cents: 0,
+        rent_after_cents: 0,
+    });
+    h.cash_cents = 30_000_000; // over two years of $90,000 spending
+    a.save_household(&h).unwrap();
+    a.import_statement(
+        b"Date,Description,Amount\n10/01/2026,ROCKET MORTGAGE,-2100.00\n11/01/2026,ROCKET MORTGAGE,-2100.00\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    // The built-in rules file these under Housing; the payee still says mortgage.
+    let c = a.plan_check().unwrap();
+    let twice = c.gaps.iter().find(|g| g.key == "mortgage_twice").unwrap();
+    assert!(twice.detail.contains("$4,200"), "{}", twice.detail);
+    assert_eq!(twice.weight, "high");
+    assert!(c.gaps.iter().any(|g| g.key == "after_sale"));
+    assert!(c.gaps.iter().any(|g| g.key == "idle_cash"));
+    assert!(
+        !c.gaps.iter().any(|g| g.key == "home"),
+        "the home is in the plan"
+    );
+}
