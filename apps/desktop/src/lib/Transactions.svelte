@@ -1,7 +1,8 @@
 <script lang="ts">
   import { localToday } from "./localDate";
-  import { businessEnabled, categoryChoices, exportBackup, exportHouseholdWorkbook, exportTransactions, exportTransactionsXlsx, listTransactions, ownerChoices, setTxnOwner, restoreBackup, saveSplit, setCategory, setNoteTags, setSplits, setTxnSide, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow } from "./api";
+  import { businessEnabled, categoryChoices, exportBackup, exportHouseholdWorkbook, exportTransactions, exportTransactionsXlsx, listTransactions, ownerChoices, setTxnOwner, restoreBackup, saveSplit, setCategory, setHidden, setNoteTags, setSplits, setTxnSide, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow } from "./api";
   import CategorySuggest from "./CategorySuggest.svelte";
+  import Rules from "./Rules.svelte";
   import SideSuggest from "./SideSuggest.svelte";
   import SideSwitch from "./SideSwitch.svelte";
   import { loadSideView, saveSideView } from "./sideView";
@@ -23,6 +24,19 @@
   let shown = $derived(filterTxns(business ? filterBySide(rows, sideFilter) : rows, query));
   let totals = $derived(sumTxns(shown));
   let view = $state<"list" | "board">("list");
+  let showRules = $state(false);
+
+  async function toggleHidden(row: TxnRow) {
+    note = "";
+    try {
+      await setHidden(row.id, !row.hidden, invoke);
+      note = row.hidden ? "Counted again." : "Hidden from spending, income and budgets. It still counts in the account balance.";
+      await load();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+
   let lanes = $derived(groupByCategory(shown));
 
   const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -304,10 +318,12 @@
   <button type="button" onclick={() => exportCsv()}>Export CSV</button>
   <button type="button" onclick={() => exportCsv("xlsx")}>Export Excel</button>
   <button type="button" onclick={workbook} disabled={saving} title="Everything in one formatted Excel file: accounts, transactions, mine/yours/ours, budgets, plan and scenarios. Saved only where you choose.">{saving ? "Saving workbook…" : "Household workbook"}</button>
+  <button type="button" aria-pressed={showRules} onclick={() => (showRules = !showRules)}>Rules</button>
   <button type="button" onclick={backup}>Back up everything</button>
   <label class="check">Restore from backup <input type="file" accept=".json" aria-label="Backup file" onchange={restore} /></label>
 </div>
 
+{#if showRules}<Rules {invoke} categories={choices} {business} onchange={load} />{/if}
 {#if onlyTodo && rows.length > 0}<CategorySuggest {invoke} ondone={load} />{/if}
 {#if business}<SideSuggest {invoke} ondone={load} />{/if}
 
@@ -359,7 +375,7 @@
         <tr class:sel={selected.has(r.id)}>
           <td class="sel"><input type="checkbox" aria-label={`Select ${r.payee} on ${r.day}`} checked={selected.has(r.id)} onclick={(e) => toggle(i, e.currentTarget.checked, e.shiftKey)} /></td>
           <td class="num">{r.day}</td>
-          <td>{r.payee}{#if r.refunded} <span class="badge" title="This purchase and its refund cancel out, so neither counts in spending or income.">Refunded</span>{/if}{#if r.partialRefund} <span class="badge" title="Money back for part of an earlier purchase from this shop. It lowers spending instead of counting as income.">Part refund</span>{/if}{#if business && r.side === "business"} <span class="badge biz" data-testid="business-tag">Business</span>{/if}</td>
+          <td><span title={r.merchant ? `Bank text: ${r.payee}` : undefined}>{r.merchant ?? r.payee}</span>{#if r.hidden} <span class="badge" data-testid="hidden-tag" title="Left out of spending, income and budgets. Still in the balance.">Hidden</span>{/if} <button type="button" class="link" aria-label={`${r.hidden ? "Count" : "Hide"} ${r.payee} on ${r.day}`} onclick={() => toggleHidden(r)}>{r.hidden ? "Count" : "Hide"}</button>{#if r.refunded} <span class="badge" title="This purchase and its refund cancel out, so neither counts in spending or income.">Refunded</span>{/if}{#if r.partialRefund} <span class="badge" title="Money back for part of an earlier purchase from this shop. It lowers spending instead of counting as income.">Part refund</span>{/if}{#if business && r.side === "business"} <span class="badge biz" data-testid="business-tag">Business</span>{/if}</td>
           <td class="muted">{r.account}</td>
           <td class="r num" class:neg={r.amountCents < 0}>{formatCents(r.amountCents)}</td>
           <td>

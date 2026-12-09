@@ -170,6 +170,12 @@ const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE txn ADD COLUMN absorbed_bank INTEGER NOT NULL DEFAULT 0;
     "#,
+    // Smart rules: a merchant name to show instead of the bank's text, and lines left out of
+    // spending, income and budgets (they still count in the account balance).
+    r#"
+    ALTER TABLE txn ADD COLUMN merchant TEXT;
+    ALTER TABLE txn ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> crate::Result<()> {

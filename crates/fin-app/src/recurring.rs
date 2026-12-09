@@ -86,6 +86,7 @@ impl App {
             .into_iter()
             .collect();
         skip.extend(self.db.refund_ids().map_err(|e| e.to_string())?);
+        skip.extend(self.db.hidden_ids().map_err(|e| e.to_string())?);
         let accounts = self.db.account_sides().map_err(|e| e.to_string())?;
         let hand = self.db.txn_sides().map_err(|e| e.to_string())?;
         let mut groups: BTreeMap<(String, bool), Vec<Seen>> = BTreeMap::new();

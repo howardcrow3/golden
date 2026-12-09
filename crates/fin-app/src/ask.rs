@@ -346,6 +346,7 @@ impl App {
         // between your own accounts, and not money back for part of a purchase.
         rows.retain(|t| {
             !t.refunded
+                && !t.hidden
                 && !t.partial_refund
                 && t.category.as_deref() != Some(crate::transfers::CATEGORY)
                 && (if income {

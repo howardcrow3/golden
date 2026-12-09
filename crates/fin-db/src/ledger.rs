@@ -9,7 +9,7 @@ pub struct AccountId(pub i64);
 
 /// SQL for "not money moved between the household's own accounts" on the `txn` table.
 const NOT_TRANSFER: &str =
-    "coalesce((SELECT name FROM category WHERE id = category_id), '') <> 'Transfer' AND netted = 0";
+    "coalesce((SELECT name FROM category WHERE id = category_id), '') <> 'Transfer' AND netted = 0 AND hidden = 0";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewTxn {
@@ -462,6 +462,46 @@ impl Db {
         Ok(())
     }
 
+    /// Show the line under `name` instead of the bank's text; `None` goes back to the bank's.
+    pub fn set_txn_merchant(&self, id: i64, name: Option<&str>) -> Result<()> {
+        let name = name.map(str::trim).filter(|n| !n.is_empty());
+        let n = self
+            .conn
+            .execute("UPDATE txn SET merchant=?1 WHERE id=?2", params![name, id])?;
+        if n == 0 {
+            return Err(DbError::NotFound(format!("transaction {id}")));
+        }
+        Ok(())
+    }
+
+    /// Leave a line out of (or put it back into) spending, income and budgets. Its money still
+    /// counts in the account balance.
+    pub fn set_txn_hidden(&self, id: i64, hidden: bool) -> Result<()> {
+        let n = self
+            .conn
+            .execute("UPDATE txn SET hidden=?1 WHERE id=?2", params![hidden, id])?;
+        if n == 0 {
+            return Err(DbError::NotFound(format!("transaction {id}")));
+        }
+        Ok(())
+    }
+
+    /// Merchant names shown instead of the bank's text, by line id.
+    pub fn txn_merchants(&self) -> Result<std::collections::HashMap<i64, String>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT id, merchant FROM txn WHERE merchant IS NOT NULL")?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Ids of lines left out of totals.
+    pub fn hidden_ids(&self) -> Result<std::collections::HashSet<i64>> {
+        let mut st = self.conn.prepare("SELECT id FROM txn WHERE hidden<>0")?;
+        let rows = st.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
     /// Replace the split of a transaction. An empty list removes the split.
     pub fn set_splits(&self, txn_id: i64, parts: &[(String, i64)]) -> Result<()> {
         let sided: Vec<(String, i64, Option<Side>)> =
@@ -698,7 +738,7 @@ impl Db {
                UNION ALL
                SELECT t.id, t.{col}, s.cents, t.refund FROM split s JOIN txn t ON t.id=s.txn_id
                 JOIN category c ON c.id=s.category_id
-                WHERE t.day BETWEEN ?1 AND ?2 AND t.netted = 0 AND c.name <> 'Transfer'
+                WHERE t.day BETWEEN ?1 AND ?2 AND t.netted = 0 AND t.hidden = 0 AND c.name <> 'Transfer'
                   AND (?3 IS NULL OR {PART_SIDE} = ?3)
              ) GROUP BY k"
         );
@@ -763,11 +803,11 @@ impl Db {
         let sql = format!(
             "SELECT name, sum(cents) FROM (
                SELECT coalesce(c.name,'Uncategorized') AS name, t.cents AS cents FROM txn t LEFT JOIN category c ON c.id=t.category_id
-                WHERE t.{col}=?1 AND {cmp} AND t.netted=0 AND NOT EXISTS (SELECT 1 FROM split s WHERE s.txn_id=t.id)
+                WHERE t.{col}=?1 AND {cmp} AND t.netted=0 AND t.hidden=0 AND NOT EXISTS (SELECT 1 FROM split s WHERE s.txn_id=t.id)
                   AND (?2 IS NULL OR {TXN_SIDE} = ?2)
                UNION ALL
                SELECT c.name, s.cents FROM split s JOIN txn t ON t.id=s.txn_id JOIN category c ON c.id=s.category_id
-                WHERE t.{col}=?1 AND {cmp} AND t.netted=0
+                WHERE t.{col}=?1 AND {cmp} AND t.netted=0 AND t.hidden=0
                   AND (?2 IS NULL OR {PART_SIDE} = ?2)
              ) WHERE name <> 'Transfer' GROUP BY 1 ORDER BY sum(cents) * {sign} DESC, 1"
         );

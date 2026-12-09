@@ -150,6 +150,52 @@ fn set_splits(
     lock(&state)?.save_split(id, parts, remember.unwrap_or(false))
 }
 
+#[tauri::command]
+fn smart_rules(state: Shared) -> Result<Vec<fin_app::smart_rules::SmartRuleRow>, String> {
+    lock(&state)?.smart_rules()
+}
+
+#[tauri::command]
+fn save_smart_rule(
+    state: Shared,
+    rule: fin_app::smart_rules::SmartRule,
+) -> Result<fin_app::smart_rules::SmartRuleRow, String> {
+    lock(&state)?.save_smart_rule(rule)
+}
+
+#[tauri::command]
+fn delete_smart_rule(state: Shared, id: i64) -> Result<(), String> {
+    lock(&state)?.delete_smart_rule(id)
+}
+
+#[tauri::command]
+fn move_smart_rule(state: Shared, id: i64, up: bool) -> Result<(), String> {
+    lock(&state)?.move_smart_rule(id, up)
+}
+
+#[tauri::command]
+fn preview_smart_rule(
+    state: Shared,
+    rule: fin_app::smart_rules::SmartRule,
+) -> Result<fin_app::smart_rules::RulePreview, String> {
+    lock(&state)?.preview_smart_rule(&rule)
+}
+
+#[tauri::command]
+fn apply_smart_rule(state: Shared, id: i64) -> Result<usize, String> {
+    lock(&state)?.apply_smart_rule(id)
+}
+
+#[tauri::command]
+fn set_merchant_name(state: Shared, id: i64, name: Option<String>) -> Result<(), String> {
+    lock(&state)?.set_merchant_name(id, name.as_deref())
+}
+
+#[tauri::command]
+fn set_hidden(state: Shared, id: i64, hidden: bool) -> Result<(), String> {
+    lock(&state)?.set_hidden(id, hidden)
+}
+
 /// Write a CSV of the transactions between two dates into the Exports folder and return its path.
 #[tauri::command]
 fn export_transactions(
@@ -1519,6 +1565,14 @@ pub fn run() {
             set_budget_rollover,
             set_category,
             set_note_tags,
+            smart_rules,
+            save_smart_rule,
+            delete_smart_rule,
+            move_smart_rule,
+            preview_smart_rule,
+            apply_smart_rule,
+            set_merchant_name,
+            set_hidden,
             set_splits,
             library_folder,
             set_library_folder,
