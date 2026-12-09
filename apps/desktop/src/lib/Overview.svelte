@@ -24,6 +24,7 @@
   import { businessEnabled, type Invoke, type SideFilter } from "./api";
   import { loadSideView, saveSideView } from "./sideView";
   import { FOCI, loadFocus, saveFocus } from "./focus";
+  import { CARDS, loadLayout, move, saveLayout, toggle, type Layout } from "./overviewLayout";
 
   let { onnavigate, invoke }: { onnavigate?: (page: string) => void; invoke?: Invoke } = $props();
   let grain = $state<Grain>("month");
@@ -31,6 +32,13 @@
   let business = $state(false);
   let side = $state<SideFilter>(loadSideView());
   let shownSide = $derived<SideFilter>(business ? side : "all");
+  let layout = $state<Layout>(loadLayout());
+  let customizing = $state(false);
+  function update(l: Layout) {
+    layout = l;
+    saveLayout(l);
+  }
+  const labelOf = (k: string) => CARDS.find((c) => c.key === k)?.label ?? k;
   let focus = $state(FOCI.find((x) => x.key === loadFocus()) ?? null);
   $effect(() => {
     businessEnabled(invoke)
@@ -70,28 +78,44 @@
 <GettingStarted {onnavigate} />
 <ThisPeriod {grain} side={shownSide} />
 
-<Insights />
-<MonthClose />
-<BalanceSheet />
-<SafeToSpend personal={business} />
-<NextWeeks />
-<BillsCalendar />
-<RecurringList />
-<WatchLists />
-<Goals />
-<Debts />
-<Offset />
-<Equity />
-<Forecast />
+{#snippet card(k: string)}
+  {#if k === "insights"}<Insights />
+  {:else if k === "close"}<MonthClose />
+  {:else if k === "balance"}<BalanceSheet />
+  {:else if k === "safe"}<SafeToSpend personal={business} />
+  {:else if k === "next"}<NextWeeks />
+  {:else if k === "bills"}<BillsCalendar />
+  {:else if k === "recurring"}<RecurringList />
+  {:else if k === "watch"}<WatchLists />
+  {:else if k === "goals"}<Goals />
+  {:else if k === "debts"}<Debts />
+  {:else if k === "offset"}<Offset />
+  {:else if k === "equity"}<Equity />
+  {:else if k === "forecast"}<Forecast />
+  {:else if k === "budgets"}<Budgets {grain} side={shownSide} />{#if business && shownSide !== "personal"}<BusinessTax {invoke} />{/if}
+  {:else if k === "cashflow"}<CashFlow {grain} side={shownSide} />
+  {/if}
+{/snippet}
 
-<Budgets {grain} side={shownSide} />
+{#each layout.order.filter((k) => !layout.hidden.includes(k)) as k (k)}{@render card(k)}{/each}
 
-{#if business && shownSide !== "personal"}<BusinessTax {invoke} />{/if}
-
-<CashFlow {grain} side={shownSide} />
+<p><button type="button" class="link" onclick={() => (customizing = !customizing)} aria-expanded={customizing}>{customizing ? "Done" : "Choose and order cards"}</button></p>
+{#if customizing}
+  <ul class="layout" data-testid="overview-layout">
+    {#each layout.order as k, i (k)}
+      <li>
+        <label><input type="checkbox" checked={!layout.hidden.includes(k)} onchange={() => update(toggle(layout, k))} aria-label={`Show ${labelOf(k)}`} /> {labelOf(k)}</label>
+        <button type="button" disabled={i === 0} onclick={() => update(move(layout, k, -1))} aria-label={`Move ${labelOf(k)} up`}>↑</button>
+        <button type="button" disabled={i === layout.order.length - 1} onclick={() => update(move(layout, k, 1))} aria-label={`Move ${labelOf(k)} down`}>↓</button>
+      </li>
+    {/each}
+  </ul>
+{/if}
 
 <style>
   .sub { color: var(--muted); margin: 0 0 20px; }
   .quick { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
   .grain { margin-bottom: 20px; }
+  .layout { list-style: none; padding: 0; columns: 2; font-size: 13px; }
+  .layout li { display: flex; gap: 6px; align-items: center; break-inside: avoid; }
 </style>

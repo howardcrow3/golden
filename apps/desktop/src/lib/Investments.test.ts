@@ -88,4 +88,18 @@ describe("Investments", () => {
     await fireEvent.change(screen.getByTestId("inv-import"), { target: { files: [new File(["x"], "bad.csv")] } });
     expect((await screen.findByRole("alert")).textContent).toContain("No holdings");
   });
+
+  it("suggests a risk profile from three questions and uses it", async () => {
+    const { invoke, calls } = mock([{ name: "Total market", valueCents: 7_000_000, class: "stock", expenseBp: 3, singleStock: false }]);
+    render(Investments, { invoke });
+    await waitFor(() => expect(screen.getAllByTestId("holding-row")).toHaveLength(1));
+    await fireEvent.click(screen.getByText("Not sure? Answer three questions"));
+    await fireEvent.click(screen.getByLabelText("Buy more while prices are low"));
+    await fireEvent.click(screen.getByLabelText("More than 15 years"));
+    await fireEvent.click(screen.getByLabelText("Growing it, even with bigger swings"));
+    await fireEvent.click(screen.getByText("Use aggressive"));
+    expect((screen.getByLabelText("Risk profile") as HTMLSelectElement).value).toBe("aggressive");
+    await fireEvent.click(screen.getByText("Check my investments"));
+    await waitFor(() => expect(calls.find(([c]) => c === "investment_checkup")![1]).toEqual({ risk: "aggressive" }));
+  });
 });

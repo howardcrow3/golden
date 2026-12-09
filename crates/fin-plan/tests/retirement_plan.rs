@@ -183,3 +183,19 @@ fn a_planned_move_switches_state_tax_from_that_year() {
     assert!(go.final_balance() > stay.final_balance());
     assert!(go.final_balance() < tx.final_balance());
 }
+
+#[test]
+fn stress_tests_are_never_better_than_steady_returns() {
+    let plan = household(110_000, "TX");
+    let r = fin_plan::stress::run(&plan, &Default::default()).unwrap();
+    assert_eq!(r.rows.len(), 5);
+    assert!(r.retire_year >= plan.start_year);
+    let steady = r.rows.iter().find(|x| x.key == "steady").unwrap();
+    for x in &r.rows {
+        assert!(x.final_cents <= steady.final_cents, "{} beat steady", x.key);
+        assert_eq!(x.succeeded, x.depleted_year.is_none());
+    }
+    let crash = r.rows.iter().find(|x| x.key == "crash").unwrap();
+    assert!(crash.final_cents < steady.final_cents);
+    assert!(crash.what.contains("30%"));
+}

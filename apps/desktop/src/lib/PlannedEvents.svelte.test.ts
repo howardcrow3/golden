@@ -1,0 +1,34 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import PlannedEvents from "./PlannedEvents.svelte";
+import type { EventRow } from "./api";
+
+afterEach(cleanup);
+
+describe("PlannedEvents", () => {
+  it("adds a cost and money in, switches one off, and removes one", async () => {
+    const props = $state({ events: [{ label: "Roof", year: 2028, cents: 2_500_000 }] as EventRow[], thisYear: 2026 });
+    render(PlannedEvents, { props });
+    expect(screen.getByText("Roof")).toBeTruthy();
+    await fireEvent.input(screen.getByLabelText("Event name"), { target: { value: "Inheritance" } });
+    await fireEvent.input(screen.getByLabelText("Event year"), { target: { value: "2031" } });
+    await fireEvent.change(screen.getByLabelText("Event kind"), { target: { value: "in" } });
+    await fireEvent.input(screen.getByLabelText("Event amount"), { target: { value: "50,000" } });
+    await fireEvent.click(screen.getByText("Add"));
+    expect(props.events[1]).toEqual({ label: "Inheritance", year: 2031, cents: -5_000_000 });
+    await fireEvent.click(screen.getByLabelText("Count Roof in the plan"));
+    expect(props.events[0].off).toBe(true);
+    await fireEvent.click(screen.getByLabelText("Remove Inheritance"));
+    expect(props.events.length).toBe(1);
+  });
+
+  it("refuses an event without a name, a good year or an amount", async () => {
+    render(PlannedEvents, { props: { events: [], thisYear: 2026 } });
+    await fireEvent.click(screen.getByText("Add"));
+    expect(screen.getByRole("alert").textContent).toContain("Name it");
+    await fireEvent.input(screen.getByLabelText("Event name"), { target: { value: "Car" } });
+    await fireEvent.input(screen.getByLabelText("Event year"), { target: { value: "1999" } });
+    await fireEvent.click(screen.getByText("Add"));
+    expect(screen.getByRole("alert").textContent).toContain("from 2026");
+  });
+});

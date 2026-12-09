@@ -31,6 +31,7 @@ fn they_sit_alongside_planned_events() {
         label: "Roof".into(),
         year: 2030,
         cents: 2_000_000,
+        off: false,
     });
     let plan = h.plan_input(today()).unwrap();
     assert!(plan

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { QUESTIONS, profileFrom } from "./riskSurvey";
   import { getHoldings, investmentCheckup, parseHoldings, saveHoldings, type AssetClass, type Checkup, type Holding, type Invoke, type RiskProfile } from "./api";
   import { formatCents, formatPercent, parseDollars } from "./money";
 
@@ -6,6 +7,9 @@
   type Row = { name: string; value: string; class: AssetClass; fee: string; single: boolean };
   let rows = $state<Row[]>([]);
   let risk = $state<RiskProfile>("moderate");
+  let surveying = $state(false);
+  let answers = $state<(number | null)[]>(QUESTIONS.map(() => null));
+  let suggested = $derived(profileFrom(answers));
   let result = $state<Checkup | null>(null);
   let error = $state("");
   let saved = $state(false);
@@ -112,6 +116,22 @@
       <option value="conservative">Conservative</option><option value="moderate">Moderate</option><option value="aggressive">Aggressive</option>
     </select>
   </label>
+  <button type="button" class="link" onclick={() => (surveying = !surveying)} aria-expanded={surveying}>Not sure? Answer three questions</button>
+  {#if surveying}
+    <div class="survey" data-testid="risk-survey">
+      {#each QUESTIONS as q, qi}
+        <fieldset>
+          <legend>{q.text}</legend>
+          {#each q.answers as a}
+            <label><input type="radio" name={`risk-${q.key}`} checked={answers[qi] === a.points} onchange={() => (answers[qi] = a.points)} /> {a.label}</label>
+          {/each}
+        </fieldset>
+      {/each}
+      {#if suggested}
+        <p>That sounds <strong>{suggested}</strong>. <button type="button" onclick={() => { risk = suggested!; surveying = false; }}>Use {suggested}</button></p>
+      {/if}
+    </div>
+  {/if}
   <button type="button" onclick={run}>Check my investments</button>
   {#if error}<p class="err" role="alert">{error}</p>{/if}
   {#if result}
@@ -144,6 +164,8 @@
 </div>
 
 <style>
+  .survey fieldset { border: none; padding: 0; margin: 6px 0; font-size: 13px; }
+  .survey label { display: block; }
   .inv { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
   h3 { margin: 0 0 4px; font-size: 15px; }
   .hint { color: var(--muted); font-size: 13px; margin: 0 0 8px; }

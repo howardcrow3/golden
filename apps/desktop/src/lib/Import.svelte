@@ -2,6 +2,7 @@
   import { importFile, libraryFolder, setLibraryFolder, type ImportReport, type Invoke } from "./api";
   import { formatCents } from "./money";
   import ImportFolder from "./ImportFolder.svelte";
+  import ColumnMapper from "./ColumnMapper.svelte";
   import Paystub from "./Paystub.svelte";
   import SsaStatement from "./SsaStatement.svelte";
   import Withholding from "./Withholding.svelte";
@@ -13,6 +14,8 @@
   let reports = $state<ImportReport[]>([]);
   let error = $state("");
   let busy = $state(false);
+  /** A CSV whose headings weren't recognised, waiting for the person to match its columns. */
+  let mapping = $state<{ name: string; bytes: Uint8Array } | null>(null);
   let folder = $state<string | null>(null);
   $effect(() => {
     libraryFolder(invoke).then((p) => (folder = p)).catch(() => (folder = null));
@@ -52,7 +55,12 @@
         const bytes = await readBytes(f);
         reports = [...reports, await importFile(f.name, bytes, account, kind, invoke)];
       } catch (err) {
-        error = `${f.name}: ${err instanceof Error ? err.message : String(err)}`;
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/\.csv$/i.test(f.name) && /date column|amount column/.test(msg)) {
+          mapping = { name: f.name, bytes: await readBytes(f) };
+        } else {
+          error = `${f.name}: ${msg}`;
+        }
       }
     }
     busy = false;
@@ -95,6 +103,9 @@
 </section>
 
 {#if error}<p class="err" role="alert">{error}</p>{/if}
+{#if mapping}
+  <ColumnMapper name={mapping.name} bytes={mapping.bytes} {account} {kind} {invoke} ondone={(r) => { reports = [...reports, r]; mapping = null; }} oncancel={() => (mapping = null)} />
+{/if}
 
 <ImportFolder {invoke} {account} {kind} onreport={(r) => (reports = [...reports, ...r])} />
 

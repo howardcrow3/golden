@@ -480,6 +480,8 @@ export interface EventRow {
   label: string;
   year: number;
   cents: number;
+  /** Switched off: kept in the list but left out of the plan. */
+  off?: boolean;
 }
 export interface OptionRow {
   label: string;
@@ -647,6 +649,23 @@ export interface BacktestResult {
   worst: number[];
 }
 
+export interface StressRow {
+  key: string;
+  name: string;
+  what: string;
+  succeeded: boolean;
+  depletedYear: number | null;
+  finalCents: number;
+}
+export interface StressResult {
+  retireYear: number;
+  baseReturn: number;
+  rows: StressRow[];
+}
+/** The saved plan through a crash at retirement, a lost decade and other bad stretches. */
+export async function stressTest(invoke?: Invoke): Promise<StressResult> {
+  return (await (await resolve(invoke))("stress_test")) as StressResult;
+}
 export async function backtest(stockShare: number, invoke?: Invoke): Promise<BacktestResult> {
   return (await (await resolve(invoke))("backtest", { stockShare })) as BacktestResult;
 }
@@ -718,6 +737,26 @@ export async function keepWhatIf(changes: Change[], invoke?: Invoke): Promise<Ho
 export async function importFile(name: string, bytes: Uint8Array, account: string, kind: string, invoke?: Invoke): Promise<ImportReport> {
   const call = await resolve(invoke);
   return (await call("import_file", { name, bytes: Array.from(bytes), account, kind })) as ImportReport;
+}
+export interface ColumnPick {
+  date: number | null;
+  description: number | null;
+  amount: number | null;
+  debit: number | null;
+  credit: number | null;
+}
+export interface CsvPreview {
+  headers: string[];
+  rows: string[][];
+  guess: ColumnPick;
+}
+/** The first rows of a CSV with Golden's guess at which column is which. */
+export async function csvPreview(bytes: Uint8Array, invoke?: Invoke): Promise<CsvPreview> {
+  return (await (await resolve(invoke))("csv_preview", { bytes: Array.from(bytes) })) as CsvPreview;
+}
+/** Import a CSV using the columns the person picked. */
+export async function importFileMapped(name: string, bytes: Uint8Array, account: string, kind: string, pick: ColumnPick, invoke?: Invoke): Promise<ImportReport> {
+  return (await (await resolve(invoke))("import_file_mapped", { name, bytes: Array.from(bytes), account, kind, pick })) as ImportReport;
 }
 export async function libraryFolder(invoke?: Invoke): Promise<string | null> {
   return (await (await resolve(invoke))("library_folder")) as string | null;

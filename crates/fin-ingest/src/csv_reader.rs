@@ -117,6 +117,54 @@ fn from_header(text: &str) -> &str {
     text
 }
 
+/// The header and up to `max_rows` rows of a CSV, for a column-mapping preview.
+pub fn table(text: &str, max_rows: usize) -> Option<(Vec<String>, Vec<Vec<String>>)> {
+    let body = from_header(text.trim_start_matches('\u{feff}'));
+    let delimiter = sniff_delimiter(body.lines().next().unwrap_or(""));
+    let mut rdr = csv::ReaderBuilder::new()
+        .delimiter(delimiter)
+        .flexible(true)
+        .trim(csv::Trim::All)
+        .from_reader(body.as_bytes());
+    let headers: Vec<String> = rdr.headers().ok()?.iter().map(String::from).collect();
+    if headers.len() < 2 {
+        return None;
+    }
+    let rows = rdr
+        .records()
+        .filter_map(Result::ok)
+        .take(max_rows)
+        .map(|r| r.iter().map(String::from).collect())
+        .collect();
+    Some((headers, rows))
+}
+
+/// The same CSV with its header row replaced by `names` (same delimiter, everything else as
+/// it was), so a file with unusual headings can be read once the person says which is which.
+pub fn with_header(text: &str, names: &[String]) -> String {
+    let text = text.trim_start_matches('\u{feff}');
+    let body = from_header(text);
+    let prefix = &text[..text.len() - body.len()];
+    let first_len = body.find('\n').map_or(body.len(), |i| i + 1);
+    let ending = if body[..first_len].ends_with("\r\n") {
+        "\r\n"
+    } else if body[..first_len].ends_with('\n') {
+        "\n"
+    } else {
+        ""
+    };
+    let delimiter = sniff_delimiter(body.lines().next().unwrap_or("")) as char;
+    let header: Vec<String> = names
+        .iter()
+        .map(|n| format!("\"{}\"", n.replace('"', "\"\"")))
+        .collect();
+    format!(
+        "{prefix}{}{ending}{}",
+        header.join(&delimiter.to_string()),
+        &body[first_len..]
+    )
+}
+
 /// What a CSV's header row says about how its amounts are signed.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct SignLayout {
@@ -250,6 +298,19 @@ pub fn parse(text: &str) -> Result<Vec<ParsedTxn>, IngestError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_renamed_header_makes_an_unusual_file_readable() {
+        let t = "When;Who;How much\r\n10/01/2026;Bakery;-4,50\r\n";
+        assert!(parse(t).is_err());
+        let (h, rows) = table(t, 5).unwrap();
+        assert_eq!(h, vec!["When", "Who", "How much"]);
+        assert_eq!(rows[0], vec!["10/01/2026", "Bakery", "-4,50"]);
+        let fixed = with_header(t, &["Date".into(), "Description".into(), "Amount".into()]);
+        assert!(fixed.ends_with("10/01/2026;Bakery;-4,50\r\n"));
+        let p = parse(&fixed).unwrap();
+        assert_eq!((p[0].payee.as_str(), p[0].amount.cents()), ("Bakery", -450));
+    }
 
     #[test]
     fn semicolon_files_with_decimal_commas() {
