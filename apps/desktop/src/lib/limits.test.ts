@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageAtYearEnd, limitHint, limitsFor } from "./limits";
+import { ageAtYearEnd, limitHint, limitsFor, matchFromFormula } from "./limits";
 
 describe("contribution limits", () => {
   it("reads age at year end", () => {
@@ -32,5 +32,17 @@ describe("contribution limits", () => {
     expect(h.text).toContain("more than");
     expect(limitHint(40, null, 900_000).over).toBe(true);
     expect(limitHint(40, null, null).text).toContain("2026 limits: 401(k) $24,500");
+  });
+});
+
+
+describe("employer match formula", () => {
+  it("matches a share of savings up to a share of pay", () => {
+    // 50% of the first 6% on $100,000 pay, saving $10,000: matched on $6,000 → $3,000.
+    expect(matchFromFormula(10_000_000, 1_000_000, 50, 6)).toBe(300_000);
+    // Saving less than the cap: matched on what's saved.
+    expect(matchFromFormula(10_000_000, 400_000, 100, 4)).toBe(400_000);
+    expect(matchFromFormula(10_000_000, 200_000, 100, 4)).toBe(200_000);
+    expect(matchFromFormula(0, 1, 50, 6)).toBe(0);
   });
 });

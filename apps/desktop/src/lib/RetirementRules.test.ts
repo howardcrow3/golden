@@ -129,3 +129,16 @@ describe("retirement state move", () => {
     expect(saved.moveTo).toEqual({ year: 2031, state: "NV" });
   });
 });
+
+describe("retirement match formula", () => {
+  afterEach(cleanup);
+  it("fills the employer match from a formula", async () => {
+    const invoke = async (cmd: string) => (cmd === "household" ? household : cmd === "assumptions" ? [] : cmd === "run_plan" ? planResult : undefined);
+    render(Retirement, { invoke });
+    await fireEvent.input(await screen.findByLabelText("Match rate 1"), { target: { value: "50" } });
+    await fireEvent.input(screen.getByLabelText("Match up to 1"), { target: { value: "6" } });
+    await fireEvent.click(screen.getByLabelText("Use match formula 1"));
+    // $180,000 pay, $23,500 saved: 50% of the first 6% ($10,800) is $5,400.
+    expect((screen.getByLabelText("Employer match 1") as HTMLInputElement).value).toBe("5400");
+  });
+});

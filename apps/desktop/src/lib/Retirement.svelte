@@ -3,7 +3,7 @@
   import { getHousehold, LOCALITIES, runPlan, saveHousehold, type Household, type Invoke, type QuickPlanResult } from "./api";
   import { verdict } from "./chart";
   import { formatCents, formatPercent, parseDollars } from "./money";
-  import { ageAtYearEnd, limitHint } from "./limits";
+  import { ageAtYearEnd, limitHint, matchFromFormula } from "./limits";
   import { fromForm, newChild, newHome, newPerson, newStream, removePerson, toForm, yearHints, type Form } from "./household";
   import Assumptions from "./Assumptions.svelte";
   import Allocate from "./Allocate.svelte";
@@ -51,6 +51,9 @@
   /** The result before the latest change, for the "Plan updated" card. */
   let previous = $state<QuickPlanResult | null>(null);
   const thisYear = new Date().getFullYear();
+  // Match formula inputs per income line (not saved; they fill the match amount).
+  let matchRate = $state<Record<number, string>>({});
+  let matchUpTo = $state<Record<number, string>>({});
 
   $effect(() => {
     getHousehold(invoke)
@@ -202,6 +205,12 @@
         </label>
         {#if !s.kind}
           <label>Employer match <input bind:value={s.match} aria-label={`Employer match ${i + 1}`} inputmode="numeric" /></label>
+          <details class="formula">
+            <summary>Work out the match</summary>
+            <label>Match % <input size="4" placeholder="50" aria-label={`Match rate ${i + 1}`} oninput={(e) => (matchRate[i] = e.currentTarget.value)} /></label>
+            <label>of the first % of pay <input size="4" placeholder="6" aria-label={`Match up to ${i + 1}`} oninput={(e) => (matchUpTo[i] = e.currentTarget.value)} /></label>
+            <button type="button" onclick={() => { const m = matchFromFormula(parseDollars(String(s.amount ?? "")) ?? 0, parseDollars(String(s.contribution ?? "")) ?? 0, Number(matchRate[i]), Number(matchUpTo[i])); s.match = String(Math.round(m / 100)); }} aria-label={`Use match formula ${i + 1}`}>Use it</button>
+          </details>
           <label>HSA saving <input bind:value={s.hsa} aria-label={`HSA saving ${i + 1}`} inputmode="numeric" /></label>
           <label class="check"><input type="checkbox" bind:checked={s.selfEmployed} aria-label={`Self-employed ${i + 1}`} /> Self-employed</label>
           {@const lh = limitHint(ageAtYearEnd(f.people[s.person]?.birthDate ?? ""), parseDollars(String(s.contribution ?? "")), parseDollars(String(s.hsa ?? "")))}
@@ -359,6 +368,7 @@
   .sub { color: var(--muted); margin: 0 0 20px; }
   .controls { display: flex; gap: 16px; flex-wrap: wrap; align-items: end; margin-bottom: 12px; }
   .hint { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .formula { font-size: 13px; }
   .hint.over { color: var(--danger, #b42318); }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   input[type="number"] { width: 130px; }

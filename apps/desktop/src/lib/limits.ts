@@ -72,3 +72,13 @@ export function limitHint(
   }
   return { text, over };
 }
+
+/**
+ * Employer match from a formula: `rate`% of what you save, on savings up to `upTo`% of pay
+ * (the usual "50% of the first 6%"). Cents a year; never more than the yearly limit allows.
+ */
+export function matchFromFormula(payCents: number, savingCents: number, ratePct: number, upToPct: number): number {
+  if (payCents <= 0 || savingCents <= 0 || ratePct <= 0 || upToPct <= 0) return 0;
+  const matched = Math.min(savingCents, Math.round((payCents * upToPct) / 100));
+  return Math.round((matched * ratePct) / 100);
+}
