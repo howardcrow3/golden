@@ -499,6 +499,32 @@ export async function saveHousehold(household: Household, invoke?: Invoke): Prom
 export async function setPick(key: string, label: string, invoke?: Invoke): Promise<Household> {
   return (await (await resolve(invoke))("set_pick", { key, label })) as Household;
 }
+export interface RefineItem {
+  key: string;
+  area: "market" | "retirement" | "spending" | "health" | "income";
+  label: string;
+  value: string;
+  why: string;
+  /** "assumed" needs a look; "kept" was looked at; "yours" was set by you. */
+  status: "assumed" | "kept" | "yours";
+  /** For assumptions with options: the key for setPick. */
+  pickKey?: string;
+}
+export interface Refine {
+  example: boolean;
+  items: RefineItem[];
+  toReview: number;
+}
+/** Every value the plan assumed for you, assumed ones first. */
+export async function refinePlan(invoke?: Invoke): Promise<Refine> {
+  return (await (await resolve(invoke))("refine_plan")) as Refine;
+}
+export async function keepAssumption(key: string, invoke?: Invoke): Promise<Refine> {
+  return (await (await resolve(invoke))("keep_assumption", { key })) as Refine;
+}
+export async function keepAllAssumptions(invoke?: Invoke): Promise<Refine> {
+  return (await (await resolve(invoke))("keep_all_assumptions")) as Refine;
+}
 export async function getAssumptions(invoke?: Invoke): Promise<AssumptionRow[]> {
   return (await (await resolve(invoke))("assumptions")) as AssumptionRow[];
 }
@@ -796,6 +822,29 @@ export async function budgetStatus(day: string, grain: string, invoke?: Invoke, 
 }
 export async function setBudgetRollover(category: string, on: boolean, invoke?: Invoke, side?: SideFilter): Promise<void> {
   await (await resolve(invoke))("set_budget_rollover", withSide({ category, on }, side));
+}
+export interface BudgetFillRow {
+  category: string;
+  /** Average monthly spending over the months counted, rounded up to a whole dollar. */
+  averageCents: number;
+  lastMonthCents: number;
+  monthsWithSpending: number;
+  currentCents: number | null;
+}
+export interface BudgetFill {
+  months: number;
+  fromMonth: string | null;
+  toMonth: string | null;
+  rows: BudgetFillRow[];
+  totalAverageCents: number;
+}
+/** Average monthly spending by category over the last `months` whole months. */
+export async function budgetFill(day: string, months: number, invoke?: Invoke, side?: SideFilter): Promise<BudgetFill> {
+  return (await (await resolve(invoke))("budget_fill", withSide({ day, months }, side))) as BudgetFill;
+}
+/** Set several monthly budgets at once; with `total`, the overall budget becomes their sum. */
+export async function applyBudgetFill(picks: { category: string; monthlyCents: number }[], total: boolean, invoke?: Invoke, side?: SideFilter): Promise<void> {
+  await (await resolve(invoke))("apply_budget_fill", withSide({ picks, total }, side));
 }
 export async function setBudget(category: string, monthlyCents: number, invoke?: Invoke, side?: SideFilter): Promise<void> {
   await (await resolve(invoke))("set_budget", withSide({ category, monthlyCents }, side));

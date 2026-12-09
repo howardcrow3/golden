@@ -939,6 +939,36 @@ fn set_budget(state: Shared, category: String, monthly_cents: i64, side: Option<
 }
 
 #[tauri::command]
+fn budget_fill(state: Shared, day: String, months: u32, side: Option<String>) -> Result<fin_app::budget_fill::BudgetFill, String> {
+    lock(&state)?.budget_fill(&day, months, side.as_deref())
+}
+
+#[tauri::command]
+fn apply_budget_fill(
+    state: Shared,
+    picks: Vec<fin_app::budget_fill::BudgetPick>,
+    total: bool,
+    side: Option<String>,
+) -> Result<(), String> {
+    lock(&state)?.apply_budget_fill(&picks, total, side.as_deref()).map(|_| ())
+}
+
+#[tauri::command]
+fn refine_plan(state: Shared) -> Result<fin_app::refine::Refine, String> {
+    lock(&state)?.refine_plan()
+}
+
+#[tauri::command]
+fn keep_assumption(state: Shared, key: String) -> Result<fin_app::refine::Refine, String> {
+    lock(&state)?.keep_assumption(&key)
+}
+
+#[tauri::command]
+fn keep_all_assumptions(state: Shared) -> Result<fin_app::refine::Refine, String> {
+    lock(&state)?.keep_all_assumptions()
+}
+
+#[tauri::command]
 fn balance_sheet(state: Shared) -> Result<fin_app::balance::BalanceSheet, String> {
     lock(&state)?.balance_sheet()
 }
@@ -1557,6 +1587,11 @@ pub fn run() {
             suggest_allocation,
             apply_paystub,
             set_budget,
+            budget_fill,
+            refine_plan,
+            keep_assumption,
+            keep_all_assumptions,
+            apply_budget_fill,
             watch_lists,
             save_watch_lists,
             add_holding,

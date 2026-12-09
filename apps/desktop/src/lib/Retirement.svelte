@@ -29,6 +29,7 @@
   import PlanFile from "./PlanFile.svelte";
   import Progress from "./Progress.svelte";
   import CashFlowSankey from "./CashFlowSankey.svelte";
+  import Refine from "./Refine.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
   let f = $state<Form | null>(null);
@@ -36,6 +37,7 @@
   let error = $state("");
   let busy = $state(false);
   let trials = $state(400);
+  let saved = $state(0);
   const thisYear = new Date().getFullYear();
 
   $effect(() => {
@@ -60,6 +62,7 @@
     error = "";
     try {
       await saveHousehold(fromForm(f), invoke);
+      saved += 1;
       result = await runPlan(trials, invoke);
     } catch (e) {
       result = null;
@@ -94,6 +97,7 @@
 
 {#if f}
   {#if scoreHousehold}<PlannerScore household={scoreHousehold} />{/if}
+  <Refine {invoke} version={saved} onpick={(key, label) => { if (f) f.picks = { ...f.picks, [key]: label }; rerun(); }} />
 <form onsubmit={(e) => { e.preventDefault(); run(); }}>
   <section class="tb-section" aria-label="People">
     <h2>People</h2>
