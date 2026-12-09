@@ -106,4 +106,14 @@ describe("Banks", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/no network/);
   });
+
+  it("shows each bank's health and offers to sign in again", async () => {
+    const { invoke, calls } = make({ items: [item({ lastSynced: "2026-11-20" }), item({ itemId: "i2", institution: "Ally", status: "login_required", lastSynced: "2026-12-01" })] });
+    render(Banks, { invoke, today: new Date("2026-12-09T12:00:00Z") });
+    const health = await screen.findAllByTestId("bank-health");
+    expect(health[0].textContent).toContain("19 days ago");
+    expect(health[1].textContent).toContain("sign in again");
+    await fireEvent.click(screen.getByRole("button", { name: "Sign in to Ally again" }));
+    await waitFor(() => expect(calls.some(([c]) => c === "bank_connect")).toBe(true));
+  });
 });

@@ -14,7 +14,10 @@
     type Invoke,
   } from "./api";
 
-  let { invoke, listen }: { invoke?: Invoke; listen?: Parameters<typeof onBankLink>[1] } = $props();
+  import { bankHealth } from "./bankHealth";
+  import { localToday } from "./localDate";
+
+  let { invoke, listen, today = localToday() }: { invoke?: Invoke; listen?: Parameters<typeof onBankLink>[1]; today?: Date } = $props();
 
   let items = $state<BankItem[]>([]);
   let allowed = $state<boolean | null>(null);
@@ -124,7 +127,11 @@
       {#each items as i (i.itemId)}
         <li class="card" data-testid="bank-item">
           <div class="head"><b>{i.institution}</b><span class="pill">{STATUS[i.status] ?? i.status}</span></div>
-          {#if i.status === "login_required"}<p class="err">This bank needs you to sign in again. Unlink it and connect it again.</p>{/if}
+          <p class="health" class:err={bankHealth(i, today.toISOString().slice(0, 10)).level === "bad"} class:warn={bankHealth(i, today.toISOString().slice(0, 10)).level === "warn"} data-testid="bank-health">{bankHealth(i, today.toISOString().slice(0, 10)).text}</p>
+          {#if i.status === "login_required"}
+            <p>Connect it again: your history stays, nothing is counted twice, and this old connection is paused for you.
+              <button type="button" onclick={connect} disabled={busy}>Sign in to {i.institution} again</button></p>
+          {/if}
           <div class="row">
             {#if i.status !== "login_required"}
               <button type="button" onclick={() => toggle(i)} disabled={busy}>{i.status === "paused" ? "Resume" : "Pause"}</button>
@@ -142,5 +149,8 @@
   .head { display: flex; justify-content: space-between; align-items: center; }
   .row { display: flex; gap: 8px; margin: 8px 0; }
   .muted { color: var(--muted); }
+  .health { font-size: 13px; margin: 4px 0; color: var(--muted); }
+  .health.warn { color: var(--warn, #b54708); }
+  .health.err { color: var(--bad); }
   .pill { font-size: 12px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
 </style>

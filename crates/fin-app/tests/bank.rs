@@ -557,3 +557,38 @@ fn what_you_did_to_a_bank_line_moves_to_the_statement_line_that_replaces_it() {
     let r = app.match_receipts().unwrap();
     assert_eq!(r.items[0].linked.as_ref().map(|t| t.id), Some(line.id));
 }
+
+#[test]
+fn each_bank_remembers_its_last_good_sync_and_last_error() {
+    let mut app = app_with_plaid(true);
+    let (f, s) = (Fake::default(), Secrets::default());
+    linked(&mut app, &f, &s);
+    let i = &app.bank_items().unwrap()[0];
+    assert_eq!(i.last_synced, "2026-11-23");
+    assert_eq!(i.last_error, "");
+    f.on(
+        "/transactions/sync",
+        500,
+        json!({"error_code": "INTERNAL", "error_message": "boom"}),
+    );
+    assert!(app.bank_sync(&f, &s, "item-1").is_err());
+    let i = &app.bank_items().unwrap()[0];
+    assert_eq!(
+        i.last_synced, "2026-11-23",
+        "a failure keeps the last good day"
+    );
+    assert!(!i.last_error.is_empty());
+    f.on("/transactions/sync", 200, page(json!([]), "c2"));
+    app.bank_sync(&f, &s, "item-1").unwrap();
+    assert_eq!(app.bank_items().unwrap()[0].last_error, "");
+}
+
+#[test]
+fn items_saved_before_health_fields_still_load() {
+    let old = r#"[{"itemId":"x","institution":"Old Bank","cursor":"c","status":"active"}]"#;
+    let v: Vec<fin_plaid::LinkedItem> = serde_json::from_str(old).unwrap();
+    assert_eq!(
+        (v[0].last_synced.as_str(), v[0].last_error.as_str()),
+        ("", "")
+    );
+}

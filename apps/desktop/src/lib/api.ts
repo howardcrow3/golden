@@ -1874,6 +1874,10 @@ export interface BankItem {
   cursor: string;
   /** "active", "paused" or "login_required" */
   status: string;
+  /** Day of the last sync that worked (YYYY-MM-DD); empty before the first. */
+  lastSynced?: string;
+  /** Why the last try failed; empty when it worked. */
+  lastError?: string;
 }
 export interface BankSyncReport {
   added: number;
