@@ -72,3 +72,60 @@ describe("retirement spending rule and withdrawal order", () => {
     await vi.waitFor(() => expect(runs).toEqual([400, 1000]));
   });
 });
+
+describe("retirement risk level and needs floor", () => {
+  afterEach(cleanup);
+
+  it("sets both market picks from one choice and saves the needs floor", async () => {
+    const calls: [string, Record<string, unknown> | undefined][] = [];
+    const invoke = async (cmd: string, args?: Record<string, unknown>) => {
+      calls.push([cmd, args]);
+      if (cmd === "household") return household;
+      if (cmd === "assumptions") return [];
+      if (cmd === "run_plan") return planResult;
+      if (cmd === "needs_wants") return { months: 6, needsCents: 4_000_000, wantsCents: 1_000_000, rows: [{ category: "Rent", annualCents: 4_000_000, need: true, guessed: true }] };
+      return undefined;
+    };
+    render(Retirement, { invoke });
+    await fireEvent.change(await screen.findByLabelText("How you invest"), { target: { value: "gentle" } });
+    await fireEvent.change(screen.getByLabelText("Spending rule"), { target: { value: "guardrails" } });
+    await fireEvent.click(await screen.findByText("Never cut below my needs"));
+    expect((screen.getByLabelText("Needs per year") as HTMLInputElement).value).toBe("40000");
+    await fireEvent.click(screen.getByRole("button", { name: "Save and run plan" }));
+    await screen.findByTestId("success");
+    const saved = (calls.find(([c]) => c === "save_household")![1] as { household: Household }).household;
+    expect(saved.picks).toMatchObject({ real_return: "Cautious", return_volatility: "Gentle" });
+    expect(saved.needsCents).toBe(4_000_000);
+  });
+});
+
+describe("retirement state move", () => {
+  afterEach(cleanup);
+
+  it("round-trips a move and refuses a bad state", () => {
+    const f = toForm({ ...household, moveTo: { year: 2032, state: "FL" } });
+    expect([f.moveYear, f.moveState]).toEqual(["2032", "FL"]);
+    expect(fromForm(f).moveTo).toEqual({ year: 2032, state: "FL" });
+    expect(fromForm(toForm(household)).moveTo).toBeUndefined();
+    expect(() => fromForm({ ...f, moveState: "Florida" })).toThrow(/two letters/);
+    expect(() => fromForm({ ...f, moveYear: "" })).toThrow(/year/);
+  });
+
+  it("saves a move typed on the page", async () => {
+    const calls: [string, Record<string, unknown> | undefined][] = [];
+    const invoke = async (cmd: string, args?: Record<string, unknown>) => {
+      calls.push([cmd, args]);
+      if (cmd === "household") return household;
+      if (cmd === "assumptions") return [];
+      if (cmd === "run_plan") return planResult;
+      return undefined;
+    };
+    render(Retirement, { invoke });
+    await fireEvent.input(await screen.findByLabelText("Move to state"), { target: { value: "nv" } });
+    await fireEvent.input(screen.getByLabelText("Move year"), { target: { value: "2031" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Save and run plan" }));
+    await screen.findByTestId("success");
+    const saved = (calls.find(([c]) => c === "save_household")![1] as { household: Household }).household;
+    expect(saved.moveTo).toEqual({ year: 2031, state: "NV" });
+  });
+});

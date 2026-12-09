@@ -121,3 +121,34 @@ fn kept_values_survive_a_backup() {
         "kept"
     );
 }
+
+#[test]
+fn lists_the_leftover_rule_and_the_needs_floor_for_guardrails() {
+    let a = fin_app::App::in_memory()
+        .unwrap()
+        .with_clock(|| fin_core::NaiveDate::from_ymd_opt(2026, 12, 9).unwrap());
+    let r = a.refine_plan().unwrap();
+    let left = r.items.iter().find(|i| i.key == "leftover").unwrap();
+    assert_eq!(left.value, "Invested in a taxable account");
+    assert!(
+        r.items.iter().all(|i| i.key != "needs"),
+        "fixed spending has no floor"
+    );
+    let mut h = a.household().unwrap();
+    h.spending_rule = "guardrails".into();
+    a.save_household(&h).unwrap();
+    let needs = a.refine_plan().unwrap();
+    let n = needs.items.iter().find(|i| i.key == "needs").unwrap();
+    assert_eq!(
+        (n.value.as_str(), n.status.as_str()),
+        ("No floor", "assumed")
+    );
+    h.needs_cents = Some(3_000_000);
+    a.save_household(&h).unwrap();
+    let r = a.refine_plan().unwrap();
+    let n = r.items.iter().find(|i| i.key == "needs").unwrap();
+    assert_eq!(
+        (n.value.as_str(), n.status.as_str()),
+        ("$30,000 a year (your needs)", "yours")
+    );
+}

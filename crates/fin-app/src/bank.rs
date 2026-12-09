@@ -151,6 +151,8 @@ impl App {
             institution: institution.trim().to_string(),
             cursor: String::new(),
             status: "active".into(),
+            last_synced: String::new(),
+            last_error: String::new(),
         });
         self.save_bank_items(&items)?;
         let report = self.bank_sync(t, secrets, &ex.item_id)?;
@@ -219,10 +221,16 @@ impl App {
             Ok(c) => c,
             Err(PlaidError::LoginRequired) => {
                 items[at].status = "login_required".into();
+                items[at].last_error = say(PlaidError::LoginRequired);
                 self.save_bank_items(&items)?;
                 return Err(say(PlaidError::LoginRequired));
             }
-            Err(e) => return Err(say(e)),
+            Err(e) => {
+                let msg = say(e);
+                items[at].last_error = msg.clone();
+                self.save_bank_items(&items)?;
+                return Err(msg);
+            }
         };
 
         let institution = items[at].institution.clone();
@@ -315,6 +323,8 @@ impl App {
         self.mark_refunds()?;
         // Only move the saved position once everything above is stored.
         items[at].cursor = changes.cursor;
+        items[at].last_synced = (self.clock)().format("%Y-%m-%d").to_string();
+        items[at].last_error = String::new();
         self.save_bank_items(&items)?;
         Ok(report)
     }

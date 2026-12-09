@@ -205,6 +205,7 @@ pub fn run(req: &QuickPlanRequest) -> Result<QuickPlanResult, String> {
         charity: Money::ZERO,
         traditional_split: vec![],
         locality: None,
+        moved_to: None,
     };
     run_plan(&plan, &req.picks, req.runs)
 }

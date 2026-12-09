@@ -23,6 +23,7 @@
   import BusinessTax from "./BusinessTax.svelte";
   import { businessEnabled, type Invoke, type SideFilter } from "./api";
   import { loadSideView, saveSideView } from "./sideView";
+  import { FOCI, loadFocus, saveFocus } from "./focus";
 
   let { onnavigate, invoke }: { onnavigate?: (page: string) => void; invoke?: Invoke } = $props();
   let grain = $state<Grain>("month");
@@ -30,6 +31,7 @@
   let business = $state(false);
   let side = $state<SideFilter>(loadSideView());
   let shownSide = $derived<SideFilter>(business ? side : "all");
+  let focus = $state(FOCI.find((x) => x.key === loadFocus()) ?? null);
   $effect(() => {
     businessEnabled(invoke)
       .then((on) => (business = on))
@@ -39,6 +41,14 @@
 
 <h1>Overview</h1>
 <p class="sub">Import a statement to see your own numbers here.</p>
+{#if focus && onnavigate}
+  <section class="tb-section focus" data-testid="focus-card" aria-label="Your question">
+    <p><strong>You wanted to know: {focus.label}</strong></p>
+    <button type="button" onclick={() => onnavigate(focus!.page)}>Open {focus.page}</button>
+    <button type="button" onclick={() => onnavigate("Ask")}>Ask Golden</button>
+    <button type="button" class="link" onclick={() => { saveFocus(""); focus = null; }}>Hide</button>
+  </section>
+{/if}
 <PlanSentence {invoke} {onnavigate} />
 <PlanCheck {invoke} {onnavigate} />
 

@@ -117,6 +117,16 @@ pub struct Household {
     /// guardrails and a quarter of spending for the 4% rule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub needs_cents: Option<i64>,
+    /// A planned move to another state: its income tax applies from that year.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub move_to: Option<MoveRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveRow {
+    pub year: i32,
+    pub state: String,
 }
 
 /// Healthcare estimates you can change. Money in cents; percentages in basis points.
@@ -282,6 +292,7 @@ impl From<LegacyHousehold> for Household {
             health_detail: None,
             traditional_first_bp: None,
             needs_cents: None,
+            move_to: None,
         }
     }
 }
@@ -398,6 +409,14 @@ impl Household {
         }
         if self.state.len() != 2 || !self.state.chars().all(|c| c.is_ascii_alphabetic()) {
             return Err("State should be a two-letter code like TX.".into());
+        }
+        if let Some(m) = &self.move_to {
+            if m.state.len() != 2 || !m.state.chars().all(|c| c.is_ascii_alphabetic()) {
+                return Err("The state you move to should be a two-letter code like FL.".into());
+            }
+            if !(1900..=2200).contains(&m.year) {
+                return Err("Enter the year of the move, like 2030.".into());
+            }
         }
         if [
             self.spending_cents,
@@ -682,6 +701,14 @@ impl Household {
             charity: Money::from_cents(self.giving_cents.max(0)),
             traditional_split,
             locality,
+            moved_to: self
+                .move_to
+                .as_ref()
+                .filter(|m| !m.state.eq_ignore_ascii_case(&self.state))
+                .map(|m| fin_plan::projection::StateMove {
+                    year: m.year,
+                    state: m.state.to_ascii_uppercase(),
+                }),
         })
     }
 }

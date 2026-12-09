@@ -6,6 +6,8 @@ export interface ScoreItem {
   points: number;
   /** What to do when it is not done. */
   hint: string;
+  /** The aria-label of the input on the Retirement page that fixes it, if there is one. */
+  field?: string;
 }
 
 export interface PlannerScore {
@@ -37,54 +39,63 @@ export function plannerScore(h: Household, today: Date = new Date()): PlannerSco
   const items: ScoreItem[] = [
     {
       label: "Everyone has a birth date",
+      field: "Birth date 1",
       done: h.people.length > 0 && ages.every((a) => a !== null && a >= 0 && a <= 110),
       points: 15,
       hint: "Birth dates set Social Security, Medicare and withdrawal-penalty ages.",
     },
     {
       label: "Income is entered",
+      field: "Income",
       done: h.streams.some((s) => s.annualCents > 0) || retired,
       points: 10,
       hint: "Add a salary, pension or other income, or set a retirement age that has already passed.",
     },
     {
       label: "Spending is entered",
+      field: "Spending per year",
       done: h.spendingCents > 0,
       points: 15,
       hint: "Enter what the household spends in a year.",
     },
     {
       label: "Account balances are entered",
+      field: "Cash",
       done: total > 0,
       points: 15,
       hint: "Add cash, taxable, traditional and Roth balances.",
     },
     {
       label: "Retirement accounts are split into pre-tax and Roth",
+      field: "Traditional 401(k)/IRA",
       done: h.traditionalCents > 0 || h.rothCents > 0,
       points: 5,
       hint: "Traditional and Roth money is taxed differently when it comes out.",
     },
     {
       label: "Social Security is entered for each person",
+      field: "Social Security 1",
       done: h.people.length > 0 && h.people.every((p) => p.ssAnnualCents > 0),
       points: 10,
       hint: "Use the estimate from your Social Security statement.",
     },
     {
       label: "A state is chosen",
+      field: "State",
       done: /^[A-Za-z]{2}$/.test(h.state),
       points: 5,
       hint: "State income tax depends on where you live.",
     },
     {
       label: "Assumptions have been reviewed",
+      field: "How you invest",
       done: Object.keys(h.picks).length > 0,
       points: 10,
       hint: "Look at the return, inflation and lifespan options and pick the ones you believe.",
     },
     {
       label: "Cash covers three months of spending",
+      field: "Cash",
       done: h.spendingCents > 0 && h.cashCents >= h.spendingCents / 4,
       points: 5,
       hint: "Keeping a few months in cash avoids selling investments in a downturn.",

@@ -1011,6 +1011,11 @@ fn set_category_need(state: Shared, category: String, need: Option<bool>) -> Res
 }
 
 #[tauri::command]
+fn aca_estimate(ages: Vec<i32>, household_size: i64, income_cents: i64) -> Result<fin_plan::aca::AcaEstimate, String> {
+    fin_plan::aca::estimate(&ages, household_size, income_cents, fin_plan::aca::BENCHMARK_40_MONTHLY_CENTS)
+}
+
+#[tauri::command]
 fn apply_budget_fill(
     state: Shared,
     picks: Vec<fin_app::budget_fill::BudgetPick>,
@@ -1669,6 +1674,7 @@ pub fn run() {
             set_budget_kind,
             needs_wants,
             set_category_need,
+            aca_estimate,
             watch_lists,
             save_watch_lists,
             add_holding,

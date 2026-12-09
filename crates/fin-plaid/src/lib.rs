@@ -237,4 +237,10 @@ pub struct LinkedItem {
     pub cursor: String,
     /// "active", "paused" or "login_required".
     pub status: String,
+    /// Day of the last sync that worked (YYYY-MM-DD); empty before the first.
+    #[serde(default)]
+    pub last_synced: String,
+    /// What went wrong on the last try, if it failed; empty when it worked.
+    #[serde(default)]
+    pub last_error: String,
 }

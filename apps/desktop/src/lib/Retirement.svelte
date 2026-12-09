@@ -19,6 +19,7 @@
   import Legacy from "./Legacy.svelte";
   import Alerts from "./Alerts.svelte";
   import CareCostPicker from "./CareCostPicker.svelte";
+  import AcaCover from "./AcaCover.svelte";
   import SelfEmployedRoom from "./SelfEmployedRoom.svelte";
   import PlanFromBooks from "./PlanFromBooks.svelte";
   import Backtest from "./Backtest.svelte";
@@ -32,6 +33,7 @@
   import CashFlowSankey from "./CashFlowSankey.svelte";
   import Refine from "./Refine.svelte";
   import NeedsWants from "./NeedsWants.svelte";
+  import { RISK_LEVELS, riskOf, withRisk, type RiskLevel } from "./riskLevel";
   import { localToday } from "./localDate";
   import PlanDelta from "./PlanDelta.svelte";
   import PlanCheck from "./PlanCheck.svelte";
@@ -223,6 +225,8 @@
         </select>
       </label>
     {/if}
+    <label>Move to state <input bind:value={f.moveState} maxlength="2" size="3" aria-label="Move to state" placeholder="FL" /></label>
+    <label>in year <input bind:value={f.moveYear} size="5" aria-label="Move year" placeholder={f.home?.sellYear || "2032"} /></label>
     <label>Filing
       <select bind:value={f.filing} aria-label="Filing status">
         <option value="single">Single</option>
@@ -241,6 +245,12 @@
       </label>
     {/if}
     <label>Roth <input bind:value={f.roth} aria-label="Roth" inputmode="numeric" /></label>
+    <label>How you invest
+      <select value={riskOf(f.picks)} onchange={(e) => { const v = e.currentTarget.value; if (f && v !== "custom") f.picks = withRisk(f.picks, v as RiskLevel); }} aria-label="How you invest">
+        {#each RISK_LEVELS as r}<option value={r.level}>{r.label}</option>{/each}
+        {#if riskOf(f.picks) === "custom"}<option value="custom">Your own return and swings (see assumptions)</option>{/if}
+      </select>
+    </label>
     <label>Spending in retirement
       <select bind:value={f.spendingRule} aria-label="Spending rule">
         <option value="fixed">The same amount every year</option>
@@ -283,6 +293,7 @@
         <label>Cost per year <input bind:value={f.healthDetail.ltcAnnual} aria-label="Long-term care cost" inputmode="numeric" /></label>
         <label>Chance % <input bind:value={f.healthDetail.ltcChance} aria-label="Chance of needing care" size="4" /></label>
       </div>
+      <AcaCover people={f.people} householdSize={f.people.length + f.children.length} income={f.spending} {invoke} onuse={(d) => { if (f) f.healthDetail.pre65 = d; }} />
       <CareCostPicker region={f.state} onuse={(d) => { if (f) f.healthDetail.ltcAnnual = d; }} {invoke} />
       <p class="hint">Change these to match your area and plan. Set the start age to 0 to leave long-term care out. Costs differ a lot by state: care often runs $80,000 to $150,000 a year.</p>
     {/if}
