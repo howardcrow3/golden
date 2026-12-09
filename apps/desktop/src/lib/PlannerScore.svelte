@@ -6,6 +6,13 @@
   let s = $derived(plannerScore(household));
   let open = $state(false);
   let missing = $derived(s.items.filter((i) => !i.done));
+
+  /** Take the person straight to the input that fixes an item. */
+  function go(field: string) {
+    const el = document.querySelector<HTMLElement>(`[aria-label="${field}"]`);
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    el?.focus();
+  }
 </script>
 
 <section class="tb-section" aria-label="Planner score">
@@ -19,7 +26,7 @@
     </button>
     {#if open}
       <ul>
-        {#each missing as i}<li><strong>{i.label}.</strong> {i.hint}</li>{/each}
+        {#each missing as i}<li><strong>{i.label}.</strong> {i.hint}{#if i.field} <button type="button" class="chip" onclick={() => go(i.field!)}>Fix this</button>{/if}</li>{/each}
       </ul>
     {/if}
   {/if}
@@ -39,4 +46,5 @@
   .link { background: none; border: none; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font-size: 13px; }
   ul { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
   .warn { color: var(--bad); }
+  .chip { font-size: 12px; padding: 1px 8px; border-radius: 10px; margin-left: 4px; }
 </style>

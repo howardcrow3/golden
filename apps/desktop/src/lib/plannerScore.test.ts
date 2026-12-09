@@ -63,3 +63,23 @@ describe("PlannerScore", () => {
     expect(screen.getByText(/Assumptions have been reviewed/)).toBeTruthy();
   });
 });
+
+describe("PlannerScore next steps", () => {
+  it("takes you to the input that fixes a missing item", async () => {
+    const input = document.createElement("input");
+    input.setAttribute("aria-label", "Spending per year");
+    input.scrollIntoView = () => {};
+    document.body.appendChild(input);
+    render(PlannerScore, { household: { ...full, spendingCents: 0 } });
+    await fireEvent.click(screen.getByText(/Show what is missing/));
+    const fix = screen.getAllByRole("button", { name: "Fix this" });
+    expect(fix.length).toBeGreaterThan(0);
+    await fireEvent.click(fix[0]);
+    expect(document.activeElement).toBe(input);
+    input.remove();
+  });
+  it("gives every missing item but planned costs a place to fix it", () => {
+    const s = plannerScore(full, today);
+    expect(s.items.filter((i) => !i.field).map((i) => i.label)).toEqual(["Planned big costs are entered"]);
+  });
+});
