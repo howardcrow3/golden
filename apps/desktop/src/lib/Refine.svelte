@@ -15,6 +15,7 @@
     spending_rule: "Spending rule",
     withdrawal_order: "Withdrawal order",
     health: "Include healthcare estimates",
+    ltc_cost: "Long-term care cost",
     medicare: "Include Medicare premiums",
     needs: "Needs per year",
   };
