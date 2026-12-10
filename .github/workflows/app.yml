@@ -29,6 +29,11 @@ env:
   MACOSX_DEPLOYMENT_TARGET: "13.0"
   # Role for update signing and publishing (highturtle workflow "Golden update hosting setup"). Not a secret.
   UPDATE_ROLE_ARN: arn:aws:iam::022621302198:role/golden-updates-publish
+  # Where version releases copy their installers for turtlebox.studio's download buttons (highturtle workflow
+  # "Download hosting setup"). Not secrets; repository variables of the same names override them.
+  DOWNLOAD_ROLE_ARN: ${{ vars.DOWNLOAD_ROLE_ARN || 'arn:aws:iam::022621302198:role/turtlebox-downloads-golden' }}
+  DOWNLOAD_BUCKET: ${{ vars.DOWNLOAD_BUCKET || 'ceevee-updates-bucket-uuechmdsl0os' }}
+  DOWNLOAD_DISTRIBUTION_ID: ${{ vars.DOWNLOAD_DISTRIBUTION_ID || 'E1F566YWHSVZZ9' }}
   # Golden's bank-sync service (AWS Lambda; public address, no secrets in it). Built into the app.
   GOLDEN_PLAID_SERVICE_URL: https://xp5i3v3hsjv5wpxyzxbnn4jkay0oyptk.lambda-url.us-east-2.on.aws
 jobs:
@@ -356,8 +361,8 @@ jobs:
       # asks for). Set up by the highturtle workflow "Download hosting setup"; the variables come from its summary.
       - name: Download host configured?
         env:
-          DL_ROLE: ${{ vars.DOWNLOAD_ROLE_ARN }}
-          DL_BUCKET: ${{ vars.DOWNLOAD_BUCKET }}
+          DL_ROLE: ${{ env.DOWNLOAD_ROLE_ARN }}
+          DL_BUCKET: ${{ env.DOWNLOAD_BUCKET }}
         run: |
           if [ -z "$DL_ROLE" ] || [ -z "$DL_BUCKET" ]; then echo "::warning::DOWNLOAD_ROLE_ARN / DOWNLOAD_BUCKET not set; the website keeps serving the previous installers."; echo "DL=0" >> "$GITHUB_ENV"; exit 0; fi
           echo "DL=1" >> "$GITHUB_ENV"
@@ -365,14 +370,14 @@ jobs:
         if: env.DL == '1'
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.DOWNLOAD_ROLE_ARN }}
+          role-to-assume: ${{ env.DOWNLOAD_ROLE_ARN }}
           aws-region: us-east-1
       - name: Upload the installers to dl.turtlebox.studio
         if: env.DL == '1'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DL_BUCKET: ${{ vars.DOWNLOAD_BUCKET }}
-          DL_DIST: ${{ vars.DOWNLOAD_DISTRIBUTION_ID }}
+          DL_BUCKET: ${{ env.DOWNLOAD_BUCKET }}
+          DL_DIST: ${{ env.DOWNLOAD_DISTRIBUTION_ID }}
         run: |
           set -euo pipefail
           V="${RELEASE_TAG#v}"
