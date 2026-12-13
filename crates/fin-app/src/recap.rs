@@ -295,7 +295,7 @@ impl App {
             }
         }
 
-        out.sort_by(|a, b| b.yearly_cents.cmp(&a.yearly_cents));
+        out.sort_by_key(|m| std::cmp::Reverse(m.yearly_cents));
         out.truncate(MAX_MOVES);
         Ok(out)
     }
