@@ -75,10 +75,14 @@ jobs:
       - name: Keep Homebrew's OpenSSL out of the llama.cpp build
         # llama.cpp's bundled HTTP client links OpenSSL when CMake finds one. Golden never uses it
         # (models download in Rust), and a Homebrew library would be missing on people's Macs.
-        # OpenSSL 4's CMake setup also leaves out OpenSSL::SSL, which stops the build. Unlinking
-        # it from /opt/homebrew restores what earlier builds did: no OpenSSL found, HTTPS off.
+        # The runner images now carry Homebrew's OpenSSL 4, whose CMake setup also leaves out
+        # OpenSSL::SSL and stops the build. A toolchain file for this target tells CMake not to
+        # look for OpenSSL, which is what earlier builds did by not finding one (HTTPS off).
         if: runner.os == 'macOS'
-        run: for f in openssl@4 openssl@3; do brew unlink "$f" 2>/dev/null || true; done
+        run: |
+          f="$RUNNER_TEMP/no-openssl.cmake"
+          echo 'set(CMAKE_DISABLE_FIND_PACKAGE_OpenSSL TRUE)' > "$f"
+          echo "CMAKE_TOOLCHAIN_FILE_aarch64_apple_darwin=$f" >> "$GITHUB_ENV"
       - name: Stamp the version and build number
         # A version release builds its tag's number. Every other run is a nightly: a prerelease of the
         # next minor version after the newest stable release, numbered by the workflow run (which only
