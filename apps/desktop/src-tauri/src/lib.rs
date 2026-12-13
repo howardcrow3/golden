@@ -14,6 +14,7 @@ mod backups;
 mod bank;
 mod deep_link;
 mod feedback;
+mod recap_notice;
 mod turtle_ai;
 mod updates;
 mod usage;
@@ -1643,6 +1644,7 @@ pub fn run() {
             usage::start(app, &dir);
             updates::start(app);
             backups::start(app);
+            recap_notice::start(app);
             app.manage(bank::PendingLink::default());
             app.manage(std::sync::Arc::new(fin_ai::manager::DownloadState::default()));
             attach_model(app.handle());
@@ -1790,6 +1792,8 @@ pub fn run() {
             category_list,
             weekly_recap,
             mark_recap_seen,
+            recap_notice::recap_notice,
+            recap_notice::set_recap_notice,
             ask_changes,
             decide_ask_batch,
             add_category,

@@ -46,6 +46,7 @@ impl App {
             != Some("off");
         let backup_cloud = self.backups_to_cloud()?;
         let assistants_on = self.assistant_access_on()?;
+        let notice_on = self.recap_notice()?.on;
         let items = vec![
             Connection {
                 name: "Backups in cloud storage".into(),
@@ -109,6 +110,13 @@ impl App {
                 sends: "Only what you write in the feedback form: your star rating, your words, and your email if you add it, with Golden's version and your operating system. None of your financial data.".into(),
                 in_use: false,
                 when: "Only when you press Send".into(),
+            },
+            Connection {
+                name: "Monday recap email".into(),
+                host: "feedback.turtlebox.studio, then Amazon's email service".into(),
+                sends: "Your email address, and once a week a request to email you that your recap is ready. The email has no figures; your recap stays on this computer.".into(),
+                in_use: notice_on,
+                when: "Off until you turn on Email me on Mondays in the recap. Then once a week".into(),
             },
             Connection {
                 name: "Bank connections (Plaid)".into(),

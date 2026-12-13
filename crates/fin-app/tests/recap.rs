@@ -60,8 +60,14 @@ fn the_email_notice_is_opt_in_and_goes_once_a_week() {
         (to.as_str(), week.as_str()),
         ("me@example.com", "2026-12-07")
     );
+    assert!(!a.recap_notice().unwrap().confirmed);
     a.recap_notice_sent(&week).unwrap();
+    assert!(a.recap_notice().unwrap().confirmed);
     assert_eq!(a.recap_notice_due().unwrap(), None);
+    // Turning it on ends Private mode: the email address leaves this computer.
+    assert!(!a.connections().unwrap().private);
     a.set_recap_notice(false, "me@example.com").unwrap();
-    assert!(!a.recap_notice().unwrap().on);
+    let n = a.recap_notice().unwrap();
+    assert!(!n.on && !n.confirmed);
+    assert!(a.connections().unwrap().private);
 }

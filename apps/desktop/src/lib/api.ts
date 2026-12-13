@@ -2353,3 +2353,18 @@ export async function weeklyRecap(invoke?: Invoke): Promise<WeeklyRecap> {
 export async function markRecapSeen(weekOf: string, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("mark_recap_seen", { weekOf });
 }
+
+export interface RecapNotice {
+  on: boolean;
+  email: string;
+  lastSent?: string | null;
+  confirmed: boolean;
+}
+/** "Email me on Mondays": the saved address and whether it is on and confirmed. */
+export async function recapNotice(invoke?: Invoke): Promise<RecapNotice> {
+  return (await (await resolve(invoke))("recap_notice")) as RecapNotice;
+}
+/** Turn the Monday email on (a confirmation email goes out first) or off. */
+export async function setRecapNotice(on: boolean, email: string, invoke?: Invoke): Promise<RecapNotice> {
+  return (await (await resolve(invoke))("set_recap_notice", { on, email })) as RecapNotice;
+}

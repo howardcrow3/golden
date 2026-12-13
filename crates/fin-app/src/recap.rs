@@ -71,6 +71,9 @@ pub struct RecapNotice {
     /// Monday of the last week a notice went out for.
     #[serde(default)]
     pub last_sent: Option<String>,
+    /// True once the person has clicked the link in the confirmation email.
+    #[serde(default)]
+    pub confirmed: bool,
 }
 
 fn monday_of(d: NaiveDate) -> NaiveDate {
@@ -318,6 +321,9 @@ impl App {
             return Err("Enter the email address for the Monday notice.".into());
         }
         let mut n = self.recap_notice()?;
+        if !on || !n.email.eq_ignore_ascii_case(email) {
+            n.confirmed = false;
+        }
         n.on = on;
         n.email = email.to_string();
         let json = serde_json::to_string(&n).map_err(|e| e.to_string())?;
@@ -341,9 +347,20 @@ impl App {
         Ok(Some((n.email, week)))
     }
 
+    /// The service says the address is confirmed.
+    pub fn recap_notice_confirmed(&self) -> Result<(), String> {
+        let mut n = self.recap_notice()?;
+        n.confirmed = true;
+        let json = serde_json::to_string(&n).map_err(|e| e.to_string())?;
+        self.db
+            .set_setting(NOTICE_KEY, &json)
+            .map_err(|e| e.to_string())
+    }
+
     pub fn recap_notice_sent(&self, week_of: &str) -> Result<(), String> {
         let mut n = self.recap_notice()?;
         n.last_sent = Some(week_of.to_string());
+        n.confirmed = true;
         let json = serde_json::to_string(&n).map_err(|e| e.to_string())?;
         self.db
             .set_setting(NOTICE_KEY, &json)

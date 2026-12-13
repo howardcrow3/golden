@@ -1,6 +1,7 @@
 <script lang="ts">
   import { markRecapSeen, weeklyRecap, type Invoke, type WeeklyRecap } from "./api";
   import { formatCents } from "./money";
+  import RecapEmail from "./RecapEmail.svelte";
 
   /** The Monday recap: last week against the week before, bills due, budget pace, and saving moves. */
   let { invoke, onnavigate }: { invoke?: Invoke; onnavigate?: (page: string) => void } = $props();
@@ -52,6 +53,7 @@
       </ul>
     {/if}
     <button type="button" class="link" onclick={close}>Done for this week</button>
+    <RecapEmail {invoke} />
   </section>
 {:else if r}
   <p class="again"><button type="button" class="link" onclick={() => (open = true)}>Show this week's recap</button></p>
