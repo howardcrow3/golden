@@ -47,6 +47,26 @@ describe("Transactions notes and tags", () => {
     await screen.findByLabelText("Note for Corner Cafe on 2026-10-06");
   });
 
+  it("saves the current search as a view and opens a saved view", async () => {
+    let views: unknown[] = [];
+    const invoke = vi.fn(async (cmd: string, a?: Record<string, unknown>) => {
+      if (cmd === "transactions") return [row, { ...row, id: 8, payee: "Gas Station" }];
+      if (cmd === "category_choices") return ["Food"];
+      if (cmd === "saved_views") return views;
+      if (cmd === "save_view") return (views = [a?.view]);
+    });
+    render(Transactions, { invoke, today: new Date(Date.UTC(2026, 11, 14, 12)) });
+    await fireEvent.input(await screen.findByLabelText("Search transactions"), { target: { value: "cafe -gas" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Save view" }));
+    await fireEvent.input(screen.getByLabelText("View name"), { target: { value: "Coffee" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("save_view", { view: { name: "Coffee", query: "cafe -gas", onlyUncategorized: false, side: "all", days: 365 } }));
+    expect((await screen.findByRole("status")).textContent).toContain("the last 365 days");
+    cleanup();
+    render(Transactions, { invoke, openView: "Coffee", today: new Date(Date.UTC(2026, 11, 14, 12)) });
+    await waitFor(async () => expect(((await screen.findByLabelText("Search transactions")) as HTMLInputElement).value).toBe("cafe -gas"));
+  });
+
   it("opens with a search handed over by the command palette", async () => {
     render(Transactions, { invoke: mock([row, { ...row, id: 8, payee: "Gas Station" }]), search: "corner" });
     expect(((await screen.findByLabelText("Search transactions")) as HTMLInputElement).value).toBe("corner");

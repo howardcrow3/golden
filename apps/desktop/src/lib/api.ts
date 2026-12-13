@@ -2420,3 +2420,23 @@ export async function mergeMerchants(names: string[], into: string, invoke?: Inv
 export async function dismissLookalike(key: string, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("dismiss_lookalike", { key });
 }
+
+export interface SavedView {
+  name: string;
+  query: string;
+  onlyUncategorized: boolean;
+  side: string;
+  days?: number;
+  from?: string;
+  to?: string;
+}
+export async function savedViews(invoke?: Invoke): Promise<SavedView[]> {
+  return (await (await resolve(invoke))("saved_views")) as SavedView[];
+}
+/** Save a Transactions view under a name (replacing one with that name). */
+export async function saveView(view: SavedView, invoke?: Invoke): Promise<SavedView[]> {
+  return (await (await resolve(invoke))("save_view", { view })) as SavedView[];
+}
+export async function deleteView(name: string, invoke?: Invoke): Promise<SavedView[]> {
+  return (await (await resolve(invoke))("delete_view", { name })) as SavedView[];
+}

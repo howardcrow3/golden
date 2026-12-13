@@ -237,6 +237,21 @@ fn restore_transaction(state: Shared, id: i64) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn saved_views(state: Shared) -> Result<Vec<fin_app::saved_views::SavedView>, String> {
+    lock(&state)?.saved_views()
+}
+
+#[tauri::command]
+fn save_view(state: Shared, view: fin_app::saved_views::SavedView) -> Result<Vec<fin_app::saved_views::SavedView>, String> {
+    lock(&state)?.save_view(view)
+}
+
+#[tauri::command]
+fn delete_view(state: Shared, name: String) -> Result<Vec<fin_app::saved_views::SavedView>, String> {
+    lock(&state)?.delete_view(&name)
+}
+
+#[tauri::command]
 fn merchant_lookalikes(state: Shared) -> Result<Vec<fin_app::merchants::LookalikeGroup>, String> {
     lock(&state)?.merchant_lookalikes()
 }
@@ -1842,6 +1857,9 @@ pub fn run() {
             merchant_lookalikes,
             merge_merchants,
             dismiss_lookalike,
+            saved_views,
+            save_view,
+            delete_view,
             recap_notice::recap_notice,
             recap_notice::set_recap_notice,
             ask_changes,

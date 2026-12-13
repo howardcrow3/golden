@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { localToday } from "./localDate";
-  import { businessEnabled, categoryChoices, deleteTransactions, restoreTransaction, exportBackup, exportHouseholdWorkbook, exportTransactions, exportTransactionsXlsx, listTransactions, ownerChoices, setTxnOwner, restoreBackup, saveSplit, setCategory, setHidden, setNoteTags, setSplits, setTxnSide, undoCategory, type CategoryUndo, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow } from "./api";
+  import { businessEnabled, categoryChoices, deleteTransactions, deleteView, saveView, savedViews, type SavedView, restoreTransaction, exportBackup, exportHouseholdWorkbook, exportTransactions, exportTransactionsXlsx, listTransactions, ownerChoices, setTxnOwner, restoreBackup, saveSplit, setCategory, setHidden, setNoteTags, setSplits, setTxnSide, undoCategory, type CategoryUndo, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow } from "./api";
   import CategorySuggest from "./CategorySuggest.svelte";
   import Rules from "./Rules.svelte";
   import CategoryEditor from "./CategoryEditor.svelte";
@@ -15,7 +15,7 @@
   import { splitLeftCents, splitToParts, type SplitDraft } from "./splitMath";
   import { filterBySide, filterTxns, groupByCategory, sumTxns } from "./txnFilter";
 
-  let { invoke, today = localToday(), search = "" }: { invoke?: Invoke; today?: Date; search?: string } = $props();
+  let { invoke, today = localToday(), search = "", openView = "" }: { invoke?: Invoke; today?: Date; search?: string; openView?: string } = $props();
   let rows = $state<TxnRow[]>([]);
   let choices = $state<string[]>([]);
   let onlyTodo = $state(false);
@@ -147,6 +147,64 @@
     toDay;
     load();
   });
+
+  // Saved views: this search with its filters and dates, under a name.
+  let views = $state<SavedView[]>([]);
+  let currentView = $state("");
+  let naming = $state(false);
+  let viewName = $state("");
+  function applyView(v: SavedView) {
+    currentView = v.name;
+    query = v.query;
+    onlyTodo = v.onlyUncategorized;
+    if (v.side === "personal" || v.side === "business" || v.side === "all") sideFilter = v.side as SideFilter;
+    if (v.days) {
+      const from = new Date(today);
+      from.setUTCDate(from.getUTCDate() - v.days);
+      fromDay = iso(from);
+      toDay = iso(today);
+    } else if (v.from && v.to) {
+      fromDay = v.from;
+      toDay = v.to;
+    }
+  }
+  $effect(() => {
+    savedViews(invoke)
+      .then((got) => {
+        views = Array.isArray(got) ? got : [];
+        const want = untrack(() => openView);
+        const v = want && views.find((x) => x.name === want);
+        if (v) applyView(v);
+      })
+      .catch(() => (views = []));
+  });
+  async function saveCurrentView() {
+    error = "";
+    try {
+      const name = viewName.trim();
+      const rolling = toDay === iso(today);
+      const days = Math.round((Date.parse(toDay) - Date.parse(fromDay)) / 86_400_000);
+      views = await saveView(
+        { name, query, onlyUncategorized: onlyTodo, side: sideFilter, ...(rolling ? { days } : { from: fromDay, to: toDay }) },
+        invoke,
+      );
+      currentView = name;
+      naming = false;
+      note = rolling ? `Saved "${name}": the last ${days} days, kept up to date.` : `Saved "${name}" for ${fromDay} to ${toDay}.`;
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+  async function removeView() {
+    if (!currentView) return;
+    try {
+      views = await deleteView(currentView, invoke);
+      note = `Deleted the view "${currentView}".`;
+      currentView = "";
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
 
   async function exportCsv(kind: "csv" | "xlsx" = "csv") {
     note = "";
@@ -374,7 +432,19 @@
   <label class="check">To <input type="date" bind:value={toDay} aria-label="To date" /></label>
   <label class="check"><input type="checkbox" bind:checked={onlyTodo} /> Only lines that need a category</label>
   <label class="check"><input type="checkbox" bind:checked={remember} /> Remember this merchant for next time</label>
-  <label class="check">Search <input type="search" bind:value={query} placeholder="payee, category, amount…" aria-label="Search transactions" /></label>
+  <label class="check">Search <input type="search" bind:value={query} placeholder="payee, category, -leave out…" aria-label="Search transactions" /></label>
+  <label class="check">View <select aria-label="Saved views" value={currentView} onchange={(e) => { const v = views.find((x) => x.name === e.currentTarget.value); if (v) applyView(v); else currentView = ""; }}>
+    <option value="">None</option>
+    {#each views as v}<option value={v.name}>{v.name}</option>{/each}
+  </select></label>
+  {#if naming}
+    <label class="check">Name <input bind:value={viewName} aria-label="View name" /></label>
+    <button type="button" disabled={!viewName.trim()} onclick={saveCurrentView}>Save</button>
+    <button type="button" class="link" onclick={() => (naming = false)}>Cancel</button>
+  {:else}
+    <button type="button" onclick={() => { viewName = currentView; naming = true; }}>Save view</button>
+    {#if currentView}<button type="button" class="link" onclick={removeView}>Delete view</button>{/if}
+  {/if}
   <button type="button" onclick={() => exportCsv()}>Export CSV</button>
   <button type="button" onclick={() => exportCsv("xlsx")}>Export Excel</button>
   <button type="button" onclick={workbook} disabled={saving} title="Everything in one formatted Excel file: accounts, transactions, mine/yours/ours, budgets, plan and scenarios. Saved only where you choose.">{saving ? "Saving workbook…" : "Household workbook"}</button>

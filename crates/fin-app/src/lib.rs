@@ -59,6 +59,7 @@ pub mod refine;
 pub mod refunds;
 pub mod report;
 pub mod retire_when;
+pub mod saved_views;
 pub mod scenarios;
 pub mod schedule_c;
 pub mod setup;

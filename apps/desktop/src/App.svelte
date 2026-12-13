@@ -21,7 +21,7 @@
   import CommandPalette from "./lib/CommandPalette.svelte";
   import type { Command } from "./lib/paletteCommands";
   import { needsAcceptance } from "./lib/terms";
-  import { aiSettings, backUpNow, feedbackAvailable, inTauri, licenseStatus, onLicenseLink, termsAcceptance, type Invoke, type LicenseStatus } from "./lib/api";
+  import { aiSettings, backUpNow, savedViews, type SavedView, feedbackAvailable, inTauri, licenseStatus, onLicenseLink, termsAcceptance, type Invoke, type LicenseStatus } from "./lib/api";
 
   let { invoke }: { invoke?: Invoke } = $props();
   import { setHideAmounts } from "./lib/money";
@@ -114,6 +114,11 @@
   let palette = $state(false);
   /** Search text handed to Transactions, and a question handed to Ask, by the palette. */
   let txnSearch = $state("");
+  let txnView = $state("");
+  let viewList = $state<SavedView[]>([]);
+  $effect(() => {
+    if (palette) savedViews(invoke).then((v) => (viewList = Array.isArray(v) ? v : [])).catch(() => (viewList = []));
+  });
   let askStart = $state("");
   let paletteNote = $state("");
   let paletteActions = $derived([
@@ -124,6 +129,7 @@
     { id: "dock", label: dockOpen ? "Hide the chat pane" : "Show the chat pane", words: "chat ask dock" },
     { id: "feedback", label: "Send feedback", words: "feedback bug idea" },
     { id: "updates", label: "Check for updates", words: "update version about" },
+    ...viewList.map((v) => ({ id: `view:${v.name}`, label: `View: ${v.name}`, words: `saved view ${v.query}` })),
   ]);
   function goPage(p: string) {
     if ((pages as readonly string[]).includes(p)) page = p as (typeof pages)[number];
@@ -132,7 +138,12 @@
     paletteNote = "";
     if (c.kind === "page") goPage(c.page);
     else if (c.kind === "settings") settings = c.tab as SettingsTab;
-    else if (c.kind === "txn") {
+    else if (c.kind === "action" && c.action.startsWith("view:")) {
+      txnSearch = "";
+      txnView = c.action.slice(5);
+      page = "Transactions";
+    } else if (c.kind === "txn") {
+      txnView = "";
       txnSearch = c.search;
       page = "Transactions";
     } else if (c.kind === "ask") {
@@ -182,7 +193,7 @@
     <SuggestionBanner onreview={() => (settings = "Assistants")} />
     {#if paletteNote}<p class="palette-note" role="status">{paletteNote}</p>{/if}
     {#key hide}
-    {#if page === "Overview"}<Overview onnavigate={(p) => { if ((pages as readonly string[]).includes(p)) page = p as (typeof pages)[number]; }} />{:else if page === "Transactions"}{#key txnSearch}<Transactions search={txnSearch} />{/key}{:else if page === "Import"}<Import />{:else if page === "Banks"}<Banks />{:else if page === "Documents"}<Documents />{:else if page === "Ask"}{#key askStart}<Ask start={askStart} onnavigate={goPage} />{/key}{:else if page === "What if"}<WhatIf />{:else if page === "Retirement"}<Retirement />{:else}<TaxCalculator />{/if}
+    {#if page === "Overview"}<Overview onnavigate={(p) => { if ((pages as readonly string[]).includes(p)) page = p as (typeof pages)[number]; }} />{:else if page === "Transactions"}{#key `${txnSearch}|${txnView}`}<Transactions search={txnSearch} openView={txnView} />{/key}{:else if page === "Import"}<Import />{:else if page === "Banks"}<Banks />{:else if page === "Documents"}<Documents />{:else if page === "Ask"}{#key askStart}<Ask start={askStart} onnavigate={goPage} />{/key}{:else if page === "What if"}<WhatIf />{:else if page === "Retirement"}<Retirement />{:else}<TaxCalculator />{/if}
     {/key}
   </main>
   <DownloadsPanel />
