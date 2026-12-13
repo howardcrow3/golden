@@ -7,6 +7,7 @@
   import CategoryEditor from "./CategoryEditor.svelte";
   import RecentlyDeleted from "./RecentlyDeleted.svelte";
   import TxnHistory from "./TxnHistory.svelte";
+  import MerchantMerge from "./MerchantMerge.svelte";
   import SideSuggest from "./SideSuggest.svelte";
   import SideSwitch from "./SideSwitch.svelte";
   import { loadSideView, saveSideView } from "./sideView";
@@ -32,6 +33,7 @@
   let showRules = $state(false);
   let showCategories = $state(false);
   let showDeleted = $state(false);
+  let showMerchants = $state(false);
   /** The line whose history is open. */
   let historyOf = $state<TxnRow | null>(null);
   // The last category change, so the status line can offer Undo.
@@ -378,6 +380,7 @@
   <button type="button" onclick={workbook} disabled={saving} title="Everything in one formatted Excel file: accounts, transactions, mine/yours/ours, budgets, plan and scenarios. Saved only where you choose.">{saving ? "Saving workbook…" : "Household workbook"}</button>
   <button type="button" aria-pressed={showRules} onclick={() => (showRules = !showRules)}>Rules</button>
   <button type="button" aria-pressed={showCategories} onclick={() => (showCategories = !showCategories)}>Categories</button>
+  <button type="button" aria-pressed={showMerchants} onclick={() => (showMerchants = !showMerchants)}>Look-alike merchants</button>
   <button type="button" aria-pressed={showDeleted} onclick={() => (showDeleted = !showDeleted)}>Recently deleted</button>
   <button type="button" onclick={backup}>Back up everything</button>
   <label class="check">Restore from backup <input type="file" accept=".json" aria-label="Backup file" onchange={restore} /></label>
@@ -385,6 +388,7 @@
 
 {#if showCategories}<CategoryEditor {invoke} onchange={load} />{/if}
 {#if historyOf}{#key historyOf.id}<TxnHistory {invoke} id={historyOf.id} label={`${historyOf.merchant ?? historyOf.payee} on ${historyOf.day}`} onchange={load} onclose={() => (historyOf = null)} />{/key}{/if}
+{#if showMerchants}<MerchantMerge {invoke} onchange={load} />{/if}
 {#if showDeleted}{#key lastDeleted}<RecentlyDeleted {invoke} onchange={load} />{/key}{/if}
 {#if showRules}<Rules {invoke} categories={choices} {business} onchange={load} />{/if}
 {#if onlyTodo && rows.length > 0}<CategorySuggest {invoke} ondone={load} />{/if}

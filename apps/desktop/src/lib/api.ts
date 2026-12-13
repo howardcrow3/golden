@@ -2403,3 +2403,20 @@ export async function transactionHistory(id: number, invoke?: Invoke): Promise<H
 export async function undoHistory(entry: number, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("undo_history", { entry });
 }
+
+export interface LookalikeGroup {
+  key: string;
+  names: { name: string; lines: number }[];
+  suggested: string;
+}
+/** Names that look like the same merchant ("AMZN Mktp" and "Amazon.com"). */
+export async function merchantLookalikes(invoke?: Invoke): Promise<LookalikeGroup[]> {
+  return (await (await resolve(invoke))("merchant_lookalikes")) as LookalikeGroup[];
+}
+/** Show lines under `names` as `into`, now and on future imports. Returns lines changed. */
+export async function mergeMerchants(names: string[], into: string, invoke?: Invoke): Promise<number> {
+  return (await (await resolve(invoke))("merge_merchants", { names, into })) as number;
+}
+export async function dismissLookalike(key: string, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("dismiss_lookalike", { key });
+}

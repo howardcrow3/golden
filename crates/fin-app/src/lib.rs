@@ -40,6 +40,7 @@ pub mod mcp;
 pub(crate) mod mcp_plan;
 pub(crate) mod mcp_suggest;
 pub mod mcp_tools;
+pub mod merchants;
 pub mod model;
 pub mod needs_wants;
 pub mod offset;
