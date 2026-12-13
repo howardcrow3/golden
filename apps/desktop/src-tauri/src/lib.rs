@@ -14,6 +14,7 @@ mod backups;
 mod bank;
 mod deep_link;
 mod feedback;
+mod recap_notice;
 mod turtle_ai;
 mod updates;
 mod usage;
@@ -853,6 +854,34 @@ async fn ask(app: tauri::AppHandle, question: String) -> Result<fin_app::ask::An
     .map_err(|e| e.to_string())?
 }
 
+/// Ask for suggested changes ("tidy up my categories"): a batch to approve, or None.
+/// Off the main thread: categories may come from the local model.
+#[tauri::command]
+async fn ask_changes(
+    app: tauri::AppHandle,
+    question: String,
+) -> Result<Option<fin_app::ask_changes::ChangeBatch>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<Core>>();
+        let mut core = lock(&state)?;
+        if !fin_app::ask_changes::asks_for_changes(&question) {
+            return Ok(None);
+        }
+        core.ask_for_changes(&question)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn decide_ask_batch(
+    state: Shared,
+    batch: String,
+    approve: Vec<String>,
+) -> Result<fin_app::ask_changes::BatchOutcome, String> {
+    lock(&state)?.decide_batch(&batch, &approve)
+}
+
 #[tauri::command]
 fn accounts(state: Shared) -> Result<Vec<AccountRow>, String> {
     lock(&state)?.accounts()
@@ -1039,6 +1068,51 @@ fn budget_groups(state: Shared, day: String, side: Option<String>) -> Result<Vec
 #[tauri::command]
 fn set_budget_kind(state: Shared, category: String, kind: String) -> Result<(), String> {
     lock(&state)?.set_budget_kind(&category, &kind)
+}
+
+#[tauri::command]
+fn category_list(state: Shared) -> Result<Vec<fin_app::categories::CategoryRow>, String> {
+    lock(&state)?.category_list()
+}
+
+#[tauri::command]
+fn add_category(state: Shared, name: String, kind: String, group: Option<String>) -> Result<(), String> {
+    lock(&state)?.add_category(&name, &kind, group.as_deref())
+}
+
+#[tauri::command]
+fn rename_category(state: Shared, old: String, new: String) -> Result<(), String> {
+    lock(&state)?.rename_category(&old, &new)
+}
+
+#[tauri::command]
+fn merge_category(
+    state: Shared,
+    from: String,
+    into: String,
+    rewrite_rules: bool,
+) -> Result<fin_app::categories::MergeResult, String> {
+    lock(&state)?.merge_category(&from, &into, rewrite_rules)
+}
+
+#[tauri::command]
+fn set_category_hidden(state: Shared, name: String, hidden: bool) -> Result<(), String> {
+    lock(&state)?.set_category_hidden(&name, hidden)
+}
+
+#[tauri::command]
+fn set_category_group(state: Shared, name: String, group: Option<String>) -> Result<(), String> {
+    lock(&state)?.set_category_group(&name, group.as_deref())
+}
+
+#[tauri::command]
+fn weekly_recap(state: Shared) -> Result<fin_app::recap::WeeklyRecap, String> {
+    lock(&state)?.weekly_recap()
+}
+
+#[tauri::command]
+fn mark_recap_seen(state: Shared, week_of: String) -> Result<(), String> {
+    lock(&state)?.mark_recap_seen(&week_of)
 }
 
 #[tauri::command]
@@ -1570,6 +1644,7 @@ pub fn run() {
             usage::start(app, &dir);
             updates::start(app);
             backups::start(app);
+            recap_notice::start(app);
             app.manage(bank::PendingLink::default());
             app.manage(std::sync::Arc::new(fin_ai::manager::DownloadState::default()));
             attach_model(app.handle());
@@ -1714,6 +1789,18 @@ pub fn run() {
             apply_budget_fill,
             budget_groups,
             set_budget_kind,
+            category_list,
+            weekly_recap,
+            mark_recap_seen,
+            recap_notice::recap_notice,
+            recap_notice::set_recap_notice,
+            ask_changes,
+            decide_ask_batch,
+            add_category,
+            rename_category,
+            merge_category,
+            set_category_hidden,
+            set_category_group,
             needs_wants,
             set_category_need,
             aca_estimate,

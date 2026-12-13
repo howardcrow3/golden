@@ -50,6 +50,13 @@ pub enum ProposedChange {
     /// Put a regular payment on (or take it off) the "to cancel" list. Golden never contacts
     /// anyone; the list only keeps it in view until it stops.
     CancelMark { payee: String, on: bool },
+    /// File a merchant under a category from now on (learned from one of its transactions).
+    Rule { txn_id: i64, category: String },
+    /// Split a transaction across categories; the parts add up to its amount.
+    Split {
+        txn_id: i64,
+        parts: Vec<crate::transactions::SplitPart>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -76,6 +83,9 @@ pub struct Proposal {
     pub status: Status,
     /// What happened when it was approved or why it failed.
     pub result: Option<String>,
+    /// Set when Ask suggested it as part of a group the person reviews together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub batch: Option<String>,
 }
 
 fn now_secs() -> i64 {
@@ -152,6 +162,17 @@ impl App {
         if self.pending_proposals()?.len() >= MAX_PENDING {
             return Err(format!("{MAX_PENDING} suggestions are already waiting for the person in Golden. Ask them to review those first."));
         }
+        self.store_proposal(change, reason, None)
+    }
+
+    /// Check and store a proposal. Ask uses this directly: the person asked in Golden itself,
+    /// so the outside-assistant switch and limit don't apply, but they still approve each change.
+    pub(crate) fn store_proposal(
+        &self,
+        change: ProposedChange,
+        reason: &str,
+        batch: Option<&str>,
+    ) -> Result<Proposal, String> {
         let (change, summary) = self.check_change(change)?;
         let p = Proposal {
             id: new_id(),
@@ -161,6 +182,7 @@ impl App {
             reason: clip(reason, 300),
             status: Status::Pending,
             result: None,
+            batch: batch.map(String::from),
         };
         let text = serde_json::to_string(&p).map_err(|e| e.to_string())?;
         self.db
@@ -279,6 +301,31 @@ impl App {
                     format!("Take {payee} off your list of payments to cancel")
                 };
                 (ProposedChange::CancelMark { payee, on }, summary)
+            }
+            ProposedChange::Rule { txn_id, category } => {
+                let category = clip(&category, 60);
+                if category.is_empty() {
+                    return Err("Give a category.".into());
+                }
+                let (t, _) = self.txn_words(txn_id)?;
+                let summary = format!(
+                    "Remember: file {} under {category} from now on",
+                    fin_ledger::normalize::merchant_key(&t.payee)
+                );
+                (ProposedChange::Rule { txn_id, category }, summary)
+            }
+            ProposedChange::Split { txn_id, parts } => {
+                let (t, words) = self.txn_words(txn_id)?;
+                if parts.len() < 2 || parts.iter().map(|p| p.cents).sum::<i64>() != t.amount.cents()
+                {
+                    return Err("A split needs two or more parts that add up to the amount.".into());
+                }
+                let list: Vec<String> = parts
+                    .iter()
+                    .map(|p| format!("{} {}", Money::from_cents(p.cents.abs()), p.category))
+                    .collect();
+                let summary = format!("Split {words}: {}", list.join(", "));
+                (ProposedChange::Split { txn_id, parts }, summary)
             }
             ProposedChange::Scenario { name, question } => {
                 let (name, question) = (clip(&name, 60), clip(&question, 300));
@@ -408,6 +455,21 @@ impl App {
                     "Taken off the to-cancel list."
                 }
                 .into())
+            }
+            ProposedChange::Rule { txn_id, category } => {
+                let r = self.set_category(*txn_id, category, true)?;
+                Ok(if r.also_updated > 0 {
+                    format!(
+                        "Remembered, and filed {} more from the same merchant.",
+                        r.also_updated
+                    )
+                } else {
+                    "Remembered.".into()
+                })
+            }
+            ProposedChange::Split { txn_id, parts } => {
+                self.set_splits(*txn_id, parts.clone())?;
+                Ok("Split saved.".into())
             }
             ProposedChange::Scenario { name, question } => {
                 let today = (self.clock)();

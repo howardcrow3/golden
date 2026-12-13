@@ -2282,3 +2282,89 @@ export async function pendingSuggestions(invoke?: Invoke): Promise<number> {
 export async function decideSuggestion(id: string, approve: boolean, invoke?: Invoke): Promise<AssistantsPage> {
   return (await (await resolve(invoke))("decide_suggestion", { id, approve })) as AssistantsPage;
 }
+
+export interface CategoryInfo {
+  name: string;
+  kind: "income" | "expense" | "transfer";
+  lines: number;
+  hidden: boolean;
+  group: string | null;
+  /** Golden's own (Transfer): it can't be renamed, merged or hidden. */
+  locked: boolean;
+}
+export interface MergeResult {
+  moved: number;
+  rulesRewritten: number;
+}
+/** Every category, with how many lines use it, its group, and whether it is hidden. */
+export async function categoryList(invoke?: Invoke): Promise<CategoryInfo[]> {
+  return (await (await resolve(invoke))("category_list")) as CategoryInfo[];
+}
+export async function addCategory(name: string, kind: string, group: string | null, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("add_category", { name, kind, group });
+}
+/** Rename everywhere: transactions, budgets, rules and settings. */
+export async function renameCategory(old: string, newName: string, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("rename_category", { old, new: newName });
+}
+/** Move everything from one category into another; `rewriteRules` decides about remembered rules. */
+export async function mergeCategory(from: string, into: string, rewriteRules: boolean, invoke?: Invoke): Promise<MergeResult> {
+  return (await (await resolve(invoke))("merge_category", { from, into, rewriteRules })) as MergeResult;
+}
+export async function setCategoryHidden(name: string, hidden: boolean, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_category_hidden", { name, hidden });
+}
+export async function setCategoryGroup(name: string, group: string | null, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_category_group", { name, group });
+}
+
+export interface ChangeBatch {
+  id: string;
+  intro: string;
+  proposals: AssistantProposal[];
+}
+export interface BatchOutcome {
+  approved: number;
+  declined: number;
+  failed: string[];
+}
+/** For "tidy up my categories" and the like: a batch of changes to review, or null for a plain question. */
+export async function askChanges(question: string, invoke?: Invoke): Promise<ChangeBatch | null> {
+  return ((await (await resolve(invoke))("ask_changes", { question })) as ChangeBatch | null) ?? null;
+}
+/** Approve the chosen changes of a batch; the rest are declined. */
+export async function decideAskBatch(batch: string, approve: string[], invoke?: Invoke): Promise<BatchOutcome> {
+  return (await (await resolve(invoke))("decide_ask_batch", { batch, approve })) as BatchOutcome;
+}
+
+export interface WeeklyRecap {
+  weekOf: string;
+  spentCents: number;
+  priorWeekCents: number;
+  bills: { payee: string; cents: number; day: string }[];
+  budget: { spentCents: number; budgetCents: number; monthGonePct: number } | null;
+  moves: { kind: string; text: string; yearlyCents: number; page: string }[];
+  seen: boolean;
+}
+/** Last week in a few lines, with saving moves found on this computer. */
+export async function weeklyRecap(invoke?: Invoke): Promise<WeeklyRecap> {
+  return (await (await resolve(invoke))("weekly_recap")) as WeeklyRecap;
+}
+export async function markRecapSeen(weekOf: string, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("mark_recap_seen", { weekOf });
+}
+
+export interface RecapNotice {
+  on: boolean;
+  email: string;
+  lastSent?: string | null;
+  confirmed: boolean;
+}
+/** "Email me on Mondays": the saved address and whether it is on and confirmed. */
+export async function recapNotice(invoke?: Invoke): Promise<RecapNotice> {
+  return (await (await resolve(invoke))("recap_notice")) as RecapNotice;
+}
+/** Turn the Monday email on (a confirmation email goes out first) or off. */
+export async function setRecapNotice(on: boolean, email: string, invoke?: Invoke): Promise<RecapNotice> {
+  return (await (await resolve(invoke))("set_recap_notice", { on, email })) as RecapNotice;
+}

@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { ask, type AskAnswer, type Invoke } from "./api";
+  import { ask, askChanges, decideAskBatch, type AskAnswer, type ChangeBatch, type Invoke } from "./api";
   import { formatCents } from "./money";
   import EngineChip from "./EngineChip.svelte";
   import { loadFocus, orderExamples } from "./focus";
   import AiNoticeBanner from "./AiNoticeBanner.svelte";
   import { TOUR, nextStop } from "./tour";
+  import { looksLikeChangeRequest } from "./askChanges";
 
   let { invoke, compact = false, onnavigate }: { invoke?: Invoke; compact?: boolean; onnavigate?: (page: string) => void } = $props();
   /** The tour stop being shown, or null when no tour is running. */
@@ -14,7 +15,7 @@
     stop = i;
     if (i !== null) await go(TOUR[i].question);
   }
-  type Turn = { question: string; answer: AskAnswer };
+  type Turn = { question: string; answer?: AskAnswer; batch?: ChangeBatch; picked?: string[]; outcome?: string };
   let text = $state("");
   let turns = $state<Turn[]>([]);
   let busy = $state(false);
@@ -26,7 +27,32 @@
     "What did I earn this year?",
     "How much did I save last quarter?",
     "What is my net worth?",
+    "Tidy up my categories and budgets",
   ], loadFocus());
+
+  async function decide(i: number, all: boolean) {
+    const t = turns[i];
+    if (!t.batch) return;
+    busy = true;
+    error = "";
+    try {
+      const ids = all ? t.batch.proposals.map((p) => p.id) : (t.picked ?? []);
+      const o = await decideAskBatch(t.batch.id, ids, invoke);
+      turns[i] = { ...t, outcome: `Approved ${o.approved}, skipped ${o.declined}.` + (o.failed.length ? ` Couldn't make ${o.failed.length}: ${o.failed.join("; ")}` : "") };
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function toggle(i: number, id: string, on: boolean) {
+    const t = turns[i];
+    const picked = new Set(t.picked ?? []);
+    if (on) picked.add(id);
+    else picked.delete(id);
+    turns[i] = { ...t, picked: [...picked] };
+  }
 
   async function go(q: string) {
     const question = q.trim();
@@ -34,7 +60,12 @@
     busy = true;
     error = "";
     try {
-      turns = [...turns, { question, answer: await ask(question, invoke) }];
+      const b = looksLikeChangeRequest(question) ? await askChanges(question, invoke).catch(() => null) : null;
+      if (b && Array.isArray(b.proposals) && b.proposals.length) {
+        turns = [...turns, { question, batch: b, picked: b.proposals.map((p) => p.id) }];
+      } else {
+        turns = [...turns, { question, answer: await ask(question, invoke) }];
+      }
       text = "";
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -50,7 +81,26 @@
 
 <div class="ask" class:compact>
 <div class="tb-thread">
-{#each turns as t}
+{#each turns as t, i}
+  {#if t.batch}
+  <section class="turn" data-testid="change-batch">
+    <div class="tb-msg-u">{t.question}</div>
+    <div class="tb-msg-a">
+      <p class="msg">{t.batch.intro}</p>
+      <ul class="changes">
+        {#each t.batch.proposals as p (p.id)}
+          <li><label><input type="checkbox" checked={t.picked?.includes(p.id)} disabled={!!t.outcome} onchange={(e) => toggle(i, p.id, (e.currentTarget as HTMLInputElement).checked)} /> {p.summary}</label></li>
+        {/each}
+      </ul>
+      {#if t.outcome}
+        <p class="msg" role="status">{t.outcome}</p>
+      {:else}
+        <button type="button" onclick={() => decide(i, true)} disabled={busy}>Approve all</button>
+        <button type="button" onclick={() => decide(i, false)} disabled={busy}>Approve {t.picked?.length ?? 0} selected</button>
+      {/if}
+    </div>
+  </section>
+  {:else if t.answer}
   <section class="turn" data-testid="answer">
     <div class="tb-msg-u">{t.question}</div>
     <div class="tb-msg-a">
@@ -67,6 +117,7 @@
     {/if}
     </div>
   </section>
+  {/if}
 {/each}
 </div>
 
@@ -105,6 +156,8 @@
   .tour { border: 1px solid var(--line, #ddd); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 13px; }
   .tour p { margin: 4px 0 8px; color: var(--muted); }
   .link { background: none; border: 0; padding: 0; color: var(--accent, inherit); text-decoration: underline; cursor: pointer; }
+  .changes { list-style: none; padding: 0; margin: 6px 0 10px; font-size: 13px; }
+  .changes li { padding: 3px 0; }
   .turn { display: grid; gap: 10px; }
   .msg { font-size: 14px; }
   summary { color: var(--muted); font-size: 12.5px; cursor: pointer; }

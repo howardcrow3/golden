@@ -58,7 +58,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: macOS (Apple silicon), os: macos-latest, args: "--target aarch64-apple-darwin", target: aarch64-apple-darwin, artifact: golden-macos-arm64 }
+          # macos-15, not macos-latest (macOS 26). Both images now link Homebrew's OpenSSL 4, which
+          # the step "Keep Homebrew's OpenSSL out of the llama.cpp build" below hides (Dec 2026).
+          - { name: macOS (Apple silicon), os: macos-15, args: "--target aarch64-apple-darwin", target: aarch64-apple-darwin, artifact: golden-macos-arm64 }
           - { name: Windows (x64), os: windows-latest, args: "", target: x86_64-pc-windows-msvc, artifact: golden-windows-x64 }
     steps:
       - uses: actions/checkout@v4
@@ -70,6 +72,19 @@ jobs:
         with: { workspaces: "apps/desktop/src-tauri -> target" }
       - run: npm ci
         working-directory: apps/desktop
+      - name: Keep Homebrew's OpenSSL out of the llama.cpp build
+        # llama.cpp's bundled HTTP client links OpenSSL when CMake finds one. Golden never uses it
+        # (models download in Rust), and a Homebrew library would be missing on people's Macs.
+        # The runner images now carry Homebrew's OpenSSL 4, whose CMake setup also leaves out
+        # OpenSSL::SSL and stops the build. A toolchain file for this target tells CMake not to
+        # look for OpenSSL, which is what earlier builds did by not finding one (HTTPS off). CMake
+        # reads a toolchain file only on a fresh configure, so cached llama.cpp builds are dropped.
+        if: runner.os == 'macOS'
+        run: |
+          rm -rf apps/desktop/src-tauri/target/*/release/build/llama-cpp-sys-2* apps/desktop/src-tauri/target/release/build/llama-cpp-sys-2*
+          f="$RUNNER_TEMP/no-openssl.cmake"
+          echo 'set(CMAKE_DISABLE_FIND_PACKAGE_OpenSSL TRUE)' > "$f"
+          echo "CMAKE_TOOLCHAIN_FILE_aarch64_apple_darwin=$f" >> "$GITHUB_ENV"
       - name: Stamp the version and build number
         # A version release builds its tag's number. Every other run is a nightly: a prerelease of the
         # next minor version after the newest stable release, numbered by the workflow run (which only

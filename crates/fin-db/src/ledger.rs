@@ -630,6 +630,87 @@ impl Db {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
+    /// Every category with its kind and how many lines (transactions and split parts) use it.
+    pub fn category_usage(&self) -> Result<Vec<(String, String, i64)>> {
+        let mut st = self.conn.prepare(
+            "SELECT c.name, c.kind,
+                    (SELECT COUNT(*) FROM txn t WHERE t.category_id=c.id)
+                  + (SELECT COUNT(*) FROM split s WHERE s.category_id=c.id)
+             FROM category c ORDER BY c.name",
+        )?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Add a category ("income", "expense" or "transfer"). An existing one keeps its lines and
+    /// takes the new kind.
+    pub fn add_category(&self, name: &str, kind: &str) -> Result<()> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(DbError::Invalid("name is empty".into()));
+        }
+        if !["income", "expense", "transfer"].contains(&kind) {
+            return Err(DbError::Invalid(format!("unknown kind {kind}")));
+        }
+        self.conn.execute(
+            "INSERT INTO category(name, kind) VALUES (?1, ?2)
+             ON CONFLICT(name) DO UPDATE SET kind=excluded.kind",
+            params![name, kind],
+        )?;
+        Ok(())
+    }
+
+    /// Rename a category in place: every line that uses it shows the new name. Refused when
+    /// the new name is already a category (merge those instead).
+    pub fn rename_category(&self, old: &str, new: &str) -> Result<()> {
+        let new = new.trim();
+        if new.is_empty() {
+            return Err(DbError::Invalid("name is empty".into()));
+        }
+        let taken: Option<i64> = self
+            .conn
+            .query_row("SELECT id FROM category WHERE name=?1", [new], |r| r.get(0))
+            .optional()?;
+        if taken.is_some() && old != new {
+            return Err(DbError::Invalid(format!("{new} is already a category")));
+        }
+        // A name only the rules know yet has no row: nothing in the ledger to rename.
+        self.conn.execute(
+            "UPDATE category SET name=?1 WHERE name=?2",
+            params![new, old],
+        )?;
+        Ok(())
+    }
+
+    /// Move every line (and split part) from one category to another and remove the first.
+    /// Returns how many lines moved.
+    pub fn merge_category(&self, from: &str, into: &str) -> Result<i64> {
+        if from == into {
+            return Err(DbError::Invalid("choose two different categories".into()));
+        }
+        let from_id: Option<i64> = self
+            .conn
+            .query_row("SELECT id FROM category WHERE name=?1", [from], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        let Some(from_id) = from_id else {
+            return Ok(0);
+        };
+        let into_id = self.category_id(into.trim())?;
+        let tx = self.conn.unchecked_transaction()?;
+        let moved = tx.execute(
+            "UPDATE txn SET category_id=?1 WHERE category_id=?2",
+            params![into_id, from_id],
+        )? + tx.execute(
+            "UPDATE split SET category_id=?1 WHERE category_id=?2",
+            params![into_id, from_id],
+        )?;
+        tx.execute("DELETE FROM category WHERE id=?1", [from_id])?;
+        tx.commit()?;
+        Ok(moved as i64)
+    }
+
     /// Mark transactions as cancelled out by a refund (or clear the mark). They stay listed and
     /// still count toward balances, but are left out of income and spending totals.
     pub fn set_netted(&self, ids: &[i64], on: bool) -> Result<()> {
