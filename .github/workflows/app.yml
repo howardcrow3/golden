@@ -67,7 +67,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: "${{ matrix.target }}" }
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: "apps/desktop/src-tauri -> target" }
+        # `key` starts a fresh cache: the old one held llama.cpp's CMake build folder configured
+        # against the runner's former OpenSSL, which llama-cpp-sys-2 never reconfigures.
+        with: { workspaces: "apps/desktop/src-tauri -> target", key: llama-no-openssl }
       - name: Build llama.cpp without OpenSSL (macOS)
         # The macOS runner image of 2026-12-07 has Homebrew's openssl@4. CMake finds its libcrypto but
         # no OpenSSL::SSL target, so llama.cpp's bundled cpp-httplib fails to configure. Golden never
