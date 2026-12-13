@@ -130,6 +130,26 @@ impl App {
                 ));
             }
         }
+        let summary = |ps: &[(String, i64)]| {
+            if ps.is_empty() {
+                "not split".to_string()
+            } else {
+                ps.iter()
+                    .map(|(c, cents)| format!("{c} {:.2}", (*cents as f64).abs() / 100.0))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            }
+        };
+        let old = self.db.splits_of(id).map_err(|e| e.to_string())?;
+        let new: Vec<(String, i64)> = parts
+            .iter()
+            .map(|p| (p.category.trim().to_string(), p.cents))
+            .collect();
+        if old != new {
+            self.db
+                .add_history(id, "split", Some(&summary(&old)), Some(&summary(&new)))
+                .map_err(|e| e.to_string())?;
+        }
         let mut list: Vec<(String, i64, Option<fin_db::sides::Side>)> = vec![];
         for p in parts {
             let side = crate::business::side_filter(p.side.as_deref())?;
@@ -288,6 +308,29 @@ impl App {
             self.db
                 .set_setting(RULES_KEY, &json)
                 .map_err(|e| e.to_string())?;
+            let actor = self.db.history_actor().map_err(|e| e.to_string())?;
+            self.db
+                .set_history_actor(Some("rule"))
+                .map_err(|e| e.to_string())?;
+            let filed = self.file_others_by_rule(&mut also, &mut also_ids);
+            let _ = self.db.set_history_actor(actor.as_deref());
+            filed?;
+        }
+        Ok(Recategorized {
+            category: category.to_string(),
+            also_updated: also,
+            undo: CategoryUndo {
+                id,
+                previous: txn.category.clone(),
+                also: also_ids,
+                rules_before,
+            },
+        })
+    }
+
+    /// File other uncategorized lines by the remembered rules (after learning a merchant).
+    fn file_others_by_rule(&self, also: &mut usize, also_ids: &mut Vec<i64>) -> Result<(), String> {
+        {
             for other in self.db.uncategorized_txns().map_err(|e| e.to_string())? {
                 // A closed month is locked: leave its lines as they are.
                 if self.is_month_closed(other.day)? {
@@ -301,21 +344,12 @@ impl App {
                     self.db
                         .set_txn_category(other.id, Some(&c))
                         .map_err(|e| e.to_string())?;
-                    also += 1;
+                    *also += 1;
                     also_ids.push(other.id);
                 }
             }
         }
-        Ok(Recategorized {
-            category: category.to_string(),
-            also_updated: also,
-            undo: CategoryUndo {
-                id,
-                previous: txn.category.clone(),
-                also: also_ids,
-                rules_before,
-            },
-        })
+        Ok(())
     }
 
     /// Put back what one `set_category` changed: the line's old category, the other lines

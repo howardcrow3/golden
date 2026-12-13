@@ -386,6 +386,16 @@ impl App {
     /// Run every saved rule over lines that arrived since the rules last ran (after an import
     /// or a bank sync). Returns how many lines changed.
     pub(crate) fn apply_smart_rules_to_new(&self) -> Result<usize, String> {
+        let before = self.db.history_actor().map_err(|e| e.to_string())?;
+        self.db
+            .set_history_actor(Some("rule"))
+            .map_err(|e| e.to_string())?;
+        let out = self.apply_smart_rules_to_new_logged();
+        let _ = self.db.set_history_actor(before.as_deref());
+        out
+    }
+
+    fn apply_smart_rules_to_new_logged(&self) -> Result<usize, String> {
         let rules = self.load_smart_rules()?;
         let last: i64 = self
             .db

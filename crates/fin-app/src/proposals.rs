@@ -395,7 +395,13 @@ impl App {
             .ok_or("That suggestion is gone or was already decided.")?;
         // Claim it first, so the same suggestion can't be made twice.
         self.decide(id, Status::Approved, None)?;
-        let done = self.make_change(&p.change);
+        let change = p.change.clone();
+        let who = if p.batch.is_some() {
+            "ask"
+        } else {
+            "assistant"
+        };
+        let done = self.acting(who, |a| a.make_change(&change));
         let key = format!("{PREFIX}{id}");
         let mut out = p;
         match &done {
