@@ -51,6 +51,7 @@ fn saving_the_household_a_budget_and_a_goal_tick_their_steps() {
         target_cents: 100_000,
         saved_cents: 0,
         by_date: "2027-06-01".into(),
+        links: vec![],
     })
     .unwrap();
     assert_eq!(done(&a), vec!["household", "budget", "goal"]);
@@ -72,6 +73,7 @@ fn doing_all_five_completes_it() {
         target_cents: 100_000,
         saved_cents: 0,
         by_date: "2027-06-01".into(),
+        links: vec![],
     })
     .unwrap();
     let s = a.setup_progress().unwrap();

@@ -18,6 +18,10 @@ describe("filterTxns", () => {
   it("matches payee text without regard to case", () => {
     expect(filterTxns(rows, "corner").map((r) => r.id)).toEqual([2, 3]);
   });
+  it("leaves out lines with a -word", () => {
+    expect(filterTxns(rows, "corner -grocery").map((r) => r.id)).toEqual([3]);
+    expect(filterTxns(rows, "-corner").map((r) => r.id)).toEqual([1]);
+  });
   it("needs every word to match, in any order", () => {
     expect(filterTxns(rows, "grocery corner").map((r) => r.id)).toEqual([2]);
     expect(filterTxns(rows, "corner payroll")).toEqual([]);

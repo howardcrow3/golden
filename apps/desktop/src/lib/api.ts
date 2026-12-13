@@ -1285,11 +1285,18 @@ export async function getInsights(invoke?: Invoke): Promise<Insight[]> {
   return (await (await resolve(invoke))("insights")) as Insight[];
 }
 
+export interface GoalLink {
+  accountId: number;
+  /** A set amount; left out for the whole balance. */
+  cents?: number;
+}
 export interface Goal {
   name: string;
   targetCents: number;
   savedCents: number;
   byDate: string;
+  /** Accounts whose balance fills the goal; then savedCents is worked out from them. */
+  links?: GoalLink[];
 }
 export interface GoalRow extends Goal {
   monthsLeft: number;
@@ -1297,6 +1304,7 @@ export interface GoalRow extends Goal {
   percent: number;
   status: "done" | "on_track" | "behind" | "past_due" | "unknown";
   typicalMonthlyCents: number | null;
+  linkedAccounts?: string[];
 }
 export async function getGoals(invoke?: Invoke): Promise<GoalRow[]> {
   return (await (await resolve(invoke))("goals")) as GoalRow[];
@@ -2402,4 +2410,41 @@ export async function transactionHistory(id: number, invoke?: Invoke): Promise<H
 /** Put a line back as it was before one change. */
 export async function undoHistory(entry: number, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("undo_history", { entry });
+}
+
+export interface LookalikeGroup {
+  key: string;
+  names: { name: string; lines: number }[];
+  suggested: string;
+}
+/** Names that look like the same merchant ("AMZN Mktp" and "Amazon.com"). */
+export async function merchantLookalikes(invoke?: Invoke): Promise<LookalikeGroup[]> {
+  return (await (await resolve(invoke))("merchant_lookalikes")) as LookalikeGroup[];
+}
+/** Show lines under `names` as `into`, now and on future imports. Returns lines changed. */
+export async function mergeMerchants(names: string[], into: string, invoke?: Invoke): Promise<number> {
+  return (await (await resolve(invoke))("merge_merchants", { names, into })) as number;
+}
+export async function dismissLookalike(key: string, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("dismiss_lookalike", { key });
+}
+
+export interface SavedView {
+  name: string;
+  query: string;
+  onlyUncategorized: boolean;
+  side: string;
+  days?: number;
+  from?: string;
+  to?: string;
+}
+export async function savedViews(invoke?: Invoke): Promise<SavedView[]> {
+  return (await (await resolve(invoke))("saved_views")) as SavedView[];
+}
+/** Save a Transactions view under a name (replacing one with that name). */
+export async function saveView(view: SavedView, invoke?: Invoke): Promise<SavedView[]> {
+  return (await (await resolve(invoke))("save_view", { view })) as SavedView[];
+}
+export async function deleteView(name: string, invoke?: Invoke): Promise<SavedView[]> {
+  return (await (await resolve(invoke))("delete_view", { name })) as SavedView[];
 }

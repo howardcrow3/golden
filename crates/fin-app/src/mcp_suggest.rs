@@ -74,6 +74,7 @@ pub(crate) fn call(app: &App, name: &str, a: &Value) -> Option<Result<Value, Str
                     target_cents: int(a, "targetCents")?,
                     saved_cents: a.get("savedCents").and_then(Value::as_i64).unwrap_or(0),
                     by_date: text(a, "byDate")?,
+                    links: vec![],
                 },
             })
         })(),

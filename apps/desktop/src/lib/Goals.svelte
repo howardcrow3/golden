@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getGoals, removeGoal, setGoal, type GoalRow, type Invoke } from "./api";
+  import { getGoals, listAccounts, removeGoal, setGoal, type AccountRow, type GoalRow, type Invoke } from "./api";
   import { formatCents, parseDollars } from "./money";
 
   let { invoke }: { invoke?: Invoke } = $props();
@@ -10,6 +10,10 @@
   let saved = $state("0");
   let by = $state("");
   let error = $state("");
+  let accounts = $state<AccountRow[]>([]);
+  /** "" types what's saved; an account id fills the goal from its balance. */
+  let fromAccount = $state("");
+  let fromAmount = $state("");
 
   async function load() {
     try {
@@ -22,6 +26,9 @@
   }
   $effect(() => {
     load();
+    listAccounts(invoke)
+      .then((a) => (accounts = Array.isArray(a) ? a : []))
+      .catch(() => (accounts = []));
   });
 
   async function add() {
@@ -32,9 +39,15 @@
     if (t === null || t <= 0) return void (error = "Enter the target as a number, like 10000.");
     if (s === null || s < 0) return void (error = "Enter what's saved so far as a number, like 0.");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(by)) return void (error = "Enter the date as YYYY-MM-DD.");
+    let links = undefined;
+    if (fromAccount) {
+      const amount = fromAmount.trim() ? parseDollars(fromAmount) : null;
+      if (fromAmount.trim() && (amount === null || amount <= 0)) return void (error = "Enter the amount from the account as a number, or leave it blank for all of it.");
+      links = [{ accountId: Number(fromAccount), ...(amount ? { cents: amount } : {}) }];
+    }
     try {
-      await setGoal({ name: name.trim(), targetCents: t, savedCents: s, byDate: by }, invoke);
-      name = target = by = "";
+      await setGoal({ name: name.trim(), targetCents: t, savedCents: links ? 0 : s, byDate: by, ...(links ? { links } : {}) }, invoke);
+      name = target = by = fromAccount = fromAmount = "";
       saved = "0";
       await load();
     } catch (e) {
@@ -65,7 +78,7 @@
     <h2>Goals</h2>
     {#each rows as g}
       <div class="goal" data-testid="goal-row">
-        <b>{g.name}</b> <span class="num">{formatCents(g.savedCents, { whole: true })} of {formatCents(g.targetCents, { whole: true })}</span> by {g.byDate}
+        <b>{g.name}</b> <span class="num">{formatCents(g.savedCents, { whole: true })} of {formatCents(g.targetCents, { whole: true })}</span> by {g.byDate}{#if g.linkedAccounts?.length} <span class="muted">· filled from {g.linkedAccounts.join(", ")}</span>{/if}
         <div class="bar" role="progressbar" aria-valuenow={g.percent} aria-valuemin="0" aria-valuemax="100"><span style={`width:${g.percent}%`}></span></div>
         <span class="muted">
           {#if g.status !== "done"}About <span class="num">{formatCents(g.monthlyNeededCents, { whole: true })}</span> a month. {/if}<span data-status={g.status}>{words[g.status]}.</span>
@@ -76,7 +89,17 @@
     <form onsubmit={(e) => { e.preventDefault(); add(); }}>
       <label>Goal <input aria-label="Goal name" bind:value={name} /></label>
       <label>Target $ <input aria-label="Goal target" bind:value={target} inputmode="decimal" /></label>
-      <label>Saved so far $ <input aria-label="Goal saved so far" bind:value={saved} inputmode="decimal" /></label>
+      {#if accounts.length}
+        <label>Fill from <select aria-label="Goal account" bind:value={fromAccount}>
+          <option value="">What I type</option>
+          {#each accounts.filter((a) => a.balanceCents >= 0) as a}<option value={String(a.id)}>{a.name}</option>{/each}
+        </select></label>
+      {/if}
+      {#if fromAccount}
+        <label>Amount from it $ <input aria-label="Goal amount from account" bind:value={fromAmount} placeholder="all of it" inputmode="decimal" /></label>
+      {:else}
+        <label>Saved so far $ <input aria-label="Goal saved so far" bind:value={saved} inputmode="decimal" /></label>
+      {/if}
       <label>By (YYYY-MM-DD) <input aria-label="Goal date" bind:value={by} /></label>
       <button type="submit">Add goal</button>
     </form>

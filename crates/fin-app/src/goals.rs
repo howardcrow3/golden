@@ -19,6 +19,19 @@ pub struct Goal {
     pub saved_cents: i64,
     /// YYYY-MM-DD
     pub by_date: String,
+    /// Accounts whose balance fills this goal; with any, `saved_cents` is worked out from them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<GoalLink>,
+}
+
+/// One account counted towards a goal: its whole balance, or a set amount of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GoalLink {
+    pub account_id: i64,
+    /// A set amount; none means whatever the account holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cents: Option<i64>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -37,6 +50,9 @@ pub struct GoalRow {
     pub status: String,
     /// What the household has been keeping per month, when there is history.
     pub typical_monthly_cents: Option<i64>,
+    pub links: Vec<GoalLink>,
+    /// Names of the linked accounts, for "filled from Savings".
+    pub linked_accounts: Vec<String>,
 }
 
 fn months_between(from: NaiveDate, to: NaiveDate) -> i64 {
@@ -59,6 +75,16 @@ impl App {
         }
     }
 
+    /// The account links a saved goal has (none for a new name).
+    pub(crate) fn goal_links(&self, name: &str) -> Result<Vec<GoalLink>, String> {
+        Ok(self
+            .saved_goals()?
+            .into_iter()
+            .find(|g| g.name.eq_ignore_ascii_case(name.trim()))
+            .map(|g| g.links)
+            .unwrap_or_default())
+    }
+
     fn write_goals(&self, g: &[Goal]) -> Result<(), String> {
         let json = serde_json::to_string(g).map_err(|e| e.to_string())?;
         self.db.set_setting(KEY, &json).map_err(|e| e.to_string())
@@ -78,6 +104,15 @@ impl App {
             return Err("What's saved so far can't be negative.".into());
         }
         parse_day(&goal.by_date).map_err(|_| "Enter the date as YYYY-MM-DD.".to_string())?;
+        let accounts: Vec<i64> = self.accounts()?.iter().map(|a| a.id).collect();
+        for l in &goal.links {
+            if !accounts.contains(&l.account_id) {
+                return Err("That account no longer exists.".into());
+            }
+            if l.cents.is_some_and(|c| !(1..=MAX_CENTS).contains(&c)) {
+                return Err("A set amount must be more than zero.".into());
+            }
+        }
         let mut all = self.saved_goals()?;
         let g = Goal {
             name: name.clone(),
@@ -119,8 +154,34 @@ impl App {
         let typical = (!active.is_empty())
             .then(|| active.iter().map(|r| r.net_cents).sum::<i64>() / active.len() as i64);
 
-        let mut out: Vec<GoalRow> = self
+        // Linked accounts fill goals from their balance. Each dollar counts once: goals take
+        // from an account in the order they were added (set amounts as asked, a whole-balance
+        // link whatever is left), so two goals never count the same money.
+        let accounts = self.accounts()?;
+        let mut left_in: std::collections::HashMap<i64, i64> = accounts
+            .iter()
+            .map(|a| (a.id, a.balance_cents.max(0)))
+            .collect();
+        let names: std::collections::HashMap<i64, String> =
+            accounts.iter().map(|a| (a.id, a.name.clone())).collect();
+        let goals: Vec<Goal> = self
             .saved_goals()?
+            .into_iter()
+            .map(|mut g| {
+                if !g.links.is_empty() {
+                    let mut got = 0;
+                    for l in &g.links {
+                        let rest = left_in.entry(l.account_id).or_insert(0);
+                        let take = l.cents.unwrap_or(*rest).min(*rest);
+                        *rest -= take;
+                        got += take;
+                    }
+                    g.saved_cents = got;
+                }
+                g
+            })
+            .collect();
+        let mut out: Vec<GoalRow> = goals
             .into_iter()
             .map(|g| {
                 let due = parse_day(&g.by_date).unwrap_or(today);
@@ -146,7 +207,14 @@ impl App {
                         Some(_) => "behind",
                     }
                 };
+                let linked_accounts = g
+                    .links
+                    .iter()
+                    .filter_map(|l| names.get(&l.account_id).cloned())
+                    .collect();
                 GoalRow {
+                    linked_accounts,
+                    links: g.links.clone(),
                     percent: (g.saved_cents * 100 / g.target_cents).clamp(0, 100),
                     name: g.name,
                     target_cents: g.target_cents,
