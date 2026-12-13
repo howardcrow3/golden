@@ -10,6 +10,7 @@ fin-core = { path = "../fin-core" }
 rusqlite = { version = "0.32", features = ["chrono"] }
 chrono.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 
 [features]

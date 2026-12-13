@@ -176,6 +176,27 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE txn ADD COLUMN merchant TEXT;
     ALTER TABLE txn ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
     "#,
+    // Recently deleted: a deleted line is kept here for 30 days so it can be restored. While it
+    // is here, importing the same statement or syncing the same bank line again adds nothing.
+    r#"
+    CREATE TABLE txn_trash (
+        id          INTEGER PRIMARY KEY,      -- the line's own id, reused on restore
+        deleted_at  TEXT NOT NULL,            -- YYYY-MM-DD
+        row_json    TEXT NOT NULL,
+        splits_json TEXT NOT NULL DEFAULT '[]',
+        links_json  TEXT NOT NULL DEFAULT '[]',
+        dedupe_key  TEXT,
+        external_id TEXT
+    );
+    CREATE INDEX txn_trash_dedupe ON txn_trash(dedupe_key);
+    CREATE INDEX txn_trash_external ON txn_trash(external_id);
+    CREATE TRIGGER txn_trash_keeps_deleted BEFORE INSERT ON txn
+    WHEN (NEW.dedupe_key IS NOT NULL AND EXISTS (SELECT 1 FROM txn_trash WHERE dedupe_key = NEW.dedupe_key))
+      OR (NEW.external_id IS NOT NULL AND EXISTS (SELECT 1 FROM txn_trash WHERE external_id = NEW.external_id))
+    BEGIN
+        SELECT RAISE(IGNORE);
+    END;
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> crate::Result<()> {

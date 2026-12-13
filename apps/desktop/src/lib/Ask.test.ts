@@ -27,6 +27,12 @@ describe("Ask", () => {
     expect(screen.getByTestId("behind").textContent).toMatch(/LANDLORD RENT.*-\$1,500\.00.*Rent/);
     expect(calls[0]).toEqual(["ask", { question: "How much did I spend last month?" }]);
   });
+  it("asks a question handed over by the command palette straight away", async () => {
+    const calls: string[] = [];
+    render(Ask, { invoke: async (c: string, a?: Record<string, unknown>) => (c === "ask" && calls.push(String(a?.question)), answer), start: "What did I spend?" });
+    await screen.findByTestId("answer");
+    expect(calls).toEqual(["What did I spend?"]);
+  });
   it("example questions run straight away", async () => {
     const calls: string[] = [];
     render(Ask, { invoke: async (c: string, a?: Record<string, unknown>) => (c.startsWith("ai_") || calls.push(String(a?.question)), answer) });

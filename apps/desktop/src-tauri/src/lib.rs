@@ -220,6 +220,22 @@ fn set_merchant_name(state: Shared, id: i64, name: Option<String>) -> Result<(),
     lock(&state)?.set_merchant_name(id, name.as_deref())
 }
 
+/// Move lines to Recently deleted (kept 30 days).
+#[tauri::command]
+fn delete_transactions(state: Shared, ids: Vec<i64>) -> Result<usize, String> {
+    lock(&state)?.delete_transactions(&ids)
+}
+
+#[tauri::command]
+fn recently_deleted(state: Shared) -> Result<Vec<fin_db::trash::TrashedTxn>, String> {
+    lock(&state)?.recently_deleted()
+}
+
+#[tauri::command]
+fn restore_transaction(state: Shared, id: i64) -> Result<(), String> {
+    lock(&state)?.restore_transaction(id)
+}
+
 #[tauri::command]
 fn set_hidden(state: Shared, id: i64, hidden: bool) -> Result<(), String> {
     lock(&state)?.set_hidden(id, hidden)
@@ -1792,6 +1808,9 @@ pub fn run() {
             category_list,
             weekly_recap,
             mark_recap_seen,
+            delete_transactions,
+            recently_deleted,
+            restore_transaction,
             recap_notice::recap_notice,
             recap_notice::set_recap_notice,
             ask_changes,

@@ -69,6 +69,7 @@ pub mod suggest;
 pub mod terms;
 pub mod transactions;
 pub mod transfers;
+pub mod trash;
 pub mod turtleai;
 pub mod updates;
 pub mod vault;

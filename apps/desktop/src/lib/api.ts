@@ -2368,3 +2368,22 @@ export async function recapNotice(invoke?: Invoke): Promise<RecapNotice> {
 export async function setRecapNotice(on: boolean, email: string, invoke?: Invoke): Promise<RecapNotice> {
   return (await (await resolve(invoke))("set_recap_notice", { on, email })) as RecapNotice;
 }
+
+export interface TrashedTxn {
+  id: number;
+  deletedAt: string;
+  day: string;
+  payee: string;
+  cents: number;
+  account: string;
+}
+/** Move lines to Recently deleted, where they can be restored for 30 days. */
+export async function deleteTransactions(ids: number[], invoke?: Invoke): Promise<number> {
+  return (await (await resolve(invoke))("delete_transactions", { ids })) as number;
+}
+export async function recentlyDeleted(invoke?: Invoke): Promise<TrashedTxn[]> {
+  return (await (await resolve(invoke))("recently_deleted")) as TrashedTxn[];
+}
+export async function restoreTransaction(id: number, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("restore_transaction", { id });
+}

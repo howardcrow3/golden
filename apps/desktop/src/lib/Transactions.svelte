@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { localToday } from "./localDate";
-  import { businessEnabled, categoryChoices, exportBackup, exportHouseholdWorkbook, exportTransactions, exportTransactionsXlsx, listTransactions, ownerChoices, setTxnOwner, restoreBackup, saveSplit, setCategory, setHidden, setNoteTags, setSplits, setTxnSide, undoCategory, type CategoryUndo, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow } from "./api";
+  import { businessEnabled, categoryChoices, deleteTransactions, restoreTransaction, exportBackup, exportHouseholdWorkbook, exportTransactions, exportTransactionsXlsx, listTransactions, ownerChoices, setTxnOwner, restoreBackup, saveSplit, setCategory, setHidden, setNoteTags, setSplits, setTxnSide, undoCategory, type CategoryUndo, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow } from "./api";
   import CategorySuggest from "./CategorySuggest.svelte";
   import Rules from "./Rules.svelte";
   import CategoryEditor from "./CategoryEditor.svelte";
+  import RecentlyDeleted from "./RecentlyDeleted.svelte";
   import SideSuggest from "./SideSuggest.svelte";
   import SideSwitch from "./SideSwitch.svelte";
   import { loadSideView, saveSideView } from "./sideView";
@@ -11,7 +13,7 @@
   import { splitLeftCents, splitToParts, type SplitDraft } from "./splitMath";
   import { filterBySide, filterTxns, groupByCategory, sumTxns } from "./txnFilter";
 
-  let { invoke, today = localToday() }: { invoke?: Invoke; today?: Date } = $props();
+  let { invoke, today = localToday(), search = "" }: { invoke?: Invoke; today?: Date; search?: string } = $props();
   let rows = $state<TxnRow[]>([]);
   let choices = $state<string[]>([]);
   let onlyTodo = $state(false);
@@ -19,7 +21,8 @@
   let error = $state("");
   let note = $state("");
   let loaded = $state(false);
-  let query = $state("");
+  // The palette opens this page with a payee to search for (the page is rebuilt for each one).
+  let query = $state(untrack(() => search));
   let business = $state(false);
   let sideFilter = $state<SideFilter>(loadSideView());
   let shown = $derived(filterTxns(business ? filterBySide(rows, sideFilter) : rows, query));
@@ -27,6 +30,7 @@
   let view = $state<"list" | "board">("list");
   let showRules = $state(false);
   let showCategories = $state(false);
+  let showDeleted = $state(false);
   // The last category change, so the status line can offer Undo.
   let undos = $state<CategoryUndo[]>([]);
   let undoNote = $state("");
@@ -44,6 +48,32 @@
     try {
       for (const u of [...list].reverse()) await undoCategory(u, invoke);
       note = "Undone.";
+      await load();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  // The last line deleted, so the status line can offer Undo.
+  let lastDeleted = $state<TxnRow | null>(null);
+  async function remove(row: TxnRow) {
+    note = "";
+    error = "";
+    try {
+      await deleteTransactions([row.id], invoke);
+      lastDeleted = row;
+      note = `Deleted ${row.payee}. It's in Recently deleted for 30 days.`;
+      await load();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+  async function undoDelete() {
+    if (!lastDeleted) return;
+    try {
+      await restoreTransaction(lastDeleted.id, invoke);
+      note = `Restored ${lastDeleted.payee}.`;
+      lastDeleted = null;
       await load();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -345,17 +375,19 @@
   <button type="button" onclick={workbook} disabled={saving} title="Everything in one formatted Excel file: accounts, transactions, mine/yours/ours, budgets, plan and scenarios. Saved only where you choose.">{saving ? "Saving workbook…" : "Household workbook"}</button>
   <button type="button" aria-pressed={showRules} onclick={() => (showRules = !showRules)}>Rules</button>
   <button type="button" aria-pressed={showCategories} onclick={() => (showCategories = !showCategories)}>Categories</button>
+  <button type="button" aria-pressed={showDeleted} onclick={() => (showDeleted = !showDeleted)}>Recently deleted</button>
   <button type="button" onclick={backup}>Back up everything</button>
   <label class="check">Restore from backup <input type="file" accept=".json" aria-label="Backup file" onchange={restore} /></label>
 </div>
 
 {#if showCategories}<CategoryEditor {invoke} onchange={load} />{/if}
+{#if showDeleted}{#key lastDeleted}<RecentlyDeleted {invoke} onchange={load} />{/key}{/if}
 {#if showRules}<Rules {invoke} categories={choices} {business} onchange={load} />{/if}
 {#if onlyTodo && rows.length > 0}<CategorySuggest {invoke} ondone={load} />{/if}
 {#if business}<SideSuggest {invoke} ondone={load} />{/if}
 
 {#if error}<p class="err" role="alert">{error}</p>{/if}
-{#if note}<p role="status">{note}{#if undos.length > 0 && note === undoNote} <button type="button" class="link" onclick={undoLast}>Undo</button>{/if}</p>{/if}
+{#if note}<p role="status">{note}{#if undos.length > 0 && note === undoNote} <button type="button" class="link" onclick={undoLast}>Undo</button>{/if}{#if lastDeleted && note.startsWith("Deleted ")} <button type="button" class="link" onclick={undoDelete}>Undo</button>{/if}</p>{/if}
 
 <datalist id="categories">{#each choices as c}<option value={c}></option>{/each}</datalist>
 
@@ -402,7 +434,7 @@
         <tr class:sel={selected.has(r.id)}>
           <td class="sel"><input type="checkbox" aria-label={`Select ${r.payee} on ${r.day}`} checked={selected.has(r.id)} onclick={(e) => toggle(i, e.currentTarget.checked, e.shiftKey)} /></td>
           <td class="num">{r.day}</td>
-          <td><span title={r.merchant ? `Bank text: ${r.payee}` : undefined}>{r.merchant ?? r.payee}</span>{#if r.hidden} <span class="badge" data-testid="hidden-tag" title="Left out of spending, income and budgets. Still in the balance.">Hidden</span>{/if} <button type="button" class="link" aria-label={`${r.hidden ? "Count" : "Hide"} ${r.payee} on ${r.day}`} onclick={() => toggleHidden(r)}>{r.hidden ? "Count" : "Hide"}</button>{#if r.refunded} <span class="badge" title="This purchase and its refund cancel out, so neither counts in spending or income.">Refunded</span>{/if}{#if r.partialRefund} <span class="badge" title="Money back for part of an earlier purchase from this shop. It lowers spending instead of counting as income.">Part refund</span>{/if}{#if business && r.side === "business"} <span class="badge biz" data-testid="business-tag">Business</span>{/if}</td>
+          <td><span title={r.merchant ? `Bank text: ${r.payee}` : undefined}>{r.merchant ?? r.payee}</span>{#if r.hidden} <span class="badge" data-testid="hidden-tag" title="Left out of spending, income and budgets. Still in the balance.">Hidden</span>{/if} <button type="button" class="link" aria-label={`${r.hidden ? "Count" : "Hide"} ${r.payee} on ${r.day}`} onclick={() => toggleHidden(r)}>{r.hidden ? "Count" : "Hide"}</button> <button type="button" class="link" aria-label={`Delete ${r.payee} on ${r.day}`} onclick={() => remove(r)}>Delete</button>{#if r.refunded} <span class="badge" title="This purchase and its refund cancel out, so neither counts in spending or income.">Refunded</span>{/if}{#if r.partialRefund} <span class="badge" title="Money back for part of an earlier purchase from this shop. It lowers spending instead of counting as income.">Part refund</span>{/if}{#if business && r.side === "business"} <span class="badge biz" data-testid="business-tag">Business</span>{/if}</td>
           <td class="muted">{r.account}</td>
           <td class="r num" class:neg={r.amountCents < 0}>{formatCents(r.amountCents)}</td>
           <td>
