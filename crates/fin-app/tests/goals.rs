@@ -12,6 +12,7 @@ fn goal(name: &str, target: i64, saved: i64, by: &str) -> Goal {
         target_cents: target,
         saved_cents: saved,
         by_date: by.into(),
+        links: vec![],
     }
 }
 
@@ -179,4 +180,70 @@ fn goals_and_debt_terms_travel_in_a_backup() {
     fresh.restore_backup(&json).unwrap();
     assert_eq!(fresh.goals().unwrap()[0].name, "Trip");
     assert!(fresh.debt_plan(0).unwrap().debts[0].has_terms);
+}
+
+#[test]
+fn linked_accounts_fill_goals_and_each_dollar_counts_once() {
+    use fin_app::goals::GoalLink;
+    let mut app = empty();
+    app.import_statement(
+        "Date,Description,Amount\n11/01/2026,DEPOSIT,6000.00\n".as_bytes(),
+        "Savings",
+        "savings",
+    )
+    .unwrap();
+    let savings = app
+        .accounts()
+        .unwrap()
+        .into_iter()
+        .find(|a| a.name == "Savings")
+        .unwrap()
+        .id;
+    // A set $1,000 for the car, then the whole of what's left for the trip.
+    app.set_goal(Goal {
+        links: vec![GoalLink {
+            account_id: savings,
+            cents: Some(100_000),
+        }],
+        ..goal("Car", 500_000, 0, "2027-11-01")
+    })
+    .unwrap();
+    app.set_goal(Goal {
+        links: vec![GoalLink {
+            account_id: savings,
+            cents: None,
+        }],
+        ..goal("Trip", 1_000_000, 123, "2027-11-01")
+    })
+    .unwrap();
+    // A second whole-balance goal on the same account gets nothing left over.
+    app.set_goal(Goal {
+        links: vec![GoalLink {
+            account_id: savings,
+            cents: None,
+        }],
+        ..goal("Roof", 300_000, 0, "2027-11-01")
+    })
+    .unwrap();
+    let rows = app.goals().unwrap();
+    let saved = |n: &str| rows.iter().find(|r| r.name == n).unwrap().saved_cents;
+    assert_eq!(saved("Car"), 100_000);
+    assert_eq!(saved("Trip"), 500_000, "what's left, not the typed $1.23");
+    assert_eq!(saved("Roof"), 0);
+    assert_eq!(
+        rows.iter()
+            .find(|r| r.name == "Trip")
+            .unwrap()
+            .linked_accounts,
+        ["Savings"]
+    );
+    assert!(app
+        .set_goal(Goal {
+            links: vec![GoalLink {
+                account_id: 9999,
+                cents: None
+            }],
+            ..goal("Bad", 100, 0, "2027-11-01")
+        })
+        .is_err());
 }

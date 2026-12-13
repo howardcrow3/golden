@@ -74,6 +74,7 @@ fn a_backup_restores_the_same_picture_in_a_fresh_app() {
         target_cents: 300_000,
         saved_cents: 50_000,
         by_date: "2027-06-01".into(),
+        links: vec![],
     })
     .unwrap();
     let id = app.accounts().unwrap()[0].id;

@@ -1285,11 +1285,18 @@ export async function getInsights(invoke?: Invoke): Promise<Insight[]> {
   return (await (await resolve(invoke))("insights")) as Insight[];
 }
 
+export interface GoalLink {
+  accountId: number;
+  /** A set amount; left out for the whole balance. */
+  cents?: number;
+}
 export interface Goal {
   name: string;
   targetCents: number;
   savedCents: number;
   byDate: string;
+  /** Accounts whose balance fills the goal; then savedCents is worked out from them. */
+  links?: GoalLink[];
 }
 export interface GoalRow extends Goal {
   monthsLeft: number;
@@ -1297,6 +1304,7 @@ export interface GoalRow extends Goal {
   percent: number;
   status: "done" | "on_track" | "behind" | "past_due" | "unknown";
   typicalMonthlyCents: number | null;
+  linkedAccounts?: string[];
 }
 export async function getGoals(invoke?: Invoke): Promise<GoalRow[]> {
   return (await (await resolve(invoke))("goals")) as GoalRow[];

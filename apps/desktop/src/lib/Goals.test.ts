@@ -14,10 +14,10 @@ const row = {
   typicalMonthlyCents: 200000,
 };
 
-function fake(calls: [string, unknown][], rows: unknown[] = [row]) {
+function fake(calls: [string, unknown][], rows: unknown[] = [row], accounts: unknown[] = []) {
   return async (c: string, a?: unknown) => {
     calls.push([c, a]);
-    return c === "goals" ? rows : null;
+    return c === "goals" ? rows : c === "accounts" ? accounts : null;
   };
 }
 
@@ -45,6 +45,23 @@ describe("Goals", () => {
     await waitFor(() => expect(calls.some(([c]) => c === "set_goal")).toBe(true));
     expect(calls.find(([c]) => c === "set_goal")![1]).toEqual({
       goal: { name: "Car", targetCents: 1200000, savedCents: 0, byDate: "2028-01-01" },
+    });
+  });
+
+  it("fills a goal from an account's balance", async () => {
+    const calls: [string, unknown][] = [];
+    const linked = { ...row, linkedAccounts: ["Savings"] };
+    render(Goals, { invoke: fake(calls, [linked], [{ id: 4, name: "Savings", kind: "savings", balanceCents: 600000 }]) });
+    await waitFor(() => expect(screen.getByTestId("goal-row").textContent).toContain("filled from Savings"));
+    await fireEvent.input(screen.getByLabelText("Goal name"), { target: { value: "Roof" } });
+    await fireEvent.input(screen.getByLabelText("Goal target"), { target: { value: "3000" } });
+    await fireEvent.input(screen.getByLabelText("Goal date"), { target: { value: "2028-01-01" } });
+    await fireEvent.change(screen.getByLabelText("Goal account"), { target: { value: "4" } });
+    await fireEvent.input(screen.getByLabelText("Goal amount from account"), { target: { value: "1000" } });
+    await fireEvent.click(screen.getByText("Add goal"));
+    await waitFor(() => expect(calls.some(([c]) => c === "set_goal")).toBe(true));
+    expect(calls.find(([c]) => c === "set_goal")![1]).toEqual({
+      goal: { name: "Roof", targetCents: 300000, savedCents: 0, byDate: "2028-01-01", links: [{ accountId: 4, cents: 100000 }] },
     });
   });
 

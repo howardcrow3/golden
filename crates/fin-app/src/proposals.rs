@@ -443,7 +443,12 @@ impl App {
                 Ok("Note saved.".into())
             }
             ProposedChange::Goal { goal } => {
-                self.set_goal(goal.clone())?;
+                // An assistant can't see account links: keep the ones the goal already has.
+                let mut g = goal.clone();
+                if g.links.is_empty() {
+                    g.links = self.goal_links(&g.name)?;
+                }
+                self.set_goal(g)?;
                 Ok("Goal saved.".into())
             }
             ProposedChange::Budget {
