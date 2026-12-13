@@ -47,6 +47,7 @@ pub mod needs_wants;
 pub mod offset;
 pub mod owners;
 pub mod paystub;
+pub mod pdf_report;
 pub mod plan_check;
 pub mod plan_link;
 pub mod plan_summary;

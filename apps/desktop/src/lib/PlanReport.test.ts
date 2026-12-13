@@ -20,7 +20,7 @@ describe("PlanReport", () => {
       return `/Exports/file.${args!.kind}`;
     };
     render(PlanReport, { invoke, result });
-    await fireEvent.click(screen.getByRole("button", { name: "Save report" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Save report (HTML)" }));
     expect((await screen.findByRole("status")).textContent).toContain("Saved to /Exports/file.html");
     await fireEvent.click(screen.getByRole("button", { name: "Save table (CSV)" }));
     await fireEvent.click(screen.getByRole("button", { name: "Save data (JSON)" }));
@@ -29,10 +29,24 @@ describe("PlanReport", () => {
     expect(String(calls[1].content)).toContain("Year,Age,Balance");
     expect(String(calls[0].content)).toContain("<!doctype html>");
   });
+  it("saves a PDF laid out by the app", async () => {
+    const calls: [string, Record<string, unknown>][] = [];
+    const invoke = async (cmd: string, args?: Record<string, unknown>) => {
+      calls.push([cmd, args!]);
+      return "/Exports/Golden plan.pdf";
+    };
+    render(PlanReport, { invoke, result });
+    await fireEvent.click(screen.getByRole("button", { name: "Save PDF" }));
+    expect((await screen.findByRole("status")).textContent).toContain("Saved to /Exports/Golden plan.pdf");
+    expect(calls[0][0]).toBe("save_pdf_report");
+    const doc = calls[0][1].doc as { title: string; blocks: { type: string; rows?: string[][] }[] };
+    expect(doc.title).toBe("Golden retirement plan");
+    expect(doc.blocks.find((b) => b.type === "table")!.rows![0]).toEqual(["2026", "45", "$100", "$50", "$10"]);
+  });
   it("shows an error when saving fails", async () => {
     const invoke = async () => { throw new Error("Disk full"); };
     render(PlanReport, { invoke, result });
-    await fireEvent.click(screen.getByRole("button", { name: "Save report" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Save report (HTML)" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Disk full");
   });
 });

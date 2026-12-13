@@ -931,6 +931,20 @@ export async function saveReport(
   return (await (await resolve(invoke))("save_report", { stem, kind, content })) as string;
 }
 
+/** A report laid out as a PDF by the app (PLAT-10). */
+export type PdfBlock =
+  | { type: "heading" | "paragraph" | "big" | "note"; text: string }
+  | { type: "table"; columns: string[]; rows: string[][] };
+export interface PdfDoc {
+  title: string;
+  subtitle?: string;
+  blocks: PdfBlock[];
+}
+/** Save a PDF into the Exports folder; returns where it went. */
+export async function savePdf(stem: string, doc: PdfDoc, invoke?: Invoke): Promise<string> {
+  return (await (await resolve(invoke))("save_pdf_report", { stem, doc })) as string;
+}
+
 export interface BudgetRow {
   category: string;
   budgetCents: number;

@@ -364,6 +364,14 @@ fn save_report(app: tauri::AppHandle, stem: String, kind: String, content: Strin
     Ok(path.to_string_lossy().to_string())
 }
 
+/// Lay out a report as a PDF and save it into the Exports folder.
+#[tauri::command]
+fn save_pdf_report(app: tauri::AppHandle, stem: String, doc: fin_app::pdf_report::PdfDoc) -> Result<String, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("Exports");
+    let path = fin_app::pdf_report::save_pdf(&dir, &stem, &doc)?;
+    Ok(path.to_string_lossy().to_string())
+}
+
 /// Merge a Golden backup file (as bytes) into this database.
 #[tauri::command]
 async fn restore_backup(app: tauri::AppHandle, bytes: Vec<u8>) -> Result<fin_app::backup::RestoreReport, String> {
@@ -1878,6 +1886,7 @@ pub fn run() {
             weekly_recap,
             mark_recap_seen,
             set_account_group,
+            save_pdf_report,
             yearly_returns,
             set_portfolio_year,
             remove_portfolio_year,

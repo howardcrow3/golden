@@ -1,11 +1,23 @@
 <script lang="ts">
   import { localIso } from "./localDate";
-  import { saveReport, type Invoke, type QuickPlanResult } from "./api";
+  import { savePdf, saveReport, type Invoke, type QuickPlanResult } from "./api";
   import { planCsv, planHtml, planJson } from "./report";
+  import { planPdf } from "./pdfDocs";
 
   let { invoke, result }: { invoke?: Invoke; result: QuickPlanResult } = $props();
   let note = $state("");
   let error = $state("");
+
+  async function savePlanPdf() {
+    note = "";
+    error = "";
+    try {
+      const when = new Date().toLocaleDateString(undefined, { dateStyle: "long" });
+      note = `Saved to ${await savePdf(`Golden plan ${localIso()}`, planPdf(result, when), invoke)}`;
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
 
   async function save(kind: "html" | "csv" | "json") {
     note = "";
@@ -25,9 +37,10 @@
 
 <div class="report">
   <h3>Take the plan with you</h3>
-  <p class="hint">Saved to your Exports folder. Open the report in a browser and print it to make a PDF.</p>
+  <p class="hint">Saved to your Exports folder.</p>
   <div class="row">
-    <button type="button" onclick={() => save("html")}>Save report</button>
+    <button type="button" onclick={savePlanPdf}>Save PDF</button>
+    <button type="button" onclick={() => save("html")}>Save report (HTML)</button>
     <button type="button" onclick={() => save("csv")}>Save table (CSV)</button>
     <button type="button" onclick={() => save("json")}>Save data (JSON)</button>
   </div>
