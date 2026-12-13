@@ -64,3 +64,20 @@ describe("filterBySide", () => {
     expect(total(filterBySide(lines, "business")) + total(filterBySide(lines, "personal"))).toBe(total(lines));
   });
 });
+
+import { accountGroups, filterByAccounts } from "./txnFilter";
+describe("account groups", () => {
+  it("collects accounts by group and filters lines to one group", () => {
+    const g = accountGroups([
+      { name: "Kid savings", group: "Kids" },
+      { name: "Checking", group: null },
+      { name: "529", group: "Kids" },
+      { name: "Duplex", group: "Rental" },
+    ]);
+    expect([...g.keys()]).toEqual(["Kids", "Rental"]);
+    expect(g.get("Kids")).toEqual(["Kid savings", "529"]);
+    const rows = [{ account: "Checking" }, { account: "529" }] as unknown as Parameters<typeof filterByAccounts>[0];
+    expect(filterByAccounts(rows, g.get("Kids")!)).toHaveLength(1);
+    expect(filterByAccounts(rows, null)).toHaveLength(2);
+  });
+});

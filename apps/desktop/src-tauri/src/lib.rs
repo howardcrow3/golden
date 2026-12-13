@@ -966,6 +966,11 @@ fn set_business_enabled(state: Shared, on: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn set_account_group(state: Shared, account_id: i64, group: Option<String>) -> Result<(), String> {
+    lock(&state)?.set_account_group(account_id, group.as_deref())
+}
+
+#[tauri::command]
 fn set_account_side(state: Shared, account_id: i64, side: String) -> Result<(), String> {
     lock(&state)?.set_account_side(account_id, &side)
 }
@@ -1849,6 +1854,7 @@ pub fn run() {
             category_list,
             weekly_recap,
             mark_recap_seen,
+            set_account_group,
             delete_transactions,
             recently_deleted,
             restore_transaction,

@@ -12,6 +12,8 @@ pub struct SheetLine {
     pub kind: String,
     /// Positive for what you have, positive for what you owe on the debts side.
     pub cents: i64,
+    /// Its account group, if any.
+    pub group: Option<String>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -22,6 +24,8 @@ pub struct BalanceSheet {
     pub assets_cents: i64,
     pub debts_cents: i64,
     pub net_worth_cents: i64,
+    /// Subtotals per account group; empty when no account is in a group.
+    pub groups: Vec<crate::account_groups::GroupTotal>,
 }
 
 /// Account kinds that are money owed. Anything else counts as something you hold.
@@ -106,12 +110,14 @@ impl App {
                         name: a.name,
                         kind: a.kind,
                         cents: -a.balance_cents,
+                        group: a.group.clone(),
                     });
                 } else {
                     assets.push(SheetLine {
                         name: a.name,
                         kind: a.kind,
                         cents: a.balance_cents,
+                        group: a.group.clone(),
                     });
                 }
             } else if a.balance_cents >= 0 {
@@ -119,6 +125,7 @@ impl App {
                     name: a.name,
                     kind: a.kind,
                     cents: a.balance_cents,
+                    group: a.group.clone(),
                 });
             } else {
                 // Overdrawn cash account is money owed to the bank.
@@ -126,6 +133,7 @@ impl App {
                     name: a.name,
                     kind: a.kind,
                     cents: -a.balance_cents,
+                    group: a.group.clone(),
                 });
             }
         }
@@ -133,12 +141,23 @@ impl App {
         debts.sort_by(|a, b| b.cents.cmp(&a.cents).then(a.name.cmp(&b.name)));
         let assets_cents: i64 = assets.iter().map(|l| l.cents).sum();
         let debts_cents: i64 = debts.iter().map(|l| l.cents).sum();
+        let lines: Vec<(Option<String>, String, i64, bool)> = assets
+            .iter()
+            .map(|l| (l.group.clone(), l.name.clone(), l.cents, false))
+            .chain(
+                debts
+                    .iter()
+                    .map(|l| (l.group.clone(), l.name.clone(), l.cents, true)),
+            )
+            .collect();
+        let groups = crate::account_groups::group_totals(&lines);
         Ok(BalanceSheet {
             assets,
             debts,
             assets_cents,
             debts_cents,
             net_worth_cents: assets_cents - debts_cents,
+            groups,
         })
     }
 }

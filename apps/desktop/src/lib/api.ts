@@ -159,6 +159,8 @@ export interface AccountRow {
   side: Side;
   /** "joint" or the id of the household person whose account it is. */
   owner?: string;
+  /** Its account group, such as "Kids" or "Rental". */
+  group?: string | null;
 }
 export type Side = "personal" | "business";
 /** A side, or "all" for the whole household. */
@@ -1134,6 +1136,18 @@ export interface BalanceSheet {
   assetsCents: number;
   debtsCents: number;
   netWorthCents: number;
+  /** Subtotals per account group; empty when no account is in a group. */
+  groups?: GroupTotal[];
+}
+export interface GroupTotal {
+  name: string;
+  assetsCents: number;
+  debtsCents: number;
+  netCents: number;
+  accounts: string[];
+}
+export async function setAccountGroup(accountId: number, group: string | null, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_account_group", { accountId, group });
 }
 export const HOLDING_KINDS = ["Vehicle", "Crypto", "Private stock", "Collectible", "Precious metals", "Property", "Other asset"] as const;
 export async function addHolding(name: string, kind: string, valueCents: number, invoke?: Invoke): Promise<void> {

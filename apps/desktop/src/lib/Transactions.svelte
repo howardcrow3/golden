@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { localToday } from "./localDate";
-  import { businessEnabled, categoryChoices, deleteTransactions, deleteView, saveView, savedViews, type SavedView, restoreTransaction, exportBackup, exportHouseholdWorkbook, exportTransactions, exportTransactionsXlsx, listTransactions, ownerChoices, setTxnOwner, restoreBackup, saveSplit, setCategory, setHidden, setNoteTags, setSplits, setTxnSide, undoCategory, type CategoryUndo, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow } from "./api";
+  import { businessEnabled, categoryChoices, deleteTransactions, deleteView, saveView, savedViews, type SavedView, restoreTransaction, exportBackup, exportHouseholdWorkbook, exportTransactions, exportTransactionsXlsx, listAccounts, listTransactions, ownerChoices, setTxnOwner, restoreBackup, saveSplit, setCategory, setHidden, setNoteTags, setSplits, setTxnSide, undoCategory, type CategoryUndo, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow } from "./api";
   import CategorySuggest from "./CategorySuggest.svelte";
   import Rules from "./Rules.svelte";
   import CategoryEditor from "./CategoryEditor.svelte";
@@ -13,7 +13,7 @@
   import { loadSideView, saveSideView } from "./sideView";
   import { formatCents } from "./money";
   import { splitLeftCents, splitToParts, type SplitDraft } from "./splitMath";
-  import { filterBySide, filterTxns, groupByCategory, sumTxns } from "./txnFilter";
+  import { accountGroups, filterByAccounts, filterBySide, filterTxns, groupByCategory, sumTxns } from "./txnFilter";
 
   let { invoke, today = localToday(), search = "", openView = "" }: { invoke?: Invoke; today?: Date; search?: string; openView?: string } = $props();
   let rows = $state<TxnRow[]>([]);
@@ -27,7 +27,10 @@
   let query = $state(untrack(() => search));
   let business = $state(false);
   let sideFilter = $state<SideFilter>(loadSideView());
-  let shown = $derived(filterTxns(business ? filterBySide(rows, sideFilter) : rows, query));
+  /** Account groups (Kids, Rental…) and the one shown; "" shows every account. */
+  let groups = $state<Map<string, string[]>>(new Map());
+  let groupFilter = $state("");
+  let shown = $derived(filterTxns(filterByAccounts(business ? filterBySide(rows, sideFilter) : rows, groupFilter ? (groups.get(groupFilter) ?? []) : null), query));
   let totals = $derived(sumTxns(shown));
   let view = $state<"list" | "board">("list");
   let showRules = $state(false);
@@ -136,6 +139,8 @@
       // Mine, yours and ours only matters with two or more people in the household.
       const who = await ownerChoices(invoke).catch(() => [] as OwnerChoice[]);
       if (mine === loads) owners = who;
+      const accts = await listAccounts(invoke).catch(() => []);
+      if (mine === loads) groups = accountGroups(Array.isArray(accts) ? accts : []);
     } catch (e) {
       if (mine !== loads) return;
       error = e instanceof Error ? e.message : String(e);
@@ -433,6 +438,12 @@
   <label class="check"><input type="checkbox" bind:checked={onlyTodo} /> Only lines that need a category</label>
   <label class="check"><input type="checkbox" bind:checked={remember} /> Remember this merchant for next time</label>
   <label class="check">Search <input type="search" bind:value={query} placeholder="payee, category, -leave out…" aria-label="Search transactions" /></label>
+  {#if groups.size > 0}
+    <label class="check">Accounts <select aria-label="Account group" bind:value={groupFilter}>
+      <option value="">All accounts</option>
+      {#each [...groups.keys()] as g}<option value={g}>{g}</option>{/each}
+    </select></label>
+  {/if}
   <label class="check">View <select aria-label="Saved views" value={currentView} onchange={(e) => { const v = views.find((x) => x.name === e.currentTarget.value); if (v) applyView(v); else currentView = ""; }}>
     <option value="">None</option>
     {#each views as v}<option value={v.name}>{v.name}</option>{/each}

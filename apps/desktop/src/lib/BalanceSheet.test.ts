@@ -26,7 +26,7 @@ function fake(calls: [string, unknown][]) {
   return async (cmd: string, args?: unknown) => {
     calls.push([cmd, args]);
     if (cmd === "accounts") return accountsRows;
-    if (cmd === "set_opening_balance" || cmd === "set_amounts_reversed") return null;
+    if (cmd === "set_opening_balance" || cmd === "set_amounts_reversed" || cmd === "set_account_group") return null;
     if (cmd === "net_worth_history") return history;
     return sheet;
   };
@@ -62,8 +62,8 @@ describe("BalanceSheet", () => {
   it("saves only the starting balances that changed", async () => {
     const calls: [string, unknown][] = [];
     render(BalanceSheet, { invoke: fake(calls) });
-    await waitFor(() => screen.getByText("Set starting balances"));
-    await fireEvent.click(screen.getByText("Set starting balances"));
+    await waitFor(() => screen.getByText("Set starting balances and groups"));
+    await fireEvent.click(screen.getByText("Set starting balances and groups"));
     await fireEvent.input(screen.getByLabelText("Starting balance for Checking"), { target: { value: "10000" } });
     await fireEvent.click(screen.getByText("Save starting balances"));
     await waitFor(() => expect(screen.queryByTestId("opening-editor")).toBeNull());
@@ -74,8 +74,8 @@ describe("BalanceSheet", () => {
   it("lets a card account say its CSV charges are positive", async () => {
     const calls: [string, unknown][] = [];
     render(BalanceSheet, { invoke: fake(calls) });
-    await waitFor(() => screen.getByText("Set starting balances"));
-    await fireEvent.click(screen.getByText("Set starting balances"));
+    await waitFor(() => screen.getByText("Set starting balances and groups"));
+    await fireEvent.click(screen.getByText("Set starting balances and groups"));
     // Only the card account has the choice.
     expect(screen.queryByLabelText("CSV amounts for Checking")).toBeNull();
     await fireEvent.change(screen.getByLabelText("CSV amounts for Visa"), { target: { value: "reversed" } });
@@ -86,11 +86,33 @@ describe("BalanceSheet", () => {
     expect(calls.some(([c]) => c === "set_opening_balance")).toBe(false);
   });
 
+  it("puts an account in a group and shows group subtotals", async () => {
+    const calls: [string, unknown][] = [];
+    render(BalanceSheet, { invoke: fake(calls) });
+    await waitFor(() => screen.getByText("Set starting balances and groups"));
+    await fireEvent.click(screen.getByText("Set starting balances and groups"));
+    await fireEvent.input(screen.getByLabelText("Group for Visa"), { target: { value: " Everyday " } });
+    await fireEvent.click(screen.getByText("Save starting balances"));
+    await waitFor(() => expect(screen.queryByTestId("opening-editor")).toBeNull());
+    expect(calls.filter(([c]) => c === "set_account_group")).toEqual([["set_account_group", { accountId: 2, group: "Everyday" }]]);
+  });
+
+  it("lists group subtotals when the engine sends them", async () => {
+    const groups = [
+      { name: "Kids", assetsCents: 50000, debtsCents: 0, netCents: 50000, accounts: ["Kid savings"] },
+      { name: "Not in a group", assetsCents: 150000, debtsCents: 30000, netCents: 120000, accounts: ["Checking", "Visa"] },
+    ];
+    render(BalanceSheet, { invoke: async () => ({ ...sheet, groups }) });
+    await waitFor(() => expect(screen.getAllByTestId("group-row")).toHaveLength(2));
+    expect(screen.getAllByTestId("group-row")[0].textContent).toMatch(/Kids · 1 account\$500/);
+    expect(screen.getAllByTestId("group-row")[1].textContent).toMatch(/2 accounts/);
+  });
+
   it("explains a bad starting balance and keeps the editor open", async () => {
     const calls: [string, unknown][] = [];
     render(BalanceSheet, { invoke: fake(calls) });
-    await waitFor(() => screen.getByText("Set starting balances"));
-    await fireEvent.click(screen.getByText("Set starting balances"));
+    await waitFor(() => screen.getByText("Set starting balances and groups"));
+    await fireEvent.click(screen.getByText("Set starting balances and groups"));
     await fireEvent.input(screen.getByLabelText("Starting balance for Visa"), { target: { value: "lots" } });
     await fireEvent.click(screen.getByText("Save starting balances"));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Visa"));

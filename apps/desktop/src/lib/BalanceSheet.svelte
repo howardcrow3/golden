@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { addHolding, getBalanceSheet, HOLDING_KINDS, getNetWorthHistory, listAccounts, setAmountsReversed, setOpeningBalance, type AccountRow, type BalanceSheet, type NetWorthPoint, type Invoke } from "./api";
+  import { addHolding, getBalanceSheet, setAccountGroup, HOLDING_KINDS, getNetWorthHistory, listAccounts, setAmountsReversed, setOpeningBalance, type AccountRow, type BalanceSheet, type NetWorthPoint, type Invoke } from "./api";
   import { formatCents, parseDollars } from "./money";
   import AccountOwners from "./AccountOwners.svelte";
 
@@ -13,6 +13,9 @@
   let drafts = $state<Record<number, string>>({});
   /** "auto", "reversed" or "normal": how each account's CSV files sign their amounts. */
   let signDrafts = $state<Record<number, string>>({});
+  /** Each account's group name; "" is none. */
+  let groupDrafts = $state<Record<number, string>>({});
+  let groupNames = $derived([...new Set(accounts.map((a) => a.group).filter((g): g is string => !!g))].sort());
   const signOf = (r: boolean | null | undefined) => (r == null ? "auto" : r ? "reversed" : "normal");
   let error = $state("");
 
@@ -64,6 +67,7 @@
   function startEditing() {
     drafts = Object.fromEntries(accounts.map((a) => [a.id, (a.openingCents / 100).toFixed(2)]));
     signDrafts = Object.fromEntries(accounts.map((a) => [a.id, signOf(a.amountsReversed)]));
+    groupDrafts = Object.fromEntries(accounts.map((a) => [a.id, a.group ?? ""]));
     error = "";
     editing = true;
   }
@@ -79,6 +83,8 @@
         if (sign !== signOf(a.amountsReversed)) {
           await setAmountsReversed(a.id, sign === "auto" ? null : sign === "reversed", invoke);
         }
+        const group = (groupDrafts[a.id] ?? "").trim();
+        if (group !== (a.group ?? "")) await setAccountGroup(a.id, group || null, invoke);
       }
       editing = false;
       await load();
@@ -112,9 +118,17 @@
         {#if !data.debts.length}<p class="muted">Nothing owed.</p>{/if}
       </div>
     </div>
+    {#if data.groups && data.groups.length > 0}
+      <div class="groups" data-testid="account-groups">
+        <h3>By group</h3>
+        {#each data.groups as g}
+          <div class="row" data-testid="group-row" title={g.accounts.join(", ")}><span>{g.name} <span class="muted">· {g.accounts.length} account{g.accounts.length === 1 ? "" : "s"}</span></span><span class="num" class:neg={g.netCents < 0}>{formatCents(g.netCents, { whole: true })}</span></div>
+        {/each}
+      </div>
+    {/if}
     {#if adding}
       <div data-testid="holding-editor">
-        <p class="muted">Something you own that no statement shows. Update its value any time with "Set starting balances".</p>
+        <p class="muted">Something you own that no statement shows. Update its value any time with "Set starting balances and groups".</p>
         <label class="row">Name <input aria-label="Holding name" bind:value={holdName} placeholder="2019 Honda Civic" /></label>
         <label class="row">Kind
           <select aria-label="Holding kind" bind:value={holdKind}>{#each HOLDING_KINDS as k}<option value={k}>{k}</option>{/each}</select>
@@ -129,9 +143,11 @@
     {/if}
     {#if editing}
       <div data-testid="opening-editor">
-        <p class="muted">What each account held before your first imported statement (use a negative number for a card balance you owed).</p>
+        <p class="muted">What each account held before your first imported statement (use a negative number for a card balance you owed). A group, such as Kids or Rental, gives those accounts a subtotal and a Transactions filter.</p>
+        <datalist id="account-group-names">{#each groupNames as g}<option value={g}></option>{/each}</datalist>
         {#each accounts as a}
           <label class="row">{a.name} <input aria-label={`Starting balance for ${a.name}`} bind:value={drafts[a.id]} inputmode="decimal" /></label>
+          <label class="row muted">Group for {a.name} <input aria-label={`Group for ${a.name}`} bind:value={groupDrafts[a.id]} list="account-group-names" placeholder="None" maxlength="40" /></label>
           {#if a.kind !== "checking" && a.kind !== "savings"}
             <label class="row muted">CSV amounts for {a.name}
               <select aria-label={`CSV amounts for ${a.name}`} bind:value={signDrafts[a.id]}>
@@ -147,7 +163,7 @@
         <button onclick={() => (editing = false)}>Cancel</button>
       </div>
     {:else}
-      <p class="muted">Based on activity you've imported plus any starting balances. <button class="link" onclick={startEditing}>Set starting balances</button></p>
+      <p class="muted">Based on activity you've imported plus any starting balances. <button class="link" onclick={startEditing}>Set starting balances and groups</button></p>
     {/if}
     <AccountOwners {invoke} />
   </section>
@@ -163,5 +179,6 @@
   .neg { color: var(--bad); }
   .trend { width: 100%; max-width: 420px; height: 50px; color: var(--accent); margin: 4px 0 12px; }
   .err { color: var(--bad); }
+  .groups { margin-top: 12px; }
   .link { background: none; border: none; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; }
 </style>
