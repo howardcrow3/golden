@@ -95,7 +95,9 @@ fn approving_some_applies_them_and_declines_the_rest() {
         .iter()
         .find(|p| matches!(p.change, ProposedChange::Rule { .. }))
         .unwrap();
-    let out = a.decide_batch(&b.id, std::slice::from_ref(&rule.id)).unwrap();
+    let out = a
+        .decide_batch(&b.id, std::slice::from_ref(&rule.id))
+        .unwrap();
     assert_eq!((out.approved, out.declined), (1, b.proposals.len() - 1));
     assert!(out.failed.is_empty());
     assert!(a.budgets().unwrap().monthly.is_empty());
