@@ -966,6 +966,29 @@ fn set_business_enabled(state: Shared, on: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn yearly_returns(state: Shared) -> Result<fin_app::returns::ReturnsReport, String> {
+    lock(&state)?.yearly_returns()
+}
+
+#[tauri::command]
+fn set_portfolio_year(
+    state: Shared,
+    year: fin_app::returns::PortfolioYear,
+) -> Result<fin_app::returns::ReturnsReport, String> {
+    lock(&state)?.set_portfolio_year(year)
+}
+
+#[tauri::command]
+fn remove_portfolio_year(state: Shared, year: i32) -> Result<fin_app::returns::ReturnsReport, String> {
+    lock(&state)?.remove_portfolio_year(year)
+}
+
+#[tauri::command]
+fn suggested_added(state: Shared, year: i32) -> Result<i64, String> {
+    lock(&state)?.suggested_added(year)
+}
+
+#[tauri::command]
 fn set_account_group(state: Shared, account_id: i64, group: Option<String>) -> Result<(), String> {
     lock(&state)?.set_account_group(account_id, group.as_deref())
 }
@@ -1855,6 +1878,10 @@ pub fn run() {
             weekly_recap,
             mark_recap_seen,
             set_account_group,
+            yearly_returns,
+            set_portfolio_year,
+            remove_portfolio_year,
+            suggested_added,
             delete_transactions,
             recently_deleted,
             restore_transaction,

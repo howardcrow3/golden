@@ -2462,3 +2462,38 @@ export async function saveView(view: SavedView, invoke?: Invoke): Promise<SavedV
 export async function deleteView(name: string, invoke?: Invoke): Promise<SavedView[]> {
   return (await (await resolve(invoke))("delete_view", { name })) as SavedView[];
 }
+
+/** One year of investment values you entered (INV-02). */
+export interface PortfolioYear {
+  year: number;
+  startCents?: number | null;
+  endCents: number;
+  addedCents: number;
+}
+export interface YearReturn {
+  year: number;
+  startCents: number;
+  endCents: number;
+  addedCents: number;
+  gainCents: number;
+  returnRate: number | null;
+  sp500Rate: number | null;
+}
+export interface ReturnsReport {
+  years: YearReturn[];
+  yoursTotal: number | null;
+  sp500Total: number | null;
+  dataThrough: number;
+}
+export async function yearlyReturns(invoke?: Invoke): Promise<ReturnsReport> {
+  return (await (await resolve(invoke))("yearly_returns")) as ReturnsReport;
+}
+export async function setPortfolioYear(year: PortfolioYear, invoke?: Invoke): Promise<ReturnsReport> {
+  return (await (await resolve(invoke))("set_portfolio_year", { year })) as ReturnsReport;
+}
+export async function removePortfolioYear(year: number, invoke?: Invoke): Promise<ReturnsReport> {
+  return (await (await resolve(invoke))("remove_portfolio_year", { year })) as ReturnsReport;
+}
+export async function suggestedAdded(year: number, invoke?: Invoke): Promise<number> {
+  return (await (await resolve(invoke))("suggested_added", { year })) as number;
+}
