@@ -78,10 +78,14 @@ jobs:
         # The runner images now carry Homebrew's OpenSSL 4, whose CMake setup also leaves out
         # OpenSSL::SSL and stops the build. A toolchain file for this target tells CMake not to
         # look for OpenSSL, which is what earlier builds did by not finding one (HTTPS off). CMake
-        # reads a toolchain file only on a fresh configure, so cached llama.cpp builds are dropped.
+        # reads a toolchain file only on a fresh configure, so a cached llama.cpp build that found
+        # Homebrew's OpenSSL is dropped.
         if: runner.os == 'macOS'
         run: |
-          rm -rf apps/desktop/src-tauri/target/*/release/build/llama-cpp-sys-2* apps/desktop/src-tauri/target/release/build/llama-cpp-sys-2*
+          for d in apps/desktop/src-tauri/target/*/release/build/llama-cpp-sys-2* apps/desktop/src-tauri/target/release/build/llama-cpp-sys-2*; do
+            # Only a build configured with Homebrew's OpenSSL; a clean cached build is kept.
+            if grep -rqs --include=CMakeCache.txt "Cellar/openssl" "$d"; then rm -rf "$d"; fi
+          done
           f="$RUNNER_TEMP/no-openssl.cmake"
           echo 'set(CMAKE_DISABLE_FIND_PACKAGE_OpenSSL TRUE)' > "$f"
           echo "CMAKE_TOOLCHAIN_FILE_aarch64_apple_darwin=$f" >> "$GITHUB_ENV"
