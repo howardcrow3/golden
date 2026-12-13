@@ -1105,6 +1105,16 @@ fn set_category_group(state: Shared, name: String, group: Option<String>) -> Res
 }
 
 #[tauri::command]
+fn weekly_recap(state: Shared) -> Result<fin_app::recap::WeeklyRecap, String> {
+    lock(&state)?.weekly_recap()
+}
+
+#[tauri::command]
+fn mark_recap_seen(state: Shared, week_of: String) -> Result<(), String> {
+    lock(&state)?.mark_recap_seen(&week_of)
+}
+
+#[tauri::command]
 fn needs_wants(state: Shared, day: String) -> Result<fin_app::needs_wants::NeedsWants, String> {
     lock(&state)?.needs_wants(&day)
 }
@@ -1778,6 +1788,8 @@ pub fn run() {
             budget_groups,
             set_budget_kind,
             category_list,
+            weekly_recap,
+            mark_recap_seen,
             ask_changes,
             decide_ask_batch,
             add_category,

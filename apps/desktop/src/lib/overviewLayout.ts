@@ -1,6 +1,7 @@
 // Which Overview cards show and in what order; kept on this computer.
 
 export const CARDS: { key: string; label: string }[] = [
+  { key: "recap", label: "Monday recap" },
   { key: "insights", label: "Insights" },
   { key: "close", label: "Month close" },
   { key: "balance", label: "Net worth" },

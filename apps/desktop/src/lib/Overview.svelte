@@ -1,4 +1,5 @@
 <script lang="ts">
+  import WeeklyRecap from "./WeeklyRecap.svelte";
   import { GRAINS, GRAIN_LABEL, type Grain } from "./grain";
   import ThisPeriod from "./ThisPeriod.svelte";
   import GettingStarted from "./GettingStarted.svelte";
@@ -79,7 +80,8 @@
 <ThisPeriod {grain} side={shownSide} />
 
 {#snippet card(k: string)}
-  {#if k === "insights"}<Insights />
+  {#if k === "recap"}<WeeklyRecap {onnavigate} />
+  {:else if k === "insights"}<Insights />
   {:else if k === "close"}<MonthClose />
   {:else if k === "balance"}<BalanceSheet />
   {:else if k === "safe"}<SafeToSpend personal={business} />

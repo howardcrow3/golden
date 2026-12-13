@@ -2336,3 +2336,20 @@ export async function askChanges(question: string, invoke?: Invoke): Promise<Cha
 export async function decideAskBatch(batch: string, approve: string[], invoke?: Invoke): Promise<BatchOutcome> {
   return (await (await resolve(invoke))("decide_ask_batch", { batch, approve })) as BatchOutcome;
 }
+
+export interface WeeklyRecap {
+  weekOf: string;
+  spentCents: number;
+  priorWeekCents: number;
+  bills: { payee: string; cents: number; day: string }[];
+  budget: { spentCents: number; budgetCents: number; monthGonePct: number } | null;
+  moves: { kind: string; text: string; yearlyCents: number; page: string }[];
+  seen: boolean;
+}
+/** Last week in a few lines, with saving moves found on this computer. */
+export async function weeklyRecap(invoke?: Invoke): Promise<WeeklyRecap> {
+  return (await (await resolve(invoke))("weekly_recap")) as WeeklyRecap;
+}
+export async function markRecapSeen(weekOf: string, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("mark_recap_seen", { weekOf });
+}
