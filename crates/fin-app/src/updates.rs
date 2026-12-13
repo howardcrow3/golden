@@ -20,6 +20,43 @@ pub const AUTO_CHECK_KEY: &str = "updates_auto_check";
 pub const SEED_KEY: &str = "updates_rollout_seed";
 /// Hours between automatic checks while Golden is open.
 pub const CHECK_EVERY_HOURS: u64 = 6;
+/// Minutes before trying again after an automatic check that failed (offline, server unreachable).
+pub const RETRY_AFTER_MINUTES: u64 = 15;
+/// Minutes between looks at the clock. Wall-clock time is compared, so a computer that slept
+/// through a whole interval checks within this long of waking (a sleeping computer's monotonic
+/// clock, which a plain sleep counts, may not move).
+pub const TICK_MINUTES: u64 = 5;
+
+/// When the next automatic check is due. Before this, a check that failed waited a full
+/// `CHECK_EVERY_HOURS` and the wait was a monotonic sleep, so a laptop that slept a lot or opened
+/// Golden before its network was up could go days without seeing a release.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct CheckSchedule {
+    last_try: Option<std::time::SystemTime>,
+    last_failed: bool,
+}
+
+impl CheckSchedule {
+    pub fn due(&self, now: std::time::SystemTime) -> bool {
+        let Some(last) = self.last_try else {
+            return true;
+        };
+        let wait = if self.last_failed {
+            RETRY_AFTER_MINUTES * 60
+        } else {
+            CHECK_EVERY_HOURS * 3600
+        };
+        // A clock set back since the last check reads as "due", so a wrong clock never stops checks.
+        now.duration_since(last)
+            .map(|d| d.as_secs() >= wait)
+            .unwrap_or(true)
+    }
+
+    pub fn record(&mut self, now: std::time::SystemTime, ok: bool) {
+        self.last_try = Some(now);
+        self.last_failed = !ok;
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -148,6 +185,47 @@ impl App {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn at(secs: u64) -> std::time::SystemTime {
+        std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_800_000_000 + secs)
+    }
+
+    #[test]
+    fn first_automatic_check_is_due_at_once() {
+        assert!(CheckSchedule::default().due(at(0)));
+    }
+
+    #[test]
+    fn good_check_waits_the_full_interval() {
+        let mut s = CheckSchedule::default();
+        s.record(at(0), true);
+        assert!(!s.due(at(CHECK_EVERY_HOURS * 3600 - 1)));
+        assert!(s.due(at(CHECK_EVERY_HOURS * 3600)));
+    }
+
+    #[test]
+    fn failed_check_is_retried_soon() {
+        let mut s = CheckSchedule::default();
+        s.record(at(0), false);
+        assert!(!s.due(at(RETRY_AFTER_MINUTES * 60 - 1)));
+        assert!(s.due(at(RETRY_AFTER_MINUTES * 60)));
+        s.record(at(RETRY_AFTER_MINUTES * 60), true);
+        assert!(!s.due(at(RETRY_AFTER_MINUTES * 120)));
+    }
+
+    #[test]
+    fn computer_that_slept_checks_on_waking() {
+        let mut s = CheckSchedule::default();
+        s.record(at(0), true);
+        assert!(s.due(at(3 * 24 * 3600)));
+    }
+
+    #[test]
+    fn clock_set_back_does_not_stop_checks() {
+        let mut s = CheckSchedule::default();
+        s.record(at(10 * 3600), true);
+        assert!(s.due(at(0)));
+    }
 
     #[test]
     fn prerelease_builds_are_nightly() {

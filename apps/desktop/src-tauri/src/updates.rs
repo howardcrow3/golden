@@ -127,7 +127,8 @@ async fn check(app: &AppHandle, on_request: bool) -> Result<Option<UpdateInfo>, 
     Ok(out)
 }
 
-/// Starts the automatic checks: shortly after opening, then every few hours while Golden is open.
+/// Starts the automatic checks: shortly after opening, then every few hours while Golden is open,
+/// sooner after a check that failed, and soon after the computer wakes from sleep.
 pub fn start(app: &tauri::App) {
     app.manage(Found::default());
     if !built_in() {
@@ -136,13 +137,17 @@ pub fn start(app: &tauri::App) {
     let handle = app.handle().clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(60));
+        let mut schedule = rules::CheckSchedule::default();
         loop {
-            if settings(&handle).map(|s| s.auto_check).unwrap_or(false) {
-                if let Err(e) = tauri::async_runtime::block_on(check(&handle, false)) {
+            let now = std::time::SystemTime::now();
+            if schedule.due(now) && settings(&handle).map(|s| s.auto_check).unwrap_or(false) {
+                let result = tauri::async_runtime::block_on(check(&handle, false));
+                if let Err(e) = &result {
                     log::info!("automatic update check: {e}");
                 }
+                schedule.record(now, result.is_ok());
             }
-            std::thread::sleep(Duration::from_secs(rules::CHECK_EVERY_HOURS * 3600));
+            std::thread::sleep(Duration::from_secs(rules::TICK_MINUTES * 60));
         }
     });
 }
