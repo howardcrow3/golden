@@ -2387,3 +2387,19 @@ export async function recentlyDeleted(invoke?: Invoke): Promise<TrashedTxn[]> {
 export async function restoreTransaction(id: number, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("restore_transaction", { id });
 }
+
+export interface HistoryEntry {
+  id: number;
+  at: string;
+  what: string;
+  who: string;
+  canUndo: boolean;
+}
+/** Every change to one line (added, category, hidden, note, split…), newest first. */
+export async function transactionHistory(id: number, invoke?: Invoke): Promise<HistoryEntry[]> {
+  return (await (await resolve(invoke))("transaction_history", { id })) as HistoryEntry[];
+}
+/** Put a line back as it was before one change. */
+export async function undoHistory(entry: number, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("undo_history", { entry });
+}

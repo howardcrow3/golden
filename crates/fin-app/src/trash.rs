@@ -15,6 +15,7 @@ impl App {
             .format("%Y-%m-%d")
             .to_string();
         self.db.purge_trash(&cutoff).map_err(|e| e.to_string())?;
+        self.db.purge_orphan_history().map_err(|e| e.to_string())?;
         Ok(())
     }
 
@@ -87,9 +88,11 @@ impl App {
     /// Put a deleted line back. Its refund pairing is worked out again.
     pub fn restore_transaction(&mut self, id: i64) -> Result<(), String> {
         self.require_edit()?;
-        self.db.restore_txn(id).map_err(|e| match e {
-            fin_db::DbError::NotFound(m) | fin_db::DbError::Invalid(m) => m,
-            other => other.to_string(),
+        self.acting("restore", |a| {
+            a.db.restore_txn(id).map_err(|e| match e {
+                fin_db::DbError::NotFound(m) | fin_db::DbError::Invalid(m) => m,
+                other => other.to_string(),
+            })
         })?;
         self.db
             .set_netted(&[id], false)

@@ -236,6 +236,17 @@ fn restore_transaction(state: Shared, id: i64) -> Result<(), String> {
     lock(&state)?.restore_transaction(id)
 }
 
+/// Every change to one line, newest first.
+#[tauri::command]
+fn transaction_history(state: Shared, id: i64) -> Result<Vec<fin_app::txn_history::HistoryEntry>, String> {
+    lock(&state)?.transaction_history(id)
+}
+
+#[tauri::command]
+fn undo_history(state: Shared, entry: i64) -> Result<(), String> {
+    lock(&state)?.undo_history(entry)
+}
+
 #[tauri::command]
 fn set_hidden(state: Shared, id: i64, hidden: bool) -> Result<(), String> {
     lock(&state)?.set_hidden(id, hidden)
@@ -1811,6 +1822,8 @@ pub fn run() {
             delete_transactions,
             recently_deleted,
             restore_transaction,
+            transaction_history,
+            undo_history,
             recap_notice::recap_notice,
             recap_notice::set_recap_notice,
             ask_changes,

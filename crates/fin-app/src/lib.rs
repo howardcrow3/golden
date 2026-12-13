@@ -71,6 +71,7 @@ pub mod transactions;
 pub mod transfers;
 pub mod trash;
 pub mod turtleai;
+pub mod txn_history;
 pub mod updates;
 pub mod vault;
 pub mod watch;
@@ -236,6 +237,8 @@ impl App {
         };
         app.load_saved_rules();
         app.apply_category_aliases();
+        // Who-is-acting is set only for the length of one change; a crash can leave it behind.
+        let _ = app.db.set_history_actor(None);
         app
     }
 
@@ -262,6 +265,17 @@ impl App {
     /// Parse a statement file, categorize it, and store it in `account` (created if new).
     /// Importing the same file twice adds nothing.
     pub fn import_statement(
+        &mut self,
+        bytes: &[u8],
+        account: &str,
+        kind: &str,
+    ) -> Result<ImportReport, String> {
+        self.acting("statement", |a| {
+            a.import_statement_logged(bytes, account, kind)
+        })
+    }
+
+    fn import_statement_logged(
         &mut self,
         bytes: &[u8],
         account: &str,

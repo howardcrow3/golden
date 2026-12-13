@@ -26,7 +26,7 @@ impl Db {
         // All or nothing: a failure part-way must not leave half the data erased.
         let tx = self.conn.unchecked_transaction()?;
         tx.execute_batch(
-            "DELETE FROM txn; DELETE FROM txn_trash; DELETE FROM bank_account; DELETE FROM account; DELETE FROM person; DELETE FROM document;",
+            "DELETE FROM txn; DELETE FROM txn_trash; DELETE FROM txn_history; DELETE FROM bank_account; DELETE FROM account; DELETE FROM person; DELETE FROM document;",
         )?;
         let mut stmt = tx.prepare("SELECT key FROM setting")?;
         let keys: Vec<String> = stmt

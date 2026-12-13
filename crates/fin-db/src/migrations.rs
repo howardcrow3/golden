@@ -197,6 +197,71 @@ const MIGRATIONS: &[&str] = &[
         SELECT RAISE(IGNORE);
     END;
     "#,
+    // History on each line: when it was added and every later change to its category, hidden
+    // mark, note, tags, merchant name, side or owner, and who made it (you, a rule, Ask, an
+    // assistant, a bank sync). Triggers write it, so no code path can change a line unlogged.
+    // `history_actor` holds who is acting right now; with no row, a change is yours.
+    r#"
+    CREATE TABLE history_actor (k INTEGER PRIMARY KEY CHECK (k = 1), who TEXT NOT NULL);
+    CREATE TABLE txn_history (
+        id      INTEGER PRIMARY KEY,
+        txn_id  INTEGER NOT NULL,
+        at      TEXT NOT NULL,            -- local time, YYYY-MM-DD HH:MM:SS
+        field   TEXT NOT NULL,            -- added, category, hidden, note, tags, merchant, side, owner, split
+        before  TEXT,
+        after   TEXT,
+        who     TEXT NOT NULL
+    );
+    CREATE INDEX txn_history_txn ON txn_history(txn_id, id);
+    CREATE TRIGGER txn_history_added AFTER INSERT ON txn
+    BEGIN
+        INSERT INTO txn_history(txn_id, at, field, before, after, who)
+        VALUES (NEW.id, datetime('now','localtime'), 'added', NULL, NULL,
+                coalesce((SELECT who FROM history_actor WHERE k = 1), 'import'));
+    END;
+    CREATE TRIGGER txn_history_category AFTER UPDATE OF category_id ON txn WHEN OLD.category_id IS NOT NEW.category_id
+    BEGIN
+        INSERT INTO txn_history(txn_id, at, field, before, after, who)
+        VALUES (NEW.id, datetime('now','localtime'), 'category', OLD.category_id, NEW.category_id,
+                coalesce((SELECT who FROM history_actor WHERE k = 1), 'you'));
+    END;
+    CREATE TRIGGER txn_history_hidden AFTER UPDATE OF hidden ON txn WHEN OLD.hidden IS NOT NEW.hidden
+    BEGIN
+        INSERT INTO txn_history(txn_id, at, field, before, after, who)
+        VALUES (NEW.id, datetime('now','localtime'), 'hidden', OLD.hidden, NEW.hidden,
+                coalesce((SELECT who FROM history_actor WHERE k = 1), 'you'));
+    END;
+    CREATE TRIGGER txn_history_note AFTER UPDATE OF note ON txn WHEN OLD.note IS NOT NEW.note
+    BEGIN
+        INSERT INTO txn_history(txn_id, at, field, before, after, who)
+        VALUES (NEW.id, datetime('now','localtime'), 'note', OLD.note, NEW.note,
+                coalesce((SELECT who FROM history_actor WHERE k = 1), 'you'));
+    END;
+    CREATE TRIGGER txn_history_tags AFTER UPDATE OF tags ON txn WHEN OLD.tags IS NOT NEW.tags
+    BEGIN
+        INSERT INTO txn_history(txn_id, at, field, before, after, who)
+        VALUES (NEW.id, datetime('now','localtime'), 'tags', OLD.tags, NEW.tags,
+                coalesce((SELECT who FROM history_actor WHERE k = 1), 'you'));
+    END;
+    CREATE TRIGGER txn_history_merchant AFTER UPDATE OF merchant ON txn WHEN OLD.merchant IS NOT NEW.merchant
+    BEGIN
+        INSERT INTO txn_history(txn_id, at, field, before, after, who)
+        VALUES (NEW.id, datetime('now','localtime'), 'merchant', OLD.merchant, NEW.merchant,
+                coalesce((SELECT who FROM history_actor WHERE k = 1), 'you'));
+    END;
+    CREATE TRIGGER txn_history_side AFTER UPDATE OF side ON txn WHEN OLD.side IS NOT NEW.side
+    BEGIN
+        INSERT INTO txn_history(txn_id, at, field, before, after, who)
+        VALUES (NEW.id, datetime('now','localtime'), 'side', OLD.side, NEW.side,
+                coalesce((SELECT who FROM history_actor WHERE k = 1), 'you'));
+    END;
+    CREATE TRIGGER txn_history_owner AFTER UPDATE OF owner ON txn WHEN OLD.owner IS NOT NEW.owner
+    BEGIN
+        INSERT INTO txn_history(txn_id, at, field, before, after, who)
+        VALUES (NEW.id, datetime('now','localtime'), 'owner', OLD.owner, NEW.owner,
+                coalesce((SELECT who FROM history_actor WHERE k = 1), 'you'));
+    END;
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> crate::Result<()> {

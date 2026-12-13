@@ -258,6 +258,15 @@ impl App {
         secrets: &dyn SecretStore,
         item_id: &str,
     ) -> Result<BankSyncReport, String> {
+        self.acting("bank", |a| a.bank_sync_logged(t, secrets, item_id))
+    }
+
+    fn bank_sync_logged(
+        &mut self,
+        t: &dyn BankTransport,
+        secrets: &dyn SecretStore,
+        item_id: &str,
+    ) -> Result<BankSyncReport, String> {
         self.require_edit()?;
         let lic = self.bank_licence()?;
         let mut items = self.bank_items()?;
