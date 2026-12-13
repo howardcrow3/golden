@@ -58,7 +58,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: macOS (Apple silicon), os: macos-latest, args: "--target aarch64-apple-darwin", target: aarch64-apple-darwin, artifact: golden-macos-arm64 }
+          # macos-15, not macos-latest: the macOS 26 image ships OpenSSL 4, whose CMake setup
+          # leaves out OpenSSL::SSL, and the bundled llama.cpp build stops on it (Dec 2026).
+          - { name: macOS (Apple silicon), os: macos-15, args: "--target aarch64-apple-darwin", target: aarch64-apple-darwin, artifact: golden-macos-arm64 }
           - { name: Windows (x64), os: windows-latest, args: "", target: x86_64-pc-windows-msvc, artifact: golden-windows-x64 }
     steps:
       - uses: actions/checkout@v4
