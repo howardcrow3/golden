@@ -3,6 +3,7 @@
   import { cashFlow, categories, sideCashFlow, sideCategories, type CategoryRow, type Invoke, type PeriodRow, type SideFilter } from "./api";
   import type { Grain } from "./grain";
   import { formatCents } from "./money";
+  import { formatRate, overallSavingsRate, savingsRate } from "./savingsRate";
   import { columnsChart } from "./tbchart";
 
   let { grain, side = "all", today = localToday(), invoke }: { grain: Grain; side?: SideFilter; today?: Date; invoke?: Invoke } = $props();
@@ -37,6 +38,7 @@
     })();
   });
   let active = $derived(rows.filter((r) => r.count > 0));
+  let overall = $derived(overallSavingsRate(active));
   let chart = $derived({
     cats: rows.map((r) => r.period),
     series: [
@@ -51,12 +53,15 @@
 {#if ready && active.length > 0}
   <section class="tb-section" data-testid="cashflow">
     <h2>Cash flow by {grain}</h2>
+    {#if overall !== null}
+      <p class="rate" data-testid="savings-rate">You kept <b class="num" class:neg={overall < 0}>{formatRate(overall)}</b> of your income {active.length === 1 ? `in ${active[0].period}` : `over these ${active.length} ${grain}s`}.</p>
+    {/if}
     <div class="chart" use:columnsChart={chart} data-testid="cashflow-chart"></div>
     <table>
-      <thead><tr><th>Period</th><th class="r">Income</th><th class="r">Spending</th><th class="r">Net</th></tr></thead>
+      <thead><tr><th>Period</th><th class="r">Income</th><th class="r">Spending</th><th class="r">Net</th><th class="r" title="Net as a share of income">Saved</th></tr></thead>
       <tbody>
         {#each rows as r}
-          <tr><td>{r.period}</td><td class="r num">{formatCents(r.incomeCents, { whole: true })}</td><td class="r num">{formatCents(r.spendingCents, { whole: true })}</td><td class="r num" class:neg={r.netCents < 0}>{formatCents(r.netCents, { whole: true })}</td></tr>
+          <tr><td>{r.period}</td><td class="r num">{formatCents(r.incomeCents, { whole: true })}</td><td class="r num">{formatCents(r.spendingCents, { whole: true })}</td><td class="r num" class:neg={r.netCents < 0}>{formatCents(r.netCents, { whole: true })}</td><td class="r num" class:neg={r.netCents < 0 && r.incomeCents > 0}>{formatRate(savingsRate(r.incomeCents, r.netCents))}</td></tr>
         {/each}
       </tbody>
     </table>
@@ -72,6 +77,8 @@
 <style>
   section { margin-top: 16px; }
   .chart { margin-bottom: 12px; }
+  .rate { margin: 0 0 10px; color: var(--muted); }
+  .rate b { color: var(--fg, inherit); }
   table { width: 100%; border-collapse: collapse; }
   th, td { padding: 6px 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: normal; }
   th { color: var(--muted); font-size: 12px; }

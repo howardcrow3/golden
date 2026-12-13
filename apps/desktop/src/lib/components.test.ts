@@ -165,6 +165,9 @@ describe("CashFlow", () => {
     expect(table.textContent).toMatch(/2026-10/);
     expect(table.textContent).toMatch(/\$5,000/);
     expect((await screen.findByTestId("categories")).textContent).toMatch(/Groceries/);
+    // 3,800 of 5,000 kept is 76%.
+    expect(screen.getByTestId("savings-rate").textContent).toMatch(/You kept 76% of your income in 2026-10\./);
+    expect(table.textContent).toMatch(/Saved/);
   });
   it("renders nothing when there is no data yet", async () => {
     const invoke = async () => [];
