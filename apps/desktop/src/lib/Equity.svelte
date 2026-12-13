@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getEsppPurchase, getRsuVest, type EsppResult, type Invoke, type VestResult } from "./api";
   import { formatCents, parseDollars } from "./money";
+  import OptionGrants from "./OptionGrants.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
 
@@ -57,7 +58,7 @@
 </script>
 
 <section class="card" data-testid="equity">
-  <h2>Stock pay: RSU vests and ESPP</h2>
+  <h2>Stock pay: RSU vests, ESPP and options</h2>
   <p class="muted">Estimates only. Your employer's withholding and your own tax bill can differ.</p>
 
   <h3>RSU vest</h3>
@@ -94,6 +95,7 @@
       <span class="num">{formatCents(espp.discountGainCents)}</span> the day you buy.
     </p>
   {/if}
+  <OptionGrants {invoke} />
 </section>
 
 <style>
