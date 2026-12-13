@@ -30,6 +30,23 @@ describe("Transactions notes and tags", () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("set_note_tags", { id: 7, note: "lunch", tags: "work, trip" }));
   });
 
+  it("deletes a line to Recently deleted and can undo it", async () => {
+    let rows = [row];
+    const invoke = vi.fn(async (cmd: string) => {
+      if (cmd === "transactions") return rows;
+      if (cmd === "category_choices") return ["Food"];
+      if (cmd === "delete_transactions") rows = [];
+      if (cmd === "restore_transaction") rows = [row];
+    });
+    render(Transactions, { invoke });
+    await fireEvent.click(await screen.findByRole("button", { name: "Delete Corner Cafe on 2026-10-06" }));
+    expect(invoke).toHaveBeenCalledWith("delete_transactions", { ids: [7] });
+    expect((await screen.findByRole("status")).textContent).toContain("Recently deleted for 30 days");
+    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(invoke).toHaveBeenCalledWith("restore_transaction", { id: 7 });
+    await screen.findByLabelText("Note for Corner Cafe on 2026-10-06");
+  });
+
   it("opens with a search handed over by the command palette", async () => {
     render(Transactions, { invoke: mock([row, { ...row, id: 8, payee: "Gas Station" }]), search: "corner" });
     expect(((await screen.findByLabelText("Search transactions")) as HTMLInputElement).value).toBe("corner");

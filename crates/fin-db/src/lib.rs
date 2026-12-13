@@ -8,6 +8,7 @@ pub mod migrations;
 pub mod owners;
 pub mod settings;
 pub mod sides;
+pub mod trash;
 
 use rusqlite::Connection;
 use std::path::Path;
