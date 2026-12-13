@@ -31,7 +31,8 @@ describe("Equity", () => {
     render(Equity, { invoke });
     await fireEvent.click(screen.getAllByText("Work it out")[0]);
     expect(screen.getByRole("alert").textContent).toContain("Enter the shares vesting");
-    expect(invoke).not.toHaveBeenCalled();
+    // Only the option grants list loads; no vest is worked out.
+    expect(invoke.mock.calls.map((c) => c[0]).filter((c) => c !== "options_summary" && c !== "option_grants")).toEqual([]);
   });
 
   it("works out an ESPP purchase with lookback on by default", async () => {

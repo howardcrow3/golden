@@ -1019,6 +1019,35 @@ fn suggested_added(state: Shared, year: i32) -> Result<i64, String> {
 }
 
 #[tauri::command]
+fn options_summary(state: Shared) -> Result<fin_app::stock_options::OptionsSummary, String> {
+    lock(&state)?.options_summary()
+}
+
+#[tauri::command]
+fn option_grants(state: Shared) -> Result<Vec<fin_app::stock_options::StoredGrant>, String> {
+    lock(&state)?.option_grants()
+}
+
+#[tauri::command]
+fn save_option_grant(
+    state: Shared,
+    index: Option<usize>,
+    grant: fin_app::stock_options::StoredGrant,
+) -> Result<fin_app::stock_options::OptionsSummary, String> {
+    lock(&state)?.save_option_grant(index, grant)
+}
+
+#[tauri::command]
+fn delete_option_grant(state: Shared, index: usize) -> Result<fin_app::stock_options::OptionsSummary, String> {
+    lock(&state)?.delete_option_grant(index)
+}
+
+#[tauri::command]
+fn add_options_to_plan(state: Shared) -> Result<usize, String> {
+    lock(&state)?.add_options_to_plan()
+}
+
+#[tauri::command]
 fn set_account_group(state: Shared, account_id: i64, group: Option<String>) -> Result<(), String> {
     lock(&state)?.set_account_group(account_id, group.as_deref())
 }
@@ -1910,6 +1939,11 @@ pub fn run() {
             weekly_recap,
             mark_recap_seen,
             set_account_group,
+            options_summary,
+            option_grants,
+            save_option_grant,
+            delete_option_grant,
+            add_options_to_plan,
             receipt_folder,
             watch_receipts,
             stop_watching_receipts,

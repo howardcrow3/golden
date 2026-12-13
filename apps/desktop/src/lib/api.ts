@@ -2534,3 +2534,48 @@ export async function watchReceipts(path: string, invoke?: Invoke): Promise<Rece
 export async function stopWatchingReceipts(invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("stop_watching_receipts");
 }
+
+/** Stock option grants (INV-04). */
+export type OptionKind = "iso" | "nso";
+export interface StoredGrant {
+  name: string;
+  kind: OptionKind;
+  shares: number;
+  strikeCents: number;
+  grantDate: string;
+  cliffMonths: number;
+  vestMonths: number;
+  exercised: number;
+  priceCents: number;
+}
+export interface GrantSummary {
+  index: number;
+  name: string;
+  kind: OptionKind;
+  vested: number;
+  unvested: number;
+  exercisable: number;
+  exercisableSpreadCents: number;
+  nextVest: string | null;
+  nextVestShares: number;
+  years: { year: number; shares: number; spreadCents: number }[];
+}
+export interface OptionsSummary {
+  grants: GrantSummary[];
+  amt: { wagesCents: number; filing: string; freeSpreadCents: number; isoSpreadCents: number; amtIfAllCents: number } | null;
+}
+export async function optionsSummary(invoke?: Invoke): Promise<OptionsSummary> {
+  return (await (await resolve(invoke))("options_summary")) as OptionsSummary;
+}
+export async function optionGrants(invoke?: Invoke): Promise<StoredGrant[]> {
+  return (await (await resolve(invoke))("option_grants")) as StoredGrant[];
+}
+export async function saveOptionGrant(index: number | null, grant: StoredGrant, invoke?: Invoke): Promise<OptionsSummary> {
+  return (await (await resolve(invoke))("save_option_grant", { index, grant })) as OptionsSummary;
+}
+export async function deleteOptionGrant(index: number, invoke?: Invoke): Promise<OptionsSummary> {
+  return (await (await resolve(invoke))("delete_option_grant", { index })) as OptionsSummary;
+}
+export async function addOptionsToPlan(invoke?: Invoke): Promise<number> {
+  return (await (await resolve(invoke))("add_options_to_plan")) as number;
+}
