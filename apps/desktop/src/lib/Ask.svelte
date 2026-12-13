@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { ask, askChanges, decideAskBatch, type AskAnswer, type ChangeBatch, type Invoke } from "./api";
   import { formatCents } from "./money";
   import EngineChip from "./EngineChip.svelte";
@@ -7,7 +8,7 @@
   import { TOUR, nextStop } from "./tour";
   import { looksLikeChangeRequest } from "./askChanges";
 
-  let { invoke, compact = false, onnavigate }: { invoke?: Invoke; compact?: boolean; onnavigate?: (page: string) => void } = $props();
+  let { invoke, compact = false, onnavigate, start = "" }: { invoke?: Invoke; compact?: boolean; onnavigate?: (page: string) => void; start?: string } = $props();
   /** The tour stop being shown, or null when no tour is running. */
   let stop = $state<number | null>(null);
 
@@ -53,6 +54,11 @@
     else picked.delete(id);
     turns[i] = { ...t, picked: [...picked] };
   }
+
+  // Opened from the command palette with a question: ask it straight away.
+  onMount(() => {
+    if (start.trim()) void go(start);
+  });
 
   async function go(q: string) {
     const question = q.trim();

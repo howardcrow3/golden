@@ -30,6 +30,13 @@ describe("Transactions notes and tags", () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("set_note_tags", { id: 7, note: "lunch", tags: "work, trip" }));
   });
 
+  it("opens with a search handed over by the command palette", async () => {
+    render(Transactions, { invoke: mock([row, { ...row, id: 8, payee: "Gas Station" }]), search: "corner" });
+    expect(((await screen.findByLabelText("Search transactions")) as HTMLInputElement).value).toBe("corner");
+    await screen.findByLabelText("Note for Corner Cafe on 2026-10-06");
+    expect(screen.queryByLabelText("Note for Gas Station on 2026-10-06")).toBeNull();
+  });
+
   it("finds lines by note or tag in search", async () => {
     render(Transactions, { invoke: mock([{ ...row, note: "birthday", tags: ["trip"] }, { ...row, id: 8, payee: "Gas", note: "", tags: [] }]) });
     const search = await screen.findByLabelText("Search transactions");

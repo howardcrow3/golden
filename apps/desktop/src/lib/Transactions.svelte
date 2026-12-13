@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { localToday } from "./localDate";
   import { businessEnabled, categoryChoices, exportBackup, exportHouseholdWorkbook, exportTransactions, exportTransactionsXlsx, listTransactions, ownerChoices, setTxnOwner, restoreBackup, saveSplit, setCategory, setHidden, setNoteTags, setSplits, setTxnSide, undoCategory, type CategoryUndo, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow } from "./api";
   import CategorySuggest from "./CategorySuggest.svelte";
@@ -11,7 +12,7 @@
   import { splitLeftCents, splitToParts, type SplitDraft } from "./splitMath";
   import { filterBySide, filterTxns, groupByCategory, sumTxns } from "./txnFilter";
 
-  let { invoke, today = localToday() }: { invoke?: Invoke; today?: Date } = $props();
+  let { invoke, today = localToday(), search = "" }: { invoke?: Invoke; today?: Date; search?: string } = $props();
   let rows = $state<TxnRow[]>([]);
   let choices = $state<string[]>([]);
   let onlyTodo = $state(false);
@@ -19,7 +20,8 @@
   let error = $state("");
   let note = $state("");
   let loaded = $state(false);
-  let query = $state("");
+  // The palette opens this page with a payee to search for (the page is rebuilt for each one).
+  let query = $state(untrack(() => search));
   let business = $state(false);
   let sideFilter = $state<SideFilter>(loadSideView());
   let shown = $derived(filterTxns(business ? filterBySide(rows, sideFilter) : rows, query));

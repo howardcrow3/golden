@@ -18,8 +18,10 @@
   import SuggestionBanner from "./lib/SuggestionBanner.svelte";
   import TermsGate from "./lib/TermsGate.svelte";
   import AiSetup from "./lib/AiSetup.svelte";
+  import CommandPalette from "./lib/CommandPalette.svelte";
+  import type { Command } from "./lib/paletteCommands";
   import { needsAcceptance } from "./lib/terms";
-  import { aiSettings, feedbackAvailable, inTauri, licenseStatus, onLicenseLink, termsAcceptance, type Invoke, type LicenseStatus } from "./lib/api";
+  import { aiSettings, backUpNow, feedbackAvailable, inTauri, licenseStatus, onLicenseLink, termsAcceptance, type Invoke, type LicenseStatus } from "./lib/api";
 
   let { invoke }: { invoke?: Invoke } = $props();
   import { setHideAmounts } from "./lib/money";
@@ -107,7 +109,56 @@
       // not remembered, still applied
     }
   }
+  // Ctrl/⌘K command palette.
+  const SETTINGS_TABS: SettingsTab[] = ["Licence", "AI", "Assistants", "Business", "Privacy", "Backups", "Terms", "About", "Feedback"];
+  let palette = $state(false);
+  /** Search text handed to Transactions, and a question handed to Ask, by the palette. */
+  let txnSearch = $state("");
+  let askStart = $state("");
+  let paletteNote = $state("");
+  let paletteActions = $derived([
+    { id: "import", label: "Import a statement", words: "upload file csv pdf ofx" },
+    { id: "backup", label: "Back up now", words: "backup save copy database" },
+    { id: "goal", label: "Add a savings goal", words: "goal target save" },
+    { id: "hide", label: hide ? "Show amounts" : "Hide amounts", words: "privacy screen share" },
+    { id: "dock", label: dockOpen ? "Hide the chat pane" : "Show the chat pane", words: "chat ask dock" },
+    { id: "feedback", label: "Send feedback", words: "feedback bug idea" },
+    { id: "updates", label: "Check for updates", words: "update version about" },
+  ]);
+  function goPage(p: string) {
+    if ((pages as readonly string[]).includes(p)) page = p as (typeof pages)[number];
+  }
+  function runCommand(c: Command) {
+    paletteNote = "";
+    if (c.kind === "page") goPage(c.page);
+    else if (c.kind === "settings") settings = c.tab as SettingsTab;
+    else if (c.kind === "txn") {
+      txnSearch = c.search;
+      page = "Transactions";
+    } else if (c.kind === "ask") {
+      askStart = c.text;
+      page = "Ask";
+    } else if (c.action === "import") page = "Import";
+    else if (c.action === "goal") page = "Overview";
+    else if (c.action === "hide") toggleHide();
+    else if (c.action === "dock") setDock(!dockOpen);
+    else if (c.action === "feedback") settings = "Feedback";
+    else if (c.action === "updates") settings = "About";
+    else if (c.action === "backup")
+      backUpNow(invoke)
+        .then(() => (paletteNote = "Backed up."))
+        .catch((e) => (paletteNote = `Backup failed: ${e}`));
+  }
+  function paletteKey(e: KeyboardEvent) {
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+      if (gate !== null || aiSetup) return;
+      e.preventDefault();
+      palette = !palette;
+    }
+  }
 </script>
+
+<svelte:window onkeydown={paletteKey} />
 
 <div class="shell" class:hide inert={gate !== null || aiSetup}>
   <nav class="side" aria-label="Main">
@@ -117,6 +168,7 @@
       <button class="nav" aria-pressed={page === p} aria-current={page === p ? "true" : undefined} onclick={() => (page = p)}>{p}</button>
     {/each}
     <div class="grow"></div>
+    <button class="nav" onclick={() => (palette = true)} title="Jump anywhere, find a payee, run an action or ask (Ctrl/⌘K)">Search ⌘K</button>
     <button class="nav" aria-pressed={dockOpen} onclick={() => setDock(!dockOpen)} title="Ask about your numbers beside any screen">Chat pane</button>
     <button class="nav" aria-pressed={hide} onclick={toggleHide} title="Hide dollar amounts, for screen sharing">{hide ? "Show amounts" : "Hide amounts"}</button>
     </div>
@@ -128,8 +180,9 @@
   <main>
     <UpdateBanner />
     <SuggestionBanner onreview={() => (settings = "Assistants")} />
+    {#if paletteNote}<p class="palette-note" role="status">{paletteNote}</p>{/if}
     {#key hide}
-    {#if page === "Overview"}<Overview onnavigate={(p) => { if ((pages as readonly string[]).includes(p)) page = p as (typeof pages)[number]; }} />{:else if page === "Transactions"}<Transactions />{:else if page === "Import"}<Import />{:else if page === "Banks"}<Banks />{:else if page === "Documents"}<Documents />{:else if page === "Ask"}<Ask onnavigate={(p) => { if ((pages as readonly string[]).includes(p)) page = p as (typeof pages)[number]; }} />{:else if page === "What if"}<WhatIf />{:else if page === "Retirement"}<Retirement />{:else}<TaxCalculator />{/if}
+    {#if page === "Overview"}<Overview onnavigate={(p) => { if ((pages as readonly string[]).includes(p)) page = p as (typeof pages)[number]; }} />{:else if page === "Transactions"}{#key txnSearch}<Transactions search={txnSearch} />{/key}{:else if page === "Import"}<Import />{:else if page === "Banks"}<Banks />{:else if page === "Documents"}<Documents />{:else if page === "Ask"}{#key askStart}<Ask start={askStart} onnavigate={goPage} />{/key}{:else if page === "What if"}<WhatIf />{:else if page === "Retirement"}<Retirement />{:else}<TaxCalculator />{/if}
     {/key}
   </main>
   <DownloadsPanel />
@@ -137,6 +190,7 @@
 </div>
 
 {#if settings}<Settings bind:tab={settings} {canFeedback} notice={linkNotice} onclose={() => (settings = null)} />{/if}
+{#if palette}<CommandPalette {invoke} {pages} settings={SETTINGS_TABS} actions={paletteActions} onrun={runCommand} onclose={() => (palette = false)} />{/if}
 {#if gate === null && aiSetup}<AiSetup {invoke} ondone={() => (aiSetup = false)} />{/if}
 {#if gate}<TermsGate updated={gate === "updated"} {invoke} onaccepted={() => (gate = null)} />{/if}
 
