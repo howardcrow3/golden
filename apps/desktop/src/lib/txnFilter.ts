@@ -45,3 +45,20 @@ export function filterBySide(rows: TxnRow[], side: SideFilter): TxnRow[] {
   if (side === "all") return rows;
   return rows.filter((r) => (r.side ?? "personal") === side);
 }
+
+/** Lines from the accounts in one group; null keeps every line. */
+export function filterByAccounts(rows: TxnRow[], accounts: string[] | null): TxnRow[] {
+  if (accounts === null) return rows;
+  const set = new Set(accounts);
+  return rows.filter((r) => set.has(r.account));
+}
+
+/** Group name to its account names, from the account list. */
+export function accountGroups(accounts: { name: string; group?: string | null }[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const a of accounts) {
+    if (!a.group) continue;
+    out.set(a.group, [...(out.get(a.group) ?? []), a.name]);
+  }
+  return new Map([...out.entries()].sort(([a], [b]) => a.localeCompare(b)));
+}

@@ -18,6 +18,23 @@ const report = (over = {}) => ({
 describe("MonthClose", () => {
   afterEach(cleanup);
 
+  it("saves the month as a PDF with its categories", async () => {
+    const calls: [string, Record<string, unknown> | undefined][] = [];
+    const invoke = async (cmd: string, args?: Record<string, unknown>) => {
+      calls.push([cmd, args]);
+      if (cmd === "categories") return [{ category: "Groceries", cents: 61000 }];
+      if (cmd === "save_pdf_report") return "/Exports/Golden month 2026-10.pdf";
+      return report();
+    };
+    render(MonthClose, { invoke, month: "2026-10" });
+    await fireEvent.click(await screen.findByRole("button", { name: "Save month summary (PDF)" }));
+    expect((await screen.findByRole("status")).textContent).toContain("Golden month 2026-10.pdf");
+    expect(calls.find(([c]) => c === "categories")![1]).toMatchObject({ day: "2026-10-15", grain: "month" });
+    const save = calls.find(([c]) => c === "save_pdf_report")![1]!;
+    expect(save.stem).toBe("Golden month 2026-10");
+    expect(JSON.stringify(save.doc)).toContain("Groceries");
+  });
+
   it("shows the summary and issues, then closes and reopens", async () => {
     const calls: string[] = [];
     const invoke = async (cmd: string) => {

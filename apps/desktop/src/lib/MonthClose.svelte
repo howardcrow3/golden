@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { closeMonth, monthCloseCheck, reopenMonth, type CloseReport, type Invoke } from "./api";
+  import { categories, closeMonth, monthCloseCheck, reopenMonth, savePdf, type CloseReport, type Invoke } from "./api";
+  import { monthPdf } from "./pdfDocs";
 
   let { invoke, month }: { invoke?: Invoke; month?: string } = $props();
 
@@ -19,6 +20,20 @@
       .then((r) => (report = r.count > 0 || r.closed ? r : null))
       .catch(() => (report = null));
   });
+
+  let saved = $state("");
+  async function savePdfSummary() {
+    if (!report) return;
+    error = "";
+    saved = "";
+    try {
+      const cats = await categories(`${report.month}-15`, "month", false, invoke).catch(() => []);
+      const when = new Date().toLocaleDateString(undefined, { dateStyle: "long" });
+      saved = `Saved to ${await savePdf(`Golden month ${report.month}`, monthPdf(report, Array.isArray(cats) ? cats : [], when), invoke)}`;
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
 
   async function act(f: typeof closeMonth) {
     if (!report) return;
@@ -51,6 +66,8 @@
     {:else if report.finished}
       <button type="button" disabled={busy} onclick={() => act(closeMonth)}>Close this month</button>
     {/if}
+    <button type="button" onclick={savePdfSummary}>Save month summary (PDF)</button>
+    {#if saved}<p class="ok" role="status">{saved}</p>{/if}
   </section>
 {/if}
 

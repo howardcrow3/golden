@@ -1,6 +1,7 @@
 //! Application service: the one place the UI talks to. It wires file import, categorization
 //! rules and the ledger together and returns plain serializable shapes. The Tauri shell only
 //! forwards calls here, so everything is testable without a window.
+pub mod account_groups;
 pub mod activity;
 pub mod ai;
 pub mod allocate;
@@ -46,6 +47,7 @@ pub mod needs_wants;
 pub mod offset;
 pub mod owners;
 pub mod paystub;
+pub mod pdf_report;
 pub mod plan_check;
 pub mod plan_link;
 pub mod plan_summary;
@@ -53,12 +55,14 @@ pub mod planfile;
 pub mod progress;
 pub mod proposals;
 pub mod recap;
+pub mod receipt_watch;
 pub mod receipts;
 pub mod recurring;
 pub mod refine;
 pub mod refunds;
 pub mod report;
 pub mod retire_when;
+pub mod returns;
 pub mod saved_views;
 pub mod scenarios;
 pub mod schedule_c;
@@ -129,6 +133,8 @@ pub struct AccountRow {
     pub side: String,
     /// "joint" or the id of the household person whose account it is.
     pub owner: String,
+    /// The account group it belongs to, such as "Kids" or "Rental".
+    pub group: Option<String>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -441,6 +447,7 @@ impl App {
             .collect();
         let sides = self.db.account_sides().map_err(|e| e.to_string())?;
         let owners = self.owners()?;
+        let groups = self.account_group_map()?;
         Ok(self
             .db
             .accounts()
@@ -448,6 +455,7 @@ impl App {
             .into_iter()
             .map(|(id, name, kind, bal)| AccountRow {
                 owner: owners.account(id.0).as_str().to_string(),
+                group: groups.get(&id.0).cloned(),
                 side: sides
                     .get(&id.0)
                     .copied()

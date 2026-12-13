@@ -47,6 +47,20 @@ describe("Transactions notes and tags", () => {
     await screen.findByLabelText("Note for Corner Cafe on 2026-10-06");
   });
 
+  it("shows only one account group's lines", async () => {
+    const invoke = vi.fn(async (cmd: string) => {
+      if (cmd === "transactions") return [row, { ...row, id: 8, payee: "Allowance", account: "Kid savings" }];
+      if (cmd === "category_choices") return ["Food"];
+      if (cmd === "accounts") return [{ id: 1, name: "Checking", group: null }, { id: 2, name: "Kid savings", group: "Kids" }];
+    });
+    render(Transactions, { invoke });
+    const pick = await screen.findByLabelText("Account group");
+    await screen.findByLabelText("Note for Allowance on 2026-10-06");
+    await fireEvent.change(pick, { target: { value: "Kids" } });
+    await waitFor(() => expect(screen.queryByLabelText("Note for Corner Cafe on 2026-10-06")).toBeNull());
+    expect(screen.getByLabelText("Note for Allowance on 2026-10-06")).toBeTruthy();
+  });
+
   it("saves the current search as a view and opens a saved view", async () => {
     let views: unknown[] = [];
     const invoke = vi.fn(async (cmd: string, a?: Record<string, unknown>) => {

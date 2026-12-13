@@ -159,6 +159,8 @@ export interface AccountRow {
   side: Side;
   /** "joint" or the id of the household person whose account it is. */
   owner?: string;
+  /** Its account group, such as "Kids" or "Rental". */
+  group?: string | null;
 }
 export type Side = "personal" | "business";
 /** A side, or "all" for the whole household. */
@@ -929,6 +931,20 @@ export async function saveReport(
   return (await (await resolve(invoke))("save_report", { stem, kind, content })) as string;
 }
 
+/** A report laid out as a PDF by the app (PLAT-10). */
+export type PdfBlock =
+  | { type: "heading" | "paragraph" | "big" | "note"; text: string }
+  | { type: "table"; columns: string[]; rows: string[][] };
+export interface PdfDoc {
+  title: string;
+  subtitle?: string;
+  blocks: PdfBlock[];
+}
+/** Save a PDF into the Exports folder; returns where it went. */
+export async function savePdf(stem: string, doc: PdfDoc, invoke?: Invoke): Promise<string> {
+  return (await (await resolve(invoke))("save_pdf_report", { stem, doc })) as string;
+}
+
 export interface BudgetRow {
   category: string;
   budgetCents: number;
@@ -1134,6 +1150,18 @@ export interface BalanceSheet {
   assetsCents: number;
   debtsCents: number;
   netWorthCents: number;
+  /** Subtotals per account group; empty when no account is in a group. */
+  groups?: GroupTotal[];
+}
+export interface GroupTotal {
+  name: string;
+  assetsCents: number;
+  debtsCents: number;
+  netCents: number;
+  accounts: string[];
+}
+export async function setAccountGroup(accountId: number, group: string | null, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_account_group", { accountId, group });
 }
 export const HOLDING_KINDS = ["Vehicle", "Crypto", "Private stock", "Collectible", "Precious metals", "Property", "Other asset"] as const;
 export async function addHolding(name: string, kind: string, valueCents: number, invoke?: Invoke): Promise<void> {
@@ -2447,4 +2475,62 @@ export async function saveView(view: SavedView, invoke?: Invoke): Promise<SavedV
 }
 export async function deleteView(name: string, invoke?: Invoke): Promise<SavedView[]> {
   return (await (await resolve(invoke))("delete_view", { name })) as SavedView[];
+}
+
+/** One year of investment values you entered (INV-02). */
+export interface PortfolioYear {
+  year: number;
+  startCents?: number | null;
+  endCents: number;
+  addedCents: number;
+}
+export interface YearReturn {
+  year: number;
+  startCents: number;
+  endCents: number;
+  addedCents: number;
+  gainCents: number;
+  returnRate: number | null;
+  sp500Rate: number | null;
+}
+export interface ReturnsReport {
+  years: YearReturn[];
+  yoursTotal: number | null;
+  sp500Total: number | null;
+  dataThrough: number;
+}
+export async function yearlyReturns(invoke?: Invoke): Promise<ReturnsReport> {
+  return (await (await resolve(invoke))("yearly_returns")) as ReturnsReport;
+}
+export async function setPortfolioYear(year: PortfolioYear, invoke?: Invoke): Promise<ReturnsReport> {
+  return (await (await resolve(invoke))("set_portfolio_year", { year })) as ReturnsReport;
+}
+export async function removePortfolioYear(year: number, invoke?: Invoke): Promise<ReturnsReport> {
+  return (await (await resolve(invoke))("remove_portfolio_year", { year })) as ReturnsReport;
+}
+export async function suggestedAdded(year: number, invoke?: Invoke): Promise<number> {
+  return (await (await resolve(invoke))("suggested_added", { year })) as number;
+}
+
+/** The receipts folder Golden files and matches receipts from (TXN-09). */
+export interface ReceiptFolder {
+  path: string;
+  lastScan?: string | null;
+  lastAdded: number;
+  lastMatched: number;
+}
+export interface ReceiptScan {
+  added: number;
+  matched: number;
+  skipped: string[];
+  more: boolean;
+}
+export async function receiptFolder(invoke?: Invoke): Promise<ReceiptFolder | null> {
+  return (await (await resolve(invoke))("receipt_folder")) as ReceiptFolder | null;
+}
+export async function watchReceipts(path: string, invoke?: Invoke): Promise<ReceiptScan> {
+  return (await (await resolve(invoke))("watch_receipts", { path })) as ReceiptScan;
+}
+export async function stopWatchingReceipts(invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("stop_watching_receipts");
 }

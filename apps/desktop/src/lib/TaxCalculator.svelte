@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { estimateTax, type TaxEstimate, type TaxRequest } from "./api";
+  import { estimateTax, savePdf, type Invoke, type TaxEstimate, type TaxRequest } from "./api";
+  import { taxPdf } from "./pdfDocs";
+
+  let { invoke }: { invoke?: Invoke } = $props();
   import { formatCents, formatPercent, parseDollars } from "./money";
 
   let wages = $state("150,000");
@@ -7,6 +10,8 @@
   let usState = $state("TX");
   let result = $state<TaxEstimate | null>(null);
   let error = $state("");
+  let asked = $state<TaxRequest | null>(null);
+  let saved = $state("");
 
   async function run() {
     error = "";
@@ -16,9 +21,23 @@
       return;
     }
     try {
-      result = await estimateTax({ wagesCents: cents, filing, state: usState });
+      const req = { wagesCents: cents, filing, state: usState };
+      result = await estimateTax(req, invoke);
+      asked = req;
+      saved = "";
     } catch (e) {
       result = null;
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async function saveTaxPdf() {
+    if (!result || !asked) return;
+    error = "";
+    try {
+      const when = new Date().toLocaleDateString(undefined, { dateStyle: "long" });
+      saved = `Saved to ${await savePdf(`Golden tax estimate ${new Date().getFullYear()}`, taxPdf(asked, result, when), invoke)}`;
+    } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
   }
@@ -48,6 +67,7 @@
     <div><span>State income tax{result.stateIsEstimate ? " (estimate)" : ""}</span><b class="num">{formatCents(result.stateCents, { whole: true })}</b></div>
     <div><span>Social Security and Medicare</span><b class="num">{formatCents(result.ficaCents, { whole: true })}</b></div>
     <div class="total"><span>Total</span><b class="num">{formatCents(result.totalCents, { whole: true })} · {formatPercent(result.effectiveRate)} of wages</b></div>
+    <p><button type="button" onclick={saveTaxPdf}>Save PDF</button>{#if saved} <span class="saved" role="status">{saved}</span>{/if}</p>
   </section>
 {/if}
 
@@ -58,4 +78,5 @@
   .out div { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .out .total { border-bottom: 0; font-size: 18px; }
   .err { color: var(--bad); }
+  .saved { color: var(--muted); font-size: 13px; }
 </style>
