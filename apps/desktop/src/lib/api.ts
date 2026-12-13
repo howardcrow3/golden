@@ -2511,3 +2511,26 @@ export async function removePortfolioYear(year: number, invoke?: Invoke): Promis
 export async function suggestedAdded(year: number, invoke?: Invoke): Promise<number> {
   return (await (await resolve(invoke))("suggested_added", { year })) as number;
 }
+
+/** The receipts folder Golden files and matches receipts from (TXN-09). */
+export interface ReceiptFolder {
+  path: string;
+  lastScan?: string | null;
+  lastAdded: number;
+  lastMatched: number;
+}
+export interface ReceiptScan {
+  added: number;
+  matched: number;
+  skipped: string[];
+  more: boolean;
+}
+export async function receiptFolder(invoke?: Invoke): Promise<ReceiptFolder | null> {
+  return (await (await resolve(invoke))("receipt_folder")) as ReceiptFolder | null;
+}
+export async function watchReceipts(path: string, invoke?: Invoke): Promise<ReceiptScan> {
+  return (await (await resolve(invoke))("watch_receipts", { path })) as ReceiptScan;
+}
+export async function stopWatchingReceipts(invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("stop_watching_receipts");
+}

@@ -124,6 +124,28 @@ fn watch_folder(state: Shared, path: String, account: String, kind: String) -> R
 }
 
 #[tauri::command]
+fn receipt_folder(state: Shared) -> Result<Option<fin_app::receipt_watch::ReceiptFolder>, String> {
+    lock(&state)?.receipt_folder()
+}
+
+/// Watch a folder for receipts; it is looked at straight away.
+#[tauri::command]
+async fn watch_receipts(app: tauri::AppHandle, path: String) -> Result<fin_app::receipt_watch::ReceiptScan, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<Core>>();
+        let core = lock(&state)?;
+        core.watch_receipts(&path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn stop_watching_receipts(state: Shared) -> Result<(), String> {
+    lock(&state)?.stop_watching_receipts()
+}
+
+#[tauri::command]
 fn stop_watching(state: Shared) -> Result<(), String> {
     lock(&state)?.stop_watching()
 }
@@ -1752,6 +1774,8 @@ pub fn run() {
                     {
                         let mut core = state.lock().unwrap_or_else(|e| e.into_inner());
                         core.scan_watched();
+                        // And the receipts folder, which files and matches new receipts.
+                        let _ = core.scan_receipts();
                         // Linked banks refresh about once a day while Golden is open.
                         if last_bank_sync.elapsed() >= std::time::Duration::from_secs(24 * 3600) {
                             last_bank_sync = std::time::Instant::now();
@@ -1886,6 +1910,9 @@ pub fn run() {
             weekly_recap,
             mark_recap_seen,
             set_account_group,
+            receipt_folder,
+            watch_receipts,
+            stop_watching_receipts,
             save_pdf_report,
             yearly_returns,
             set_portfolio_year,

@@ -55,6 +55,7 @@ pub mod planfile;
 pub mod progress;
 pub mod proposals;
 pub mod recap;
+pub mod receipt_watch;
 pub mod receipts;
 pub mod recurring;
 pub mod refine;

@@ -2,6 +2,7 @@
   import { vaultAdd, vaultDelete, vaultExport, vaultList, vaultReadAgain, type Invoke, type VaultDoc } from "./api";
   import { formatCents } from "./money";
   import Receipts from "./Receipts.svelte";
+  import ReceiptFolder from "./ReceiptFolder.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
   let docs = $state<VaultDoc[]>([]);
@@ -115,6 +116,7 @@
     </ul>
   {/if}
   <Receipts {invoke} {version} />
+  <ReceiptFolder {invoke} onchange={load} />
 </section>
 
 <style>

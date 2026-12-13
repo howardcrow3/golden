@@ -120,6 +120,17 @@ impl App {
 
     /// Put a file in the vault and read what it can. Returns the stored row.
     pub fn vault_add(&self, name: &str, bytes: &[u8]) -> Result<DocumentRow, String> {
+        self.vault_add_as(name, bytes, None)
+    }
+
+    /// Like [`App::vault_add`], but filed as `kind` whatever the text looks like (a file from
+    /// the receipts folder is a receipt even when its photo reads poorly).
+    pub(crate) fn vault_add_as(
+        &self,
+        name: &str,
+        bytes: &[u8],
+        kind: Option<&'static str>,
+    ) -> Result<DocumentRow, String> {
         self.require_edit()?;
         let name = name.trim();
         if name.is_empty() {
@@ -136,7 +147,7 @@ impl App {
         self.db
             .add_document(&NewDoc {
                 name,
-                kind: r.kind,
+                kind: kind.unwrap_or(r.kind),
                 year: r.year,
                 added: &added,
                 fields: &r.fields,
