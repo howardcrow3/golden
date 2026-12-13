@@ -78,7 +78,7 @@ jobs:
         # OpenSSL 4's CMake setup also leaves out OpenSSL::SSL, which stops the build. Unlinking
         # it from /opt/homebrew restores what earlier builds did: no OpenSSL found, HTTPS off.
         if: runner.os == 'macOS'
-        run: brew unlink openssl@4 openssl@3 openssl 2>/dev/null || true
+        run: for f in openssl@4 openssl@3; do brew unlink "$f" 2>/dev/null || true; done
       - name: Stamp the version and build number
         # A version release builds its tag's number. Every other run is a nightly: a prerelease of the
         # next minor version after the newest stable release, numbered by the workflow run (which only
