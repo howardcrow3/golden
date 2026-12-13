@@ -58,3 +58,39 @@ describe("Ask", () => {
     expect(screen.queryByTestId("tour")).toBeNull();
   });
 });
+
+describe("Ask proposes changes", () => {
+  afterEach(cleanup);
+  const batch = {
+    id: "ask-1",
+    intro: "I found 2 changes you might want. Nothing changes until you approve.",
+    proposals: [
+      { id: "p1", at: 1, change: { kind: "rule" }, summary: "Remember: file TACO PLACE under Dining from now on", reason: "Suggested by Ask", status: "pending", result: null },
+      { id: "p2", at: 2, change: { kind: "budget" }, summary: "Monthly budget of $304.00 for Groceries", reason: "Suggested by Ask", status: "pending", result: null },
+    ],
+  };
+  it("shows a batch and approves only what stays ticked", async () => {
+    const calls: [string, Record<string, unknown> | undefined][] = [];
+    const invoke = async (c: string, a?: Record<string, unknown>) => {
+      calls.push([c, a]);
+      if (c === "ask_changes") return batch;
+      if (c === "decide_ask_batch") return { approved: 1, declined: 1, failed: [] };
+      return null;
+    };
+    render(Ask, { invoke });
+    await fireEvent.click(screen.getByRole("button", { name: "Tidy up my categories and budgets" }));
+    const card = await screen.findByTestId("change-batch");
+    expect(card.textContent).toContain("TACO PLACE under Dining");
+    expect(calls.some(([c]) => c === "ask")).toBe(false);
+    await fireEvent.click(screen.getByLabelText(/Monthly budget/));
+    await fireEvent.click(screen.getByRole("button", { name: "Approve 1 selected" }));
+    expect((await screen.findByRole("status")).textContent).toContain("Approved 1, skipped 1.");
+    expect(calls).toContainEqual(["decide_ask_batch", { batch: "ask-1", approve: ["p1"] }]);
+  });
+  it("falls back to a plain answer when there is nothing to change", async () => {
+    const invoke = async (c: string) => (c === "ask_changes" ? null : answer);
+    render(Ask, { invoke });
+    await fireEvent.click(screen.getByRole("button", { name: "What is my net worth?" }));
+    expect(await screen.findByTestId("answer")).toBeTruthy();
+  });
+});

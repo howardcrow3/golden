@@ -853,6 +853,34 @@ async fn ask(app: tauri::AppHandle, question: String) -> Result<fin_app::ask::An
     .map_err(|e| e.to_string())?
 }
 
+/// Ask for suggested changes ("tidy up my categories"): a batch to approve, or None.
+/// Off the main thread: categories may come from the local model.
+#[tauri::command]
+async fn ask_changes(
+    app: tauri::AppHandle,
+    question: String,
+) -> Result<Option<fin_app::ask_changes::ChangeBatch>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<Core>>();
+        let mut core = lock(&state)?;
+        if !fin_app::ask_changes::asks_for_changes(&question) {
+            return Ok(None);
+        }
+        core.ask_for_changes(&question)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn decide_ask_batch(
+    state: Shared,
+    batch: String,
+    approve: Vec<String>,
+) -> Result<fin_app::ask_changes::BatchOutcome, String> {
+    lock(&state)?.decide_batch(&batch, &approve)
+}
+
 #[tauri::command]
 fn accounts(state: Shared) -> Result<Vec<AccountRow>, String> {
     lock(&state)?.accounts()
@@ -1750,6 +1778,8 @@ pub fn run() {
             budget_groups,
             set_budget_kind,
             category_list,
+            ask_changes,
+            decide_ask_batch,
             add_category,
             rename_category,
             merge_category,

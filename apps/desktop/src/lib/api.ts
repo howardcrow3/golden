@@ -2317,3 +2317,22 @@ export async function setCategoryHidden(name: string, hidden: boolean, invoke?: 
 export async function setCategoryGroup(name: string, group: string | null, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("set_category_group", { name, group });
 }
+
+export interface ChangeBatch {
+  id: string;
+  intro: string;
+  proposals: AssistantProposal[];
+}
+export interface BatchOutcome {
+  approved: number;
+  declined: number;
+  failed: string[];
+}
+/** For "tidy up my categories" and the like: a batch of changes to review, or null for a plain question. */
+export async function askChanges(question: string, invoke?: Invoke): Promise<ChangeBatch | null> {
+  return ((await (await resolve(invoke))("ask_changes", { question })) as ChangeBatch | null) ?? null;
+}
+/** Approve the chosen changes of a batch; the rest are declined. */
+export async function decideAskBatch(batch: string, approve: string[], invoke?: Invoke): Promise<BatchOutcome> {
+  return (await (await resolve(invoke))("decide_ask_batch", { batch, approve })) as BatchOutcome;
+}
