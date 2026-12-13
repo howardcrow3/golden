@@ -125,6 +125,22 @@ impl RuleSet {
         v
     }
 
+    /// Point rules that file into `old` at `new` instead: the built-in ones always, the
+    /// person's own ones only with `user`. Returns how many of the person's rules changed.
+    pub fn rename_category(&mut self, old: &str, new: &str, user: bool) -> usize {
+        let mut changed = 0;
+        for r in self.rules.iter_mut().filter(|r| r.category == old) {
+            if r.user && !user {
+                continue;
+            }
+            if r.user {
+                changed += 1;
+            }
+            r.category = new.to_string();
+        }
+        changed
+    }
+
     pub fn add_user_rule(&mut self, contains: &str, category: &str) {
         self.rules
             .retain(|r| !(r.user && r.contains == contains.to_lowercase()));
@@ -291,5 +307,17 @@ mod tests {
         let r = RuleSet::starter();
         let j = serde_json::to_string(&r.rules[0]).unwrap();
         assert_eq!(serde_json::from_str::<Rule>(&j).unwrap(), r.rules[0]);
+    }
+
+    #[test]
+    fn renaming_a_category_moves_built_in_rules_and_optionally_the_users() {
+        let mut r = RuleSet::starter();
+        r.learn("CORNER MARKET 9", "Groceries");
+        assert_eq!(r.rename_category("Groceries", "Food", false), 0);
+        assert_eq!(r.categorize("WHOLE FOODS 12", out(5)), Some("Food"));
+        assert_eq!(r.categorize("CORNER MARKET 9", out(5)), Some("Groceries"));
+        assert_eq!(r.rename_category("Groceries", "Food", true), 1);
+        assert_eq!(r.categorize("CORNER MARKET 9", out(5)), Some("Food"));
+        assert!(!r.category_names().contains(&"Groceries".to_string()));
     }
 }

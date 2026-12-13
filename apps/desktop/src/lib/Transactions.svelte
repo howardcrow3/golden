@@ -3,6 +3,7 @@
   import { businessEnabled, categoryChoices, exportBackup, exportHouseholdWorkbook, exportTransactions, exportTransactionsXlsx, listTransactions, ownerChoices, setTxnOwner, restoreBackup, saveSplit, setCategory, setHidden, setNoteTags, setSplits, setTxnSide, undoCategory, type CategoryUndo, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow } from "./api";
   import CategorySuggest from "./CategorySuggest.svelte";
   import Rules from "./Rules.svelte";
+  import CategoryEditor from "./CategoryEditor.svelte";
   import SideSuggest from "./SideSuggest.svelte";
   import SideSwitch from "./SideSwitch.svelte";
   import { loadSideView, saveSideView } from "./sideView";
@@ -25,6 +26,7 @@
   let totals = $derived(sumTxns(shown));
   let view = $state<"list" | "board">("list");
   let showRules = $state(false);
+  let showCategories = $state(false);
   // The last category change, so the status line can offer Undo.
   let undos = $state<CategoryUndo[]>([]);
   let undoNote = $state("");
@@ -342,10 +344,12 @@
   <button type="button" onclick={() => exportCsv("xlsx")}>Export Excel</button>
   <button type="button" onclick={workbook} disabled={saving} title="Everything in one formatted Excel file: accounts, transactions, mine/yours/ours, budgets, plan and scenarios. Saved only where you choose.">{saving ? "Saving workbook…" : "Household workbook"}</button>
   <button type="button" aria-pressed={showRules} onclick={() => (showRules = !showRules)}>Rules</button>
+  <button type="button" aria-pressed={showCategories} onclick={() => (showCategories = !showCategories)}>Categories</button>
   <button type="button" onclick={backup}>Back up everything</button>
   <label class="check">Restore from backup <input type="file" accept=".json" aria-label="Backup file" onchange={restore} /></label>
 </div>
 
+{#if showCategories}<CategoryEditor {invoke} onchange={load} />{/if}
 {#if showRules}<Rules {invoke} categories={choices} {business} onchange={load} />{/if}
 {#if onlyTodo && rows.length > 0}<CategorySuggest {invoke} ondone={load} />{/if}
 {#if business}<SideSuggest {invoke} ondone={load} />{/if}

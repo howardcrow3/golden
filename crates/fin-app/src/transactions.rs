@@ -253,6 +253,8 @@ impl App {
         let mut v = self.db.category_names().map_err(|e| e.to_string())?;
         v.extend(self.rules.category_names());
         v.push("Transfer".into());
+        let hidden = self.hidden_categories();
+        v.retain(|c| !hidden.contains(c));
         v.sort();
         v.dedup();
         Ok(v)

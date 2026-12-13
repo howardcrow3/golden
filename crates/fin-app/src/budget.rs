@@ -6,7 +6,7 @@ use fin_db::sides::Side;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-const KEY: &str = "budgets";
+pub const KEY: &str = "budgets";
 /// The business's own budgets, used once "I have a business" is on.
 pub const BUSINESS_KEY: &str = "budgets.business";
 /// Key of the overall budget.

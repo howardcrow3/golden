@@ -2282,3 +2282,38 @@ export async function pendingSuggestions(invoke?: Invoke): Promise<number> {
 export async function decideSuggestion(id: string, approve: boolean, invoke?: Invoke): Promise<AssistantsPage> {
   return (await (await resolve(invoke))("decide_suggestion", { id, approve })) as AssistantsPage;
 }
+
+export interface CategoryInfo {
+  name: string;
+  kind: "income" | "expense" | "transfer";
+  lines: number;
+  hidden: boolean;
+  group: string | null;
+  /** Golden's own (Transfer): it can't be renamed, merged or hidden. */
+  locked: boolean;
+}
+export interface MergeResult {
+  moved: number;
+  rulesRewritten: number;
+}
+/** Every category, with how many lines use it, its group, and whether it is hidden. */
+export async function categoryList(invoke?: Invoke): Promise<CategoryInfo[]> {
+  return (await (await resolve(invoke))("category_list")) as CategoryInfo[];
+}
+export async function addCategory(name: string, kind: string, group: string | null, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("add_category", { name, kind, group });
+}
+/** Rename everywhere: transactions, budgets, rules and settings. */
+export async function renameCategory(old: string, newName: string, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("rename_category", { old, new: newName });
+}
+/** Move everything from one category into another; `rewriteRules` decides about remembered rules. */
+export async function mergeCategory(from: string, into: string, rewriteRules: boolean, invoke?: Invoke): Promise<MergeResult> {
+  return (await (await resolve(invoke))("merge_category", { from, into, rewriteRules })) as MergeResult;
+}
+export async function setCategoryHidden(name: string, hidden: boolean, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_category_hidden", { name, hidden });
+}
+export async function setCategoryGroup(name: string, group: string | null, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_category_group", { name, group });
+}

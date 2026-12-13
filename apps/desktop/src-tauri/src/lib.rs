@@ -1042,6 +1042,41 @@ fn set_budget_kind(state: Shared, category: String, kind: String) -> Result<(), 
 }
 
 #[tauri::command]
+fn category_list(state: Shared) -> Result<Vec<fin_app::categories::CategoryRow>, String> {
+    lock(&state)?.category_list()
+}
+
+#[tauri::command]
+fn add_category(state: Shared, name: String, kind: String, group: Option<String>) -> Result<(), String> {
+    lock(&state)?.add_category(&name, &kind, group.as_deref())
+}
+
+#[tauri::command]
+fn rename_category(state: Shared, old: String, new: String) -> Result<(), String> {
+    lock(&state)?.rename_category(&old, &new)
+}
+
+#[tauri::command]
+fn merge_category(
+    state: Shared,
+    from: String,
+    into: String,
+    rewrite_rules: bool,
+) -> Result<fin_app::categories::MergeResult, String> {
+    lock(&state)?.merge_category(&from, &into, rewrite_rules)
+}
+
+#[tauri::command]
+fn set_category_hidden(state: Shared, name: String, hidden: bool) -> Result<(), String> {
+    lock(&state)?.set_category_hidden(&name, hidden)
+}
+
+#[tauri::command]
+fn set_category_group(state: Shared, name: String, group: Option<String>) -> Result<(), String> {
+    lock(&state)?.set_category_group(&name, group.as_deref())
+}
+
+#[tauri::command]
 fn needs_wants(state: Shared, day: String) -> Result<fin_app::needs_wants::NeedsWants, String> {
     lock(&state)?.needs_wants(&day)
 }
@@ -1714,6 +1749,12 @@ pub fn run() {
             apply_budget_fill,
             budget_groups,
             set_budget_kind,
+            category_list,
+            add_category,
+            rename_category,
+            merge_category,
+            set_category_hidden,
+            set_category_group,
             needs_wants,
             set_category_need,
             aca_estimate,

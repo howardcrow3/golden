@@ -13,6 +13,7 @@ pub mod budget_fill;
 pub mod budget_groups;
 pub mod business;
 mod card_signs;
+pub mod categories;
 pub mod chat;
 pub mod close;
 pub mod connections;
@@ -231,6 +232,7 @@ impl App {
             library_default: None,
         };
         app.load_saved_rules();
+        app.apply_category_aliases();
         app
     }
 

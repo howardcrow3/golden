@@ -380,6 +380,7 @@ impl App {
             .collect();
         let documents_restored = self.restore_documents(&documents, &by_position)?;
         self.load_saved_rules();
+        self.apply_category_aliases();
         // Restored smart rules run on lines that arrive later, not on the restored ones.
         self.mark_rules_seen()?;
         // The household may have just come back: the cloud must keep those names out too.
