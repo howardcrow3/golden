@@ -802,6 +802,18 @@ async fn file_document(app: tauri::AppHandle, name: String, bytes: Vec<u8>) -> R
     .map_err(|e| e.to_string())?
 }
 
+/// File pages taken with the camera as one PDF scan.
+#[tauri::command]
+async fn file_scan(app: tauri::AppHandle, pages: Vec<Vec<u8>>, stamp: String) -> Result<fin_app::inbox::FiledDoc, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<Core>>();
+        let mut core = lock(&state)?;
+        core.file_scan(&pages, &stamp)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// File everything waiting in the Inbox folder now.
 #[tauri::command]
 async fn scan_inbox(app: tauri::AppHandle) -> Result<Option<fin_app::inbox::InboxReport>, String> {
@@ -2127,6 +2139,7 @@ pub fn run() {
             vault_list,
             match_receipts,
             file_document,
+            file_scan,
             open_golden_folder,
             open_scanner_app,
             scan_inbox,

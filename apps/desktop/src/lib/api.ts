@@ -2645,3 +2645,7 @@ export async function linkBill(documentId: number, txnId: number, invoke?: Invok
 export async function unlinkBill(documentId: number, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("unlink_bill", { documentId });
 }
+/** File pages taken with the camera as one PDF scan. `stamp` names it until it is read. */
+export async function fileScan(pages: Uint8Array[], stamp: string, invoke?: Invoke): Promise<FiledDoc> {
+  return (await (await resolve(invoke))("file_scan", { pages: pages.map((p) => Array.from(p)), stamp })) as FiledDoc;
+}

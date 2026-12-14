@@ -279,6 +279,24 @@ impl App {
         Ok(out)
     }
 
+    /// File pages taken with the camera as one PDF scan ("Scan 2026-12-14 0915.pdf" until it
+    /// is read and renamed). `stamp` is the local time for that name, e.g. "2026-12-14 0915".
+    pub fn file_scan(&mut self, pages: &[Vec<u8>], stamp: &str) -> Result<FiledDoc, String> {
+        self.require_edit()?;
+        let pdf = fin_ingest::scan_pdf::jpegs_to_pdf(pages)?;
+        let stamp: String = stamp
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || " -".contains(*c))
+            .take(20)
+            .collect();
+        let name = if stamp.trim().is_empty() {
+            "Scan.pdf".to_string()
+        } else {
+            format!("Scan {}.pdf", stamp.trim())
+        };
+        self.file_document(&name, &pdf)
+    }
+
     /// File everything new in the Inbox. `Ok(None)` without a Golden folder or when editing is
     /// locked, so a timer can call it quietly.
     pub fn scan_inbox(&mut self) -> Result<Option<InboxReport>, String> {

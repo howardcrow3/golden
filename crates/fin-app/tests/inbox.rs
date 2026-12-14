@@ -260,3 +260,31 @@ fn unsure_payments_are_suggested_and_unpaid_bills_go_overdue() {
         .unwrap();
     assert_eq!(card.status, "paid");
 }
+
+/// A JPEG-shaped page whose "text" the stand-in OCR reads after the frame header.
+fn camera_page(text: &str) -> Vec<u8> {
+    let mut b = vec![
+        0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x06, 0x72, 0x04, 0xFB,
+    ];
+    b.extend_from_slice(&[0x03, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]);
+    b.extend_from_slice(text.as_bytes());
+    b
+}
+
+#[test]
+fn camera_pages_become_one_pdf_that_is_read_named_and_filed() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = app(root.path());
+    let pages = vec![camera_page(PSE), camera_page("Page 2 of 2\nUsage history")];
+    let r = a.file_scan(&pages, "2026-12-14 0915").unwrap();
+    assert_eq!(r.original, "Scan 2026-12-14 0915.pdf");
+    assert_eq!(r.kind, "Bill");
+    assert_eq!(
+        r.name,
+        "2026-11-14 Puget Sound Energy Electric bill 5678.pdf"
+    );
+    let filed = std::fs::read(root.path().join(r.filed_as.unwrap())).unwrap();
+    assert!(filed.starts_with(b"%PDF"));
+    assert_eq!(fin_ingest::scan::page_pictures(&filed), pages);
+    assert!(a.file_scan(&[], "x").is_err());
+}

@@ -10,6 +10,7 @@
     type FiledDoc,
     type Invoke,
   } from "./api";
+  import CameraScan from "./CameraScan.svelte";
 
   let { invoke, onchange }: { invoke?: Invoke; onchange?: () => void } = $props();
   let golden = $state<string | null>(null);
@@ -134,6 +135,7 @@
   </p>
   <div class="row">
     <label class="pick">Add scanned or downloaded files <input type="file" multiple aria-label="Scanned or downloaded files" onchange={onFiles} disabled={busy} /></label>
+    <CameraScan {invoke} onfiled={(d) => { results = [d]; failed = []; onchange?.(); }} />
     <button type="button" onclick={() => act(() => openScannerApp(invoke))}>Open scanner app</button>
     {#if inbox}<button type="button" onclick={() => act(() => openGoldenFolder("inbox", invoke))}>Open Inbox folder</button>{/if}
     <button type="button" onclick={checkInbox} disabled={busy}>Check Inbox now</button>
