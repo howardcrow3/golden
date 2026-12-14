@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { biggest, upcoming } from "./upcoming";
+import { biggest, upcoming , withBills } from "./upcoming";
 import type { Recurring } from "./api";
 
 const r = (payee: string, cadence: string, cents: number, next: string): Recurring => ({
@@ -47,5 +47,30 @@ describe("upcoming", () => {
     const b = biggest(u, 1);
     expect(b).toHaveLength(1);
     expect(b[0].payee).toBe("Big");
+  });
+});
+
+describe("withBills", () => {
+  const bill = (over: object) => ({ biller: "Puget Sound Energy", dueDate: "2026-12-05", amountDueCents: 14237, status: "due", ...over });
+
+  it("puts an unpaid bill on its due date in place of the guess for the same company", () => {
+    const guess = [
+      { date: "2026-12-01", payee: "PUGET SOUND ENERGY WEB PMT", cents: -13000 },
+      { date: "2026-12-02", payee: "NETFLIX", cents: -1549 },
+    ];
+    const out = withBills(guess, [bill({})], "2026-11-20");
+    expect(out).toEqual([
+      { date: "2026-12-02", payee: "NETFLIX", cents: -1549 },
+      { date: "2026-12-05", payee: "Puget Sound Energy", cents: -14237 },
+    ]);
+  });
+
+  it("leaves out paid bills and bills without a date or amount; overdue ones show today", () => {
+    const out = withBills(
+      [],
+      [bill({ status: "paid" }), bill({ dueDate: null }), bill({ amountDueCents: null }), bill({ dueDate: "2026-11-10", status: "overdue" })],
+      "2026-11-20",
+    );
+    expect(out).toEqual([{ date: "2026-11-20", payee: "Puget Sound Energy", cents: -14237 }]);
   });
 });
