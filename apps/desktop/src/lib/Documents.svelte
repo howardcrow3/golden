@@ -3,6 +3,8 @@
   import { formatCents } from "./money";
   import Receipts from "./Receipts.svelte";
   import ReceiptFolder from "./ReceiptFolder.svelte";
+  import ScanInbox from "./ScanInbox.svelte";
+  import ScannedBills from "./ScannedBills.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
   let docs = $state<VaultDoc[]>([]);
@@ -75,6 +77,7 @@
     Tax forms, statements and other papers, kept inside Golden's encrypted data on this computer. Golden reads what it can from each one here; nothing is uploaded.
     Photos and scans are read with your computer's own text recognition; if that fails the file is still kept.
   </p>
+  <ScanInbox {invoke} onchange={load} />
   <div class="row">
     <label>Add files <input type="file" multiple aria-label="Document files" onchange={onFiles} disabled={busy} /></label>
     <label>Search <input bind:value={query} oninput={load} aria-label="Search documents" placeholder="name, type or words inside" /></label>
@@ -115,6 +118,7 @@
       {/each}
     </ul>
   {/if}
+  <ScannedBills {invoke} {version} />
   <Receipts {invoke} {version} />
   <ReceiptFolder {invoke} onchange={load} />
 </section>

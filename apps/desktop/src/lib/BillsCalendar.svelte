@@ -1,9 +1,9 @@
 <script lang="ts">
   import { localToday } from "./localDate";
-  import { getRecurring, type Invoke } from "./api";
+  import { getRecurring, matchBills, type Invoke } from "./api";
   import { formatCents } from "./money";
   import { addMonths, calendarMonth, monthTitle } from "./monthGrid";
-  import { upcoming, type Upcoming } from "./upcoming";
+  import { upcoming, withBills, type Upcoming } from "./upcoming";
 
   let { invoke, today = localToday() }: { invoke?: Invoke; today?: Date } = $props();
   const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -16,8 +16,8 @@
     const day = iso(today);
     const from = new Date(today);
     from.setFullYear(from.getFullYear() - 1);
-    getRecurring(iso(from), day, invoke)
-      .then((r) => (items = upcoming(r, day, 26)))
+    Promise.all([getRecurring(iso(from), day, invoke), matchBills(invoke).catch(() => null)])
+      .then(([r, bills]) => (items = withBills(upcoming(r, day, 26), bills?.bills ?? [], day, 26)))
       .catch(() => (items = []));
   });
 

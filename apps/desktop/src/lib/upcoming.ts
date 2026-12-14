@@ -65,3 +65,40 @@ export function biggest(items: Upcoming[], limit: number): Upcoming[] {
   const keep = new Set([...items].sort((a, b) => Math.abs(b.cents) - Math.abs(a.cents)).slice(0, limit));
   return items.filter((i) => keep.has(i));
 }
+
+/** A bill read from a scan or download that hasn't been paid yet. */
+export interface DueBill {
+  biller: string;
+  dueDate: string | null;
+  amountDueCents: number | null;
+  status: string;
+}
+
+const words = (s: string) =>
+  s
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length > 2 && !/\d/.test(w));
+
+/**
+ * The calendar's items with unpaid bills on their due dates (an overdue bill shows on `today`).
+ * A bill's own amount and date replace the guess from past statements for the same company,
+ * so a payment is never shown twice.
+ */
+export function withBills(items: Upcoming[], bills: DueBill[], today: string, weeks = 26): Upcoming[] {
+  const end = parse(today) + weeks * 7 * DAY;
+  const due = bills
+    .filter((b) => b.status !== "paid" && b.dueDate && b.amountDueCents !== null)
+    .map((b) => ({
+      date: parse(b.dueDate!) < parse(today) ? today : b.dueDate!,
+      payee: b.biller || "Bill",
+      cents: -(b.amountDueCents as number),
+    }))
+    .filter((b) => parse(b.date) <= end);
+  const replaced = (u: Upcoming) =>
+    due.some((b) => {
+      const bw = words(b.payee);
+      return words(u.payee).some((w) => bw.includes(w)) && Math.abs(parse(u.date) - parse(b.date)) <= 10 * DAY;
+    });
+  return [...items.filter((u) => !replaced(u)), ...due].sort((a, b) => a.date.localeCompare(b.date));
+}

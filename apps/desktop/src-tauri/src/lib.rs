@@ -824,6 +824,52 @@ fn inbox_folder(state: Shared) -> Result<Option<String>, String> {
     }))
 }
 
+/// Show the Golden folder ("root") or its Inbox ("inbox") in Finder or Explorer.
+#[tauri::command]
+fn open_golden_folder(state: Shared, which: String) -> Result<(), String> {
+    let core = lock(&state)?;
+    let folder = match which.as_str() {
+        "inbox" => core.inbox_folder(),
+        _ => core.library_root().map(|p| p.to_path_buf()),
+    }
+    .ok_or("There's no Golden folder yet.")?;
+    std::fs::create_dir_all(&folder).map_err(|e| format!("Couldn't open that folder: {e}"))?;
+    open_in_browser(&folder.to_string_lossy())
+}
+
+/// Open the computer's own scanning app: Image Capture on a Mac, Windows Fax and Scan on
+/// Windows (or the Printers & scanners settings when it isn't installed). Returns its name.
+#[tauri::command]
+fn open_scanner_app() -> Result<String, String> {
+    use std::process::Command;
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .args(["-a", "Image Capture"])
+            .spawn()
+            .map_err(|e| format!("Couldn't open Image Capture: {e}"))?;
+        Ok("Image Capture".into())
+    }
+    #[cfg(target_os = "windows")]
+    {
+        if Command::new("wfs.exe").spawn().is_ok() {
+            return Ok("Windows Fax and Scan".into());
+        }
+        Command::new("explorer")
+            .arg("ms-settings:printers")
+            .spawn()
+            .map_err(|e| format!("Couldn't open the scanner settings: {e}"))?;
+        Ok("Printers & scanners".into())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        Command::new("simple-scan")
+            .spawn()
+            .map_err(|e| format!("Couldn't open a scanning app: {e}"))?;
+        Ok("Document Scanner".into())
+    }
+}
+
 /// Bills in the vault with their payments.
 #[tauri::command]
 fn match_bills(state: Shared) -> Result<fin_app::bills::BillReport, String> {
@@ -2081,6 +2127,8 @@ pub fn run() {
             vault_list,
             match_receipts,
             file_document,
+            open_golden_folder,
+            open_scanner_app,
             scan_inbox,
             inbox_folder,
             match_bills,

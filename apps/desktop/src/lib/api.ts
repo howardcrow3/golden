@@ -2579,3 +2579,69 @@ export async function deleteOptionGrant(index: number, invoke?: Invoke): Promise
 export async function addOptionsToPlan(invoke?: Invoke): Promise<number> {
   return (await (await resolve(invoke))("add_options_to_plan")) as number;
 }
+
+/** A scanned or downloaded document after Golden filed it. */
+export interface FiledDoc {
+  original: string;
+  name: string;
+  kind: string;
+  filedAs: string | null;
+  documentId: number | null;
+  imported: ImportReport | null;
+  duplicate: boolean;
+  note: string | null;
+}
+export interface InboxReport {
+  filed: FiledDoc[];
+  /** [file name, reason] */
+  failed: [string, string][];
+  more: boolean;
+}
+/** Put a scan or download through the vault, naming, the Golden folder and import. */
+export async function fileDocument(name: string, bytes: Uint8Array, invoke?: Invoke): Promise<FiledDoc> {
+  return (await (await resolve(invoke))("file_document", { name, bytes: Array.from(bytes) })) as FiledDoc;
+}
+export async function scanInbox(invoke?: Invoke): Promise<InboxReport | null> {
+  return (await (await resolve(invoke))("scan_inbox")) as InboxReport | null;
+}
+export async function inboxFolder(invoke?: Invoke): Promise<string | null> {
+  return (await (await resolve(invoke))("inbox_folder")) as string | null;
+}
+/** Show the Golden folder ("root") or its Inbox ("inbox") in Finder or Explorer. */
+export async function openGoldenFolder(which: "root" | "inbox", invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("open_golden_folder", { which });
+}
+/** Open the computer's own scanning app (Image Capture on a Mac). */
+export async function openScannerApp(invoke?: Invoke): Promise<string> {
+  return (await (await resolve(invoke))("open_scanner_app")) as string;
+}
+
+export interface ScannedBill {
+  documentId: number;
+  name: string;
+  kind: string;
+  biller: string;
+  service: string;
+  statementDate: string | null;
+  dueDate: string | null;
+  amountDueCents: number | null;
+  minimumDueCents: number | null;
+  last4: string | null;
+  /** paid, suggested, due or overdue */
+  status: string;
+  paid: ReceiptTxn | null;
+  candidates: ReceiptTxn[];
+}
+export interface BillReport {
+  autoLinked: number;
+  bills: ScannedBill[];
+}
+export async function matchBills(invoke?: Invoke): Promise<BillReport> {
+  return (await (await resolve(invoke))("match_bills")) as BillReport;
+}
+export async function linkBill(documentId: number, txnId: number, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("link_bill", { documentId, txnId });
+}
+export async function unlinkBill(documentId: number, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("unlink_bill", { documentId });
+}
