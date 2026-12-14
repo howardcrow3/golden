@@ -138,7 +138,7 @@ fn a_statement_is_named_for_its_bank_and_last_four() {
     let (name, asked) = filed(r#"{"institution":"Chase Bank","last4":"4821"}"#, "Checking");
     assert_eq!(
         name,
-        "2026/Checking/2026-10 Chase Bank Checking 4821 statement.qfx"
+        "Statements/Chase Bank/2026/2026-10-06 Chase Bank Checking 4821 statement.qfx"
     );
     let asked = asked.lock().unwrap();
     assert_eq!(asked[0].0, "name_statement");
@@ -158,9 +158,15 @@ fn made_up_names_and_digits_are_refused() {
         r#"{"institution":"Wells Fargo","last4":"9999"}"#,
         "Checking",
     );
-    assert_eq!(name, "2026/Checking/2026-10 Checking statement.qfx");
+    assert_eq!(
+        name,
+        "Statements/Checking/2026/2026-10-06 Checking statement.qfx"
+    );
     let (name, _) = filed("garbage", "Checking");
-    assert_eq!(name, "2026/Checking/2026-10 Checking statement.qfx");
+    assert_eq!(
+        name,
+        "Statements/Checking/2026/2026-10-06 Checking statement.qfx"
+    );
 }
 
 #[test]
@@ -171,7 +177,7 @@ fn a_name_the_person_typed_is_kept() {
     );
     assert_eq!(
         name,
-        "2026/Checking/2026-10 My Joint Account Checking 4821 statement.qfx"
+        "Statements/My Joint Account/2026/2026-10-06 My Joint Account Checking 4821 statement.qfx"
     );
 }
 

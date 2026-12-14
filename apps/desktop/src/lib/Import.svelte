@@ -69,15 +69,15 @@
 </script>
 
 <h1>Import statements</h1>
-<p class="sub">CSV, OFX, QFX or text PDF statements from your bank. Files stay on this computer. Importing a file twice adds nothing.{#if folder} Originals are filed by year, type and month in <span data-testid="folder">{folder}</span>.{/if}</p>
+<p class="sub">CSV, OFX, QFX or text PDF statements from your bank. Files stay on this computer. Importing a file twice adds nothing.{#if folder} Originals are filed by account and year in the Statements folder of your Golden folder, <span data-testid="folder">{folder}</span>.{/if}</p>
 
 {#if folder}
   <p class="sub">
     {#if !editing}
-      <button type="button" class="link" onclick={() => { draft = folder ?? ""; editing = true; }}>Change statement folder</button>
+      <button type="button" class="link" onclick={() => { draft = folder ?? ""; editing = true; }}>Change Golden folder</button>
     {:else}
-      <label>Statement folder (full path)
-        <input bind:value={draft} aria-label="Statement folder" />
+      <label>Golden folder (full path)
+        <input bind:value={draft} aria-label="Golden folder" />
       </label>
       <button type="button" onclick={() => saveFolder(draft)}>Use this folder</button>
       <button type="button" onclick={() => saveFolder("")}>Use the default</button>

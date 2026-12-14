@@ -45,7 +45,7 @@ import Import from "./Import.svelte";
 import CashFlow from "./CashFlow.svelte";
 
 describe("Import folder", () => {
-  it("changes the statement folder and shows the new one", async () => {
+  it("changes the Golden folder and shows the new one", async () => {
     const calls: [string, Record<string, unknown> | undefined][] = [];
     const invoke = async (cmd: string, args?: Record<string, unknown>) => {
       calls.push([cmd, args]);
@@ -53,8 +53,8 @@ describe("Import folder", () => {
     };
     render(Import, { invoke });
     await screen.findByTestId("folder");
-    await fireEvent.click(screen.getByRole("button", { name: "Change statement folder" }));
-    const box = screen.getByLabelText("Statement folder") as HTMLInputElement;
+    await fireEvent.click(screen.getByRole("button", { name: "Change Golden folder" }));
+    const box = screen.getByLabelText("Golden folder") as HTMLInputElement;
     expect(box.value).toBe("/data/Statements");
     await fireEvent.input(box, { target: { value: "/Users/me/Statements" } });
     await fireEvent.click(screen.getByRole("button", { name: "Use this folder" }));
@@ -69,7 +69,7 @@ describe("Import folder", () => {
     };
     render(Import, { invoke });
     await screen.findByTestId("folder");
-    await fireEvent.click(screen.getByRole("button", { name: "Change statement folder" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Change Golden folder" }));
     await fireEvent.click(screen.getByRole("button", { name: "Use this folder" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/full path/);
     expect(screen.getByTestId("folder").textContent).toBe("/data/Statements");
@@ -82,7 +82,7 @@ describe("Import", () => {
     const invoke = async (cmd: string, args?: Record<string, unknown>) => {
       calls.push([cmd, args]);
       if (cmd === "library_folder") return "/data/Statements";
-      return { account: "Checking", parsed: 3, added: 2, skippedDuplicates: 1, uncategorized: 1, totalCents: -1234, periodEnd: "2026-10-31", filedAs: "2026/Checking/2026-10 Checking statement.csv" };
+      return { account: "Checking", parsed: 3, added: 2, skippedDuplicates: 1, uncategorized: 1, totalCents: -1234, periodEnd: "2026-10-31", filedAs: "Statements/Checking/2026/2026-10-31 Checking statement.csv" };
     };
     render(Import, { invoke });
     const file = new File(["Date,Description,Amount\n"], "oct.csv", { type: "text/csv" });
@@ -91,7 +91,7 @@ describe("Import", () => {
     expect(report.textContent).toMatch(/2 added, 1 already imported/);
     expect(report.textContent).toMatch(/-\$12\.34/);
     expect(report.textContent).toMatch(/1 need a category/);
-    expect(report.textContent).toMatch(/Filed as 2026\/Checking\/2026-10 Checking statement\.csv/);
+    expect(report.textContent).toMatch(/Filed as Statements\/Checking\/2026\/2026-10-31 Checking statement\.csv/);
     expect((await screen.findByTestId("folder")).textContent).toBe("/data/Statements");
     const [cmd, rawArgs] = calls.find(([c]) => c === "import_file")!;
     const args = rawArgs as { name: string; account: string; kind: string };

@@ -1775,7 +1775,14 @@ pub fn run() {
             let db = open_private(&dir.join("golden.db"), &OsKeyStore)?;
             let mut core = Core::new(db)
                 .with_public_key(bundled_public_key())
-                .with_library(Some(fin_app::library::default_root(&dir)));
+                .with_library(Some(fin_app::library::golden_root(
+                    app.path().document_dir().ok().as_deref(),
+                    &dir,
+                )));
+            // Statements filed before the Golden folder existed move into it, once.
+            if let Err(e) = core.adopt_old_statements(&fin_app::library::default_root(&dir)) {
+                eprintln!("could not move earlier statements: {e}");
+            }
             // Use the local language model for the what-if chat when one was set up.
             core.refresh_interpreter();
             // Read scans and photos in the document vault with the operating system's own OCR.
