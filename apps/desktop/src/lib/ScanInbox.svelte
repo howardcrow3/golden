@@ -60,7 +60,7 @@
     start();
     for (const f of files) {
       try {
-        results = [...results, await fileDocument(f.name, await readBytes(f), invoke)];
+        results = [...results, ...(await fileDocument(f.name, await readBytes(f), invoke))];
       } catch (err) {
         failed = [...failed, [f.name, err instanceof Error ? err.message : String(err)]];
       }
@@ -130,12 +130,12 @@
 <section class="scan" aria-label="Scan and file">
   <h3>Scan and file</h3>
   <p class="hint">
-    Scan bills and statements, or add files you downloaded. Golden names each one with the company and the statement date, files it in your Golden folder, keeps a copy in the vault and brings its figures in.
+    Scan bills and statements (a whole stack in one pass is fine: Golden cuts it into one document per bill or statement), or add files you downloaded. Golden names each one with the company and the statement date, files it in your Golden folder, keeps a copy in the vault and brings its figures in.
     Statements add their transactions through the same duplicate check as bank links and downloads, and bills are matched to the payment that settled them, so nothing is counted twice. Everything stays on this computer.
   </p>
   <div class="row">
     <label class="pick">Add scanned or downloaded files <input type="file" multiple aria-label="Scanned or downloaded files" onchange={onFiles} disabled={busy} /></label>
-    <CameraScan {invoke} onfiled={(d) => { results = [d]; failed = []; onchange?.(); }} />
+    <CameraScan {invoke} onfiled={(d) => { results = d; failed = []; onchange?.(); }} />
     <button type="button" onclick={() => act(() => openScannerApp(invoke))}>Open scanner app</button>
     {#if inbox}<button type="button" onclick={() => act(() => openGoldenFolder("inbox", invoke))}>Open Inbox folder</button>{/if}
     <button type="button" onclick={checkInbox} disabled={busy}>Check Inbox now</button>
@@ -168,7 +168,7 @@
       {#each results as d}
         <li data-testid="filed-row">
           <strong>{d.duplicate ? d.original : d.name}</strong>
-          <span class="meta">{d.kind}</span>
+          <span class="meta">{d.kind}{d.pages ? ` · ${d.pages} of ${d.original.replace(/ part \d+\.pdf$/, "")}` : ""}</span>
           <p class="hint">{summary(d)}</p>
           {#if d.note}<p class="hint">{d.note}</p>{/if}
         </li>

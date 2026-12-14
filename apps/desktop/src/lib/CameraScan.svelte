@@ -12,7 +12,7 @@
     media?: Media;
     /** Takes the current frame as JPEG bytes (tests pass their own). */
     grab?: (video: HTMLVideoElement) => Promise<Uint8Array>;
-    onfiled?: (d: FiledDoc) => void;
+    onfiled?: (d: FiledDoc[]) => void;
   } = $props();
 
   let open = $state(false);

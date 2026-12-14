@@ -792,11 +792,11 @@ async fn vault_read_again(app: tauri::AppHandle) -> Result<usize, String> {
 
 /// File a scanned or downloaded document: vault, full name, Golden folder, and its data in.
 #[tauri::command]
-async fn file_document(app: tauri::AppHandle, name: String, bytes: Vec<u8>) -> Result<fin_app::inbox::FiledDoc, String> {
+async fn file_document(app: tauri::AppHandle, name: String, bytes: Vec<u8>) -> Result<Vec<fin_app::inbox::FiledDoc>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Mutex<Core>>();
         let mut core = lock(&state)?;
-        core.file_document(&name, &bytes)
+        core.file_documents(&name, &bytes)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -804,7 +804,7 @@ async fn file_document(app: tauri::AppHandle, name: String, bytes: Vec<u8>) -> R
 
 /// File pages taken with the camera as one PDF scan.
 #[tauri::command]
-async fn file_scan(app: tauri::AppHandle, pages: Vec<Vec<u8>>, stamp: String) -> Result<fin_app::inbox::FiledDoc, String> {
+async fn file_scan(app: tauri::AppHandle, pages: Vec<Vec<u8>>, stamp: String) -> Result<Vec<fin_app::inbox::FiledDoc>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Mutex<Core>>();
         let mut core = lock(&state)?;

@@ -277,13 +277,15 @@ fn camera_pages_become_one_pdf_that_is_read_named_and_filed() {
     let mut a = app(root.path());
     let pages = vec![camera_page(PSE), camera_page("Page 2 of 2\nUsage history")];
     let r = a.file_scan(&pages, "2026-12-14 0915").unwrap();
+    assert_eq!(r.len(), 1, "a bill and its second page stay one document");
+    let r = &r[0];
     assert_eq!(r.original, "Scan 2026-12-14 0915.pdf");
     assert_eq!(r.kind, "Bill");
     assert_eq!(
         r.name,
         "2026-11-14 Puget Sound Energy Electric bill 5678.pdf"
     );
-    let filed = std::fs::read(root.path().join(r.filed_as.unwrap())).unwrap();
+    let filed = std::fs::read(root.path().join(r.filed_as.as_ref().unwrap())).unwrap();
     assert!(filed.starts_with(b"%PDF"));
     assert_eq!(fin_ingest::scan::page_pictures(&filed), pages);
     assert!(a.file_scan(&[], "x").is_err());
@@ -405,4 +407,47 @@ fn bills_downloaded_into_a_watched_folder_are_filed_and_other_files_left_alone()
     // Looked at once: a second pass adds nothing.
     a.scan_watched();
     assert_eq!(a.vault_list("").unwrap().len(), 1);
+}
+
+const VERIZON: &str = "Verizon\nAccount number 555-0001-0042\nBill date Nov 9, 2026\nWireless service\nTotal amount due $88.10\nPay by Dec 5, 2026";
+
+#[test]
+fn a_stack_of_bills_scanned_in_one_pass_is_cut_into_separate_documents() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = app(root.path());
+    let pages = vec![
+        camera_page(PSE),
+        camera_page("Usage history\nkWh by month"),
+        camera_page(VERIZON),
+        camera_page(CHASE),
+    ];
+    let pdf = fin_ingest::scan_pdf::jpegs_to_pdf(&pages).unwrap();
+    let inbox = a.inbox_folder().unwrap();
+    std::fs::create_dir_all(&inbox).unwrap();
+    std::fs::write(inbox.join("Feeder scan.pdf"), &pdf).unwrap();
+    let r = a.scan_inbox_settled(0).unwrap().unwrap();
+    let names: Vec<_> = r.filed.iter().map(|d| d.name.as_str()).collect();
+    assert_eq!(
+        names,
+        vec![
+            "2026-11-14 Puget Sound Energy Electric bill 5678.pdf",
+            "2026-11-09 Verizon Phone bill 0042.pdf",
+            "2026-10-31 Chase Checking 4821 statement.pdf",
+        ]
+    );
+    assert_eq!(r.filed[0].pages.as_deref(), Some("pages 1-2 of 4"));
+    assert_eq!(r.filed[1].pages.as_deref(), Some("page 3 of 4"));
+    // Each part holds its own pages.
+    let pse = std::fs::read(root.path().join(r.filed[0].filed_as.as_ref().unwrap())).unwrap();
+    assert_eq!(fin_ingest::scan::page_pictures(&pse), pages[0..2].to_vec());
+    // The statement's transactions came in; the bills added no spending.
+    assert_eq!(r.filed[2].imported.as_ref().unwrap().added, 2);
+    assert_eq!(txn_count(&a), 2);
+    assert_eq!(a.vault_list("").unwrap().len(), 3);
+    assert!(!inbox.join("Feeder scan.pdf").exists());
+    // Scanning the same stack again files nothing new.
+    std::fs::write(inbox.join("Feeder scan again.pdf"), &pdf).unwrap();
+    let again = a.scan_inbox_settled(0).unwrap().unwrap();
+    assert!(again.filed.iter().all(|d| d.duplicate));
+    assert_eq!(a.vault_list("").unwrap().len(), 3);
 }

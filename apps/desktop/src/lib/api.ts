@@ -2592,6 +2592,8 @@ export interface FiledDoc {
   imported: ImportReport | null;
   duplicate: boolean;
   note: string | null;
+  /** For one document cut out of a longer scan, which pages it was ("pages 3-4 of 7"). */
+  pages?: string | null;
 }
 export interface InboxReport {
   filed: FiledDoc[];
@@ -2599,9 +2601,10 @@ export interface InboxReport {
   failed: [string, string][];
   more: boolean;
 }
-/** Put a scan or download through the vault, naming, the Golden folder and import. */
-export async function fileDocument(name: string, bytes: Uint8Array, invoke?: Invoke): Promise<FiledDoc> {
-  return (await (await resolve(invoke))("file_document", { name, bytes: Array.from(bytes) })) as FiledDoc;
+/** Put a scan or download through the vault, naming, the Golden folder and import. A scan of
+ * several documents comes back as one entry per document. */
+export async function fileDocument(name: string, bytes: Uint8Array, invoke?: Invoke): Promise<FiledDoc[]> {
+  return (await (await resolve(invoke))("file_document", { name, bytes: Array.from(bytes) })) as FiledDoc[];
 }
 export async function scanInbox(invoke?: Invoke): Promise<InboxReport | null> {
   return (await (await resolve(invoke))("scan_inbox")) as InboxReport | null;
@@ -2648,8 +2651,8 @@ export async function unlinkBill(documentId: number, invoke?: Invoke): Promise<v
   await (await resolve(invoke))("unlink_bill", { documentId });
 }
 /** File pages taken with the camera as one PDF scan. `stamp` names it until it is read. */
-export async function fileScan(pages: Uint8Array[], stamp: string, invoke?: Invoke): Promise<FiledDoc> {
-  return (await (await resolve(invoke))("file_scan", { pages: pages.map((p) => Array.from(p)), stamp })) as FiledDoc;
+export async function fileScan(pages: Uint8Array[], stamp: string, invoke?: Invoke): Promise<FiledDoc[]> {
+  return (await (await resolve(invoke))("file_scan", { pages: pages.map((p) => Array.from(p)), stamp })) as FiledDoc[];
 }
 /** Add a transaction by hand (money out is negative). The bank's copy takes it over later. */
 export async function addTransaction(accountId: number, day: string, cents: number, payee: string, category: string | null, note: string, invoke?: Invoke): Promise<number> {

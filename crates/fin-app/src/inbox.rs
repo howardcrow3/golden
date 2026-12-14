@@ -48,6 +48,8 @@ pub struct FiledDoc {
     pub duplicate: bool,
     /// Something the person should know ("No transactions could be read from this statement").
     pub note: Option<String>,
+    /// For one document cut out of a longer scan: which pages it was ("pages 3-4 of 7").
+    pub pages: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, PartialEq, Eq)]
@@ -167,6 +169,7 @@ impl App {
             imported: None,
             duplicate: false,
             note: None,
+            pages: None,
         };
         // Bank data files: straight to the statement import, which files and dedups them.
         if matches!(ext.as_str(), "ofx" | "qfx" | "csv") {
@@ -368,7 +371,7 @@ impl App {
 
     /// File pages taken with the camera as one PDF scan ("Scan 2026-12-14 0915.pdf" until it
     /// is read and renamed). `stamp` is the local time for that name, e.g. "2026-12-14 0915".
-    pub fn file_scan(&mut self, pages: &[Vec<u8>], stamp: &str) -> Result<FiledDoc, String> {
+    pub fn file_scan(&mut self, pages: &[Vec<u8>], stamp: &str) -> Result<Vec<FiledDoc>, String> {
         self.require_edit()?;
         let pdf = fin_ingest::scan_pdf::jpegs_to_pdf(pages)?;
         let stamp: String = stamp
@@ -381,7 +384,68 @@ impl App {
         } else {
             format!("Scan {}.pdf", stamp.trim())
         };
-        self.file_document(&name, &pdf)
+        self.file_documents(&name, &pdf)
+    }
+
+    /// The text of each page of a PDF: its text layer, or what text recognition reads in the
+    /// page's pictures.
+    fn read_pages(&self, pdf: &[u8]) -> Vec<String> {
+        let mut texts = fin_ingest::split::page_texts(pdf);
+        if texts.iter().all(|t| !t.trim().is_empty()) {
+            return texts;
+        }
+        let Some(ocr) = self.ocr.as_deref() else {
+            return texts;
+        };
+        let pictures = fin_ingest::scan::pictures_by_page(pdf);
+        texts.resize(pictures.len().max(texts.len()), String::new());
+        for (i, pics) in pictures.iter().enumerate() {
+            if texts[i].trim().is_empty() {
+                texts[i] = pics
+                    .iter()
+                    .filter_map(|p| ocr.read_image(p).ok())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+            }
+        }
+        texts
+    }
+
+    /// Like [`App::file_document`], but a PDF holding several documents (a stack of bills and
+    /// statements scanned in one pass) is cut into one file per document first, and each is
+    /// named, filed and imported on its own.
+    pub fn file_documents(
+        &mut self,
+        original: &str,
+        bytes: &[u8],
+    ) -> Result<Vec<FiledDoc>, String> {
+        self.require_edit()?;
+        if !bytes.starts_with(b"%PDF") {
+            return Ok(vec![self.file_document(original, bytes)?]);
+        }
+        let texts = self.read_pages(bytes);
+        let groups = fin_ingest::split::split_pages(&texts);
+        if groups.len() < 2 {
+            return Ok(vec![self.file_document(original, bytes)?]);
+        }
+        let total = texts.len();
+        let stem = original
+            .rsplit_once('.')
+            .map(|(s, _)| s)
+            .unwrap_or(original)
+            .to_string();
+        let mut out = vec![];
+        for (n, g) in groups.into_iter().enumerate() {
+            let part = fin_ingest::split::pdf_pages(bytes, g.clone())?;
+            let mut d = self.file_document(&format!("{stem} part {}.pdf", n + 1), &part)?;
+            d.pages = Some(if g.len() == 1 {
+                format!("page {} of {total}", g.start + 1)
+            } else {
+                format!("pages {}-{} of {total}", g.start + 1, g.end)
+            });
+            out.push(d);
+        }
+        Ok(out)
     }
 
     /// File everything new in the Inbox. `Ok(None)` without a Golden folder or when editing is
@@ -439,12 +503,12 @@ impl App {
                 .unwrap_or_default();
             let result = std::fs::read(&p)
                 .map_err(|e| e.to_string())
-                .and_then(|bytes| self.file_document(&name, &bytes));
+                .and_then(|bytes| self.file_documents(&name, &bytes));
             match result {
-                Ok(doc) => {
+                Ok(docs) => {
                     // Filed (or an exact copy was filed before): it leaves the Inbox.
                     let _ = std::fs::remove_file(&p);
-                    report.filed.push(doc);
+                    report.filed.extend(docs);
                 }
                 Err(e) => {
                     let dir = inbox.join(COULD_NOT_FILE);
