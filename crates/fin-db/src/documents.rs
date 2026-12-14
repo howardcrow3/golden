@@ -136,6 +136,18 @@ impl Db {
             .optional()?)
     }
 
+    /// The id of a stored document with exactly these bytes, whatever it is called.
+    pub fn find_document_by_content(&self, content: &[u8]) -> Result<Option<i64>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT id FROM document WHERE size = ?1 AND content = ?2 ORDER BY id LIMIT 1",
+                params![content.len() as i64, content],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
     /// Match a receipt to the transaction it paid for, replacing any earlier match.
     pub fn link_receipt(&self, document: i64, txn: i64) -> Result<()> {
         self.conn.execute(

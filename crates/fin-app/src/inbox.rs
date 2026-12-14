@@ -1,0 +1,354 @@
+//! Scanning and auto-filing. A scan (from a scanner, a phone or the camera) or a downloaded file
+//! goes into the vault, gets a full name (biller or bank and the statement date), is filed in the
+//! Golden folder, and its data comes into Golden:
+//!
+//! - statements become transactions through the same import, matching and duplicate checks as a
+//!   downloaded file or a Plaid sync, so nothing is counted twice;
+//! - bills and receipts are attached to the payment that settled them, never added as spending;
+//! - tax forms and paystubs keep their figures in the vault.
+//!
+//! The Inbox folder inside the Golden folder is where a scanner or phone app can save, and where
+//! downloads can be dropped. Golden checks it while open; each file that is filed leaves the
+//! Inbox (it now lives in its new place), and a file it can't file moves to "Couldn't file".
+//! Everything is done on this computer.
+use crate::library::file_at;
+use crate::{App, ImportReport};
+use fin_ingest::bill::{parse_bill, tidy_name};
+use fin_ingest::docclass::{classify, Kind};
+use fin_ingest::library::{doc_file_name, doc_folder, DocClass, DocMeta};
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+
+/// The Inbox inside the Golden folder.
+pub const INBOX: &str = "Inbox";
+/// Where files that couldn't be filed are moved, inside the Inbox.
+pub const COULD_NOT_FILE: &str = "Couldn't file";
+/// Files taken in one look.
+const PER_SCAN: usize = 20;
+/// A file changed in the last few seconds may still be being written by a scanner.
+const SETTLE_SECS: u64 = 5;
+const TYPES: [&str; 12] = [
+    "pdf", "jpg", "jpeg", "png", "heic", "heif", "tif", "tiff", "txt", "ofx", "qfx", "csv",
+];
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FiledDoc {
+    /// The name it came with.
+    pub original: String,
+    /// The name Golden gave it.
+    pub name: String,
+    pub kind: String,
+    /// Where it was filed, relative to the Golden folder (None with no Golden folder).
+    pub filed_as: Option<String>,
+    pub document_id: Option<i64>,
+    /// Transactions brought in from a statement.
+    pub imported: Option<ImportReport>,
+    /// The exact same file was filed before, so nothing was added.
+    pub duplicate: bool,
+    /// Something the person should know ("No transactions could be read from this statement").
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Default, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InboxReport {
+    pub filed: Vec<FiledDoc>,
+    /// Files moved to "Couldn't file", with the reason.
+    pub failed: Vec<(String, String)>,
+    /// More files are waiting for the next look.
+    pub more: bool,
+}
+
+fn extension(name: &str) -> String {
+    Path::new(name)
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+fn tax_form(kind: Kind) -> Option<&'static str> {
+    match kind {
+        Kind::W2
+        | Kind::Form1099Int
+        | Kind::Form1099Div
+        | Kind::Form1099B
+        | Kind::Form1099R
+        | Kind::Form1099Nec
+        | Kind::SsaStatement1099
+        | Kind::Form1098
+        | Kind::Form1040 => Some(kind.label()),
+        _ => None,
+    }
+}
+
+fn statement_kind(kind: Kind, text: &str) -> Option<(&'static str, &'static str)> {
+    match kind {
+        Kind::CreditCardStatement => Some(("credit", "Credit card")),
+        Kind::BrokerageStatement => Some(("investment", "Brokerage")),
+        Kind::BankStatement if text.to_lowercase().contains("savings") => {
+            Some(("savings", "Savings"))
+        }
+        Kind::BankStatement => Some(("checking", "Checking")),
+        _ => None,
+    }
+}
+
+fn first_date(text: &str) -> Option<chrono::NaiveDate> {
+    text.lines()
+        .find_map(|l| fin_ingest::dates::dates_in(l).first().copied())
+}
+
+impl App {
+    /// The Inbox folder (None without a Golden folder).
+    pub fn inbox_folder(&self) -> Option<PathBuf> {
+        self.library_root().map(|r| r.join(INBOX))
+    }
+
+    /// The account a statement belongs to: one already in Golden that has its last four digits
+    /// or the bank's name, else a new one named for the bank, the kind and the last four.
+    fn statement_account(&self, biller: &str, last4: Option<&str>, kind_label: &str) -> String {
+        let accounts = self.accounts().unwrap_or_default();
+        if let Some(l) = last4 {
+            let with: Vec<_> = accounts.iter().filter(|a| a.name.contains(l)).collect();
+            if let [only] = with.as_slice() {
+                return only.name.clone();
+            }
+        }
+        if !biller.is_empty() {
+            let b = biller.to_lowercase();
+            let named: Vec<_> = accounts
+                .iter()
+                .filter(|a| a.name.to_lowercase().contains(&b))
+                .collect();
+            if let [only] = named.as_slice() {
+                return only.name.clone();
+            }
+        }
+        let base = if biller.is_empty() { "Scanned" } else { biller };
+        let mut name = format!("{base} {kind_label}");
+        if let Some(l) = last4 {
+            name.push(' ');
+            name.push_str(l);
+        }
+        name
+    }
+
+    /// Put one scanned or downloaded file through the whole pipeline: vault, name, Golden
+    /// folder, and its data into Golden. The same file twice is filed once.
+    pub fn file_document(&mut self, original: &str, bytes: &[u8]) -> Result<FiledDoc, String> {
+        self.require_edit()?;
+        let original = original.trim();
+        if bytes.is_empty() {
+            return Err("That file is empty.".into());
+        }
+        if bytes.len() > crate::vault::MAX_BYTES {
+            return Err("That file is over 25 MB.".into());
+        }
+        let ext = extension(original);
+        let mut out = FiledDoc {
+            original: original.to_string(),
+            name: original.to_string(),
+            kind: String::new(),
+            filed_as: None,
+            document_id: None,
+            imported: None,
+            duplicate: false,
+            note: None,
+        };
+        // Bank data files: straight to the statement import, which files and dedups them.
+        if matches!(ext.as_str(), "ofx" | "qfx" | "csv") {
+            out.kind = "Bank statement".into();
+            if self.file_already_imported(bytes) {
+                out.duplicate = true;
+                return Ok(out);
+            }
+            let Some((account, kind)) = crate::folder::ofx_account(bytes) else {
+                return Err("A CSV file doesn't say which account it's from. Import it from the Import screen and pick the account.".into());
+            };
+            let r = self.import_file(original, bytes, &account, kind)?;
+            out.filed_as = r.filed_as.clone();
+            if let Some(f) = &r.filed_as {
+                out.name = f.rsplit('/').next().unwrap_or(f).to_string();
+            }
+            out.imported = Some(r);
+            return Ok(out);
+        }
+        if let Some(id) = self
+            .db
+            .find_document_by_content(bytes)
+            .map_err(|e| e.to_string())?
+        {
+            out.duplicate = true;
+            out.document_id = Some(id);
+            return Ok(out);
+        }
+        let reading = self.read(bytes)?;
+        let kind = classify(&reading.body);
+        out.kind = reading.kind.to_string();
+        let bill = parse_bill(&reading.body);
+        let overrides = self.biller_names()?;
+        let biller = overrides
+            .get(&bill.biller.to_lowercase())
+            .cloned()
+            .unwrap_or_else(|| bill.biller.clone());
+        let mut meta = DocMeta {
+            class: DocClass::Other,
+            company: String::new(),
+            detail: String::new(),
+            last4: None,
+            date: None,
+            year: reading.year,
+            original: original.to_string(),
+            extension: if ext.is_empty() {
+                "pdf".into()
+            } else {
+                ext.clone()
+            },
+        };
+        if let Some((code, label)) = statement_kind(kind, &reading.body) {
+            let account = self.statement_account(&biller, bill.last4.as_deref(), label);
+            let imported =
+                if bytes.starts_with(b"%PDF") && fin_ingest::pdf::extract_text(bytes).is_ok() {
+                    self.import_statement(bytes, &account, code)
+                } else {
+                    self.import_statement_text(&reading.body, &account, code)
+                };
+            match imported {
+                Ok(r) if r.parsed > 0 => {
+                    meta.date = bill.statement_date.or_else(|| {
+                        r.period_end
+                            .as_deref()
+                            .and_then(|d| crate::parse_day(d).ok())
+                    });
+                    out.imported = Some(r);
+                    self.remember_file(bytes)?;
+                }
+                Ok(_) | Err(_) => {
+                    meta.date = bill.statement_date;
+                    out.note = Some(
+                        "No transactions could be read from this statement. It's filed; import the bank's download for its transactions.".into(),
+                    );
+                }
+            }
+            meta.class = DocClass::Statement;
+            meta.company = account;
+            meta.last4 = bill.last4.clone();
+        } else if kind == Kind::Bill {
+            meta.class = DocClass::Bill;
+            meta.company = biller;
+            meta.detail = bill.service.clone();
+            meta.last4 = bill.last4.clone();
+            meta.date = bill.statement_date.or(bill.due_date);
+        } else if kind == Kind::Receipt {
+            let r = fin_ingest::receipt::parse_receipt(&reading.body);
+            meta.class = DocClass::Receipt;
+            meta.company = tidy_name(&r.merchant);
+            meta.date = r.day;
+        } else if kind == Kind::Paystub {
+            meta.class = DocClass::Paystub;
+            meta.company = bill.biller.clone();
+            meta.date = first_date(&reading.body);
+        } else if let Some(form) = tax_form(kind) {
+            meta.class = DocClass::TaxForm(form);
+            meta.company = fin_ingest::billers::find(&reading.body)
+                .map(|b| b.name.to_string())
+                .unwrap_or_default();
+            meta.date = first_date(&reading.body);
+        }
+        let name = doc_file_name(&meta);
+        let doc = self.store_document(&name, bytes, reading.kind, &reading)?;
+        out.document_id = Some(doc.id);
+        out.name = name.clone();
+        if let Some(root) = self.library_root().map(Path::to_path_buf) {
+            out.filed_as = Some(
+                file_at(&root, bytes, &doc_folder(&meta), &name).map_err(|e| {
+                    format!("It's in the vault, but filing it in the Golden folder failed: {e}")
+                })?,
+            );
+        }
+        match kind {
+            Kind::Bill | Kind::CreditCardStatement => {
+                self.match_bills()?;
+            }
+            Kind::Receipt => {
+                self.match_receipts()?;
+            }
+            _ => {}
+        }
+        Ok(out)
+    }
+
+    /// File everything new in the Inbox. `Ok(None)` without a Golden folder or when editing is
+    /// locked, so a timer can call it quietly.
+    pub fn scan_inbox(&mut self) -> Result<Option<InboxReport>, String> {
+        self.scan_inbox_settled(SETTLE_SECS)
+    }
+
+    /// [`App::scan_inbox`], leaving alone files changed in the last `settle` seconds.
+    pub fn scan_inbox_settled(&mut self, settle: u64) -> Result<Option<InboxReport>, String> {
+        let Some(inbox) = self.inbox_folder() else {
+            return Ok(None);
+        };
+        if self.require_edit().is_err() {
+            return Ok(None);
+        }
+        if std::fs::create_dir_all(&inbox).is_err() {
+            return Ok(None);
+        }
+        let now = std::time::SystemTime::now();
+        let mut files: Vec<PathBuf> = std::fs::read_dir(&inbox)
+            .map_err(|e| e.to_string())?
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_file())
+            .filter(|p| {
+                p.extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| TYPES.contains(&e.to_ascii_lowercase().as_str()))
+            })
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| !n.starts_with('.') && !n.starts_with('~'))
+            })
+            .filter(|p| {
+                settle == 0
+                    || std::fs::metadata(p)
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .and_then(|m| now.duration_since(m).ok())
+                        .is_some_and(|age| age.as_secs() >= settle)
+            })
+            .collect();
+        files.sort();
+        let mut report = InboxReport::default();
+        for (i, p) in files.into_iter().enumerate() {
+            if i >= PER_SCAN {
+                report.more = true;
+                break;
+            }
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
+            let result = std::fs::read(&p)
+                .map_err(|e| e.to_string())
+                .and_then(|bytes| self.file_document(&name, &bytes));
+            match result {
+                Ok(doc) => {
+                    // Filed (or an exact copy was filed before): it leaves the Inbox.
+                    let _ = std::fs::remove_file(&p);
+                    report.filed.push(doc);
+                }
+                Err(e) => {
+                    let dir = inbox.join(COULD_NOT_FILE);
+                    let _ = std::fs::create_dir_all(&dir);
+                    let _ = std::fs::rename(&p, dir.join(&name));
+                    report.failed.push((name, e));
+                }
+            }
+        }
+        Ok(Some(report))
+    }
+}

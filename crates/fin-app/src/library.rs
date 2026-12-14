@@ -11,15 +11,21 @@ fn rel_string(p: &Path) -> String {
 /// is already filed under that name (or a numbered variant) nothing new is written. Returns the
 /// path relative to `root`, with forward slashes.
 pub fn file_statement(root: &Path, bytes: &[u8], meta: &StatementMeta) -> std::io::Result<String> {
-    let dir_rel = folder(meta);
-    let dir = root.join(&dir_rel);
+    file_at(root, bytes, &folder(meta), &file_name(meta))
+}
+
+/// Write `bytes` under `root` as `dir_rel/name`. If a file with identical content is already
+/// filed under that name (or a numbered variant) nothing new is written. Returns the path
+/// relative to `root`, with forward slashes.
+pub fn file_at(root: &Path, bytes: &[u8], dir_rel: &Path, name: &str) -> std::io::Result<String> {
+    let dir = root.join(dir_rel);
     std::fs::create_dir_all(&dir)?;
     let mut existing = HashSet::new();
     for e in std::fs::read_dir(&dir)? {
         let e = e?;
         existing.insert(rel_string(&dir_rel.join(e.file_name())));
     }
-    let first = dir_rel.join(file_name(meta));
+    let first = dir_rel.join(name);
     // Identical content already filed under the first-choice name or a numbered variant?
     let stem = first
         .file_stem()
