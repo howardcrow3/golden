@@ -2662,3 +2662,43 @@ export async function addTransaction(accountId: number, day: string, cents: numb
 export async function renameBiller(documentId: number, name: string, invoke?: Invoke): Promise<number> {
   return (await (await resolve(invoke))("rename_biller", { documentId, name })) as number;
 }
+
+/** A scanner Golden can scan from: on the network (AirScan) or, on Windows, plugged in. */
+export interface Scanner {
+  id: string;
+  name: string;
+  connection: string;
+  feeder: boolean;
+  duplex: boolean;
+  glass: boolean;
+}
+export interface ScanOptions {
+  source: "auto" | "feeder" | "glass";
+  duplex: boolean;
+  color: boolean;
+  dpi: number;
+}
+export interface ScanResult {
+  filed: FiledDoc[];
+  pages: number;
+  /** Why the scanner stopped early (a jam), when it did. */
+  stopped: string | null;
+}
+/** The scanners Golden can see (takes a few seconds to listen on the network). */
+export async function listScanners(invoke?: Invoke): Promise<Scanner[]> {
+  return (await (await resolve(invoke))("list_scanners")) as Scanner[];
+}
+/** Scan from a scanner and file what comes out, one document per bill or statement. */
+export async function scanWithScanner(scanner: Scanner, options: ScanOptions, stamp: string, invoke?: Invoke): Promise<ScanResult> {
+  return (await (await resolve(invoke))("scan_with_scanner", { scanner, options, stamp })) as ScanResult;
+}
+/** The scanner and settings used last time. */
+export async function scannerChoice(invoke?: Invoke): Promise<{ scanner: Scanner; options: ScanOptions } | null> {
+  const raw = (await (await resolve(invoke))("scanner_choice")) as string | null;
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}

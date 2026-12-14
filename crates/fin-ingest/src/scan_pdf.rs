@@ -7,7 +7,7 @@ use lopdf::{dictionary, Document, Object, Stream};
 /// Pixels per inch the page size assumes.
 const DPI: f32 = 150.0;
 /// The most pages one scan can have.
-pub const MAX_PAGES: usize = 50;
+pub const MAX_PAGES: usize = 200;
 
 /// Width, height and colour components of a baseline or progressive JPEG, from its frame header.
 pub fn jpeg_size(bytes: &[u8]) -> Option<(u32, u32, u8)> {
@@ -38,6 +38,26 @@ pub fn jpeg_size(bytes: &[u8]) -> Option<(u32, u32, u8)> {
         i += 2 + len;
     }
     None
+}
+
+/// The dots per inch a JPEG says it was scanned at (its JFIF header), when that is believable
+/// for a scan. Camera pictures say 72 or nothing; those are sized at 150 dpi instead.
+pub fn jpeg_dpi(bytes: &[u8]) -> Option<f32> {
+    if !bytes.starts_with(&[0xFF, 0xD8, 0xFF, 0xE0]) {
+        return None;
+    }
+    let app0 = bytes.get(6..18)?;
+    if &app0[..5] != b"JFIF\0" {
+        return None;
+    }
+    let units = app0[7];
+    let x = u16::from_be_bytes([app0[8], app0[9]]) as f32;
+    let dpi = match units {
+        1 => x,
+        2 => x * 2.54,
+        _ => return None,
+    };
+    (100.0..=1200.0).contains(&dpi).then_some(dpi)
 }
 
 /// One PDF with a page per JPEG, in order.
@@ -72,7 +92,8 @@ pub fn jpegs_to_pdf(pages: &[Vec<u8>]) -> Result<Vec<u8>, String> {
             jpeg.clone(),
         );
         let image_id = doc.add_object(image);
-        let (pw, ph) = (w as f32 * 72.0 / DPI, h as f32 * 72.0 / DPI);
+        let dpi = jpeg_dpi(jpeg).unwrap_or(DPI);
+        let (pw, ph) = (w as f32 * 72.0 / dpi, h as f32 * 72.0 / dpi);
         let content = Content {
             operations: vec![
                 Operation::new("q", vec![]),
@@ -128,6 +149,48 @@ mod tests {
         b.extend_from_slice(&[0x03, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]);
         b.extend_from_slice(&[0xFF, 0xD9, tag]);
         b
+    }
+
+    /// A JPEG whose JFIF header says it was scanned at `dpi`.
+    fn scanned_jpeg(w: u16, h: u16, dpi: u16, units: u8) -> Vec<u8> {
+        let mut b = vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10];
+        b.extend_from_slice(b"JFIF\0");
+        b.extend_from_slice(&[1, 1, units]);
+        b.extend_from_slice(&dpi.to_be_bytes());
+        b.extend_from_slice(&dpi.to_be_bytes());
+        b.extend_from_slice(&[0, 0]);
+        b.extend_from_slice(&tiny_jpeg(w, h, 0)[8..]);
+        b
+    }
+
+    #[test]
+    fn scanner_pages_are_sized_by_their_dpi() {
+        let page = scanned_jpeg(2550, 3300, 300, 1);
+        assert_eq!(jpeg_dpi(&page), Some(300.0));
+        assert_eq!(jpeg_size(&page), Some((2550, 3300, 3)));
+        assert_eq!(
+            jpeg_dpi(&scanned_jpeg(10, 10, 72, 1)),
+            None,
+            "camera 72 dpi is ignored"
+        );
+        assert_eq!(
+            jpeg_dpi(&scanned_jpeg(10, 10, 118, 2)).map(f32::round),
+            Some(300.0)
+        );
+        assert_eq!(jpeg_dpi(&tiny_jpeg(10, 10, 0)), None);
+        let pdf = jpegs_to_pdf(&[page]).unwrap();
+        let doc = Document::load_mem(&pdf).unwrap();
+        let first = *doc.get_pages().values().next().unwrap();
+        let mb = doc
+            .get_dictionary(first)
+            .unwrap()
+            .get(b"MediaBox")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .clone();
+        assert_eq!(mb[2].as_float().unwrap().round(), 612.0);
+        assert_eq!(mb[3].as_float().unwrap().round(), 792.0);
     }
 
     #[test]

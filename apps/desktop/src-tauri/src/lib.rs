@@ -814,6 +814,57 @@ async fn file_scan(app: tauri::AppHandle, pages: Vec<Vec<u8>>, stamp: String) ->
     .map_err(|e| e.to_string())?
 }
 
+/// Scanners on the network, and on Windows the ones plugged into this PC.
+#[tauri::command]
+async fn list_scanners() -> Result<Vec<fin_scanner::Scanner>, String> {
+    tauri::async_runtime::spawn_blocking(|| fin_scanner::list_scanners(3000))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// What a scan from a scanner brought in.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ScanResult {
+    filed: Vec<fin_app::inbox::FiledDoc>,
+    pages: usize,
+    /// Why the scanner stopped early (a jam), when it did.
+    stopped: Option<String>,
+}
+
+/// Scan from a scanner, then file what came out: a stack of bills and statements is cut into
+/// one document each. The scanner runs without holding up the rest of the app.
+#[tauri::command]
+async fn scan_with_scanner(
+    app: tauri::AppHandle,
+    scanner: fin_scanner::Scanner,
+    options: fin_scanner::ScanOptions,
+    stamp: String,
+) -> Result<ScanResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        {
+            let state = app.state::<Mutex<Core>>();
+            lock(&state)?.require_edit()?;
+        }
+        let scanned = fin_scanner::scan(&scanner, &options).map_err(|e| e.to_string())?;
+        let state = app.state::<Mutex<Core>>();
+        let mut core = lock(&state)?;
+        let filed = core.file_scan(&scanned.pages, &stamp)?;
+        let _ = core.set_scanner_choice(
+            &serde_json::json!({ "scanner": scanner, "options": options }).to_string(),
+        );
+        Ok(ScanResult { filed, pages: scanned.pages.len(), stopped: scanned.stopped })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The scanner and settings used last time, if any.
+#[tauri::command]
+fn scanner_choice(state: Shared) -> Result<Option<String>, String> {
+    Ok(lock(&state)?.scanner_choice())
+}
+
 /// File everything waiting in the Inbox folder now.
 #[tauri::command]
 async fn scan_inbox(app: tauri::AppHandle) -> Result<Option<fin_app::inbox::InboxReport>, String> {
@@ -2154,6 +2205,9 @@ pub fn run() {
             file_scan,
             open_golden_folder,
             open_scanner_app,
+            list_scanners,
+            scan_with_scanner,
+            scanner_choice,
             scan_inbox,
             inbox_folder,
             match_bills,

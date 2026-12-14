@@ -451,3 +451,33 @@ fn a_stack_of_bills_scanned_in_one_pass_is_cut_into_separate_documents() {
     assert!(again.filed.iter().all(|d| d.duplicate));
     assert_eq!(a.vault_list("").unwrap().len(), 3);
 }
+
+#[test]
+fn a_scanner_stack_is_filed_straight_from_the_scan() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = app(root.path());
+    // A scanner that makes JPEG pages, a whole stack in one pass.
+    let pages = vec![camera_page(PSE), camera_page(VERIZON)];
+    let r = a.file_scan(&pages, "2026-12-14 1830").unwrap();
+    assert_eq!(r.len(), 2);
+    assert!(r
+        .iter()
+        .all(|d| d.original.starts_with("Scan 2026-12-14 1830 part")));
+    // A scanner that only makes PDFs: each PDF is filed (and cut) on its own.
+    let pdf = fin_ingest::scan_pdf::jpegs_to_pdf(&[camera_page(CHASE)]).unwrap();
+    let r = a.file_scan(&[pdf], "2026-12-14 1831").unwrap();
+    assert_eq!(r.len(), 1);
+    assert_eq!(r[0].original, "Scan 2026-12-14 1831.pdf");
+    assert_eq!(r[0].name, "2026-10-31 Chase Checking 4821 statement.pdf");
+}
+
+#[test]
+fn the_last_scanner_used_is_remembered() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = app(root.path());
+    assert_eq!(a.scanner_choice(), None);
+    let choice = r#"{"id":"escl:http://192.168.1.20/eSCL","source":"feeder","duplex":true}"#;
+    a.set_scanner_choice(choice).unwrap();
+    assert_eq!(a.scanner_choice().as_deref(), Some(choice));
+    assert!(a.set_scanner_choice("not json").is_err());
+}

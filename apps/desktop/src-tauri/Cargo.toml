@@ -22,6 +22,7 @@ fin-plaid = { path = "../../../crates/fin-plaid" }
 fin-log = { path = "../../../crates/fin-log" }
 turtle-backup = { path = "../../../crates/turtle-backup" }
 fin-ocr = { path = "../../../crates/fin-ocr" }
+fin-scanner = { path = "../../../crates/fin-scanner" }
 log = "0.4"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "blocking", "json"] }
 fin-app = { path = "../../../crates/fin-app", default-features = false, features = ["sqlcipher"] }

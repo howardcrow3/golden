@@ -22,6 +22,9 @@ use std::path::{Path, PathBuf};
 /// The Inbox inside the Golden folder.
 pub const INBOX: &str = "Inbox";
 /// Where files that couldn't be filed are moved, inside the Inbox.
+/// Setting: the scanner and settings last used.
+const SCANNER: &str = "scanner_choice";
+
 pub const COULD_NOT_FILE: &str = "Couldn't file";
 /// Files taken in one look.
 const PER_SCAN: usize = 20;
@@ -369,22 +372,57 @@ impl App {
         Ok(filed)
     }
 
-    /// File pages taken with the camera as one PDF scan ("Scan 2026-12-14 0915.pdf" until it
-    /// is read and renamed). `stamp` is the local time for that name, e.g. "2026-12-14 0915".
+    /// File a scan as one PDF ("Scan 2026-12-14 0915.pdf" until it is read and renamed), cut
+    /// into one document per bill or statement. `pages` are JPEG pages from the camera or a
+    /// scanner; a scanner that only makes PDFs hands over PDF documents instead, filed as they
+    /// are. `stamp` is the local time for the name, e.g. "2026-12-14 0915".
     pub fn file_scan(&mut self, pages: &[Vec<u8>], stamp: &str) -> Result<Vec<FiledDoc>, String> {
         self.require_edit()?;
-        let pdf = fin_ingest::scan_pdf::jpegs_to_pdf(pages)?;
         let stamp: String = stamp
             .chars()
             .filter(|c| c.is_ascii_alphanumeric() || " -".contains(*c))
             .take(20)
             .collect();
-        let name = if stamp.trim().is_empty() {
-            "Scan.pdf".to_string()
-        } else {
-            format!("Scan {}.pdf", stamp.trim())
+        let name = |n: usize| {
+            let base = if stamp.trim().is_empty() {
+                "Scan".to_string()
+            } else {
+                format!("Scan {}", stamp.trim())
+            };
+            if n <= 1 {
+                format!("{base}.pdf")
+            } else {
+                format!("{base} {n}.pdf")
+            }
         };
-        self.file_documents(&name, &pdf)
+        let (pdfs, jpegs): (Vec<&Vec<u8>>, Vec<&Vec<u8>>) =
+            pages.iter().partition(|p| p.starts_with(b"%PDF"));
+        let mut filed = vec![];
+        let mut n = 0;
+        if !jpegs.is_empty() || pdfs.is_empty() {
+            let jpegs: Vec<Vec<u8>> = jpegs.into_iter().cloned().collect();
+            let pdf = fin_ingest::scan_pdf::jpegs_to_pdf(&jpegs)?;
+            n += 1;
+            filed.extend(self.file_documents(&name(n), &pdf)?);
+        }
+        for pdf in pdfs {
+            n += 1;
+            filed.extend(self.file_documents(&name(n), pdf)?);
+        }
+        Ok(filed)
+    }
+
+    /// The scanner and settings last scanned with (JSON the desktop app writes), so the next
+    /// scan is one click.
+    pub fn scanner_choice(&self) -> Option<String> {
+        self.db.get_setting(SCANNER).ok().flatten()
+    }
+
+    pub fn set_scanner_choice(&mut self, json: &str) -> Result<(), String> {
+        serde_json::from_str::<serde_json::Value>(json).map_err(|e| e.to_string())?;
+        self.db
+            .set_setting(SCANNER, json)
+            .map_err(|e| e.to_string())
     }
 
     /// The text of each page of a PDF: its text layer, or what text recognition reads in the

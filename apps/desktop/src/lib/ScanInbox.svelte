@@ -11,6 +11,7 @@
     type Invoke,
   } from "./api";
   import CameraScan from "./CameraScan.svelte";
+  import ScannerScan from "./ScannerScan.svelte";
 
   let { invoke, onchange }: { invoke?: Invoke; onchange?: () => void } = $props();
   let golden = $state<string | null>(null);
@@ -133,6 +134,16 @@
     Scan bills and statements (a whole stack in one pass is fine: Golden cuts it into one document per bill or statement), or add files you downloaded. Golden names each one with the company and the statement date, files it in your Golden folder, keeps a copy in the vault and brings its figures in.
     Statements add their transactions through the same duplicate check as bank links and downloads, and bills are matched to the payment that settled them, so nothing is counted twice. Everything stays on this computer.
   </p>
+  <ScannerScan
+    {invoke}
+    onfiled={(d, stopped) => {
+      results = d;
+      failed = [];
+      error = "";
+      note = stopped ? `${stopped} The pages before it were filed; scan the rest when it's clear.` : d.length === 0 ? "Nothing was filed." : "";
+      onchange?.();
+    }}
+  />
   <div class="row">
     <label class="pick">Add scanned or downloaded files <input type="file" multiple aria-label="Scanned or downloaded files" onchange={onFiles} disabled={busy} /></label>
     <CameraScan {invoke} onfiled={(d) => { results = d; failed = []; onchange?.(); }} />

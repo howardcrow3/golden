@@ -1,0 +1,12 @@
+[package]
+name = "fin-scanner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+mdns-sd = "0.22"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "blocking"] }
