@@ -1,3 +1,4 @@
+import { flyToDownloads } from "../turtlebox/tb-fly.js";
 import { createDownloads, type DownloadItem } from "../turtlebox/tb-downloads.js";
 import { cancelModelDownload, modelProgress, modelStatus, startModelDownload, type Invoke, type ModelProgress, type ModelStatus } from "./api";
 
@@ -94,7 +95,8 @@ export class ModelDownloadState {
     downloads.update({ ...i, actions: { pause: () => this.pause(), resume: () => this.start(), cancel: () => this.cancel(), retry: () => this.start() } });
   }
 
-  async start() {
+  /** `from` is the button pressed, so the arrow flies from it to the Downloads button. */
+  async start(from?: Element | null) {
     if (!this.status) return;
     this.error = "";
     this.intent = "none";
@@ -104,6 +106,7 @@ export class ModelDownloadState {
       this.progress = { running: true, downloadedMb: 0, totalMb: this.status.sizeMb, error: "" };
       this.publish();
       this.watch();
+      flyToDownloads(from);
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
     }
