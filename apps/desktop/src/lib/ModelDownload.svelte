@@ -42,7 +42,7 @@
       <div class="tb-dl-card"><DownloadRow {item} /></div>
     {:else}
       <p>Golden needs additional components ({gb(md.status.sizeMb)} GB), chosen for this computer's {md.status.ramGb} GB of memory. They download once, are shared with other Turtlebox apps, can resume if interrupted, and are checked before use.</p>
-      <button type="button" onclick={() => md.start()}>Download</button>
+      <button type="button" onclick={(e) => md.start(e.currentTarget)}>Download</button>
     {/if}
     {#if md.progress.error}<p class="err" role="alert">{md.progress.error}</p>{/if}
   {/if}
