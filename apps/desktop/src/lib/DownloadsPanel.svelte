@@ -12,6 +12,12 @@
   let completed = $derived(
     view.items.filter((i) => !['queued', 'running', 'paused'].includes(i.state) && matches(i, query)).sort((a, b) => b.finishedAt - a.finishedAt)
   );
+  // Overall progress of the running downloads, 0 to 100, for the ring around the button.
+  let pct = $derived.by(() => {
+    const run = view.items.filter((i) => i.state === 'running');
+    const total = run.reduce((n, i) => n + i.total, 0);
+    return total > 0 ? Math.min(100, Math.round((run.reduce((n, i) => n + i.done, 0) / total) * 100)) : 0;
+  });
   // Close on its own when everything is cleared, so the button disappears with it.
   $effect(() => {
     if (view.items.length === 0) open = false;
@@ -29,7 +35,7 @@
 
 {#if view.items.length > 0}
   <div class="tb-dl-anchor" bind:this={root}>
-    <button type="button" class="tb-dl-btn" aria-expanded={open} aria-haspopup="dialog" aria-label="Downloads, {view.active} active" title="Downloads" onclick={() => (open = !open)}>
+    <button type="button" class="tb-dl-btn" aria-expanded={open} aria-haspopup="dialog" data-active={view.active > 0} data-known={pct > 0} style:--p={pct} aria-label="Downloads, {view.active} active{view.active > 0 && pct > 0 ? `, ${pct}%` : ''}" title={view.active > 0 && pct > 0 ? `Downloading, ${pct}%` : 'Downloads'} onclick={() => (open = !open)}>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 7 8 10.5 11.5 7M3 13.5h10" /></svg>
       {#if view.active > 0}<span class="tb-dl-badge">{view.active}</span>{/if}
     </button>
