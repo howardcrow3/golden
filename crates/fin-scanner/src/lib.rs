@@ -5,6 +5,7 @@
 //!   sold since about 2015 speaks): found on the local network, scanned over HTTP. Works the
 //!   same on macOS and Windows. See [`escl`] and [`discover`].
 //! - **Scanners plugged into a Windows PC** (WIA, Windows' own scanner layer). See [`wia`].
+//! - **Scanners plugged into a Mac** (Image Capture). See [`icc`].
 //!
 //! Every scan comes back as JPEG pages, one per side of paper, in feed order. Nothing leaves
 //! the local network.
@@ -12,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod discover;
 pub mod escl;
+pub mod icc;
 pub mod wia;
 
 /// A scanner Golden can scan from.
@@ -118,8 +120,11 @@ pub enum ScanError {
 /// Find the scanners on the network (and, on Windows, plugged into this PC). Takes about
 /// `wait_ms` to listen for network scanners.
 pub fn list_scanners(wait_ms: u64) -> Vec<Scanner> {
+    icc::start();
     let mut found = wia::list().unwrap_or_default();
-    for s in discover::network_scanners(wait_ms) {
+    let network = discover::network_scanners(wait_ms);
+    found.extend(icc::found());
+    for s in network {
         if !found.iter().any(|f| f.id == s.id) {
             found.push(s);
         }
@@ -134,6 +139,8 @@ pub fn scan(scanner: &Scanner, opts: &ScanOptions) -> Result<Scanned, ScanError>
         escl::scan(url, scanner, opts)
     } else if let Some(device) = scanner.id.strip_prefix("wia:") {
         wia::scan(device, scanner, opts)
+    } else if let Some(device) = scanner.id.strip_prefix("icc:") {
+        icc::scan(device, scanner, opts)
     } else {
         Err(ScanError::UnknownScanner)
     }

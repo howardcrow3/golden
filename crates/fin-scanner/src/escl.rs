@@ -16,14 +16,14 @@ const PAGE_WAIT: Duration = Duration::from_secs(120);
 const RETRY_FOR: Duration = Duration::from_secs(30);
 
 fn client(timeout: Duration) -> Result<reqwest::blocking::Client, ScanError> {
-    reqwest::blocking::Client::builder()
+    let builder = reqwest::blocking::Client::builder()
         .timeout(timeout)
         .connect_timeout(Duration::from_secs(5))
-        // Scanners on the home network serve HTTPS with their own made-up certificate.
-        .danger_accept_invalid_certs(true)
-        .no_proxy()
-        .build()
-        .map_err(|e| ScanError::Other(e.to_string()))
+        .no_proxy();
+    // Scanners on the home network serve HTTPS with their own made-up certificate.
+    #[cfg(feature = "tls")]
+    let builder = builder.danger_accept_invalid_certs(true);
+    builder.build().map_err(|e| ScanError::Other(e.to_string()))
 }
 
 /// The text of every element named `name` (any namespace prefix), in order.

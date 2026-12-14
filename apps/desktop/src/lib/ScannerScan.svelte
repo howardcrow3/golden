@@ -110,7 +110,7 @@
 {/if}
 {#if looked && !looking && scanners.length === 0}
   <p class="hint" data-testid="no-scanners">
-    No scanners found. Check the scanner is on and on the same Wi-Fi or network as this computer. A scanner plugged in by USB to a Mac can save into the Inbox folder from Image Capture (Open scanner app).
+    No scanners found. Check the scanner is on, and either plugged into this computer or on the same Wi-Fi or network. Scanners that come with their own app (such as ScanSnap) can save into the Inbox folder instead.
   </p>
 {/if}
 {#if error}<p class="err" role="alert">{error}</p>{/if}
