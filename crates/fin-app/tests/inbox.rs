@@ -1,0 +1,262 @@
+//! Scanning and auto-filing: scans and downloads go into the vault, get full names, are filed
+//! in the Golden folder, and their data comes in once, whatever else brought it in first.
+use fin_app::App;
+use fin_core::NaiveDate;
+use fin_ingest::ocr::Ocr;
+use std::path::Path;
+use std::sync::Arc;
+
+/// A stand-in for the system's text recognition: every picture "reads" as the text after the
+/// JPEG marker, so a test can make a scan of any document.
+struct FakeOcr;
+impl Ocr for FakeOcr {
+    fn read_image(&self, bytes: &[u8]) -> Result<String, String> {
+        let text = String::from_utf8_lossy(&bytes[3..]).to_string();
+        if text.trim().is_empty() {
+            Err("nothing to read".into())
+        } else {
+            Ok(text)
+        }
+    }
+}
+
+fn scan(text: &str) -> Vec<u8> {
+    let mut b = vec![0xFF, 0xD8, 0xFF];
+    b.extend_from_slice(text.as_bytes());
+    b
+}
+
+fn app(root: &Path) -> App {
+    let mut a = App::in_memory()
+        .unwrap()
+        .with_clock(|| NaiveDate::from_ymd_opt(2026, 11, 20).unwrap())
+        .with_library(Some(root.to_path_buf()));
+    a.set_ocr(Some(Arc::new(FakeOcr)));
+    a
+}
+
+const PSE: &str = "PUGET SOUND ENERGY\nPO Box 91269 Bellevue WA\nAccount Number: 2200 1234 5678\nBill Date: Nov 14, 2026\nElectric service 712 kWh\nAmount Due $142.37\nDue Date 12/05/2026\nPay online at pse.com";
+
+const CHASE: &str = "JPMorgan Chase Bank, N.A.\nChecking statement\nAccount number 000123454821\nStatement period 10/01/2026 - 10/31/2026\nBeginning balance $1,000.00\n10/01 PAYROLL ACME 5,000.00 6,000.00\n10/06 CAFE LUNCH 18.40 5,981.60\nEnding balance $5,981.60\n";
+
+fn txn_count(a: &App) -> usize {
+    a.all_transactions("2000-01-01", "2100-01-01")
+        .unwrap()
+        .len()
+}
+
+#[test]
+fn a_scanned_bill_is_named_filed_and_matched_to_its_payment_without_adding_spending() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = app(root.path());
+    let inbox = a.inbox_folder().unwrap();
+    std::fs::create_dir_all(&inbox).unwrap();
+    std::fs::write(inbox.join("Scan 0001.jpg"), scan(PSE)).unwrap();
+
+    let r = a.scan_inbox_settled(0).unwrap().unwrap();
+    assert_eq!(r.filed.len(), 1, "{r:?}");
+    let doc = &r.filed[0];
+    assert_eq!(doc.kind, "Bill");
+    assert_eq!(
+        doc.name,
+        "2026-11-14 Puget Sound Energy Electric bill 5678.jpg"
+    );
+    assert_eq!(
+        doc.filed_as.as_deref(),
+        Some("Bills/Puget Sound Energy/2026/2026-11-14 Puget Sound Energy Electric bill 5678.jpg")
+    );
+    assert!(root.path().join(doc.filed_as.as_ref().unwrap()).exists());
+    assert!(!inbox.join("Scan 0001.jpg").exists(), "it leaves the Inbox");
+    assert_eq!(txn_count(&a), 0, "a bill is not spending");
+
+    let bills = a.match_bills().unwrap().bills;
+    assert_eq!(bills[0].status, "due");
+    assert_eq!(bills[0].amount_due_cents, Some(14_237));
+    assert_eq!(bills[0].due_date.as_deref(), Some("2026-12-05"));
+
+    // The payment arrives from the bank: linked to the bill, and counted once.
+    a.import_statement(
+        b"Date,Description,Amount\n11/30/2026,PUGET SOUND ENERGY WEB PMT,-142.37\n12/01/2026,CAFE,-4.00\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    let after = a.match_bills().unwrap();
+    assert_eq!(after.auto_linked, 1);
+    assert_eq!(after.bills[0].status, "paid");
+    assert_eq!(after.bills[0].paid.as_ref().unwrap().cents, -14_237);
+    assert_eq!(txn_count(&a), 2);
+}
+
+#[test]
+fn a_scanned_statement_brings_its_transactions_in_once_whatever_comes_first() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = app(root.path());
+    let r = a.file_document("IMG_2041.jpg", &scan(CHASE)).unwrap();
+    assert_eq!(r.kind, "Bank statement");
+    let imported = r
+        .imported
+        .as_ref()
+        .expect("transactions read from the scan");
+    assert_eq!(imported.added, 2);
+    assert_eq!(imported.account, "Chase Checking 4821");
+    assert_eq!(
+        r.filed_as.as_deref(),
+        Some("Statements/Chase Checking 4821/2026/2026-10-31 Chase Checking 4821 statement.jpg")
+    );
+    // The same scan again: nothing new.
+    let again = a.file_document("IMG_2042.jpg", &scan(CHASE)).unwrap();
+    assert!(again.duplicate);
+    // The bank's own download of the same month: its lines are already there.
+    let csv = a
+        .import_statement(
+            b"Date,Description,Amount\n10/01/2026,PAYROLL ACME,5000.00\n10/06/2026,CAFE LUNCH,-18.40\n",
+            "Chase Checking 4821",
+            "checking",
+        )
+        .unwrap();
+    assert_eq!(csv.added, 0);
+    assert_eq!(csv.skipped_duplicates, 2);
+    assert_eq!(txn_count(&a), 2);
+}
+
+#[test]
+fn a_downloaded_statement_after_the_scan_matches_the_existing_account_by_last_four() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = app(root.path());
+    a.import_statement(
+        b"Date,Description,Amount\n10/01/2026,PAYROLL ACME,5000.00\n",
+        "My checking 4821",
+        "checking",
+    )
+    .unwrap();
+    let r = a.file_document("scan.jpg", &scan(CHASE)).unwrap();
+    let imported = r.imported.unwrap();
+    assert_eq!(imported.account, "My checking 4821");
+    assert_eq!(imported.added, 1, "only the cafe line is new");
+    assert_eq!(txn_count(&a), 2);
+}
+
+#[test]
+fn ofx_downloads_are_imported_and_csv_files_wait_for_an_account() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = app(root.path());
+    let inbox = a.inbox_folder().unwrap();
+    std::fs::create_dir_all(&inbox).unwrap();
+    let ofx = "OFXHEADER:100\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKACCTFROM><ACCTID>00123456784821<ACCTTYPE>CHECKING</BANKACCTFROM><BANKTRANLIST>\n<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261006<TRNAMT>-18.40<FITID>1<NAME>TAQUERIA</STMTTRN>\n</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>";
+    std::fs::write(inbox.join("download.qfx"), ofx).unwrap();
+    std::fs::write(
+        inbox.join("export.csv"),
+        "Date,Description,Amount\n10/01/2026,X,-1.00\n",
+    )
+    .unwrap();
+    let r = a.scan_inbox_settled(0).unwrap().unwrap();
+    assert_eq!(r.filed.len(), 1);
+    assert_eq!(r.filed[0].imported.as_ref().unwrap().added, 1);
+    assert_eq!(r.failed.len(), 1);
+    assert!(r.failed[0].1.contains("which account"));
+    assert!(inbox.join("Couldn't file").join("export.csv").exists());
+    // Dropping the same download again adds nothing.
+    std::fs::write(inbox.join("download (1).qfx"), ofx).unwrap();
+    let r = a.scan_inbox_settled(0).unwrap().unwrap();
+    assert!(r.filed[0].duplicate);
+    assert_eq!(txn_count(&a), 1);
+}
+
+#[test]
+fn receipts_tax_forms_and_unknown_papers_go_to_their_own_folders() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = app(root.path());
+    let receipt = a
+        .file_document(
+            "IMG_1.jpg",
+            &scan("TRADER JOE'S\n10/17/2026 4:32 PM\nSUBTOTAL 4.78\nTOTAL $4.78\nThank you"),
+        )
+        .unwrap();
+    assert_eq!(
+        receipt.filed_as.as_deref(),
+        Some("Receipts/2026/2026-10-17 Trader Joe's receipt.jpg")
+    );
+    let w2 = a
+        .file_document(
+            "w2.txt",
+            b"Fidelity Investments\nForm W-2 Wage and Tax Statement 2025\nWages, tips, other compensation 85,000.00\n",
+        )
+        .unwrap();
+    assert_eq!(
+        w2.filed_as.as_deref(),
+        Some("Tax/2025/2025 Fidelity Investments W-2.txt")
+    );
+    let other = a.file_document("Recipe.txt", b"a recipe for soup").unwrap();
+    assert_eq!(other.filed_as.as_deref(), Some("Other/Undated/Recipe.txt"));
+    // A photo that can't be read is still kept, under its own name.
+    let blank = a.file_document("Photo.jpg", &scan("   ")).unwrap();
+    assert_eq!(blank.kind, "Document");
+    assert_eq!(blank.filed_as.as_deref(), Some("Other/Undated/Photo.jpg"));
+    assert_eq!(a.vault_list("").unwrap().len(), 4);
+    assert_eq!(txn_count(&a), 0);
+}
+
+#[test]
+fn without_a_golden_folder_documents_still_go_in_the_vault() {
+    let mut a = App::in_memory().unwrap();
+    assert!(a.inbox_folder().is_none());
+    assert!(a.scan_inbox().unwrap().is_none());
+    let r = a.file_document("bill.txt", PSE.as_bytes()).unwrap();
+    assert!(r.filed_as.is_none());
+    assert!(r.document_id.is_some());
+}
+
+#[test]
+fn files_still_being_written_are_left_for_the_next_look() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = app(root.path());
+    let inbox = a.inbox_folder().unwrap();
+    std::fs::create_dir_all(&inbox).unwrap();
+    std::fs::write(inbox.join("Scan.jpg"), scan(PSE)).unwrap();
+    let r = a.scan_inbox_settled(3600).unwrap().unwrap();
+    assert!(r.filed.is_empty());
+    assert!(inbox.join("Scan.jpg").exists());
+}
+
+#[test]
+fn unsure_payments_are_suggested_and_unpaid_bills_go_overdue() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = app(root.path());
+    // Due before "today" (2026-11-20) with nothing paid: overdue.
+    let old = PSE
+        .replace("Due Date 12/05/2026", "Due Date 11/10/2026")
+        .replace("Nov 14, 2026", "Oct 14, 2026");
+    a.file_document("old.jpg", &scan(&old)).unwrap();
+    assert_eq!(a.match_bills().unwrap().bills[0].status, "overdue");
+    // A card statement: a payment naming the card is offered, never linked on its own.
+    let card = "Capital One\nVenture Card ending in 4821\nStatement Closing Date 11/01/2026\nNew Balance $2,413.09\nMinimum Payment Due $35.00\nPayment Due Date Nov 26, 2026\nCredit Limit $10,000.00";
+    let r = a.file_document("card.jpg", &scan(card)).unwrap();
+    assert_eq!(r.kind, "Credit card statement");
+    a.import_statement(
+        b"Date,Description,Amount\n11/15/2026,CAPITAL ONE ONLINE PMT,-500.00\n",
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    let report = a.match_bills().unwrap();
+    let card = report
+        .bills
+        .iter()
+        .find(|b| b.biller == "Capital One")
+        .unwrap();
+    assert_eq!(card.status, "suggested");
+    assert_eq!(card.candidates[0].cents, -50_000);
+    assert_eq!(report.auto_linked, 0);
+    // Confirming it links it.
+    a.link_bill(card.document_id, card.candidates[0].id)
+        .unwrap();
+    let card = a
+        .match_bills()
+        .unwrap()
+        .bills
+        .into_iter()
+        .find(|b| b.biller == "Capital One")
+        .unwrap();
+    assert_eq!(card.status, "paid");
+}

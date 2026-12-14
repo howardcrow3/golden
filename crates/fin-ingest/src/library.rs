@@ -171,7 +171,7 @@ pub fn doc_file_name(m: &DocMeta) -> String {
                 }
                 .to_string(),
             );
-            if let Some(l) = &m.last4 {
+            if let Some(l) = m.last4.as_ref().filter(|l| !m.company.contains(l.as_str())) {
                 push(clean(l));
             }
             if no_company && !original_stem.is_empty() {

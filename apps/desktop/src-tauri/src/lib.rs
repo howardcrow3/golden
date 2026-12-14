@@ -790,6 +790,56 @@ async fn vault_read_again(app: tauri::AppHandle) -> Result<usize, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// File a scanned or downloaded document: vault, full name, Golden folder, and its data in.
+#[tauri::command]
+async fn file_document(app: tauri::AppHandle, name: String, bytes: Vec<u8>) -> Result<fin_app::inbox::FiledDoc, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<Core>>();
+        let mut core = lock(&state)?;
+        core.file_document(&name, &bytes)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// File everything waiting in the Inbox folder now.
+#[tauri::command]
+async fn scan_inbox(app: tauri::AppHandle) -> Result<Option<fin_app::inbox::InboxReport>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<Core>>();
+        let mut core = lock(&state)?;
+        core.scan_inbox()
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The Inbox folder a scanner or phone app can save into (created if needed).
+#[tauri::command]
+fn inbox_folder(state: Shared) -> Result<Option<String>, String> {
+    let core = lock(&state)?;
+    Ok(core.inbox_folder().map(|p| {
+        let _ = std::fs::create_dir_all(&p);
+        p.to_string_lossy().to_string()
+    }))
+}
+
+/// Bills in the vault with their payments.
+#[tauri::command]
+fn match_bills(state: Shared) -> Result<fin_app::bills::BillReport, String> {
+    lock(&state)?.match_bills()
+}
+
+#[tauri::command]
+fn link_bill(state: Shared, document_id: i64, txn_id: i64) -> Result<(), String> {
+    lock(&state)?.link_bill(document_id, txn_id)
+}
+
+#[tauri::command]
+fn unlink_bill(state: Shared, document_id: i64) -> Result<(), String> {
+    lock(&state)?.unlink_bill(document_id)
+}
+
 /// Match receipts in the vault to the charges that paid for them.
 #[tauri::command]
 fn match_receipts(state: Shared) -> Result<fin_app::receipts::ReceiptReport, String> {
@@ -1804,11 +1854,19 @@ pub fn run() {
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 let mut last_bank_sync = std::time::Instant::now();
+                let mut tick: u64 = 0;
                 loop {
-                    std::thread::sleep(std::time::Duration::from_secs(300));
+                    // The Inbox is checked every 30 seconds so a scan shows up quickly; the
+                    // other folders every five minutes.
+                    std::thread::sleep(std::time::Duration::from_secs(30));
+                    tick += 1;
                     let state = handle.state::<Mutex<Core>>();
                     {
                         let mut core = state.lock().unwrap_or_else(|e| e.into_inner());
+                        let _ = core.scan_inbox();
+                        if tick % 10 != 0 {
+                            continue;
+                        }
                         core.scan_watched();
                         // And the receipts folder, which files and matches new receipts.
                         let _ = core.scan_receipts();
@@ -2022,6 +2080,12 @@ pub fn run() {
             vault_add,
             vault_list,
             match_receipts,
+            file_document,
+            scan_inbox,
+            inbox_folder,
+            match_bills,
+            link_bill,
+            unlink_bill,
             link_receipt,
             unlink_receipt,
             vault_delete,

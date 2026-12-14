@@ -10,6 +10,7 @@ pub mod ask_changes;
 pub mod backup;
 pub mod balance;
 pub mod bank;
+pub mod bills;
 pub mod budget;
 pub mod budget_fill;
 pub mod budget_groups;
@@ -30,6 +31,7 @@ pub mod forecast;
 pub mod goals;
 pub mod history;
 pub mod household;
+pub mod inbox;
 pub mod insights;
 pub mod interview;
 pub mod investments;
@@ -295,7 +297,39 @@ impl App {
         if account.is_empty() {
             return Err("Give the account a name.".into());
         }
-        let mut parsed = fin_ingest::read_statement(bytes).map_err(|e| e.to_string())?;
+        let parsed = fin_ingest::read_statement(bytes).map_err(|e| e.to_string())?;
+        let printed = fin_ingest::statement_balance(bytes);
+        self.import_rows(parsed, Some(bytes), printed, account, kind)
+    }
+
+    /// Import a statement's text read off a scan or photo (OCR): the same checks, matching and
+    /// duplicate rules as a downloaded file.
+    pub(crate) fn import_statement_text(
+        &mut self,
+        text: &str,
+        account: &str,
+        kind: &str,
+    ) -> Result<ImportReport, String> {
+        self.acting("statement", |a| {
+            a.require_edit()?;
+            let account = account.trim();
+            if account.is_empty() {
+                return Err("Give the account a name.".into());
+            }
+            let parsed = fin_ingest::pdf::parse_text(text).map_err(|e| e.to_string())?;
+            let printed = fin_ingest::pdf::closing_balance(text);
+            a.import_rows(parsed, None, printed, account, kind)
+        })
+    }
+
+    fn import_rows(
+        &mut self,
+        mut parsed: Vec<fin_ingest::ParsedTxn>,
+        bytes: Option<&[u8]>,
+        printed: Option<(NaiveDate, fin_core::Money)>,
+        account: &str,
+        kind: &str,
+    ) -> Result<ImportReport, String> {
         for t in &parsed {
             self.ensure_open(t.day)?;
         }
@@ -303,7 +337,11 @@ impl App {
             .db
             .find_or_add_account(account, kind)
             .map_err(|e| e.to_string())?;
-        if self.card_csv_reversed(bytes, acct, &parsed)? {
+        let reversed = match bytes {
+            Some(b) => self.card_csv_reversed(b, acct, &parsed)?,
+            None => false,
+        };
+        if reversed {
             for t in &mut parsed {
                 t.amount = -t.amount;
             }
@@ -351,7 +389,6 @@ impl App {
         self.apply_side_rules()?;
         self.apply_split_rules()?;
         self.mark_refunds()?;
-        let printed = fin_ingest::statement_balance(bytes);
         let balance_after = self
             .accounts()?
             .into_iter()

@@ -92,11 +92,11 @@ fn text_of(bytes: &[u8], ocr: Option<&dyn Ocr>) -> String {
     }
 }
 
-struct Reading {
-    kind: &'static str,
-    year: Option<i32>,
-    fields: String,
-    body: String,
+pub(crate) struct Reading {
+    pub kind: &'static str,
+    pub year: Option<i32>,
+    pub fields: String,
+    pub body: String,
 }
 
 fn view(r: DocRow) -> DocumentRow {
@@ -143,11 +143,22 @@ impl App {
             return Err("That file is over 25 MB.".into());
         }
         let r = self.read(bytes)?;
+        self.store_document(name, bytes, kind.unwrap_or(r.kind), &r)
+    }
+
+    /// Store a file whose reading is already done (so a scan is read by OCR only once).
+    pub(crate) fn store_document(
+        &self,
+        name: &str,
+        bytes: &[u8],
+        kind: &str,
+        r: &Reading,
+    ) -> Result<DocumentRow, String> {
         let added = (self.clock)().format("%Y-%m-%d").to_string();
         self.db
             .add_document(&NewDoc {
                 name,
-                kind: kind.unwrap_or(r.kind),
+                kind,
                 year: r.year,
                 added: &added,
                 fields: &r.fields,
@@ -159,7 +170,7 @@ impl App {
     }
 
     /// Read a file's text (with OCR for scans and photos) and what kind of document it is.
-    fn read(&self, bytes: &[u8]) -> Result<Reading, String> {
+    pub(crate) fn read(&self, bytes: &[u8]) -> Result<Reading, String> {
         let body = text_of(bytes, self.ocr.as_deref());
         let found = recognise(&body);
         let fields: Vec<DocField> = found
