@@ -376,3 +376,33 @@ fn a_corrected_biller_name_renames_the_bill_and_is_used_next_time() {
     );
     assert!(a.rename_biller(first.document_id.unwrap(), "  ").is_err());
 }
+
+#[test]
+fn bills_downloaded_into_a_watched_folder_are_filed_and_other_files_left_alone() {
+    let root = tempfile::tempdir().unwrap();
+    let downloads = tempfile::tempdir().unwrap();
+    let mut a = app(root.path());
+    std::fs::write(downloads.path().join("bill.jpg"), scan(PSE)).unwrap();
+    std::fs::write(
+        downloads.path().join("holiday.jpg"),
+        scan("a photo of the beach"),
+    )
+    .unwrap();
+    a.watch_folder(&downloads.path().to_string_lossy(), "", "checking")
+        .unwrap();
+    a.scan_watched();
+    let docs = a.vault_list("").unwrap();
+    assert_eq!(docs.len(), 1);
+    assert_eq!(docs[0].kind, "Bill");
+    assert!(root
+        .path()
+        .join("Bills/Puget Sound Energy/2026/2026-11-14 Puget Sound Energy Electric bill 5678.jpg")
+        .exists());
+    assert!(
+        downloads.path().join("bill.jpg").exists(),
+        "the download stays"
+    );
+    // Looked at once: a second pass adds nothing.
+    a.scan_watched();
+    assert_eq!(a.vault_list("").unwrap().len(), 1);
+}

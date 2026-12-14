@@ -51,6 +51,9 @@ impl App {
     /// has gone, or editing is locked, so a background timer can call this without fuss.
     pub fn scan_watched(&mut self) -> Option<FolderReport> {
         let w = self.watched_folder().ok().flatten()?;
+        // Bills, statements and tax forms saved there go through scanning and auto-filing
+        // first; statements imported that way are then skipped by the import below.
+        let _ = self.file_watched_documents(Path::new(&w.path));
         self.import_folder(Path::new(&w.path), &w.account, &w.kind)
             .ok()
     }

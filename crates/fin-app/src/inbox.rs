@@ -137,6 +137,18 @@ impl App {
     /// Put one scanned or downloaded file through the whole pipeline: vault, name, Golden
     /// folder, and its data into Golden. The same file twice is filed once.
     pub fn file_document(&mut self, original: &str, bytes: &[u8]) -> Result<FiledDoc, String> {
+        self.file_document_if(original, bytes, false)
+            .map(|d| d.expect("every document is filed"))
+    }
+
+    /// [`App::file_document`]; with `only_financial`, a document that reads as none of
+    /// Golden's kinds (a manual, a ticket) is left alone and `None` comes back.
+    fn file_document_if(
+        &mut self,
+        original: &str,
+        bytes: &[u8],
+        only_financial: bool,
+    ) -> Result<Option<FiledDoc>, String> {
         self.require_edit()?;
         let original = original.trim();
         if bytes.is_empty() {
@@ -161,7 +173,7 @@ impl App {
             out.kind = "Bank statement".into();
             if self.file_already_imported(bytes) {
                 out.duplicate = true;
-                return Ok(out);
+                return Ok(Some(out));
             }
             let Some((account, kind)) = crate::folder::ofx_account(bytes) else {
                 return Err("A CSV file doesn't say which account it's from. Import it from the Import screen and pick the account.".into());
@@ -172,7 +184,7 @@ impl App {
                 out.name = f.rsplit('/').next().unwrap_or(f).to_string();
             }
             out.imported = Some(r);
-            return Ok(out);
+            return Ok(Some(out));
         }
         if let Some(id) = self
             .db
@@ -181,10 +193,13 @@ impl App {
         {
             out.duplicate = true;
             out.document_id = Some(id);
-            return Ok(out);
+            return Ok(Some(out));
         }
         let reading = self.read(bytes)?;
         let kind = classify(&reading.body);
+        if only_financial && kind == Kind::Other {
+            return Ok(None);
+        }
         out.kind = reading.kind.to_string();
         let bill = parse_bill(&reading.body);
         let overrides = self.biller_names()?;
@@ -276,7 +291,79 @@ impl App {
             }
             _ => {}
         }
-        Ok(out)
+        Ok(Some(out))
+    }
+
+    /// Bills, statements, tax forms, paystubs and receipts saved into a folder Golden watches
+    /// (such as Downloads) are filed and imported like a scan, and the originals stay where
+    /// they are. Anything else there is left alone, and each file is looked at once.
+    pub fn file_watched_documents(&mut self, dir: &Path) -> Result<usize, String> {
+        self.require_edit()?;
+        const SEEN: &str = "watched_docs_seen";
+        let mut seen: Vec<String> = self
+            .db
+            .get_setting(SEEN)
+            .map_err(|e| e.to_string())?
+            .and_then(|j| serde_json::from_str(&j).ok())
+            .unwrap_or_default();
+        let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+            .map_err(|e| e.to_string())?
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_file())
+            .filter(|p| {
+                p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                    ["pdf", "jpg", "jpeg", "png", "heic", "heif", "tif", "tiff"]
+                        .contains(&e.to_ascii_lowercase().as_str())
+                })
+            })
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| !n.starts_with('.') && !n.starts_with('~'))
+            })
+            .collect();
+        files.sort();
+        let mut filed = 0;
+        let mut looked = 0;
+        for p in files {
+            let size = std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0) as usize;
+            if size == 0 || size > crate::vault::MAX_BYTES {
+                continue;
+            }
+            let Ok(bytes) = std::fs::read(&p) else {
+                continue;
+            };
+            let fp = crate::folder::file_hash(&bytes);
+            if seen.contains(&fp) {
+                continue;
+            }
+            if looked >= PER_SCAN {
+                break;
+            }
+            looked += 1;
+            seen.push(fp);
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
+            if let Ok(Some(d)) = self.file_document_if(&name, &bytes, true) {
+                if !d.duplicate {
+                    filed += 1;
+                }
+            }
+        }
+        if seen.len() > 20_000 {
+            let drop = seen.len() - 20_000;
+            seen.drain(..drop);
+        }
+        self.db
+            .set_setting(
+                SEEN,
+                &serde_json::to_string(&seen).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(filed)
     }
 
     /// File pages taken with the camera as one PDF scan ("Scan 2026-12-14 0915.pdf" until it
