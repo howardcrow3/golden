@@ -288,3 +288,50 @@ fn camera_pages_become_one_pdf_that_is_read_named_and_filed() {
     assert_eq!(fin_ingest::scan::page_pictures(&filed), pages);
     assert!(a.file_scan(&[], "x").is_err());
 }
+
+#[test]
+fn a_transaction_entered_by_hand_merges_with_the_scanned_statement() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = app(root.path());
+    a.import_statement(
+        b"Date,Description,Amount\n10/01/2026,PAYROLL ACME,5000.00\n",
+        "Chase Checking 4821",
+        "checking",
+    )
+    .unwrap();
+    let acct = a.accounts().unwrap()[0].id;
+    let id = a
+        .add_transaction(
+            acct,
+            "2026-10-05",
+            -1_840,
+            "Lunch with Sam",
+            Some("Dining"),
+            "team lunch",
+        )
+        .unwrap();
+    let rows = a.all_transactions("2026-01-01", "2026-12-31").unwrap();
+    assert!(rows.iter().find(|r| r.id == id).unwrap().by_hand);
+    let r = a.file_document("scan.jpg", &scan(CHASE)).unwrap();
+    assert_eq!(
+        r.imported.unwrap().added,
+        0,
+        "both lines were already in Golden"
+    );
+    let rows = a.all_transactions("2026-01-01", "2026-12-31").unwrap();
+    assert_eq!(rows.len(), 2);
+    let merged = rows.iter().find(|r| r.id == id).unwrap();
+    assert_eq!(merged.payee, "CAFE LUNCH");
+    assert_eq!(merged.category.as_deref(), Some("Dining"));
+    assert_eq!(merged.note, "team lunch");
+    assert!(!merged.by_hand);
+    assert!(a
+        .add_transaction(acct, "2026-10-05", 0, "x", None, "")
+        .is_err());
+    assert!(a
+        .add_transaction(acct, "2026-10-05", -5, " ", None, "")
+        .is_err());
+    assert!(a
+        .add_transaction(9999, "2026-10-05", -5, "x", None, "")
+        .is_err());
+}

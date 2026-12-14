@@ -180,7 +180,7 @@ impl Db {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
-    fn category_id(&self, name: &str) -> Result<i64> {
+    pub(crate) fn category_id(&self, name: &str) -> Result<i64> {
         if let Some(id) = self
             .conn
             .query_row("SELECT id FROM category WHERE name=?1", [name], |r| {
@@ -289,6 +289,18 @@ impl Db {
                 })
                 .optional()?;
             if let Some(id) = exact {
+                existing.retain(|e| e.id != id);
+                skip[i] = true;
+            }
+        }
+        // A row entered by hand for the same amount a few days around: this line is it, so it
+        // takes that row over (keeping the person's category and note) instead of adding a copy.
+        for (i, t) in rows.iter().enumerate() {
+            if skip[i] {
+                continue;
+            }
+            if let Some(id) = crate::manual::find_manual(&tx, t.account, t.amount.cents(), t.day)? {
+                crate::manual::take_over(&tx, id, t.day, &t.payee, &t.memo, &dedupes[i])?;
                 existing.retain(|e| e.id != id);
                 skip[i] = true;
             }

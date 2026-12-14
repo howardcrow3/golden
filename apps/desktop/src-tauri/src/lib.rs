@@ -882,6 +882,12 @@ fn open_scanner_app() -> Result<String, String> {
     }
 }
 
+/// Add a transaction by hand; the bank's copy takes it over when it arrives.
+#[tauri::command]
+fn add_transaction(state: Shared, account_id: i64, day: String, cents: i64, payee: String, category: Option<String>, note: String) -> Result<i64, String> {
+    lock(&state)?.add_transaction(account_id, &day, cents, &payee, category.as_deref(), &note)
+}
+
 /// Bills in the vault with their payments.
 #[tauri::command]
 fn match_bills(state: Shared) -> Result<fin_app::bills::BillReport, String> {
@@ -2145,6 +2151,7 @@ pub fn run() {
             scan_inbox,
             inbox_folder,
             match_bills,
+            add_transaction,
             link_bill,
             unlink_bill,
             link_receipt,
