@@ -30,8 +30,10 @@ describe("DownloadsPanel", () => {
     downloads.update({ id: "a", name: "Qwen3 4B", total: 2.5e9, done: 1e9, state: "running", actions: { pause: () => (paused = true) } });
     downloads.update({ id: "b", name: "Old", total: 1, done: 1, state: "done" });
     render(DownloadsPanel);
-    const btn = await screen.findByRole("button", { name: "Downloads, 1 active" });
+    const btn = await screen.findByRole("button", { name: "Downloads, 1 active, 40%" });
     expect(btn.textContent).toContain("1");
+    expect(btn.getAttribute("data-active")).toBe("true");
+    expect(btn.style.getPropertyValue("--p")).toBe("40");
     await fireEvent.click(btn);
     expect(screen.getByText("Ongoing")).toBeTruthy();
     expect(screen.getByText(/1 GB of 2.5 GB/)).toBeTruthy();
