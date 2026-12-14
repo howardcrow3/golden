@@ -183,6 +183,94 @@ impl App {
         self.unlink_receipt(document_id)
     }
 
+    /// Correct the company Golden read on a bill. The name is remembered, so this bill and every
+    /// other bill (now and later) that reads the same is named this way; bills already filed are
+    /// renamed in the vault and moved in the Golden folder. Returns how many bills were renamed.
+    pub fn rename_biller(&self, document_id: i64, name: &str) -> Result<usize, String> {
+        self.require_edit()?;
+        let name = fin_ingest::bill::tidy_name(name.trim());
+        if name.is_empty() || name.chars().count() > 60 {
+            return Err("Enter the company's name (up to 60 letters).".into());
+        }
+        let text = self
+            .db
+            .document_text(document_id)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "That document isn't in the vault.".to_string())?;
+        let read = parse_bill(&text).biller;
+        let key = read.to_lowercase();
+        let mut names = self.biller_names()?;
+        if !key.is_empty() {
+            names.insert(key.clone(), name.clone());
+            self.db
+                .set_setting(
+                    BILLER_NAMES,
+                    &serde_json::to_string(&names).map_err(|e| e.to_string())?,
+                )
+                .map_err(|e| e.to_string())?;
+        }
+        let mut renamed = 0;
+        for d in self.db.list_documents("").map_err(|e| e.to_string())? {
+            if d.kind != "Bill" {
+                continue;
+            }
+            let body = self
+                .db
+                .document_text(d.id)
+                .map_err(|e| e.to_string())?
+                .unwrap_or_default();
+            let b = parse_bill(&body);
+            let same = if key.is_empty() {
+                d.id == document_id
+            } else {
+                b.biller.to_lowercase() == key
+            };
+            if !same {
+                continue;
+            }
+            let ext = std::path::Path::new(&d.name)
+                .extension()
+                .map(|e| e.to_string_lossy().to_string())
+                .unwrap_or_else(|| "pdf".into());
+            let meta = |company: &str| fin_ingest::library::DocMeta {
+                class: fin_ingest::library::DocClass::Bill,
+                company: company.to_string(),
+                detail: b.service.clone(),
+                last4: b.last4.clone(),
+                date: b.statement_date.or(b.due_date),
+                year: None,
+                original: d.name.clone(),
+                extension: ext.clone(),
+            };
+            let new = meta(&name);
+            let new_name = fin_ingest::library::doc_file_name(&new);
+            if let Some(root) = self.library_root() {
+                // The file as Golden filed it, under the name it had (or the name Golden read).
+                let old_dir = root.join(fin_ingest::library::doc_folder(&meta(&current_company(
+                    &d.name, &b,
+                ))));
+                let old = old_dir.join(&d.name);
+                if old.is_file() {
+                    let dir = fin_ingest::library::doc_folder(&new);
+                    if let Ok(bytes) = std::fs::read(&old) {
+                        if crate::library::file_at(root, &bytes, &dir, &new_name).is_ok() {
+                            let _ = std::fs::remove_file(&old);
+                            let _ = std::fs::remove_dir(&old_dir);
+                            if let Some(up) = old_dir.parent() {
+                                let _ = std::fs::remove_dir(up);
+                            }
+                        }
+                    }
+                }
+            }
+            self.db
+                .rename_document(d.id, &new_name)
+                .map_err(|e| e.to_string())?;
+            renamed += 1;
+        }
+        Ok(renamed)
+    }
+
     /// Names the person corrected: what Golden read (lower case) to the name they want.
     pub fn biller_names(&self) -> Result<HashMap<String, String>, String> {
         Ok(self
@@ -196,3 +284,23 @@ impl App {
 
 /// Setting holding the biller names the person corrected.
 pub const BILLER_NAMES: &str = "biller_names";
+
+/// The company a filed bill's name carries: what sits between its date and its service or the
+/// word "bill" ("2026-11-14 PSE Electric bill 5678.pdf" → "PSE").
+fn current_company(file_name: &str, b: &Bill) -> String {
+    let stem = file_name
+        .rsplit_once('.')
+        .map(|(s, _)| s)
+        .unwrap_or(file_name);
+    let rest = stem.split_once(' ').map(|(_, r)| r).unwrap_or(stem);
+    if rest.starts_with("bill") {
+        return String::new();
+    }
+    let mut end = rest.rfind(" bill").unwrap_or(rest.len());
+    if !b.service.is_empty() {
+        if let Some(i) = rest[..end].rfind(&format!(" {}", b.service)) {
+            end = i;
+        }
+    }
+    rest[..end].trim().to_string()
+}

@@ -1,11 +1,14 @@
 <script lang="ts">
-  import { linkBill, matchBills, unlinkBill, type Invoke, type ScannedBill } from "./api";
+  import { linkBill, matchBills, renameBiller, unlinkBill, type Invoke, type ScannedBill } from "./api";
   import { formatCents } from "./money";
 
   let { invoke, version = 0 }: { invoke?: Invoke; version?: number } = $props();
   let bills = $state<ScannedBill[]>([]);
   let auto = $state(0);
   let error = $state("");
+  let fixing = $state<number | null>(null);
+  let draft = $state("");
+  let note = $state("");
 
   async function load() {
     try {
@@ -45,6 +48,7 @@
     <p class="hint">
       Bills you scanned or downloaded. A bill is matched to the payment that settled it and never adds spending of its own, so the payment is counted once whichever arrives first.
     </p>
+    {#if note}<p class="ok" role="status">{note}</p>{/if}
     {#if auto > 0}<p class="ok" role="status">Matched {auto} {auto === 1 ? "bill" : "bills"} to payments.</p>{/if}
     {#if error}<p class="err" role="alert">{error}</p>{/if}
     <ul>
@@ -55,6 +59,21 @@
             {b.service ? `${b.service} · ` : ""}{b.amountDueCents !== null ? formatCents(b.amountDueCents) : "no amount found"}{b.dueDate ? ` · due ${b.dueDate}` : ""}
           </span>
           <span class="badge {b.status}">{label[b.status] ?? b.status}</span>
+          {#if b.kind === "Bill"}
+            {#if fixing === b.documentId}
+              <span class="fix">
+                <input bind:value={draft} aria-label="Company name" />
+                <button type="button" onclick={() => act(async () => {
+                  const n = await renameBiller(b.documentId, draft, invoke);
+                  note = `Renamed ${n} ${n === 1 ? "bill" : "bills"}. Later bills from ${draft.trim()} will be named this way too.`;
+                  fixing = null;
+                })}>Save name</button>
+                <button type="button" class="link" onclick={() => (fixing = null)}>Cancel</button>
+              </span>
+            {:else}
+              <button type="button" class="link" aria-label={`Fix the name ${b.biller || b.name}`} onclick={() => { fixing = b.documentId; draft = b.biller; note = ""; }}>Fix name</button>
+            {/if}
+          {/if}
           {#if b.status === "paid" && b.paid}
             <p class="hint">Paid by {b.paid.payee} on {b.paid.day} ({formatCents(b.paid.cents)}).</p>
             <button type="button" onclick={() => act(() => unlinkBill(b.documentId, invoke))}>Not this payment</button>
@@ -86,5 +105,6 @@
   .badge { font-size: 11px; padding: 1px 6px; border-radius: 8px; border: 1px solid var(--line); margin-left: 6px; }
   .badge.overdue { color: var(--danger); }
   .cand { font-size: 13px; margin: 4px 0; }
+  .link { background: none; border: 0; color: var(--accent); cursor: pointer; }
   .err { color: var(--danger); }
 </style>

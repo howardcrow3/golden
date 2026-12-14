@@ -70,3 +70,21 @@ describe("ScannedBills", () => {
     expect((await screen.findByTestId("bill-row")).textContent).toContain("the due date has passed");
   });
 });
+
+describe("ScannedBills names", () => {
+  it("fixes a company name and says later bills get it too", async () => {
+    const calls: [string, unknown][] = [];
+    const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+      calls.push([cmd, args]);
+      if (cmd === "match_bills") return { autoLinked: 0, bills: [bill({ biller: "Cascade WTR Dist" })] };
+      if (cmd === "rename_biller") return 2;
+      return undefined;
+    });
+    render(ScannedBills, { invoke });
+    await fireEvent.click(await screen.findByRole("button", { name: "Fix the name Cascade WTR Dist" }));
+    await fireEvent.input(screen.getByLabelText("Company name"), { target: { value: "Cascade Water District" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+    await waitFor(() => expect(calls.find(([c]) => c === "rename_biller")?.[1]).toEqual({ documentId: 1, name: "Cascade Water District" }));
+    expect((await screen.findByRole("status")).textContent).toContain("Renamed 2 bills");
+  });
+});

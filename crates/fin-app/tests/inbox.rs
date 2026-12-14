@@ -335,3 +335,44 @@ fn a_transaction_entered_by_hand_merges_with_the_scanned_statement() {
         .add_transaction(9999, "2026-10-05", -5, "x", None, "")
         .is_err());
 }
+
+#[test]
+fn a_corrected_biller_name_renames_the_bill_and_is_used_next_time() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = app(root.path());
+    let water = "Statement\nCASCADE WTR DIST\nAccount # 00-4471\nService period 10/01/2026 - 10/31/2026\nTotal amount due\n$61.20\nPlease pay by 11/20/2026";
+    let first = a.file_document("scan1.jpg", &scan(water)).unwrap();
+    assert_eq!(
+        first.filed_as.as_deref(),
+        Some("Bills/Cascade WTR Dist/2026/2026-10-31 Cascade WTR Dist bill 4471.jpg")
+    );
+    let n = a
+        .rename_biller(first.document_id.unwrap(), "Cascade Water District")
+        .unwrap();
+    assert_eq!(n, 1);
+    let moved = root
+        .path()
+        .join("Bills/Cascade Water District/2026/2026-10-31 Cascade Water District bill 4471.jpg");
+    assert!(moved.exists());
+    assert!(!root.path().join(first.filed_as.unwrap()).exists());
+    assert!(
+        !root.path().join("Bills/Cascade WTR Dist").exists(),
+        "the empty folder goes"
+    );
+    assert_eq!(
+        a.vault_list("").unwrap()[0].name,
+        "2026-10-31 Cascade Water District bill 4471.jpg"
+    );
+    assert_eq!(
+        a.match_bills().unwrap().bills[0].biller,
+        "Cascade Water District"
+    );
+    // Next month's bill reads the same and gets the corrected name straight away.
+    let next = water.replace("10/01/2026 - 10/31/2026", "11/01/2026 - 11/30/2026");
+    let second = a.file_document("scan2.jpg", &scan(&next)).unwrap();
+    assert_eq!(
+        second.name,
+        "2026-11-30 Cascade Water District bill 4471.jpg"
+    );
+    assert!(a.rename_biller(first.document_id.unwrap(), "  ").is_err());
+}

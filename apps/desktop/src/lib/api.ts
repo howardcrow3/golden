@@ -2655,3 +2655,7 @@ export async function fileScan(pages: Uint8Array[], stamp: string, invoke?: Invo
 export async function addTransaction(accountId: number, day: string, cents: number, payee: string, category: string | null, note: string, invoke?: Invoke): Promise<number> {
   return (await (await resolve(invoke))("add_transaction", { accountId, day, cents, payee, category, note })) as number;
 }
+/** Correct the company Golden read on a bill; later bills that read the same get it too. */
+export async function renameBiller(documentId: number, name: string, invoke?: Invoke): Promise<number> {
+  return (await (await resolve(invoke))("rename_biller", { documentId, name })) as number;
+}
