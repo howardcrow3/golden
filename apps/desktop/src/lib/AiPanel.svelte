@@ -137,13 +137,13 @@
       {:else}
         <div class="meta"><b>Cloud credits</b><span>Shown after the first cloud answer.</span></div>
       {/if}
-      <div class="meta"><span>Shared with CeeVee on the same account</span><span>When credits run out, AI switches to this computer until the month resets</span></div>
+      <div class="meta"><span>For Golden only; CeeVee has its own Turtle AI add-on</span><span>When credits run out, AI switches to this computer until the month resets</span></div>
     </section>
 
     {#if needsPlan}
       <section class="card addon" data-testid="addon">
         <h2>Add Turtle AI</h2>
-        <p>One subscription for automatic bank updates in Golden and cloud AI in Golden and CeeVee, with 1,000 credits a month: {formatCents(pricing.plaidCents)} a month{yearly}, billed on top of your Golden purchase. Cancel any time and AI keeps working on this computer.</p>
+        <p>One subscription for automatic bank updates in Golden and cloud AI in Golden, with 1,000 credits a month: {formatCents(pricing.plaidCents)} a month{yearly}, billed on top of your Golden purchase. Cancel any time and AI keeps working on this computer.</p>
         <button type="button" class="primary" disabled={!pricing.plaidCheckoutUrl} onclick={addOn}>Continue to checkout</button>
         {#if !pricing.plaidCheckoutUrl}<span class="hint">Purchasing opens soon.</span>{/if}
       </section>
