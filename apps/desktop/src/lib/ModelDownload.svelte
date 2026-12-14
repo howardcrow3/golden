@@ -27,21 +27,21 @@
   let error = $derived(md.error || removeError);
 </script>
 
-<section class="card dl" aria-label="Model on this computer">
-  <h2>Model on this computer</h2>
+<section class="card dl" aria-label="Local AI on this computer">
+  <h2>Local AI on this computer</h2>
   {#if md.status}
     {#if md.status.installed}
       {#if cloud}
-        <p>{md.status.name} is installed. Features set to Local run on this computer; features set to Cloud send what they need to Turtle AI cloud.</p>
+        <p>The additional components are installed. Features set to Local run on this computer; features set to Cloud send what they need to Turtle AI cloud.</p>
       {:else}
-        <p>{md.status.name} is installed. Everything runs on this computer and nothing is sent anywhere.</p>
+        <p>The additional components are installed. Everything runs on this computer and nothing is sent anywhere.</p>
       {/if}
       <button type="button" onclick={remove}>Remove</button>
     {:else if item && item.state !== "done" && item.state !== "canceled" && item.state !== "failed"}
-      <p>Downloading {md.status.name}. Progress is also under the download button at the top right.</p>
+      <p>Downloading additional components. Progress is also under the download button at the top right.</p>
       <div class="tb-dl-card"><DownloadRow {item} /></div>
     {:else}
-      <p>Get {md.status.name} ({gb(md.status.sizeMb)} GB), chosen for this computer's {md.status.ramGb} GB of memory. It downloads once, can resume if interrupted, and is checked before use.</p>
+      <p>Golden needs additional components ({gb(md.status.sizeMb)} GB), chosen for this computer's {md.status.ramGb} GB of memory. They download once, are shared with other Turtlebox apps, can resume if interrupted, and are checked before use.</p>
       <button type="button" onclick={() => md.start()}>Download</button>
     {/if}
     {#if md.progress.error}<p class="err" role="alert">{md.progress.error}</p>{/if}

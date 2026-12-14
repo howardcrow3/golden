@@ -28,7 +28,7 @@ function fake(log: string[], opts: { status?: typeof status; progress?: () => ty
 describe("ModelDownload", () => {
   it("offers a download sized for this computer", async () => {
     render(ModelDownload, { invoke: fake([]) });
-    expect(await screen.findByText(/Get Qwen3 4B \(2\.5 GB\)/)).toBeTruthy();
+    expect(await screen.findByText(/additional components \(2\.5 GB\)/)).toBeTruthy();
     expect(screen.getByText(/16 GB of memory/)).toBeTruthy();
   });
   it("starts the download and shows progress", async () => {
@@ -59,7 +59,7 @@ describe("ModelDownload", () => {
   it("shows installed and removes", async () => {
     const log: string[] = [];
     render(ModelDownload, { invoke: fake(log, { status: { ...status, installed: true } }) });
-    expect(await screen.findByText(/is installed/)).toBeTruthy();
+    expect(await screen.findByText(/are installed/)).toBeTruthy();
     await fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     expect(log).toContain("remove_model");
     expect(await screen.findByRole("button", { name: "Download" })).toBeTruthy();
@@ -69,7 +69,7 @@ describe("ModelDownload", () => {
     expect(await screen.findByText(/nothing is sent anywhere/)).toBeTruthy();
     cleanup();
     render(ModelDownload, { invoke: fake([], { status: { ...status, installed: true } }), cloud: true });
-    const p = await screen.findByText(/is installed/);
+    const p = await screen.findByText(/are installed/);
     expect(p.textContent).not.toMatch(/nothing is sent/);
     expect(p.textContent).toMatch(/Turtle AI cloud/);
   });

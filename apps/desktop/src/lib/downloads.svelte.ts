@@ -20,7 +20,7 @@ type Intent = "none" | "pause" | "cancel";
 /** Map what the backend reports to a downloads-panel item. Null when there is nothing to list. */
 export function modelItem(status: ModelStatus | null, p: ModelProgress, intent: Intent, seen: boolean) {
   if (!status) return null;
-  const base = { id: `model:${status.id}`, name: status.name, note: "model", total: (p.totalMb || status.sizeMb) * 1e6, done: p.downloadedMb * 1e6, error: "" };
+  const base = { id: `model:${status.id}`, name: "Additional components", note: "local AI", total: (p.totalMb || status.sizeMb) * 1e6, done: p.downloadedMb * 1e6, error: "" };
   if (p.running) return { ...base, state: "running" as const };
   if (status.installed) return seen ? { ...base, done: base.total, state: "done" as const } : null;
   if (intent === "pause") return { ...base, state: "paused" as const };
