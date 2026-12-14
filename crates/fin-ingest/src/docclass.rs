@@ -17,7 +17,10 @@ pub enum Kind {
     Paystub,
     Receipt,
     BankStatement,
+    CreditCardStatement,
     BrokerageStatement,
+    /// A utility, phone, internet or insurance bill: an amount to pay by a date.
+    Bill,
     Other,
 }
 
@@ -36,6 +39,8 @@ impl Kind {
             Kind::Paystub => "Paystub",
             Kind::Receipt => "Receipt",
             Kind::BankStatement => "Bank statement",
+            Kind::CreditCardStatement => "Credit card statement",
+            Kind::Bill => "Bill",
             Kind::BrokerageStatement => "Brokerage statement",
             Kind::Other => "Document",
         }
@@ -93,11 +98,17 @@ pub fn classify(text: &str) -> Kind {
     if has(&t, "net pay") && (has(&t, "gross pay") || has(&t, "earnings")) {
         return Kind::Paystub;
     }
+    if has(&t, "minimum payment") && (has(&t, "new balance") || has(&t, "credit limit")) {
+        return Kind::CreditCardStatement;
+    }
     if has(&t, "statement period") || has(&t, "beginning balance") {
         if has(&t, "holdings") || has(&t, "securities") || has(&t, "portfolio") {
             return Kind::BrokerageStatement;
         }
         return Kind::BankStatement;
+    }
+    if crate::bill::looks_like_bill(text) {
+        return Kind::Bill;
     }
     if crate::receipt::looks_like_receipt(text) {
         return Kind::Receipt;
@@ -206,7 +217,7 @@ pub fn recognise(text: &str) -> Recognised {
             ("Beginning balance", &["beginning balance"]),
             ("Ending balance", &["ending balance", "closing balance"]),
         ],
-        Kind::Receipt | Kind::Other => &[],
+        Kind::Receipt | Kind::Bill | Kind::CreditCardStatement | Kind::Other => &[],
     };
     let mut fields: Vec<Field> = wanted
         .iter()
@@ -220,11 +231,17 @@ pub fn recognise(text: &str) -> Recognised {
             });
         }
     }
-    Recognised {
-        kind,
-        year: year(text),
-        fields,
+    let mut year = year(text);
+    if matches!(kind, Kind::Bill | Kind::CreditCardStatement) {
+        let b = crate::bill::parse_bill(text);
+        for (label, amount) in [("Amount due", b.amount_due), ("Minimum due", b.minimum_due)] {
+            if let Some(amount) = amount {
+                fields.push(Field { label, amount });
+            }
+        }
+        year = year.or(b.statement_date.map(|d| chrono::Datelike::year(&d)));
     }
+    Recognised { kind, year, fields }
 }
 
 #[cfg(test)]
@@ -282,6 +299,14 @@ mod tests {
             Kind::BrokerageStatement
         );
         assert_eq!(classify("a recipe for soup"), Kind::Other);
+        assert_eq!(
+            classify("New Balance 10.00 Minimum Payment Due 5.00 Statement period"),
+            Kind::CreditCardStatement
+        );
+        assert_eq!(
+            classify("Puget Sound Energy\nAmount due 142.37\nDue date 12/05/2026\nThank you"),
+            Kind::Bill
+        );
     }
 
     #[test]
@@ -298,6 +323,18 @@ mod tests {
                 .cents(),
             1_500_000
         );
+    }
+
+    #[test]
+    fn a_bill_gives_its_amount_due_and_year() {
+        let r = recognise(
+            "Verizon\nBill date Nov 14, 2026\nTotal amount due $88.10\nPay by Dec 5, 2026",
+        );
+        assert_eq!(r.kind, Kind::Bill);
+        assert_eq!(r.year, Some(2026));
+        assert_eq!(r.fields[0].label, "Amount due");
+        assert_eq!(r.fields[0].amount.cents(), 8_810);
+        assert_eq!(Kind::Bill.label(), "Bill");
     }
 
     #[test]

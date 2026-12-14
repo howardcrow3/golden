@@ -1,5 +1,7 @@
 //! Statement readers: turn bank files (CSV, OFX/QFX, text PDFs) into plain parsed transactions.
 //! No database or AI here; reconciliation and categorization happen downstream.
+pub mod bill;
+pub mod billers;
 pub mod csv_reader;
 pub mod dates;
 pub mod docclass;

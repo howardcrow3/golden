@@ -12,6 +12,8 @@ pub fn parse_date(s: &str) -> Option<NaiveDate> {
         "%d-%b-%Y",
         "%b %d, %Y",
         "%B %d, %Y",
+        "%b %d %Y",
+        "%B %d %Y",
         "%Y/%m/%d",
         "%m-%d-%Y",
         "%Y%m%d",
@@ -24,6 +26,33 @@ pub fn parse_date(s: &str) -> Option<NaiveDate> {
         }
     }
     None
+}
+
+/// Every date written in a line of text, in order ("Due by Nov 14, 2026" gives Nov 14, 2026).
+pub fn dates_in(line: &str) -> Vec<NaiveDate> {
+    let toks: Vec<&str> = line.split_whitespace().collect();
+    let mut out = vec![];
+    let mut i = 0;
+    'next: while i < toks.len() {
+        // Longest first, so "Nov 14, 2026" is not read as a lone "2026".
+        for n in (1..=3).rev() {
+            if i + n > toks.len() {
+                continue;
+            }
+            let s = toks[i..i + n].join(" ").replace('.', "");
+            let s = s.trim_matches(|c: char| matches!(c, ',' | ';' | ':' | '(' | ')'));
+            if !s.chars().any(|c| c.is_ascii_digit()) {
+                continue;
+            }
+            if let Some(d) = parse_date(s) {
+                out.push(d);
+                i += n;
+                continue 'next;
+            }
+        }
+        i += 1;
+    }
+    out
 }
 
 #[cfg(test)]
@@ -50,6 +79,20 @@ mod tests {
         ] {
             assert_eq!(parse_date(s), Some(d(2026, 10, 17)), "{s}");
         }
+    }
+
+    #[test]
+    fn finds_dates_inside_a_line() {
+        assert_eq!(
+            dates_in("Billing period: Oct 3, 2026 to Nov 2, 2026"),
+            vec![d(2026, 10, 3), d(2026, 11, 2)]
+        );
+        assert_eq!(dates_in("Due by 11/24/2026."), vec![d(2026, 11, 24)]);
+        assert_eq!(
+            dates_in("Statement Date: Nov. 14 2026"),
+            vec![d(2026, 11, 14)]
+        );
+        assert!(dates_in("Account 1234 5678").is_empty());
     }
 
     #[test]

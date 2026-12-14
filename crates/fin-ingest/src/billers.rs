@@ -1,0 +1,386 @@
+//! A directory of common US banks, card issuers, brokerages, utilities, phone and internet
+//! companies and insurers, so a bill or statement can be named with the company's full name
+//! ("Puget Sound Energy", not "PSE" or "pse.com"). Matching is on words in the document's text;
+//! nothing is looked up online.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sector {
+    Bank,
+    Card,
+    Brokerage,
+    Utility,
+    Phone,
+    Internet,
+    Insurance,
+    Loan,
+}
+
+impl Sector {
+    /// What a document from this kind of company usually is, for its file name.
+    pub fn document(self) -> &'static str {
+        match self {
+            Sector::Bank => "statement",
+            Sector::Card => "statement",
+            Sector::Brokerage => "statement",
+            Sector::Loan => "statement",
+            Sector::Utility | Sector::Phone | Sector::Internet | Sector::Insurance => "bill",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Biller {
+    /// Full name, as it goes in file and folder names.
+    pub name: &'static str,
+    pub sector: Sector,
+    /// Lower-case phrases or web addresses that identify it. Short abbreviations only match as
+    /// whole words.
+    pub aliases: &'static [&'static str],
+}
+
+use Sector::*;
+
+macro_rules! b {
+    ($name:expr, $sector:expr, [$($a:expr),* $(,)?]) => {
+        Biller { name: $name, sector: $sector, aliases: &[$($a),*] }
+    };
+}
+
+pub const BILLERS: &[Biller] = &[
+    // Banks and card issuers
+    b!("Chase", Bank, ["jpmorgan chase", "chase.com", "chase bank"]),
+    b!(
+        "Bank of America",
+        Bank,
+        ["bank of america", "bankofamerica.com"]
+    ),
+    b!("Wells Fargo", Bank, ["wells fargo", "wellsfargo.com"]),
+    b!("Citibank", Bank, ["citibank", "citi.com", "citicards"]),
+    b!("Capital One", Card, ["capital one", "capitalone.com"]),
+    b!(
+        "American Express",
+        Card,
+        ["american express", "americanexpress.com"]
+    ),
+    b!(
+        "Discover",
+        Card,
+        [
+            "discover.com",
+            "discover bank",
+            "discover card",
+            "discover it"
+        ]
+    ),
+    b!("U.S. Bank", Bank, ["u.s. bank", "us bank", "usbank.com"]),
+    b!("PNC Bank", Bank, ["pnc bank", "pnc.com"]),
+    b!("Truist", Bank, ["truist"]),
+    b!("TD Bank", Bank, ["td bank", "tdbank.com"]),
+    b!("Ally Bank", Bank, ["ally bank", "ally.com"]),
+    b!(
+        "Marcus by Goldman Sachs",
+        Bank,
+        ["marcus by goldman", "marcus.com"]
+    ),
+    b!("Synchrony Bank", Card, ["synchrony"]),
+    b!("Barclays", Card, ["barclays"]),
+    b!("Citizens Bank", Bank, ["citizens bank", "citizensbank.com"]),
+    b!("Fifth Third Bank", Bank, ["fifth third", "53.com"]),
+    b!("KeyBank", Bank, ["keybank", "key.com"]),
+    b!("Regions Bank", Bank, ["regions bank", "regions.com"]),
+    b!(
+        "Huntington Bank",
+        Bank,
+        ["huntington national", "huntington.com"]
+    ),
+    b!("M&T Bank", Bank, ["m&t bank", "mtb.com"]),
+    b!("BMO", Bank, ["bmo harris", "bmo.com"]),
+    b!(
+        "Navy Federal Credit Union",
+        Bank,
+        ["navy federal", "navyfederal.org"]
+    ),
+    b!("USAA", Bank, ["usaa"]),
+    b!("BECU", Bank, ["becu", "boeing employees credit union"]),
+    b!("SoFi", Bank, ["sofi.com", "sofi bank"]),
+    b!("Chime", Bank, ["chime.com"]),
+    b!("Apple Card", Card, ["apple card", "goldman sachs bank usa"]),
+    b!("Bilt", Card, ["bilt"]),
+    // Brokerages and retirement
+    b!(
+        "Fidelity Investments",
+        Brokerage,
+        ["fidelity investments", "fidelity.com", "fidelity brokerage"]
+    ),
+    b!(
+        "Charles Schwab",
+        Brokerage,
+        ["charles schwab", "schwab.com"]
+    ),
+    b!("Vanguard", Brokerage, ["vanguard"]),
+    b!("E*TRADE", Brokerage, ["e*trade", "etrade"]),
+    b!("Merrill", Brokerage, ["merrill lynch", "merrill edge"]),
+    b!("Morgan Stanley", Brokerage, ["morgan stanley"]),
+    b!("Robinhood", Brokerage, ["robinhood"]),
+    b!("Interactive Brokers", Brokerage, ["interactive brokers"]),
+    b!("TIAA", Brokerage, ["tiaa"]),
+    b!("Empower", Brokerage, ["empower retirement", "empower.com"]),
+    b!(
+        "T. Rowe Price",
+        Brokerage,
+        ["t. rowe price", "troweprice.com"]
+    ),
+    b!("Edward Jones", Brokerage, ["edward jones"]),
+    b!("Betterment", Brokerage, ["betterment"]),
+    b!("Wealthfront", Brokerage, ["wealthfront"]),
+    // Loans
+    b!("Rocket Mortgage", Loan, ["rocket mortgage"]),
+    b!("Mr. Cooper", Loan, ["mr. cooper", "mrcooper.com"]),
+    b!("Navient", Loan, ["navient"]),
+    b!("Nelnet", Loan, ["nelnet"]),
+    b!("MOHELA", Loan, ["mohela"]),
+    // Utilities
+    b!(
+        "Puget Sound Energy",
+        Utility,
+        ["puget sound energy", "pse.com"]
+    ),
+    b!("Seattle City Light", Utility, ["seattle city light"]),
+    b!(
+        "Seattle Public Utilities",
+        Utility,
+        ["seattle public utilities"]
+    ),
+    b!(
+        "Pacific Gas and Electric",
+        Utility,
+        ["pacific gas and electric", "pg&e", "pge.com"]
+    ),
+    b!(
+        "Southern California Edison",
+        Utility,
+        ["southern california edison", "sce.com"]
+    ),
+    b!(
+        "San Diego Gas & Electric",
+        Utility,
+        ["san diego gas", "sdge.com"]
+    ),
+    b!("SoCalGas", Utility, ["southern california gas", "socalgas"]),
+    b!(
+        "Con Edison",
+        Utility,
+        ["con edison", "consolidated edison", "coned.com"]
+    ),
+    b!("Duke Energy", Utility, ["duke energy"]),
+    b!("Dominion Energy", Utility, ["dominion energy"]),
+    b!(
+        "Florida Power & Light",
+        Utility,
+        [
+            "florida power & light",
+            "florida power and light",
+            "fpl.com"
+        ]
+    ),
+    b!("Georgia Power", Utility, ["georgia power"]),
+    b!("Xcel Energy", Utility, ["xcel energy"]),
+    b!("ComEd", Utility, ["commonwealth edison", "comed.com"]),
+    b!("PECO", Utility, ["peco energy", "peco.com"]),
+    b!("National Grid", Utility, ["national grid"]),
+    b!("Eversource", Utility, ["eversource"]),
+    b!(
+        "Portland General Electric",
+        Utility,
+        ["portland general electric"]
+    ),
+    b!(
+        "Pacific Power",
+        Utility,
+        ["pacific power", "pacificpower.net"]
+    ),
+    b!("Avista", Utility, ["avista"]),
+    b!(
+        "Arizona Public Service",
+        Utility,
+        ["arizona public service", "aps.com"]
+    ),
+    b!("DTE Energy", Utility, ["dte energy"]),
+    b!("Consumers Energy", Utility, ["consumers energy"]),
+    b!("Ameren", Utility, ["ameren"]),
+    b!("Entergy", Utility, ["entergy"]),
+    b!("CenterPoint Energy", Utility, ["centerpoint energy"]),
+    b!("American Water", Utility, ["american water", "amwater.com"]),
+    b!("Waste Management", Utility, ["waste management", "wm.com"]),
+    b!("Republic Services", Utility, ["republic services"]),
+    // Phone and internet
+    b!("Verizon", Phone, ["verizon"]),
+    b!("AT&T", Phone, ["at&t", "att.com"]),
+    b!("T-Mobile", Phone, ["t-mobile", "t-mobile.com"]),
+    b!("Xfinity", Internet, ["xfinity", "comcast"]),
+    b!(
+        "Spectrum",
+        Internet,
+        [
+            "spectrum.net",
+            "charter communications",
+            "spectrum internet"
+        ]
+    ),
+    b!(
+        "Cox Communications",
+        Internet,
+        ["cox communications", "cox.com"]
+    ),
+    b!("Optimum", Internet, ["optimum", "altice"]),
+    b!(
+        "CenturyLink",
+        Internet,
+        ["centurylink", "lumen technologies"]
+    ),
+    b!(
+        "Frontier Communications",
+        Internet,
+        ["frontier communications", "frontier.com"]
+    ),
+    b!("Ziply Fiber", Internet, ["ziply"]),
+    b!("Google Fiber", Internet, ["google fiber"]),
+    b!("Mint Mobile", Phone, ["mint mobile"]),
+    b!("Visible", Phone, ["visible.com"]),
+    b!("DIRECTV", Internet, ["directv"]),
+    b!("DISH Network", Internet, ["dish network"]),
+    // Insurance
+    b!("State Farm", Insurance, ["state farm"]),
+    b!("GEICO", Insurance, ["geico"]),
+    b!(
+        "Progressive",
+        Insurance,
+        [
+            "progressive casualty",
+            "progressive insurance",
+            "progressive.com"
+        ]
+    ),
+    b!("Allstate", Insurance, ["allstate"]),
+    b!("Liberty Mutual", Insurance, ["liberty mutual"]),
+    b!("Farmers Insurance", Insurance, ["farmers insurance"]),
+    b!(
+        "Nationwide",
+        Insurance,
+        ["nationwide mutual", "nationwide.com"]
+    ),
+    b!(
+        "Travelers",
+        Insurance,
+        ["travelers insurance", "travelers.com"]
+    ),
+    b!(
+        "American Family Insurance",
+        Insurance,
+        ["american family insurance", "amfam"]
+    ),
+    b!("PEMCO", Insurance, ["pemco"]),
+    b!("Kaiser Permanente", Insurance, ["kaiser permanente"]),
+    b!(
+        "UnitedHealthcare",
+        Insurance,
+        ["unitedhealthcare", "united healthcare"]
+    ),
+    b!("Blue Cross Blue Shield", Insurance, ["blue cross", "bcbs"]),
+    b!("Premera Blue Cross", Insurance, ["premera"]),
+    b!("Regence", Insurance, ["regence"]),
+    b!("Aetna", Insurance, ["aetna"]),
+    b!("Cigna", Insurance, ["cigna"]),
+    b!("Humana", Insurance, ["humana"]),
+    b!("Medicare", Insurance, ["medicare premium bill", "cms.gov"]),
+];
+
+/// True when `needle` occurs in `hay` on word boundaries ("usaa" in "usaa.com" yes, "bcbs" in
+/// "abcbs" no).
+fn whole_word(hay: &str, needle: &str) -> Option<usize> {
+    let mut from = 0;
+    while let Some(p) = hay[from..].find(needle) {
+        let at = from + p;
+        let before = hay[..at].chars().next_back();
+        let after = hay[at + needle.len()..].chars().next();
+        let edge = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
+        if edge(before) && edge(after) {
+            return Some(at);
+        }
+        from = at + needle.len().max(1);
+        if from >= hay.len() {
+            break;
+        }
+    }
+    None
+}
+
+/// The company a document is from, when the directory knows it. The company named nearest the
+/// top wins (a bill from Puget Sound Energy that mentions paying "with your Chase card" is
+/// still Puget Sound Energy); on a tie the longer phrase wins.
+pub fn find(text: &str) -> Option<&'static Biller> {
+    let t = text.to_lowercase();
+    let mut best: Option<(usize, usize, &'static Biller)> = None;
+    for b in BILLERS {
+        for a in b.aliases {
+            if let Some(at) = whole_word(&t, a) {
+                let better = match best {
+                    None => true,
+                    Some((pos, len, _)) => at < pos || (at == pos && a.len() > len),
+                };
+                if better {
+                    best = Some((at, a.len(), b));
+                }
+            }
+        }
+    }
+    best.map(|(_, _, b)| b)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_the_full_name_from_an_alias_or_web_address() {
+        assert_eq!(
+            find("Pay online at pse.com").unwrap().name,
+            "Puget Sound Energy"
+        );
+        assert_eq!(
+            find("PG&E Energy Statement").unwrap().name,
+            "Pacific Gas and Electric"
+        );
+        assert_eq!(find("JPMorgan Chase Bank, N.A.").unwrap().name, "Chase");
+    }
+
+    #[test]
+    fn the_company_nearest_the_top_wins() {
+        let t = "Puget Sound Energy\nAmount due 120.00\nPay with your Chase card";
+        assert_eq!(find(t).unwrap().name, "Puget Sound Energy");
+    }
+
+    #[test]
+    fn short_names_match_only_as_whole_words() {
+        assert!(find("abcbs xusaay").is_none());
+        assert_eq!(find("USAA Federal Savings Bank").unwrap().name, "USAA");
+    }
+
+    #[test]
+    fn unknown_text_finds_nothing() {
+        assert!(find("Bob's Lawn Care").is_none());
+    }
+
+    #[test]
+    fn every_entry_is_well_formed() {
+        for b in BILLERS {
+            assert!(!b.name.is_empty());
+            for a in b.aliases {
+                assert_eq!(*a, a.to_lowercase(), "{}", b.name);
+                assert!(a.len() >= 3, "{a}");
+            }
+        }
+        assert_eq!(Sector::Utility.document(), "bill");
+        assert_eq!(Sector::Card.document(), "statement");
+    }
+}
