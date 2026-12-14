@@ -41,6 +41,8 @@ pub struct TxnRow {
     pub merchant: Option<String>,
     /// Left out of spending, income and budgets (still in the balance).
     pub hidden: bool,
+    /// Entered by hand, and no statement or bank copy has arrived for it yet.
+    pub by_hand: bool,
 }
 
 #[derive(Debug, Serialize, serde::Deserialize, Clone, PartialEq, Eq)]
@@ -217,6 +219,12 @@ impl App {
         let owners = self.owners()?;
         let merchants = self.db.txn_merchants().map_err(|e| e.to_string())?;
         let hidden = self.db.hidden_ids().map_err(|e| e.to_string())?;
+        let manual: std::collections::HashSet<i64> = self
+            .db
+            .manual_ids()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .collect();
         let hand_owners = self.db.txn_owners().map_err(|e| e.to_string())?;
         let mut rows = self
             .db
@@ -236,6 +244,7 @@ impl App {
                 TxnRow {
                     merchant: merchants.get(&t.id).cloned(),
                     hidden: hidden.contains(&t.id),
+                    by_hand: manual.contains(&t.id),
                     owner: owners.line(t.id, t.account.0).as_str().to_string(),
                     owner_by_hand: hand_owners.contains_key(&t.id),
                     side: side.as_str().to_string(),
@@ -282,6 +291,67 @@ impl App {
 
     /// Give one transaction a category. With `remember`, also learn the merchant so future
     /// imports and any other uncategorized lines for it are filed the same way.
+    /// Add a transaction by hand: cash, or a payment the bank hasn't shown yet. Money out is
+    /// negative. When the bank's copy arrives (a statement, a scan or a bank link) it takes this
+    /// row over, keeping its category and note, so it is never counted twice. Returns its id.
+    pub fn add_transaction(
+        &mut self,
+        account_id: i64,
+        day: &str,
+        cents: i64,
+        payee: &str,
+        category: Option<&str>,
+        note: &str,
+    ) -> Result<i64, String> {
+        self.require_edit()?;
+        let day = parse_day(day)?;
+        self.ensure_open(day)?;
+        let payee = payee.trim();
+        if payee.is_empty() {
+            return Err("Say who it was paid to or received from.".into());
+        }
+        if cents == 0 {
+            return Err("Enter an amount.".into());
+        }
+        if cents.abs() > 100_000_000_000 {
+            return Err("That amount is too large.".into());
+        }
+        if !self
+            .db
+            .accounts()
+            .map_err(|e| e.to_string())?
+            .iter()
+            .any(|a| a.0 .0 == account_id)
+        {
+            return Err("Choose an account.".into());
+        }
+        let amount = fin_core::Money::from_cents(cents);
+        let category = match category.map(str::trim).filter(|c| !c.is_empty()) {
+            Some(c) => Some(c.to_string()),
+            None => self.rules.categorize(payee, amount).map(String::from),
+        };
+        let id = self
+            .db
+            .add_manual_txn(&fin_db::ledger::NewTxn {
+                account: fin_db::ledger::AccountId(account_id),
+                day,
+                amount,
+                payee: payee.to_string(),
+                memo: String::new(),
+                category,
+                stream: None,
+            })
+            .map_err(|e| e.to_string())?;
+        if !note.trim().is_empty() {
+            self.db
+                .set_txn_note_tags(id, note.trim(), "")
+                .map_err(|e| e.to_string())?;
+        }
+        self.mark_transfers()?;
+        self.apply_side_rules()?;
+        Ok(id)
+    }
+
     pub fn set_category(
         &mut self,
         id: i64,

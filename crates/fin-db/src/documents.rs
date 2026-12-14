@@ -136,6 +136,14 @@ impl Db {
             .optional()?)
     }
 
+    /// Give a stored document a new name. False when there is no such document.
+    pub fn rename_document(&self, id: i64, name: &str) -> Result<bool> {
+        Ok(self.conn.execute(
+            "UPDATE document SET name = ?2 WHERE id = ?1",
+            params![id, name],
+        )? > 0)
+    }
+
     /// The id of a stored document with exactly these bytes, whatever it is called.
     pub fn find_document_by_content(&self, content: &[u8]) -> Result<Option<i64>> {
         Ok(self

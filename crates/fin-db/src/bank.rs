@@ -213,6 +213,21 @@ impl Db {
                     continue;
                 }
             }
+            // A row the person entered by hand for this payment: the bank's line takes it over.
+            if t.replaces.is_none() {
+                if let Some(id) =
+                    crate::manual::find_manual(&tx, t.account, t.amount.cents(), t.day)?
+                {
+                    let key = bank_key(&t.item, &t.external_id);
+                    crate::manual::take_over(&tx, id, t.day, &t.payee, &t.memo, &key)?;
+                    tx.execute(
+                        "UPDATE txn SET external_id=?2, pending=?3 WHERE id=?1",
+                        params![id, t.external_id, t.pending],
+                    )?;
+                    sum.updated += 1;
+                    continue;
+                }
+            }
             // A pending line that has posted: everything done to it moves to the posted line
             // (below), then it is dropped.
             let (pending_id, inherited): (Option<i64>, Option<i64>) = match &t.replaces {

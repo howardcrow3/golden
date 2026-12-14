@@ -882,6 +882,18 @@ fn open_scanner_app() -> Result<String, String> {
     }
 }
 
+/// Add a transaction by hand; the bank's copy takes it over when it arrives.
+#[tauri::command]
+fn add_transaction(state: Shared, account_id: i64, day: String, cents: i64, payee: String, category: Option<String>, note: String) -> Result<i64, String> {
+    lock(&state)?.add_transaction(account_id, &day, cents, &payee, category.as_deref(), &note)
+}
+
+/// Correct the company Golden read on a bill; remembered for later bills too.
+#[tauri::command]
+fn rename_biller(state: Shared, document_id: i64, name: String) -> Result<usize, String> {
+    lock(&state)?.rename_biller(document_id, &name)
+}
+
 /// Bills in the vault with their payments.
 #[tauri::command]
 fn match_bills(state: Shared) -> Result<fin_app::bills::BillReport, String> {
@@ -2145,6 +2157,8 @@ pub fn run() {
             scan_inbox,
             inbox_folder,
             match_bills,
+            rename_biller,
+            add_transaction,
             link_bill,
             unlink_bill,
             link_receipt,

@@ -6,6 +6,7 @@
   import Rules from "./Rules.svelte";
   import CategoryEditor from "./CategoryEditor.svelte";
   import RecentlyDeleted from "./RecentlyDeleted.svelte";
+  import AddTransaction from "./AddTransaction.svelte";
   import TxnHistory from "./TxnHistory.svelte";
   import MerchantMerge from "./MerchantMerge.svelte";
   import SideSuggest from "./SideSuggest.svelte";
@@ -36,6 +37,7 @@
   let showRules = $state(false);
   let showCategories = $state(false);
   let showDeleted = $state(false);
+  let showAdd = $state(false);
   let showMerchants = $state(false);
   /** The line whose history is open. */
   let historyOf = $state<TxnRow | null>(null);
@@ -463,10 +465,12 @@
   <button type="button" aria-pressed={showCategories} onclick={() => (showCategories = !showCategories)}>Categories</button>
   <button type="button" aria-pressed={showMerchants} onclick={() => (showMerchants = !showMerchants)}>Look-alike merchants</button>
   <button type="button" aria-pressed={showDeleted} onclick={() => (showDeleted = !showDeleted)}>Recently deleted</button>
+  <button type="button" aria-pressed={showAdd} onclick={() => (showAdd = !showAdd)}>Add a transaction</button>
   <button type="button" onclick={backup}>Back up everything</button>
   <label class="check">Restore from backup <input type="file" accept=".json" aria-label="Backup file" onchange={restore} /></label>
 </div>
 
+{#if showAdd}<AddTransaction {invoke} categories={choices} onadded={load} onclose={() => (showAdd = false)} />{/if}
 {#if showCategories}<CategoryEditor {invoke} onchange={load} />{/if}
 {#if historyOf}{#key historyOf.id}<TxnHistory {invoke} id={historyOf.id} label={`${historyOf.merchant ?? historyOf.payee} on ${historyOf.day}`} onchange={load} onclose={() => (historyOf = null)} />{/key}{/if}
 {#if showMerchants}<MerchantMerge {invoke} onchange={load} />{/if}
@@ -523,7 +527,7 @@
         <tr class:sel={selected.has(r.id)}>
           <td class="sel"><input type="checkbox" aria-label={`Select ${r.payee} on ${r.day}`} checked={selected.has(r.id)} onclick={(e) => toggle(i, e.currentTarget.checked, e.shiftKey)} /></td>
           <td class="num">{r.day}</td>
-          <td><span title={r.merchant ? `Bank text: ${r.payee}` : undefined}>{r.merchant ?? r.payee}</span>{#if r.hidden} <span class="badge" data-testid="hidden-tag" title="Left out of spending, income and budgets. Still in the balance.">Hidden</span>{/if} <button type="button" class="link" aria-label={`${r.hidden ? "Count" : "Hide"} ${r.payee} on ${r.day}`} onclick={() => toggleHidden(r)}>{r.hidden ? "Count" : "Hide"}</button> <button type="button" class="link" aria-label={`Delete ${r.payee} on ${r.day}`} onclick={() => remove(r)}>Delete</button> <button type="button" class="link" aria-label={`History of ${r.payee} on ${r.day}`} onclick={() => (historyOf = r)}>History</button>{#if r.refunded} <span class="badge" title="This purchase and its refund cancel out, so neither counts in spending or income.">Refunded</span>{/if}{#if r.partialRefund} <span class="badge" title="Money back for part of an earlier purchase from this shop. It lowers spending instead of counting as income.">Part refund</span>{/if}{#if business && r.side === "business"} <span class="badge biz" data-testid="business-tag">Business</span>{/if}</td>
+          <td><span title={r.merchant ? `Bank text: ${r.payee}` : undefined}>{r.merchant ?? r.payee}</span>{#if r.byHand} <span class="badge" data-testid="by-hand-tag" title="Entered by hand. When the statement or bank line arrives it takes this one over, keeping your category and note.">Entered by hand</span>{/if}{#if r.hidden} <span class="badge" data-testid="hidden-tag" title="Left out of spending, income and budgets. Still in the balance.">Hidden</span>{/if} <button type="button" class="link" aria-label={`${r.hidden ? "Count" : "Hide"} ${r.payee} on ${r.day}`} onclick={() => toggleHidden(r)}>{r.hidden ? "Count" : "Hide"}</button> <button type="button" class="link" aria-label={`Delete ${r.payee} on ${r.day}`} onclick={() => remove(r)}>Delete</button> <button type="button" class="link" aria-label={`History of ${r.payee} on ${r.day}`} onclick={() => (historyOf = r)}>History</button>{#if r.refunded} <span class="badge" title="This purchase and its refund cancel out, so neither counts in spending or income.">Refunded</span>{/if}{#if r.partialRefund} <span class="badge" title="Money back for part of an earlier purchase from this shop. It lowers spending instead of counting as income.">Part refund</span>{/if}{#if business && r.side === "business"} <span class="badge biz" data-testid="business-tag">Business</span>{/if}</td>
           <td class="muted">{r.account}</td>
           <td class="r num" class:neg={r.amountCents < 0}>{formatCents(r.amountCents)}</td>
           <td>

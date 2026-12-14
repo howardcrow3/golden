@@ -808,6 +808,8 @@ export interface TxnRow {
   merchant?: string;
   /** Left out of spending, income and budgets; still counts in the balance. */
   hidden?: boolean;
+  /** Entered by hand; no statement or bank copy has arrived for it yet. */
+  byHand?: boolean;
 }
 export interface CategoryUndo {
   id: number;
@@ -2648,4 +2650,12 @@ export async function unlinkBill(documentId: number, invoke?: Invoke): Promise<v
 /** File pages taken with the camera as one PDF scan. `stamp` names it until it is read. */
 export async function fileScan(pages: Uint8Array[], stamp: string, invoke?: Invoke): Promise<FiledDoc> {
   return (await (await resolve(invoke))("file_scan", { pages: pages.map((p) => Array.from(p)), stamp })) as FiledDoc;
+}
+/** Add a transaction by hand (money out is negative). The bank's copy takes it over later. */
+export async function addTransaction(accountId: number, day: string, cents: number, payee: string, category: string | null, note: string, invoke?: Invoke): Promise<number> {
+  return (await (await resolve(invoke))("add_transaction", { accountId, day, cents, payee, category, note })) as number;
+}
+/** Correct the company Golden read on a bill; later bills that read the same get it too. */
+export async function renameBiller(documentId: number, name: string, invoke?: Invoke): Promise<number> {
+  return (await (await resolve(invoke))("rename_biller", { documentId, name })) as number;
 }

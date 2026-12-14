@@ -5,6 +5,7 @@ pub mod documents;
 pub mod dupes;
 pub mod history;
 pub mod ledger;
+pub mod manual;
 pub mod migrations;
 pub mod owners;
 pub mod settings;
