@@ -2592,6 +2592,8 @@ export interface FiledDoc {
   imported: ImportReport | null;
   duplicate: boolean;
   note: string | null;
+  /** For one document cut out of a longer scan, which pages it was ("pages 3-4 of 7"). */
+  pages?: string | null;
 }
 export interface InboxReport {
   filed: FiledDoc[];
@@ -2599,9 +2601,10 @@ export interface InboxReport {
   failed: [string, string][];
   more: boolean;
 }
-/** Put a scan or download through the vault, naming, the Golden folder and import. */
-export async function fileDocument(name: string, bytes: Uint8Array, invoke?: Invoke): Promise<FiledDoc> {
-  return (await (await resolve(invoke))("file_document", { name, bytes: Array.from(bytes) })) as FiledDoc;
+/** Put a scan or download through the vault, naming, the Golden folder and import. A scan of
+ * several documents comes back as one entry per document. */
+export async function fileDocument(name: string, bytes: Uint8Array, invoke?: Invoke): Promise<FiledDoc[]> {
+  return (await (await resolve(invoke))("file_document", { name, bytes: Array.from(bytes) })) as FiledDoc[];
 }
 export async function scanInbox(invoke?: Invoke): Promise<InboxReport | null> {
   return (await (await resolve(invoke))("scan_inbox")) as InboxReport | null;
@@ -2648,8 +2651,8 @@ export async function unlinkBill(documentId: number, invoke?: Invoke): Promise<v
   await (await resolve(invoke))("unlink_bill", { documentId });
 }
 /** File pages taken with the camera as one PDF scan. `stamp` names it until it is read. */
-export async function fileScan(pages: Uint8Array[], stamp: string, invoke?: Invoke): Promise<FiledDoc> {
-  return (await (await resolve(invoke))("file_scan", { pages: pages.map((p) => Array.from(p)), stamp })) as FiledDoc;
+export async function fileScan(pages: Uint8Array[], stamp: string, invoke?: Invoke): Promise<FiledDoc[]> {
+  return (await (await resolve(invoke))("file_scan", { pages: pages.map((p) => Array.from(p)), stamp })) as FiledDoc[];
 }
 /** Add a transaction by hand (money out is negative). The bank's copy takes it over later. */
 export async function addTransaction(accountId: number, day: string, cents: number, payee: string, category: string | null, note: string, invoke?: Invoke): Promise<number> {
@@ -2658,4 +2661,44 @@ export async function addTransaction(accountId: number, day: string, cents: numb
 /** Correct the company Golden read on a bill; later bills that read the same get it too. */
 export async function renameBiller(documentId: number, name: string, invoke?: Invoke): Promise<number> {
   return (await (await resolve(invoke))("rename_biller", { documentId, name })) as number;
+}
+
+/** A scanner Golden can scan from: on the network (AirScan) or, on Windows, plugged in. */
+export interface Scanner {
+  id: string;
+  name: string;
+  connection: string;
+  feeder: boolean;
+  duplex: boolean;
+  glass: boolean;
+}
+export interface ScanOptions {
+  source: "auto" | "feeder" | "glass";
+  duplex: boolean;
+  color: boolean;
+  dpi: number;
+}
+export interface ScanResult {
+  filed: FiledDoc[];
+  pages: number;
+  /** Why the scanner stopped early (a jam), when it did. */
+  stopped: string | null;
+}
+/** The scanners Golden can see (takes a few seconds to listen on the network). */
+export async function listScanners(invoke?: Invoke): Promise<Scanner[]> {
+  return (await (await resolve(invoke))("list_scanners")) as Scanner[];
+}
+/** Scan from a scanner and file what comes out, one document per bill or statement. */
+export async function scanWithScanner(scanner: Scanner, options: ScanOptions, stamp: string, invoke?: Invoke): Promise<ScanResult> {
+  return (await (await resolve(invoke))("scan_with_scanner", { scanner, options, stamp })) as ScanResult;
+}
+/** The scanner and settings used last time. */
+export async function scannerChoice(invoke?: Invoke): Promise<{ scanner: Scanner; options: ScanOptions } | null> {
+  const raw = (await (await resolve(invoke))("scanner_choice")) as string | null;
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
 }

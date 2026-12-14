@@ -23,15 +23,17 @@ function mock(inbox: unknown = { filed: [filed({})], failed: [["export.csv", "A 
     if (cmd === "library_folder") return "/Users/me/Documents/Golden";
     if (cmd === "inbox_folder") return "/Users/me/Documents/Golden/Inbox";
     if (cmd === "scan_inbox") return inbox;
+    if (cmd === "list_scanners") return [{ id: "escl:http://10.0.0.2/eSCL", name: "Brother", connection: "Network", feeder: true, duplex: false, glass: false }];
+    if (cmd === "scan_with_scanner") return { filed: [filed({}), filed({ name: "2026-11-09 Verizon Phone bill 0042.pdf" })], pages: 3, stopped: "The feeder jammed. Clear it, then scan the rest." };
     if (cmd === "set_library_folder") return (args as { path: string }).path || "/Users/me/Documents/Golden";
     if (cmd === "file_document")
-      return filed({
+      return [filed({
         original: "chase.pdf",
         name: "2026-10-31 Chase Checking 4821 statement.pdf",
         kind: "Bank statement",
         filedAs: "Statements/Chase Checking 4821/2026/2026-10-31 Chase Checking 4821 statement.pdf",
         imported: { account: "Chase Checking 4821", parsed: 3, added: 2, skippedDuplicates: 1, uncategorized: 0, totalCents: 0, periodEnd: "2026-10-31", filedAs: null },
-      });
+      })];
     return undefined;
   });
   return { invoke, calls };
@@ -102,5 +104,31 @@ describe("ScanInbox", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Open Inbox folder" }));
     await waitFor(() => expect(calls.some(([c, a]) => c === "open_golden_folder" && (a as { which: string }).which === "inbox")).toBe(true));
     expect(calls.some(([c]) => c === "open_scanner_app")).toBe(true);
+  });
+
+  it("lists each document cut out of a stack scan with its pages", async () => {
+    const { invoke } = mock({
+      filed: [
+        filed({ original: "Feeder part 1.pdf", pages: "pages 1-2 of 4" }),
+        filed({ original: "Feeder part 2.pdf", name: "2026-11-09 Verizon Phone bill 0042.pdf", pages: "page 3 of 4" }),
+      ],
+      failed: [],
+      more: false,
+    });
+    render(ScanInbox, { invoke });
+    await fireEvent.click(screen.getByRole("button", { name: "Check Inbox now" }));
+    await waitFor(() => expect(screen.getAllByTestId("filed-row").length).toBe(2));
+    const rows = screen.getAllByTestId("filed-row");
+    expect(rows[0].textContent).toContain("pages 1-2 of 4 of Feeder");
+    expect(rows[1].textContent).toContain("Verizon");
+  });
+  it("lists what a scanner run filed and says when the feeder stopped early", async () => {
+    const { invoke } = mock();
+    render(ScanInbox, { invoke });
+    await fireEvent.click(await screen.findByRole("button", { name: "Find scanners" }));
+    await screen.findByLabelText("Scanner");
+    await fireEvent.click(screen.getByRole("button", { name: "Scan" }));
+    await waitFor(() => expect(screen.getAllByTestId("filed-row").length).toBe(2));
+    expect(screen.getByText(/The pages before it were filed/)).toBeTruthy();
   });
 });

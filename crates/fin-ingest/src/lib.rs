@@ -13,6 +13,7 @@ pub mod pdf;
 pub mod receipt;
 pub mod scan;
 pub mod scan_pdf;
+pub mod split;
 pub mod ssa;
 
 use fin_core::{Money, NaiveDate};

@@ -4,5 +4,12 @@
 <dict>
   <key>NSCameraUsageDescription</key>
   <string>Golden uses the camera only when you choose Scan with camera, to take pictures of bills and statements. The pictures stay on this computer.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Golden looks for scanners on your home network so you can scan bills and statements straight into it. Nothing is sent anywhere else.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_uscan._tcp</string>
+    <string>_uscans._tcp</string>
+  </array>
 </dict>
 </plist>

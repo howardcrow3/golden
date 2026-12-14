@@ -202,7 +202,8 @@ impl App {
         self.license_status(today)
     }
 
-    pub(crate) fn require_edit(&self) -> Result<(), String> {
+    /// Refuse when the trial has ended and there is no licence.
+    pub fn require_edit(&self) -> Result<(), String> {
         let (a, _) = self.current_access((self.clock)())?;
         if a.can_edit() {
             Ok(())

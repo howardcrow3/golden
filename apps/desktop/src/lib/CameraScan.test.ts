@@ -10,7 +10,7 @@ function setup(media?: unknown) {
   const calls: [string, unknown][] = [];
   const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
     calls.push([cmd, args]);
-    if (cmd === "file_scan") return { original: "Scan.pdf", name: "2026-11-14 Puget Sound Energy bill.pdf", kind: "Bill", filedAs: "Bills/x.pdf", documentId: 1, imported: null, duplicate: false, note: null };
+    if (cmd === "file_scan") return [{ original: "Scan.pdf", name: "2026-11-14 Puget Sound Energy bill.pdf", kind: "Bill", filedAs: "Bills/x.pdf", documentId: 1, imported: null, duplicate: false, note: null }];
     return undefined;
   });
   const stopTrack = vi.fn();

@@ -12,17 +12,24 @@ use std::io::{Read, Write};
 
 /// Every page picture an OCR engine could read, in page order.
 pub fn page_pictures(pdf: &[u8]) -> Vec<Vec<u8>> {
+    pictures_by_page(pdf).into_iter().flatten().collect()
+}
+
+/// The pictures on each page, one list per page in page order (empty for a page with none).
+pub fn pictures_by_page(pdf: &[u8]) -> Vec<Vec<Vec<u8>>> {
     // A damaged file can make the PDF reader panic; that means no pictures, not a crash.
     crate::no_panic(|| pictures_in(pdf)).unwrap_or_default()
 }
 
-fn pictures_in(pdf: &[u8]) -> Vec<Vec<u8>> {
+fn pictures_in(pdf: &[u8]) -> Vec<Vec<Vec<u8>>> {
     let Ok(doc) = lopdf::Document::load_mem(pdf) else {
         return Vec::new();
     };
-    let mut out = Vec::new();
+    let mut pages = Vec::new();
     for (_, page) in doc.get_pages() {
+        let mut out = Vec::new();
         let Ok(images) = doc.get_page_images(page) else {
+            pages.push(out);
             continue;
         };
         for img in images {
@@ -51,8 +58,9 @@ fn pictures_in(pdf: &[u8]) -> Vec<Vec<u8>> {
             };
             out.extend(picture);
         }
+        pages.push(out);
     }
-    out
+    pages
 }
 
 fn decode_parms(dict: &Dictionary) -> Option<Dictionary> {
