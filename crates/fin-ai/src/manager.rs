@@ -146,15 +146,16 @@ impl DownloadState {
     }
 }
 
-/// Remove an installed model (and any half-finished download of it).
-pub fn remove(catalog: &Catalog, id: &str, dir: &Path) -> Result<(), String> {
+/// Remove an installed model (and any half-finished download of it) for `app`. The finished file
+/// is shared with other Turtlebox apps, so it is only deleted when no other app lists it.
+pub fn remove(catalog: &Catalog, id: &str, dir: &Path, app: &str) -> Result<(), String> {
     let entry = catalog.get(id).ok_or("Unknown model.")?;
-    for name in [entry.file.clone(), format!("{}.partial", entry.file)] {
-        match std::fs::remove_file(dir.join(name)) {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("Couldn't remove the model: {e}")),
-        }
+    match std::fs::remove_file(dir.join(format!("{}.partial", entry.file))) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("Couldn't remove the model: {e}")),
     }
+    crate::shared::release(dir, app, &entry.file)
+        .map_err(|e| format!("Couldn't remove the model: {e}"))?;
     Ok(())
 }

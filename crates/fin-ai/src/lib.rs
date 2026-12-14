@@ -13,6 +13,7 @@ pub mod http_body;
 #[cfg(feature = "llama")]
 pub mod llama;
 pub mod manager;
+pub mod shared;
 pub mod task;
 pub mod validate;
 pub mod worker;

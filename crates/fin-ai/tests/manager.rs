@@ -136,8 +136,21 @@ fn removing_deletes_the_model_and_its_partial_and_tolerates_absence() {
         b"x",
     )
     .unwrap();
-    remove(&c, "qwen3-4b-instruct-q4km", dir.path()).unwrap();
+    remove(&c, "qwen3-4b-instruct-q4km", dir.path(), "golden").unwrap();
     assert!(std::fs::read_dir(dir.path()).unwrap().next().is_none());
-    remove(&c, "qwen3-4b-instruct-q4km", dir.path()).unwrap();
-    assert!(remove(&c, "nope", dir.path()).is_err());
+    remove(&c, "qwen3-4b-instruct-q4km", dir.path(), "golden").unwrap();
+    assert!(remove(&c, "nope", dir.path(), "golden").is_err());
+}
+
+#[test]
+fn remove_keeps_a_model_another_app_uses() {
+    use fin_ai::shared::register_use;
+    let dir = tempfile::tempdir().unwrap();
+    let c = Catalog::builtin();
+    let file = "qwen3-4b-instruct-q4_k_m.gguf";
+    std::fs::write(dir.path().join(file), b"x").unwrap();
+    register_use(dir.path(), "golden", &[file.to_string()]).unwrap();
+    register_use(dir.path(), "ceevee", &[file.to_string()]).unwrap();
+    remove(&c, "qwen3-4b-instruct-q4km", dir.path(), "golden").unwrap();
+    assert!(dir.path().join(file).exists());
 }

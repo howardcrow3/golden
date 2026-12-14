@@ -1636,8 +1636,24 @@ fn set_model(state: Shared, endpoint: String, name: String) -> Result<fin_app::l
     lock(&state)?.set_model(&endpoint, &name)
 }
 
+/// The model folder every Turtlebox app shares (docs/SHARED_MODELS.md), so a model is downloaded once.
 fn models_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
-    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("models"))
+    Ok(fin_ai::shared::shared_models_dir(&app.path().data_dir().map_err(|e| e.to_string())?))
+}
+
+const APP_ID: &str = "golden";
+
+/// Move models from Golden's old private folder into the shared one, once per start.
+fn migrate_models(app: &tauri::AppHandle) {
+    let (Ok(shared), Ok(old)) = (models_dir(app), app.path().app_data_dir().map(|d| d.join("models"))) else { return };
+    match fin_ai::shared::migrate_from(&old, &shared) {
+        Ok(moved) if !moved.is_empty() => {
+            let done: Vec<String> = moved.into_iter().filter(|n| !n.ends_with(".partial")).collect();
+            let _ = fin_ai::shared::register_use(&shared, APP_ID, &done);
+        }
+        Ok(_) => {}
+        Err(e) => eprintln!("could not move models to the shared folder: {e}"),
+    }
 }
 
 /// Adapts the built-in model to the what-if chat.
@@ -1663,6 +1679,9 @@ fn attach_model(app: &tauri::AppHandle) {
         let catalog = fin_ai::Catalog::builtin();
         let id = fin_ai::manager::status(&catalog, fin_ai::hardware::total_ram_gb(), &dir).ok()?.id;
         let path = fin_ai::manager::installed_path(&catalog, &id, &dir)?;
+        if let Some(file) = path.file_name().map(|n| n.to_string_lossy().to_string()) {
+            let _ = fin_ai::shared::register_use(&dir, APP_ID, &[file]);
+        }
         let engine = fin_ai::Engine::new(fin_ai::llama::LlamaCppBackend::new(path), fin_ai::engine::IDLE_UNLOAD);
         Some(std::sync::Arc::new(EngineCompleter(engine)) as std::sync::Arc<dyn fin_app::model::Completer + Sync>)
     });
@@ -1711,7 +1730,7 @@ fn cancel_model_download(state: State<'_, std::sync::Arc<fin_ai::manager::Downlo
 
 #[tauri::command]
 fn remove_model(app: tauri::AppHandle, id: String) -> Result<(), String> {
-    fin_ai::manager::remove(&fin_ai::Catalog::builtin(), &id, &models_dir(&app)?)?;
+    fin_ai::manager::remove(&fin_ai::Catalog::builtin(), &id, &models_dir(&app)?, APP_ID)?;
     attach_model(&app);
     Ok(())
 }
@@ -1969,6 +1988,7 @@ pub fn run() {
             recap_notice::start(app);
             app.manage(bank::PendingLink::default());
             app.manage(std::sync::Arc::new(fin_ai::manager::DownloadState::default()));
+            migrate_models(app.handle());
             attach_model(app.handle());
             deep_link::setup(app);
             // Look in the watched folder (if any) for new statements every few minutes.
