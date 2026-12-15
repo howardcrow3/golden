@@ -20,6 +20,26 @@ pub const TERMS_VERSION: &str = "2026-12-05";
 
 pub const USAGE_URL: &str = "https://feedback.turtlebox.studio/v1/usage";
 
+/// Our own computers (the High Turtle team's) send no usage statistics, so they don't show up as installs on the
+/// funnel dashboard. A computer is ours when the file `.turtlebox-internal` exists in the user's home folder
+/// (macOS/Linux: `touch ~/.turtlebox-internal`; Windows PowerShell: `New-Item $HOME\.turtlebox-internal`).
+/// The same marker works for Backer, CeeVee and Golden.
+pub const INTERNAL_MARKER: &str = ".turtlebox-internal";
+
+/// True on a computer marked as ours (see [`INTERNAL_MARKER`]).
+pub fn our_machine() -> bool {
+    let home = std::env::var_os("HOME")
+        .filter(|v| !v.is_empty())
+        .or_else(|| std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()));
+    home.map(|h| our_machine_in(std::path::Path::new(&h)))
+        .unwrap_or(false)
+}
+
+/// [`our_machine`] for a given home folder.
+pub fn our_machine_in(home: &std::path::Path) -> bool {
+    home.join(INTERNAL_MARKER).exists()
+}
+
 /// Every feature id Golden reports. A pull request that adds a feature adds its id here, and to
 /// [`command_feature`], in the same change. Ids are never reused for something else.
 pub const CATALOG: &[&str] = &[
@@ -557,5 +577,15 @@ mod tests {
         assert_eq!(license_of("trial", Some(10), 14), ("trial", Some(4)));
         assert_eq!(license_of("licensed", None, 14), ("paid", None));
         assert_eq!(license_of("expired", None, 14), ("expired", None));
+    }
+
+    #[test]
+    fn internal_marker_marks_our_machine() {
+        let dir = std::env::temp_dir().join(format!("ht-internal-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(!our_machine_in(&dir));
+        std::fs::write(dir.join(INTERNAL_MARKER), b"").unwrap();
+        assert!(our_machine_in(&dir));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
