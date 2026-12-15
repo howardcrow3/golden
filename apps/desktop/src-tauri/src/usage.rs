@@ -65,6 +65,10 @@ pub fn start(app: &tauri::App, data_dir: &std::path::Path) {
 
 fn send_if_due(app: &tauri::AppHandle) {
     let today = usage::today_utc();
+    // Our own computers send nothing (usage::our_machine, ~/.turtlebox-internal).
+    if usage::our_machine() {
+        return;
+    }
     if with(|s| s.due(&today)) != Some(true) {
         return;
     }
