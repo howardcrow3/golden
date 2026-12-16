@@ -3,6 +3,7 @@
    svelte/TbList.svelte and js/tb-list-dom.js. Every class starts with tb-list. */
 
 .tb-list{--tb-list-row:30px;--tb-list-head:28px;display:grid;gap:8px;min-width:0;font-size:12.5px;color:var(--body)}
+.tb-list [hidden]{display:none!important}
 .tb-list[data-density="comfortable"]{--tb-list-row:38px;font-size:13px}
 
 /* Toolbar: the app's own filters on the left, then search, then the count on the right. */
