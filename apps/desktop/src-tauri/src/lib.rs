@@ -14,6 +14,7 @@ mod backups;
 mod bank;
 mod deep_link;
 mod feedback;
+mod household_sync;
 mod keychain;
 mod recap_notice;
 mod turtle_ai;
@@ -2109,6 +2110,7 @@ pub fn run() {
             usage::start(app, &dir);
             updates::start(app);
             backups::start(app);
+            household_sync::start(app);
             recap_notice::start(app);
             app.manage(bank::PendingLink::default());
             app.manage(std::sync::Arc::new(fin_ai::manager::DownloadState::default()));
@@ -2175,6 +2177,18 @@ pub fn run() {
             assistants::set_assistant_suggestions,
             assistants::pending_suggestions,
             assistants::decide_suggestion,
+            household_sync::household_status,
+            household_sync::choose_household_folder,
+            household_sync::start_household,
+            household_sync::new_household_invite,
+            household_sync::join_household,
+            household_sync::household_pending,
+            household_sync::accept_household_partner,
+            household_sync::household_sync_now,
+            household_sync::household_conflicts,
+            household_sync::settle_household_conflict,
+            household_sync::set_account_visibility,
+            household_sync::set_txn_private,
             backups::backup_overview,
             backups::set_backup_settings,
             backups::back_up_now,

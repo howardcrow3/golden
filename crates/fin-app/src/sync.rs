@@ -130,6 +130,7 @@ pub struct SyncReport {
 
 /// A conflict waiting for review: the field now shows `kept`; `lost` is the value it replaced.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SyncConflict {
     pub id: i64,
     pub table: String,

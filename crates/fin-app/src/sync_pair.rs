@@ -34,6 +34,7 @@ struct Secrets {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct InviteInfo {
     /// For the other partner to type, shown once.
     pub code: String,
@@ -41,24 +42,44 @@ pub struct InviteInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Joined {
     pub phrase: String,
     pub licence_used: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PendingJoin {
     pub device: String,
     pub phrase: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct HouseholdStatus {
     pub paired: bool,
     pub folder: Option<String>,
     pub partners: Vec<String>,
     /// The phrase to compare, once a partner is confirmed.
     pub phrase: Option<String>,
+    pub last: Option<LastSync>,
+}
+
+/// The latest sync, for the household screen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LastSync {
+    /// Milliseconds since the Unix epoch.
+    pub at_ms: u64,
+    pub sent: usize,
+    pub received: usize,
+    pub conflicts: usize,
+    #[serde(default)]
+    pub problems: Vec<String>,
+    /// Set when the sync failed (such as the folder being unreachable).
+    #[serde(default)]
+    pub error: Option<String>,
 }
 
 fn household_key(s: &Secrets) -> Result<HouseholdKey, String> {
@@ -354,6 +375,7 @@ impl App {
                 folder: None,
                 partners: vec![],
                 phrase: None,
+                last: None,
             });
         };
         let key = household_key(&s)?;
@@ -373,6 +395,11 @@ impl App {
             folder: Some(s.folder.clone()),
             partners: s.partners.keys().cloned().collect(),
             phrase: (!s.partners.is_empty()).then(|| safety_phrase(&s.household, &key, &refs)),
+            last: self
+                .db
+                .get_setting("sync.last")
+                .map_err(|e| e.to_string())?
+                .and_then(|j| serde_json::from_str(&j).ok()),
         })
     }
 
