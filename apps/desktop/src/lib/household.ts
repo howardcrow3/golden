@@ -4,7 +4,7 @@ import { formatCents, parseDollars } from "./money";
 /** Editable text version of a household: money and years are strings while being typed. */
 export interface Form {
   /** `id` is the stable id the engine gave the person; empty for someone not saved yet. */
-  people: { id: string; name: string; birthDate: string; retireAge: number; ss: string }[];
+  people: { id: string; name: string; birthDate: string; retireAge: number; ss: string; relationship?: string }[];
   /** `id` is the stable id the engine gave the item, so alternate plans can name it. */
   streams: { id?: string; label: string; person: number; amount: string; start: string; end: string; contribution: string; selfEmployed: boolean; kind: string; match: string; hsa: string }[];
   filing: Household["filing"];
@@ -59,10 +59,17 @@ export interface ChildForm {
   birthYear: string;
   childcare: string;
   college: string;
+  /** YYYY-MM-DD, or empty when only the year is known. */
+  birthDate?: string;
+  /** "child", "grandchild" or "dependent"; empty means child. */
+  relationship?: string;
+  /** Empty for the defaults (18, and 4 years). */
+  collegeAge?: string;
+  collegeYears?: string;
 }
 
 export function newChild(thisYear: number): ChildForm {
-  return { name: "", birthYear: String(thisYear), childcare: "0", college: "0" };
+  return { name: "", birthYear: String(thisYear), childcare: "0", college: "0", birthDate: "", relationship: "", collegeAge: "", collegeYears: "" };
 }
 
 export interface HomeForm {
@@ -99,7 +106,7 @@ const dollars = (c: number) => formatCents(c, { whole: true }).replace("$", "");
 
 export function toForm(h: Household): Form {
   return {
-    people: h.people.map((p) => ({ id: p.id ?? "", name: p.name, birthDate: p.birthDate, retireAge: p.retireAge, ss: dollars(p.ssAnnualCents) })),
+    people: h.people.map((p) => ({ id: p.id ?? "", name: p.name, birthDate: p.birthDate, retireAge: p.retireAge, ss: dollars(p.ssAnnualCents), relationship: p.relationship ?? "" })),
     streams: h.streams.map((s) => ({
       ...(s.id ? { id: s.id } : {}),
       label: s.label,
@@ -165,6 +172,10 @@ export function toForm(h: Household): Form {
       birthYear: String(c.birthYear),
       childcare: dollars(c.childcareCents),
       college: dollars(c.collegeCents),
+      birthDate: c.birthDate ?? "",
+      relationship: c.relationship ?? "",
+      collegeAge: c.collegeAge?.toString() ?? "",
+      collegeYears: c.collegeYears?.toString() ?? "",
     })),
   };
 }
@@ -206,6 +217,15 @@ function year(text: string, label: string): number | null {
   return Number(t);
 }
 
+/** A whole number in a range, or null when left empty. */
+function smallInt(text: string | undefined, label: string, min: number, max: number): number | null {
+  const t = (text ?? "").trim();
+  if (t === "") return null;
+  const n = Number(t);
+  if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${label}: enter a number from ${min} to ${max}, or leave it empty.`);
+  return n;
+}
+
 /** Convert the edited form back to what the engine stores; throws a readable error naming the field. */
 export function fromForm(f: Form): Household {
   const people: PersonRow[] = f.people.map((p, i) => ({
@@ -214,6 +234,7 @@ export function fromForm(f: Form): Household {
     birthDate: p.birthDate.trim(),
     retireAge: Number(p.retireAge),
     ssAnnualCents: money(p.ss, `${p.name || `Person ${i + 1}`} Social Security`),
+    ...(p.relationship ? { relationship: p.relationship } : {}),
   }));
   const streams: StreamRow[] = f.streams.map((s) => {
     const label = s.label.trim() || "Income";
@@ -285,14 +306,22 @@ export function fromForm(f: Form): Household {
       ? {
           children: f.children.map((c, i) => {
             const name = c.name.trim() || `Child ${i + 1}`;
-            const by = year(c.birthYear, `${name} birth year`);
+            const date = (c.birthDate ?? "").trim();
+            if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`${name} birth date: enter it as YYYY-MM-DD, or leave it empty.`);
+            const by = date ? Number(date.slice(0, 4)) : year(c.birthYear, `${name} birth year`);
             if (by === null) throw new Error(`${name} birth year: enter a four-digit year.`);
+            const age = smallInt(c.collegeAge, `${name} college starts at`, 14, 40);
+            const yrs = smallInt(c.collegeYears, `${name} years of college`, 1, 8);
             return {
               ...(c.id ? { id: c.id } : {}),
               name,
               birthYear: by,
               childcareCents: money(c.childcare, `${name} childcare`),
               collegeCents: money(c.college, `${name} college`),
+              ...(date ? { birthDate: date } : {}),
+              ...(c.relationship ? { relationship: c.relationship } : {}),
+              ...(age !== null ? { collegeAge: age } : {}),
+              ...(yrs !== null ? { collegeYears: yrs } : {}),
             };
           }),
         }
@@ -301,7 +330,7 @@ export function fromForm(f: Form): Household {
 }
 
 export function newPerson(): Form["people"][number] {
-  return { id: "", name: "", birthDate: "", retireAge: 65, ss: "0" };
+  return { id: "", name: "", birthDate: "", retireAge: 65, ss: "0", relationship: "" };
 }
 
 export function newStream(oneTime: boolean, thisYear: number): Form["streams"][number] {
