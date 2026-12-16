@@ -1,0 +1,67 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { ordinal, rangeTitle, sum, when, windowStart } from "./budgetGrid";
+import BudgetGrid from "./BudgetGrid.svelte";
+import type { BudgetGridData, GridCell } from "./api";
+
+afterEach(cleanup);
+
+const cell = (a: number, p: number, source: GridCell["source"] = "budget"): GridCell => ({ actualCents: a, plannedCents: p, source });
+const grid: BudgetGridData = {
+  grain: "month",
+  periods: ["2026-11", "2026-12", "2027-01"],
+  current: 1,
+  rows: [
+    { category: "Paychecks", group: "income", dueDay: 1, budgeted: true, cells: [cell(500000, 500000, "recurring"), cell(500000, 500000, "recurring"), cell(0, 500000, "recurring")] },
+    { category: "Rent", group: "fixed", dueDay: 3, budgeted: true, cells: [cell(150000, 150000), cell(150000, 150000), cell(0, 150000)] },
+    { category: "Groceries", group: "flexible", dueDay: null, budgeted: true, cells: [cell(60000, 50000), cell(20000, 50000), cell(0, 50000)] },
+    { category: "Gifts", group: "flexible", dueDay: null, budgeted: false, cells: [cell(8000, 0, ""), cell(0, 0, ""), cell(0, 0, "")] },
+  ],
+};
+
+describe("budget grid helpers", () => {
+  it("picks windows, titles and ordinals", () => {
+    const t = new Date(2026, 11, 16);
+    expect(windowStart(t, "month", 0)).toBe("2026-10");
+    expect(windowStart(t, "month", 4)).toBe("2027-02");
+    expect(windowStart(t, "year", 0)).toBe("2025");
+    expect(windowStart(t, "decade", -1)).toBe("2010");
+    expect(rangeTitle(["2026-01", "2026-12"])).toBe("2026");
+    expect(rangeTitle(["2026-10", "2027-09"])).toBe("Oct 2026 – Sep 2027");
+    expect(rangeTitle(["2020", "2029"])).toBe("2020 – 2029");
+    expect(["1st", "2nd", "3rd", "4th", "11th", "12th", "21st", "22nd"]).toEqual([1, 2, 3, 4, 11, 12, 21, 22].map(ordinal));
+  });
+  it("counts actuals up to now and plans after", () => {
+    expect([0, 1, 2].map((i) => when(grid, i, "2026-12"))).toEqual([-1, 0, 1]);
+    expect(when({ ...grid, current: -1, periods: ["2030"] }, 0, "2026-12")).toBe(1);
+    const exp = grid.rows.slice(1);
+    expect(sum(exp, 0, -1)).toBe(218000);
+    expect(sum(exp, 2, 1)).toBe(200000);
+  });
+});
+
+describe("budget grid", () => {
+  it("shows groups, due days, unbudgeted rows and saves a month ahead", async () => {
+    const calls: [string, Record<string, unknown> | undefined][] = [];
+    const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+      calls.push([cmd, args]);
+      if (cmd === "budget_grid") return grid;
+      return undefined;
+    });
+    render(BudgetGrid, { invoke, today: new Date(2026, 11, 16) });
+    expect(await screen.findByText("Total income")).toBeTruthy();
+    expect(screen.getByText("(1st)")).toBeTruthy();
+    expect(screen.queryByText("Gifts")).toBeNull();
+    await fireEvent.click(screen.getByText("Show 1 unbudgeted"));
+    expect(screen.getByText("Gifts")).toBeTruthy();
+    const input = screen.getByLabelText("Rent planned for Jan 2027") as HTMLInputElement;
+    expect(input.value).toBe("$1,500");
+    input.value = "$1,600";
+    await fireEvent.change(input);
+    expect(calls).toContainEqual(["set_budget_months", { category: "Rent", months: ["2027-01"], cents: 160000 }]);
+    // Left over: December actuals, January plans.
+    expect(screen.getByText("Left over").closest("tr")!.textContent).toContain("$3,000");
+    await fireEvent.click(screen.getByRole("button", { name: "Decade" }));
+    expect(calls.at(-1)).toEqual(["budget_grid", { from: "2020", grain: "year", count: 10 }]);
+  });
+});

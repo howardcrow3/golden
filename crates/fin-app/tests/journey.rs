@@ -70,6 +70,7 @@ fn a_backup_restores_the_same_picture_in_a_fresh_app() {
     app.set_budget("Food", 40_000).unwrap();
     app.set_debt_terms("Visa card", 1999, 5_000).unwrap();
     app.set_goal(Goal {
+        id: String::new(),
         name: "Trip".into(),
         target_cents: 300_000,
         saved_cents: 50_000,

@@ -88,6 +88,10 @@ fn make_plan_changes_the_household_and_undo_restores_it() {
     // The person keeps the id they were given when first saved; the unsaved sample had none.
     assert_eq!(back.people[0].id, after.people[0].id);
     back.people[0].id.clear();
+    // Items get ids on first save the same way.
+    for st in &mut back.streams {
+        st.id.clear();
+    }
     assert_eq!(
         serde_json::to_string(&before).unwrap(),
         serde_json::to_string(&back).unwrap()

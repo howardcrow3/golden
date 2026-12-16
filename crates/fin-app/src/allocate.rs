@@ -37,7 +37,7 @@ impl App {
         if yearly_savings_cents < 0 {
             return Err("Savings can't be negative.".into());
         }
-        let h = self.household()?;
+        let h = self.viewed_household()?;
         let people = h.people.len().max(1) as i64;
         let mut left = yearly_savings_cents;
         let mut steps = vec![];

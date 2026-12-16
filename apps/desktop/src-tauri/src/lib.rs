@@ -601,12 +601,12 @@ fn bundled_public_key() -> Option<fin_license::VerifyingKey> {
 
 #[tauri::command]
 fn household(state: Shared) -> Result<Household, String> {
-    lock(&state)?.household()
+    lock(&state)?.viewed_household()
 }
 
 #[tauri::command]
 fn save_household(state: Shared, household: Household) -> Result<(), String> {
-    lock(&state)?.save_household(&household)
+    lock(&state)?.save_viewed_household(&household)
 }
 
 /// The family timeline: when each person reaches retirement, Social Security, Medicare and
@@ -642,7 +642,7 @@ async fn plan_summary(state: Shared<'_>) -> Result<fin_app::plan_summary::PlanSu
     let (h, plan, picks, example) = {
         let app = lock(&state)?;
         let (plan, picks) = app.plan(today())?;
-        (app.household()?, plan, picks, !app.household_is_saved()?)
+        (app.viewed_household()?, plan, picks, !app.household_is_saved()?)
     };
     tauri::async_runtime::spawn_blocking(move || {
         let r = quickplan::run_plan(&plan, &picks, fin_app::plan_summary::SUMMARY_RUNS)?;
@@ -769,7 +769,7 @@ async fn retire_when(
     state: Shared<'_>,
     target: f64,
 ) -> Result<fin_app::retire_when::RetireWhen, String> {
-    let household = lock(&state)?.household()?;
+    let household = lock(&state)?.viewed_household()?;
     tauri::async_runtime::spawn_blocking(move || {
         fin_app::retire_when::scan(&household, today(), target, 200)
     })
@@ -1498,6 +1498,21 @@ fn budget_fill(state: Shared, day: String, months: u32, side: Option<String>) ->
 #[tauri::command]
 fn budget_groups(state: Shared, day: String, side: Option<String>) -> Result<Vec<fin_app::budget_groups::BudgetGroup>, String> {
     lock(&state)?.budget_groups(&day, side.as_deref())
+}
+
+#[tauri::command]
+fn budget_grid(state: Shared, from: String, grain: String, count: usize, side: Option<String>) -> Result<fin_app::budget_plan::BudgetGrid, String> {
+    lock(&state)?.budget_grid(&from, &grain, count, side.as_deref())
+}
+
+#[tauri::command]
+fn set_budget_months(state: Shared, category: String, months: Vec<String>, cents: Option<i64>, side: Option<String>) -> Result<(), String> {
+    lock(&state)?.set_budget_months(&category, &months, cents, side.as_deref())
+}
+
+#[tauri::command]
+fn set_planned_income(state: Shared, category: String, monthly_cents: i64, side: Option<String>) -> Result<(), String> {
+    lock(&state)?.set_planned_income(&category, monthly_cents, side.as_deref())
 }
 
 #[tauri::command]
@@ -2285,6 +2300,9 @@ pub fn run() {
             keep_all_assumptions,
             apply_budget_fill,
             budget_groups,
+            budget_grid,
+            set_budget_months,
+            set_planned_income,
             set_budget_kind,
             category_list,
             weekly_recap,

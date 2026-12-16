@@ -1,0 +1,252 @@
+//! Base plan and alternate plans: an alternate keeps only its differences, Base edits reach it,
+//! and saved what-if scenarios keep working as alternates.
+use fin_app::chat::Change;
+use fin_app::goals::Goal;
+use fin_app::household::{EventRow, Household};
+use fin_app::App;
+use fin_core::NaiveDate;
+
+fn today() -> NaiveDate {
+    NaiveDate::from_ymd_opt(2026, 11, 16).unwrap()
+}
+
+/// An app with a saved household: two people, a job each and one planned event.
+fn app() -> App {
+    let a = App::in_memory().unwrap().with_clock(today);
+    let mut h = Household::sample();
+    h.events.push(EventRow {
+        id: String::new(),
+        label: "New roof".into(),
+        year: 2030,
+        cents: 2_000_000,
+        off: false,
+    });
+    a.save_household(&h).unwrap();
+    a
+}
+
+#[test]
+fn every_item_gets_a_lasting_id() {
+    let a = app();
+    let h = a.household().unwrap();
+    assert!(h.streams.iter().all(|s| s.id.len() == 12));
+    assert!(h.events.iter().all(|e| e.id.len() == 12));
+    let ids: Vec<_> = h.streams.iter().map(|s| s.id.clone()).collect();
+    // Saving again keeps them.
+    a.save_household(&h).unwrap();
+    let again: Vec<_> = a
+        .household()
+        .unwrap()
+        .streams
+        .iter()
+        .map(|s| s.id.clone())
+        .collect();
+    assert_eq!(ids, again);
+}
+
+#[test]
+fn a_new_plan_is_the_base_plan_until_changed() {
+    let a = app();
+    let p = a.new_plan("Retire at 60").unwrap();
+    assert_eq!(a.household_for(Some(p.id)).unwrap(), a.household().unwrap());
+    assert_eq!(p.updated, "2026-11-16");
+    assert!(a.new_plan("retire at 60").is_err(), "names are unique");
+    assert!(a.new_plan(" ").is_err());
+}
+
+#[test]
+fn an_alternate_changes_only_itself() {
+    let a = app();
+    let p = a.new_plan("Retire at 60").unwrap();
+    let mut h = a.household_for(Some(p.id)).unwrap();
+    h.people[0].retire_age = 60;
+    h.events.clear();
+    a.save_household_in(Some(p.id), &h).unwrap();
+
+    let base = a.household().unwrap();
+    assert_ne!(base.people[0].retire_age, 60, "Base plan untouched");
+    assert_eq!(base.events.len(), 1);
+    let alt = a.household_for(Some(p.id)).unwrap();
+    assert_eq!(alt.people[0].retire_age, 60);
+    assert!(alt.events.is_empty(), "the roof is left out of this plan");
+}
+
+#[test]
+fn base_edits_reach_alternates_except_what_they_changed() {
+    let a = app();
+    let p = a.new_plan("Retire at 60").unwrap();
+    let mut h = a.household_for(Some(p.id)).unwrap();
+    h.people[0].retire_age = 60;
+    a.save_household_in(Some(p.id), &h).unwrap();
+
+    let mut base = a.household().unwrap();
+    base.people[0].retire_age = 67;
+    base.streams[0].annual_cents += 1_000_000;
+    base.spending_cents = 7_000_000;
+    a.save_household(&base).unwrap();
+
+    let alt = a.household_for(Some(p.id)).unwrap();
+    assert_eq!(alt.people[0].retire_age, 60, "its own retirement age stays");
+    assert_eq!(alt.streams[0].annual_cents, base.streams[0].annual_cents);
+    assert_eq!(alt.spending_cents, 7_000_000);
+}
+
+#[test]
+fn items_only_in_one_plan() {
+    let a = app();
+    let p = a.new_plan("Sell the house").unwrap();
+    let mut h = a.household_for(Some(p.id)).unwrap();
+    h.events.push(EventRow {
+        id: String::new(),
+        label: "House sale".into(),
+        year: 2031,
+        cents: -40_000_000,
+        off: false,
+    });
+    a.save_household_in(Some(p.id), &h).unwrap();
+    let alt = a.household_for(Some(p.id)).unwrap();
+    assert_eq!(alt.events.len(), 2);
+    assert!(alt.events.iter().all(|e| !e.id.is_empty()));
+    assert_eq!(a.household().unwrap().events.len(), 1);
+    // Editing the added item later changes it in place, not as a second copy.
+    let mut h = alt.clone();
+    h.events[1].year = 2032;
+    a.save_household_in(Some(p.id), &h).unwrap();
+    let alt = a.household_for(Some(p.id)).unwrap();
+    assert_eq!(alt.events.len(), 2);
+    assert_eq!(alt.events[1].year, 2032);
+}
+
+#[test]
+fn a_saved_what_if_becomes_an_alternate_with_the_same_numbers() {
+    let a = app();
+    let s = a
+        .save_scenario(
+            "Retire at 62",
+            &[Change::RetireAt { person: 0, age: 62 }],
+            today(),
+        )
+        .unwrap();
+    let alt = a.household_for(Some(s.id)).unwrap();
+    assert_eq!(alt.people[0].retire_age, 62);
+    // Editing it as a plan folds the what-if into its differences without applying it twice.
+    let mut h = alt.clone();
+    h.spending_cents = 6_000_000;
+    a.save_household_in(Some(s.id), &h).unwrap();
+    let again = a.household_for(Some(s.id)).unwrap();
+    assert_eq!(again.people[0].retire_age, 62);
+    assert_eq!(again.spending_cents, 6_000_000);
+    let saved = a
+        .list_scenarios()
+        .unwrap()
+        .into_iter()
+        .find(|x| x.id == s.id)
+        .unwrap();
+    assert!(saved.changes.is_empty());
+}
+
+#[test]
+fn a_bad_alternate_is_refused() {
+    let a = app();
+    let p = a.new_plan("Too early").unwrap();
+    let mut h = a.household_for(Some(p.id)).unwrap();
+    h.people[0].retire_age = 200;
+    assert!(a.save_household_in(Some(p.id), &h).is_err());
+    assert_eq!(a.household_for(Some(p.id)).unwrap(), a.household().unwrap());
+}
+
+#[test]
+fn the_viewed_plan_is_remembered_and_falls_back_to_base() {
+    let a = app();
+    assert_eq!(a.active_plan().unwrap(), None);
+    let p = a.new_plan("Alt").unwrap();
+    a.set_active_plan(Some(p.id)).unwrap();
+    assert_eq!(a.active_plan().unwrap(), Some(p.id));
+    assert!(a.set_active_plan(Some(99)).is_err());
+    a.delete_scenario(p.id).unwrap();
+    assert_eq!(a.active_plan().unwrap(), None);
+}
+
+#[test]
+fn goals_can_differ_by_plan() {
+    let a = app();
+    let goal = |name: &str, target: i64| Goal {
+        id: String::new(),
+        name: name.into(),
+        target_cents: target,
+        saved_cents: 0,
+        by_date: "2030-01-01".into(),
+        links: vec![],
+    };
+    a.set_goal(goal("Car", 3_000_000)).unwrap();
+    a.set_goal(goal("Boat", 5_000_000)).unwrap();
+    let p = a.new_plan("No boat").unwrap();
+    let mut g = a.plan_setting(Some(p.id), "goals").unwrap().unwrap();
+    g.as_array_mut().unwrap().retain(|x| x["name"] != "Boat");
+    a.save_plan_setting(p.id, "goals", &g).unwrap();
+    let alt = a.plan_setting(Some(p.id), "goals").unwrap().unwrap();
+    assert_eq!(alt.as_array().unwrap().len(), 1);
+    let base = a.plan_setting(None, "goals").unwrap().unwrap();
+    assert_eq!(base.as_array().unwrap().len(), 2);
+    // Settings that aren't per plan can't be saved per plan.
+    assert!(a
+        .save_plan_setting(p.id, "budgets", &serde_json::json!({}))
+        .is_err());
+}
+
+#[test]
+fn compare_and_make_plan_use_the_alternate() {
+    let a = app();
+    let p = a.new_plan("Retire at 60").unwrap();
+    let mut h = a.household_for(Some(p.id)).unwrap();
+    h.people[0].retire_age = 60;
+    a.save_household_in(Some(p.id), &h).unwrap();
+    a.make_plan(p.id).unwrap();
+    assert_eq!(a.household().unwrap().people[0].retire_age, 60);
+    a.undo_make_plan().unwrap();
+    assert_ne!(a.household().unwrap().people[0].retire_age, 60);
+}
+
+#[test]
+fn projections_picks_and_kept_what_ifs_follow_the_viewed_plan() {
+    let a = app();
+    let p = a.new_plan("Retire at 60").unwrap();
+    let mut h = a.household_for(Some(p.id)).unwrap();
+    h.people[0].retire_age = 60;
+    a.save_household_in(Some(p.id), &h).unwrap();
+
+    let base_plan = format!("{:?}", a.plan(today()).unwrap().0);
+    a.set_active_plan(Some(p.id)).unwrap();
+    assert_eq!(a.viewed_household().unwrap().people[0].retire_age, 60);
+    assert_ne!(
+        format!("{:?}", a.plan(today()).unwrap().0),
+        base_plan,
+        "projections run on the alternate"
+    );
+
+    // An assumption pick while viewing the alternate stays in it.
+    let row = a.assumptions().unwrap().into_iter().next().unwrap();
+    let other = row
+        .options
+        .iter()
+        .find(|o| o.label != row.active)
+        .unwrap()
+        .label
+        .clone();
+    a.set_pick(&row.key, &other).unwrap();
+    assert_eq!(
+        a.viewed_household().unwrap().picks.get(&row.key),
+        Some(&other)
+    );
+    assert!(!a.household().unwrap().picks.contains_key(&row.key));
+
+    // Keeping a what-if while viewing the alternate changes only the alternate.
+    a.apply_changes(&[Change::Spending { cents: 5_500_000 }])
+        .unwrap();
+    assert_eq!(a.viewed_household().unwrap().spending_cents, 5_500_000);
+    assert_ne!(a.household().unwrap().spending_cents, 5_500_000);
+
+    // Back on Base, everything reads as before.
+    a.set_active_plan(None).unwrap();
+    assert_eq!(format!("{:?}", a.plan(today()).unwrap().0), base_plan);
+}

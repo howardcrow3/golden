@@ -92,6 +92,10 @@ pub fn guess_kind(monthly: &[i64]) -> BudgetKind {
 }
 
 impl App {
+    pub(crate) fn budget_kinds_pub(&self) -> Result<BTreeMap<String, BudgetKind>, String> {
+        self.budget_kinds()
+    }
+
     fn budget_kinds(&self) -> Result<BTreeMap<String, BudgetKind>, String> {
         let Some(json) = self.db.get_setting(KINDS_KEY).map_err(|e| e.to_string())? else {
             return Ok(BTreeMap::new());

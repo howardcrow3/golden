@@ -161,6 +161,8 @@ export interface AccountRow {
   owner?: string;
   /** Its account group, such as "Kids" or "Rental". */
   group?: string | null;
+  /** What a partner's copy receives with household sync. */
+  visibility?: "shared" | "balance" | "private";
 }
 export type Side = "personal" | "business";
 /** A side, or "all" for the whole household. */
@@ -405,6 +407,8 @@ export interface PersonRow {
   relationship?: string;
 }
 export interface StreamRow {
+  /** Stable id the engine gives the item, so alternate plans can name it. */
+  id?: string;
   label: string;
   person: number;
   annualCents: number;
@@ -477,6 +481,8 @@ export interface HealthRow {
   ltcChanceBp: number;
 }
 export interface ChildRow {
+  /** Stable id the engine gives the item, so alternate plans can name it. */
+  id?: string;
   name: string;
   birthYear: number;
   childcareCents: number;
@@ -502,6 +508,8 @@ export interface LifeEvent {
   date?: string;
 }
 export interface EventRow {
+  /** Stable id the engine gives the item, so alternate plans can name it. */
+  id?: string;
   label: string;
   year: number;
   cents: number;
@@ -1379,6 +1387,8 @@ export interface GoalLink {
   cents?: number;
 }
 export interface Goal {
+  /** Stable id the engine gives the item, so alternate plans can name it. */
+  id?: string;
   name: string;
   targetCents: number;
   savedCents: number;
@@ -1441,6 +1451,58 @@ export async function startProgress(invoke?: Invoke): Promise<void> {
 }
 export async function stopProgress(invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("stop_progress");
+}
+
+export interface NetWorthPeriod {
+  /** "2026-11", "2026-Q4", "2026-W47" or "2026". */
+  period: string;
+  /** The day balances are taken: the period's last day, or today. */
+  end: string;
+  /** Held at the end, per `assetClasses`. */
+  assets: number[];
+  /** Owed at the end, per `debtClasses`, as positive amounts. */
+  debts: number[];
+  assetsCents: number;
+  debtsCents: number;
+  netWorthCents: number;
+  changeCents: number;
+  incomeCents: number;
+  spendingCents: number;
+}
+export interface AccountSeries {
+  id: number;
+  name: string;
+  kind: string;
+  owed: boolean;
+  /** Index into `debtClasses` when owed, else `assetClasses`. */
+  class: number;
+  /** Signed balance at the end of each period. */
+  values: number[];
+}
+export interface NetWorthSeries {
+  grain: string;
+  assetClasses: string[];
+  debtClasses: string[];
+  periods: NetWorthPeriod[];
+  accounts: AccountSeries[];
+  firstDay: string | null;
+  owners: OwnerChoice[];
+  business: boolean;
+}
+/** Net worth by kind with income and spending per period; `periods` 0 means since the first line. */
+export async function getNetWorthSeries(
+  grain: string,
+  periods: number,
+  owner: string | null,
+  side: SideFilter,
+  invoke?: Invoke,
+): Promise<NetWorthSeries> {
+  return (await (await resolve(invoke))("net_worth_series", {
+    grain,
+    periods,
+    owner: owner && owner !== "all" ? owner : null,
+    side: side === "all" ? null : side,
+  })) as NetWorthSeries;
 }
 
 export async function getNetWorthHistory(months: number, invoke?: Invoke): Promise<NetWorthPoint[]> {
@@ -2834,4 +2896,17 @@ export async function scannerChoice(invoke?: Invoke): Promise<{ scanner: Scanner
   } catch {
     return null;
   }
+}
+
+/** One category's money in a period of the budget grid. */
+export interface GridCell { actualCents: number; plannedCents: number; source: "" | "set" | "budget" | "recurring" | "mixed" }
+export interface GridRow { category: string; group: "income" | "fixed" | "flexible" | "nonMonthly"; dueDay: number | null; budgeted: boolean; cells: GridCell[] }
+export interface BudgetGridData { grain: "month" | "year"; periods: string[]; current: number; rows: GridRow[] }
+/** Income and spending by category per month or year: actuals behind, plans ahead. */
+export async function budgetGrid(from: string, grain: "month" | "year", count: number, invoke?: Invoke, side?: SideFilter): Promise<BudgetGridData> {
+  return (await (await resolve(invoke))("budget_grid", withSide({ from, grain, count }, side))) as BudgetGridData;
+}
+/** Plan an amount for some months ("YYYY-MM") of a category; null clears them. */
+export async function setBudgetMonths(category: string, months: string[], cents: number | null, invoke?: Invoke, side?: SideFilter): Promise<void> {
+  await (await resolve(invoke))("set_budget_months", withSide({ category, months, cents }, side));
 }

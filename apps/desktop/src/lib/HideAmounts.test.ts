@@ -24,6 +24,13 @@ describe("hide amounts", () => {
     expect(formatCents(123456)).toBe("$1,234.56");
   });
 
+  it("shows the real app icon next to the name in the sidebar, not a letter tile", () => {
+    render(App);
+    const icon = screen.getByTestId("app-icon");
+    expect(icon.querySelector("rect")?.getAttribute("fill")).toBe("#D4A853");
+    expect(icon.parentElement?.textContent).toBe("Golden");
+  });
+
   it("is a toggle in the sidebar that is remembered", async () => {
     render(App);
     const btn = screen.getByRole("button", { name: "Hide amounts" });

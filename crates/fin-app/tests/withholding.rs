@@ -73,6 +73,7 @@ fn a_job_without_a_paystub_is_named_not_guessed() {
     let a = single_person_app(0, "TX");
     let mut h = a.household().unwrap();
     h.streams.push(fin_app::household::StreamRow {
+        id: String::new(),
         self_employed: false,
         kind: None,
         employer_match_cents: 0,
@@ -94,6 +95,7 @@ fn one_time_amounts_are_left_out() {
     let a = single_person_app(0, "TX");
     let mut h = a.household().unwrap();
     h.streams.push(fin_app::household::StreamRow {
+        id: String::new(),
         self_employed: false,
         kind: None,
         employer_match_cents: 0,
@@ -123,6 +125,7 @@ fn pensions_rent_and_business_income_are_not_wages() {
         ("Consulting", None, true),
     ] {
         h.streams.push(fin_app::household::StreamRow {
+            id: String::new(),
             self_employed,
             kind: kind.map(String::from),
             employer_match_cents: 0,
@@ -193,6 +196,7 @@ fn a_job_with_years_counts_while_it_runs_and_not_before_it_starts() {
     let a = single_person_app(0, "TX")
         .with_clock(|| fin_core::NaiveDate::from_ymd_opt(2026, 7, 1).unwrap());
     let job = |label: &str, start: Option<i32>, end: Option<i32>| fin_app::household::StreamRow {
+        id: String::new(),
         self_employed: false,
         kind: None,
         employer_match_cents: 0,
