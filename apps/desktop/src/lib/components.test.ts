@@ -658,13 +658,27 @@ describe("Budgets", async () => {
       return cmd === "budget_status" ? [] : cmd === "category_choices" ? ["Food"] : undefined;
     };
     render(Budgets, { grain: "month", today, invoke });
-    await screen.findByText(/No budgets yet/);
+    await screen.findByTestId("budgets-starter");
     await fireEvent.change(screen.getByLabelText("Category"), { target: { value: "Food" } });
     await fireEvent.input(screen.getByLabelText("Per month"), { target: { value: "$450.50" } });
     await fireEvent.click(screen.getByRole("button", { name: "Set budget" }));
     await vi.waitFor(() => expect(calls.some(([c]) => c === "set_budget")).toBe(true));
     expect(calls.find(([c]) => c === "set_budget")![1]).toEqual({ category: "Food", monthlyCents: 45050 });
     await vi.waitFor(() => expect(calls.filter(([c]) => c === "budget_status").length).toBe(2));
+  });
+
+  it("shows starter categories at $0 and sets one from its row", async () => {
+    const calls: [string, Record<string, unknown>?][] = [];
+    const invoke = async (cmd: string, args?: Record<string, unknown>) => {
+      calls.push([cmd, args]);
+      return cmd === "budget_status" ? [] : cmd === "category_choices" ? [] : undefined;
+    };
+    render(Budgets, { grain: "month", today, invoke });
+    await screen.findByTestId("budgets-starter");
+    expect(screen.getAllByTestId("budget-starter-row").length).toBeGreaterThan(5);
+    const box = screen.getByLabelText("Groceries budget per month");
+    await fireEvent.change(box, { target: { value: "500" } });
+    await vi.waitFor(() => expect(calls).toContainEqual(["set_budget", { category: "Groceries", monthlyCents: 50000 }]));
   });
 
   it("rejects a non-numeric amount without calling the app", async () => {
@@ -674,7 +688,7 @@ describe("Budgets", async () => {
       return cmd === "budget_status" ? [] : [];
     };
     render(Budgets, { grain: "month", today, invoke });
-    await screen.findByText(/No budgets yet/);
+    await screen.findByTestId("budgets-starter");
     await fireEvent.input(screen.getByLabelText("Per month"), { target: { value: "lots" } });
     await fireEvent.click(screen.getByRole("button", { name: "Set budget" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/dollar amount/);

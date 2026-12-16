@@ -3235,6 +3235,10 @@ export interface BudgetGridData { grain: "month" | "year"; periods: string[]; cu
 export async function budgetGrid(from: string, grain: "month" | "year", count: number, invoke?: Invoke, side?: SideFilter): Promise<BudgetGridData> {
   return (await (await resolve(invoke))("budget_grid", withSide({ from, grain, count }, side))) as BudgetGridData;
 }
+/** Plan monthly income for a category; 0 clears it. */
+export async function setPlannedIncome(category: string, monthlyCents: number, invoke?: Invoke, side?: SideFilter): Promise<void> {
+  await (await resolve(invoke))("set_planned_income", withSide({ category, monthlyCents }, side));
+}
 /** Plan an amount for some months ("YYYY-MM") of a category; null clears them. */
 export async function setBudgetMonths(category: string, months: string[], cents: number | null, invoke?: Invoke, side?: SideFilter): Promise<void> {
   await (await resolve(invoke))("set_budget_months", withSide({ category, months, cents }, side));

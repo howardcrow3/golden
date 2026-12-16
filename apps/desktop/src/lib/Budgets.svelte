@@ -9,6 +9,7 @@
   import { expectedIncome, leftToAssign } from "./budgetAssign";
   import { monthEnd } from "./spendToday";
   import { upcoming } from "./upcoming";
+  import { STARTER } from "./budgetGrid";
 
   let { grain, side = "all", today = localToday(), invoke }: { grain: Grain; side?: SideFilter; today?: Date; invoke?: Invoke } = $props();
   let rows = $state<BudgetRow[]>([]);
@@ -95,6 +96,25 @@
     }
   }
 
+  /** Spending categories shown at $0 before any budget exists, so the list shows its shape. */
+  const starterRows = STARTER.filter((s) => s.group !== "income").map((s) => s.category);
+  async function setStarter(cat: string, text: string) {
+    error = "";
+    const t = text.trim();
+    if (!t) return;
+    const cents = parseDollars(t);
+    if (cents === null || cents < 0) {
+      error = `"${text}" is not an amount.`;
+      return;
+    }
+    try {
+      await setBudget(cat, cents, invoke, side);
+      version += 1;
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
   async function save() {
     error = "";
     const dollars = parseDollars(amount);
@@ -117,7 +137,18 @@
   <section class="tb-section" data-testid="budgets">
     <h2>{side === "business" ? "Business budgets" : side === "personal" ? "Personal budgets" : "Budgets"} this {grain}</h2>
     {#if rows.length === 0}
-      <p class="muted">No budgets yet. Set one below, per month, or start from your average spending.</p>
+      <p class="muted" data-testid="budgets-starter">Starter categories at $0, so you can see how this will look. Type a monthly amount next to any of them, or start from your average spending.</p>
+      {#each starterRows as c}
+        <div class="row starter" data-testid="budget-starter-row">
+          <div class="head">
+            <span class="sname">{c}</span>
+            <span class="num">{formatCents(0, { whole: true })} of
+              <input class="per" aria-label={`${c} budget per month`} placeholder="$0" inputmode="decimal" onchange={(e) => setStarter(c, e.currentTarget.value)} onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+            </span>
+          </div>
+          <div class="bar"><div class="fill" style:width="0%"></div></div>
+        </div>
+      {/each}
     {/if}
     {#if filling}
       <BudgetFill day={iso(today)} {side} {invoke} oncancel={() => (filling = false)} ondone={(n) => { filling = false; filled = `${n} ${n === 1 ? "budget" : "budgets"} set from your spending.`; version += 1; }} />
@@ -209,4 +240,6 @@
   .set { display: flex; gap: 12px; align-items: end; margin-top: 14px; flex-wrap: wrap; }
   .set label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   .err { color: var(--bad); }
+  .starter .sname { color: var(--muted); font-style: italic; }
+  .per { width: 84px; height: 26px; text-align: right; padding: 0 6px; font: inherit; }
 </style>

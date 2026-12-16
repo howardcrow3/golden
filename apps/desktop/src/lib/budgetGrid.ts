@@ -67,3 +67,42 @@ export function ordinal(n: number): string {
   if (t >= 11 && t <= 13) return `${n}th`;
   return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 }
+
+/** Basic categories shown at $0 before any statement is imported, so the grid shows its shape and can be typed into.
+ * The names match the categories Golden's own rules sort transactions into. */
+export const STARTER: { category: string; group: GridRow["group"] }[] = [
+  { category: "Salary", group: "income" },
+  { category: "Other income", group: "income" },
+  { category: "Housing", group: "fixed" },
+  { category: "Utilities", group: "fixed" },
+  { category: "Phone and internet", group: "fixed" },
+  { category: "Insurance", group: "fixed" },
+  { category: "Subscriptions", group: "fixed" },
+  { category: "Groceries", group: "flexible" },
+  { category: "Dining out", group: "flexible" },
+  { category: "Gas", group: "flexible" },
+  { category: "Shopping", group: "flexible" },
+  { category: "Health", group: "flexible" },
+  { category: "Travel", group: "nonMonthly" },
+  { category: "Gifts", group: "nonMonthly" },
+];
+
+/** True when nothing has happened yet in any period shown: no statement lines at all. */
+export function noActuals(g: BudgetGridData): boolean {
+  return g.rows.every((r) => r.cells.every((c) => !c.actualCents));
+}
+
+/** Before any statement, add the starter categories the grid lacks, at $0, so the layout is visible.
+ * Returns the grid unchanged once anything has actually happened. `starter` names the rows added. */
+export function withStarter(g: BudgetGridData): { grid: BudgetGridData; starter: Set<string> } {
+  const starter = new Set<string>();
+  if (!noActuals(g)) return { grid: g, starter };
+  const have = new Set(g.rows.map((r) => r.category));
+  const extra: GridRow[] = [];
+  for (const s of STARTER) {
+    if (have.has(s.category)) continue;
+    starter.add(s.category);
+    extra.push({ category: s.category, group: s.group, dueDay: null, budgeted: true, cells: g.periods.map(() => ({ actualCents: 0, plannedCents: 0, source: "" })) });
+  }
+  return { grid: { ...g, rows: [...g.rows, ...extra] }, starter };
+}
