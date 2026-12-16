@@ -61,7 +61,7 @@
   <nav class="quick" aria-label="Quick actions">
     <button type="button" onclick={() => onnavigate("Ask")}>Ask about your money</button>
     <button type="button" onclick={() => onnavigate("What if")}>Try a what if</button>
-    <button type="button" onclick={() => onnavigate("Import")}>Import a statement</button>
+    <button type="button" onclick={() => onnavigate("Documents")}>Import a statement</button>
   </nav>
 {/if}
 
