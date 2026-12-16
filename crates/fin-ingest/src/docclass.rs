@@ -101,9 +101,11 @@ pub fn classify(text: &str) -> Kind {
     if has(&t, "minimum payment") && (has(&t, "new balance") || has(&t, "credit limit")) {
         return Kind::CreditCardStatement;
     }
-    // Brokers print "Beginning Account Value" rather than a balance.
-    if crate::brokerage::looks_like(text)
-        && (has(&t, "account value") || has(&t, "investment report"))
+    // A brokerage's monthly "Investment Report" (Fidelity's name for its statement), or any
+    // statement that prints "Beginning Account Value" rather than a balance.
+    if (has(&t, "investment report")
+        && (has(&t, "account value") || has(&t, "holdings") || has(&t, "portfolio")))
+        || (crate::brokerage::looks_like(text) && has(&t, "account value"))
     {
         return Kind::BrokerageStatement;
     }

@@ -44,11 +44,14 @@ const DUE_LABELS: [&str; 7] = [
     "amount due by",
     "payment due",
 ];
-const PERIOD_LABELS: [&str; 4] = [
+const PERIOD_LABELS: [&str; 7] = [
     "billing period",
     "statement period",
     "service period",
     "service from",
+    "investment report",
+    "for the period",
+    "period ending",
 ];
 const AMOUNT_LABELS: [&str; 8] = [
     "total amount due",
@@ -120,6 +123,19 @@ fn date_after(lines: &[&str], labels: &[&str]) -> Option<NaiveDate> {
     None
 }
 
+/// The end of a period written without a label near the top ("January 1, 2026 - January 31,
+/// 2026", as brokerage statements head each page): two dates on one line, the second a few
+/// days to a few months after the first.
+fn period_end(lines: &[&str]) -> Option<NaiveDate> {
+    lines
+        .iter()
+        .take(40)
+        .find_map(|l| match dates_in(l).as_slice() {
+            [a, b] if (7..=200).contains(&(*b - *a).num_days()) => Some(*b),
+            _ => None,
+        })
+}
+
 fn amount_after(lines: &[&str], labels: &[&str]) -> Option<Money> {
     for label in labels {
         for (i, line) in lines.iter().enumerate() {
@@ -164,8 +180,9 @@ fn last4(lines: &[&str]) -> Option<String> {
 }
 
 /// Words that mark a line as something other than the company's name.
-const NOT_A_NAME: [&str; 20] = [
+const NOT_A_NAME: [&str; 21] = [
     "statement",
+    "report",
     "invoice",
     "bill",
     "page",
@@ -340,11 +357,13 @@ pub fn parse_bill(text: &str) -> Bill {
     };
     let sector = found.map(|b| b.sector);
     // The statement date: a labelled one, else the end of the billing period.
-    let statement_date = date_after(&lines, &STATEMENT_LABELS).or_else(|| {
-        after_label(&lines, &PERIOD_LABELS)
-            .iter()
-            .find_map(|s| dates_in(s).last().copied())
-    });
+    let statement_date = date_after(&lines, &STATEMENT_LABELS)
+        .or_else(|| {
+            after_label(&lines, &PERIOD_LABELS)
+                .iter()
+                .find_map(|s| dates_in(s).last().copied())
+        })
+        .or_else(|| period_end(&lines));
     Bill {
         biller,
         known,
@@ -418,6 +437,21 @@ mod tests {
         let t =
             "Minimum amount due 25.00\nPast amount due 0.00\nAmount due 300.00\nDue date 1/2/2027";
         assert_eq!(parse_bill(t).amount_due, Some(Money::from_cents(30_000)));
+    }
+
+    #[test]
+    fn a_brokerage_statement_is_dated_by_the_end_of_its_period() {
+        let t = "INVESTMENT REPORT\nJanuary 1, 2026 - January 31, 2026\nFidelity Brokerage Services\nAccount Number: X12-341094\nYour Portfolio Value: $12,345.67";
+        let b = parse_bill(t);
+        assert_eq!(b.biller, "Fidelity");
+        assert_eq!(b.statement_date, d(2026, 1, 31));
+        assert_eq!(b.last4.as_deref(), Some("1094"));
+        // No label at all: two dates a month apart on one line.
+        let t = "Some Brokerage\n01/01/2026 to 01/31/2026\nAccount 5555-2388";
+        assert_eq!(parse_bill(t).statement_date, d(2026, 1, 31));
+        // A report title is never the company.
+        let t = "Investment Report\nAccount 5555-2388";
+        assert_eq!(parse_bill(t).biller, "");
     }
 
     #[test]

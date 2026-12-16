@@ -1,6 +1,8 @@
 //! The Golden folder: rename and file documents by what they contain, e.g.
-//! `Statements/Chase Checking/2026/2026-10-31 Chase Checking 4821 statement.pdf` or
-//! `Bills/Puget Sound Energy/2026/2026-11-14 Puget Sound Energy Electric bill 5678.pdf`.
+//! `Statements/Fidelity/Brokerage 1094/2026/2026 January 31 Fidelity Brokerage 1094.pdf` or
+//! `Bills/Puget Sound Energy/2026/2026 November 14 Puget Sound Energy Electric bill 5678.pdf`.
+//! (Statements imported by hand into a chosen account keep their older
+//! `Statements/<account>/<year>/2026-10-31 Chase Checking 4821 statement.pdf` form.)
 use fin_core::NaiveDate;
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -105,15 +107,21 @@ pub struct DocMeta {
     pub extension: String,
 }
 
-/// "2026-11-14 Puget Sound Energy Electric bill 5678.pdf", "2025 Microsoft W-2.pdf",
-/// "2026-10-17 Trader Joe's receipt.jpg". A document Golden couldn't read keeps its own name,
-/// with the date in front when known.
+/// A date as it reads at the front of a file name: "2026 January 31".
+pub fn long_date(d: NaiveDate) -> String {
+    d.format("%Y %B %-d").to_string()
+}
+
+/// "2026 January 31 Fidelity Brokerage 1094.pdf" (a statement: date, institution, account),
+/// "2026 November 14 Puget Sound Energy Electric bill 5678.pdf", "2025 Microsoft W-2.pdf",
+/// "2026 October 17 Trader Joe's receipt.jpg". A document Golden couldn't read keeps its own
+/// name, with the date in front when known.
 pub fn doc_file_name(m: &DocMeta) -> String {
     let company = clean(&m.company);
     let detail = clean(&m.detail);
     let detail_repeated =
         !detail.is_empty() && company.to_lowercase().contains(&detail.to_lowercase());
-    let day = m.date.map(|d| d.format("%Y-%m-%d").to_string());
+    let day = m.date.map(long_date);
     let ext = {
         let e = m.extension.trim_start_matches('.').to_ascii_lowercase();
         if e.is_empty() {
@@ -161,18 +169,28 @@ pub fn doc_file_name(m: &DocMeta) -> String {
             if !detail_repeated {
                 push(detail);
             }
-            push(
-                match class {
-                    DocClass::Statement => "statement",
-                    DocClass::Bill => "bill",
-                    DocClass::Receipt => "receipt",
-                    DocClass::Paystub => "paystub",
-                    _ => "document",
+            let last4 = m
+                .last4
+                .as_ref()
+                .filter(|l| !m.company.contains(l.as_str()))
+                .map(|l| clean(l));
+            match class {
+                // A statement is named by its account: "2026 January 31 Fidelity Brokerage 1094".
+                DocClass::Statement if last4.is_some() => push(last4.unwrap_or_default()),
+                _ => {
+                    let word = match class {
+                        DocClass::Statement => "statement",
+                        DocClass::Bill => "bill",
+                        DocClass::Receipt => "receipt",
+                        DocClass::Paystub => "paystub",
+                        _ => "document",
+                    };
+                    // "statement pages 1-14" already says what it is.
+                    if !m.detail.to_lowercase().contains(word) {
+                        push(word.to_string());
+                    }
+                    push(last4.unwrap_or_default());
                 }
-                .to_string(),
-            );
-            if let Some(l) = m.last4.as_ref().filter(|l| !m.company.contains(l.as_str())) {
-                push(clean(l));
             }
             if no_company && !original_stem.is_empty() {
                 push(format!("({original_stem})"));
@@ -183,7 +201,8 @@ pub fn doc_file_name(m: &DocMeta) -> String {
 }
 
 /// Where a document goes inside the Golden folder: `Bills/<company>/<year>`,
-/// `Statements/<company>/<year>`, `Receipts/<year>`, `Paystubs/<year>`, `Tax/<year>` or
+/// `Statements/<institution>/<account>/<year>` (the account is its kind and last four digits,
+/// "Brokerage 1094"; without the digits, `Statements/<institution>/<year>`), `Receipts/<year>`, `Paystubs/<year>`, `Tax/<year>` or
 /// `Other/<year>`. Undated documents go in an `Undated` folder in place of the year.
 pub fn doc_folder(m: &DocMeta) -> PathBuf {
     let year = match m.class {
@@ -202,7 +221,21 @@ pub fn doc_folder(m: &DocMeta) -> PathBuf {
     };
     match m.class {
         DocClass::Bill => PathBuf::from("Bills").join(company).join(year),
-        DocClass::Statement => PathBuf::from("Statements").join(company).join(year),
+        DocClass::Statement => {
+            let base = PathBuf::from("Statements").join(company);
+            match m.last4.as_deref().map(clean).filter(|l| !l.is_empty()) {
+                Some(l) => {
+                    let detail = clean(&m.detail);
+                    let account = if detail.is_empty() {
+                        l
+                    } else {
+                        format!("{detail} {l}")
+                    };
+                    base.join(account).join(year)
+                }
+                None => base.join(year),
+            }
+        }
         DocClass::Receipt => PathBuf::from("Receipts").join(year),
         DocClass::Paystub => PathBuf::from("Paystubs").join(year),
         DocClass::TaxForm(_) => PathBuf::from("Tax").join(year),
@@ -338,7 +371,7 @@ mod tests {
         let m = doc(DocClass::Bill);
         assert_eq!(
             doc_file_name(&m),
-            "2026-11-14 Puget Sound Energy Electric bill 5678.pdf"
+            "2026 November 14 Puget Sound Energy Electric bill 5678.pdf"
         );
         assert_eq!(
             doc_folder(&m),
@@ -361,7 +394,10 @@ mod tests {
         r.detail = String::new();
         r.last4 = None;
         r.extension = "jpg".into();
-        assert_eq!(doc_file_name(&r), "2026-11-14 Trader Joe's receipt.jpg");
+        assert_eq!(
+            doc_file_name(&r),
+            "2026 November 14 Trader Joe's receipt.jpg"
+        );
         assert_eq!(doc_folder(&r), PathBuf::from("Receipts").join("2026"));
         assert_eq!(
             doc_folder(&doc(DocClass::Paystub)),
@@ -380,10 +416,53 @@ mod tests {
         b.company = String::new();
         b.detail = String::new();
         b.last4 = None;
-        assert_eq!(doc_file_name(&b), "2026-11-14 bill (Scan 12).pdf");
+        assert_eq!(doc_file_name(&b), "2026 November 14 bill (Scan 12).pdf");
         assert_eq!(
             doc_folder(&b),
             PathBuf::from("Bills").join("Other").join("2026")
+        );
+    }
+
+    #[test]
+    fn a_statement_is_named_by_date_institution_and_account_and_filed_by_account() {
+        let m = DocMeta {
+            class: DocClass::Statement,
+            company: "Fidelity".into(),
+            detail: "Brokerage".into(),
+            last4: Some("1094".into()),
+            date: NaiveDate::from_ymd_opt(2026, 1, 31),
+            year: None,
+            original: "Statement01312026.pdf".into(),
+            extension: "pdf".into(),
+        };
+        assert_eq!(
+            doc_file_name(&m),
+            "2026 January 31 Fidelity Brokerage 1094.pdf"
+        );
+        assert_eq!(
+            doc_folder(&m),
+            PathBuf::from("Statements")
+                .join("Fidelity")
+                .join("Brokerage 1094")
+                .join("2026")
+        );
+        // Pages of a statement that belong to no one account (the summary, the notices).
+        let summary = DocMeta {
+            detail: "statement pages 1-14".into(),
+            last4: None,
+            ..m.clone()
+        };
+        assert_eq!(
+            doc_file_name(&summary),
+            "2026 January 31 Fidelity statement pages 1-14.pdf"
+        );
+        assert_eq!(
+            doc_folder(&summary),
+            PathBuf::from("Statements").join("Fidelity").join("2026")
+        );
+        assert_eq!(
+            long_date(NaiveDate::from_ymd_opt(2026, 4, 2).unwrap()),
+            "2026 April 2"
         );
     }
 
