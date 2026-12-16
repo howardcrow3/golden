@@ -2,6 +2,7 @@
   import PeriodBar from "./PeriodBar.svelte";
   import BudgetGrid from "./BudgetGrid.svelte";
   import Budgets from "./Budgets.svelte";
+  import ScreenBody from "./ScreenBody.svelte";
   import BusinessTax from "./BusinessTax.svelte";
   import { GRAINS, GRAIN_LABEL, type Grain } from "./grain";
   import type { Invoke, SideFilter } from "./api";
@@ -23,7 +24,9 @@
     <button type="button" aria-pressed={grain === g} onclick={() => (grain = g)}>{GRAIN_LABEL[g]}</button>
   {/each}
 </div>
-<Budgets {grain} {side} {invoke} />
+<ScreenBody hint="No limits yet. Once a statement is imported, each spending category shows here with a limit you can set and what is left of it.">
+  <Budgets {grain} {side} {invoke} />
+</ScreenBody>
 {#if business && side !== "personal"}<BusinessTax {invoke} />{/if}
 
 <style>
