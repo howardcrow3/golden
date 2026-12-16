@@ -2,6 +2,9 @@ export interface TaxRequest {
   wagesCents: number;
   filing: "single" | "married_joint" | "married_separate" | "head_of_household";
   state: string;
+  /** Net capital gains (a loss is negative). */
+  shortTermGainsCents?: number;
+  longTermGainsCents?: number;
 }
 export interface TaxEstimate {
   federalCents: number;
@@ -1986,6 +1989,22 @@ export async function statementCorrections(invoke?: Invoke): Promise<StatementCo
 }
 export async function forgetStatementCorrection(last4: string, invoke?: Invoke): Promise<boolean> {
   return (await (await resolve(invoke))("forget_statement_correction", { last4 })) as boolean;
+}
+/** One 1099-B's gains, and the year's totals, read from the tax forms in the vault. */
+export interface FormGains {
+  documentId: number;
+  name: string;
+  shortTermCents: number;
+  longTermCents: number;
+}
+export interface YearGains {
+  year: number;
+  shortTermCents: number;
+  longTermCents: number;
+  forms: FormGains[];
+}
+export async function gainsFromDocuments(year: number, invoke?: Invoke): Promise<YearGains> {
+  return (await (await resolve(invoke))("gains_from_documents", { year })) as YearGains;
 }
 export async function filingLog(invoke?: Invoke): Promise<FilingEntry[]> {
   const list = await (await resolve(invoke))("filing_log");

@@ -100,6 +100,7 @@ pub mod sync;
 pub mod sync_folder;
 pub mod sync_pair;
 pub mod sync_privacy;
+pub mod tax_docs;
 pub mod terms;
 pub mod transactions;
 pub mod transfers;

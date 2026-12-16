@@ -2322,6 +2322,11 @@ use fin_plan::estimate::{estimate, TaxEstimate, TaxRequest};
 use fin_plan::quickplan::{self, QuickPlanRequest, QuickPlanResult};
 
 #[tauri::command]
+fn gains_from_documents(state: Shared, year: i32) -> Result<fin_app::tax_docs::YearGains, String> {
+    lock(&state)?.gains_from_documents(year)
+}
+
+#[tauri::command]
 fn estimate_tax(req: TaxRequest) -> Result<TaxEstimate, String> {
     estimate(&req)
 }
@@ -2552,6 +2557,7 @@ pub fn run() {
             clear_filing_log,
             undo_statement_import,
             fix_filed_document,
+            gains_from_documents,
             statement_corrections,
             forget_statement_correction,
             open_filed_document,

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { estimateTax, savePdf, type Invoke, type TaxEstimate, type TaxRequest } from "./api";
+  import { estimateTax, gainsFromDocuments, savePdf, type Invoke, type TaxEstimate, type TaxRequest, type YearGains } from "./api";
   import { taxPdf } from "./pdfDocs";
 
   let { invoke }: { invoke?: Invoke } = $props();
@@ -8,6 +8,22 @@
   let wages = $state("150,000");
   let filing = $state<TaxRequest["filing"]>("married_joint");
   let usState = $state("TX");
+  let shortGains = $state("0");
+  let longGains = $state("0");
+  /** Last year's 1099-B gains from the vault, when there are any. */
+  let docGains = $state<YearGains | null>(null);
+  const formYear = new Date().getFullYear() - 1;
+  $effect(() => {
+    gainsFromDocuments(formYear, invoke)
+      .then((g) => (docGains = g && g.forms.length ? g : null))
+      .catch(() => (docGains = null));
+  });
+  const dollars = (c: number) => (c / 100).toFixed(2);
+  function useForms() {
+    if (!docGains) return;
+    shortGains = dollars(docGains.shortTermCents);
+    longGains = dollars(docGains.longTermCents);
+  }
   let result = $state<TaxEstimate | null>(null);
   let error = $state("");
   let asked = $state<TaxRequest | null>(null);
@@ -20,8 +36,14 @@
       error = "Enter wages as a dollar amount.";
       return;
     }
+    const st = parseDollars(shortGains || "0");
+    const lt = parseDollars(longGains || "0");
+    if (st === null || lt === null) {
+      error = "Enter gains as a dollar amount (a loss with a minus sign).";
+      return;
+    }
     try {
-      const req = { wagesCents: cents, filing, state: usState };
+      const req = { wagesCents: cents, filing, state: usState, shortTermGainsCents: st, longTermGainsCents: lt };
       result = await estimateTax(req, invoke);
       asked = req;
       saved = "";
@@ -44,7 +66,7 @@
 </script>
 
 <h1>Tax estimate</h1>
-<p class="sub">2026 federal and state income tax plus FICA on wages.</p>
+<p class="sub">2026 federal and state income tax plus FICA on wages, with capital gains taxed the way Schedule D nets them.</p>
 
 <form class="card" onsubmit={(e) => { e.preventDefault(); run(); }}>
   <label>Wages <input bind:value={wages} aria-label="Wages" /></label>
@@ -57,16 +79,25 @@
     </select>
   </label>
   <label>State <input bind:value={usState} maxlength="2" size="3" aria-label="State" /></label>
+  <label>Short-term gains <input bind:value={shortGains} size="10" aria-label="Short-term gains" /></label>
+  <label>Long-term gains <input bind:value={longGains} size="10" aria-label="Long-term gains" /></label>
   <button type="submit">Estimate</button>
 </form>
 
+{#if docGains}
+  <p class="forms" data-testid="form-gains">
+    Your {formYear} 1099-B {docGains.forms.length === 1 ? "form shows" : `forms (${docGains.forms.length}) show`}
+    {formatCents(docGains.shortTermCents, { whole: true })} short-term and {formatCents(docGains.longTermCents, { whole: true })} long-term.
+    <button type="button" class="link" onclick={useForms}>Use these</button>
+  </p>
+{/if}
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 {#if result}
   <section class="card out">
     <div><span>Federal income tax</span><b class="num">{formatCents(result.federalCents, { whole: true })}</b></div>
     <div><span>State income tax{result.stateIsEstimate ? " (estimate)" : ""}</span><b class="num">{formatCents(result.stateCents, { whole: true })}</b></div>
     <div><span>Social Security and Medicare</span><b class="num">{formatCents(result.ficaCents, { whole: true })}</b></div>
-    <div class="total"><span>Total</span><b class="num">{formatCents(result.totalCents, { whole: true })} · {formatPercent(result.effectiveRate)} of wages</b></div>
+    <div class="total"><span>Total</span><b class="num">{formatCents(result.totalCents, { whole: true })} · {formatPercent(result.effectiveRate)} of income</b></div>
     <p><button type="button" onclick={saveTaxPdf}>Save PDF</button>{#if saved} <span class="saved" role="status">{saved}</span>{/if}</p>
   </section>
 {/if}
@@ -78,5 +109,6 @@
   .out div { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .out .total { border-bottom: 0; font-size: 18px; }
   .err { color: var(--bad); }
+  .forms { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
   .saved { color: var(--muted); font-size: 13px; }
 </style>

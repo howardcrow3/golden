@@ -23,6 +23,24 @@ describe("TaxCalculator", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Estimate" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/dollar amount/);
   });
+  it("offers last year's 1099-B gains and sends them with the estimate", async () => {
+    const calls: [string, unknown][] = [];
+    const year = new Date().getFullYear() - 1;
+    const invoke = async (cmd: string, args?: Record<string, unknown>) => {
+      calls.push([cmd, args]);
+      if (cmd === "gains_from_documents") return { year, shortTermCents: 135_000, longTermCents: 1_200_000, forms: [{ documentId: 1, name: "1099.pdf", shortTermCents: 135_000, longTermCents: 1_200_000 }] };
+      if (cmd === "estimate_tax") return { federalCents: 1, stateCents: 0, ficaCents: 0, totalCents: 1, effectiveRate: 0.1, marginalRate: 0.22, stateIsEstimate: false };
+      return null;
+    };
+    render(TaxCalculator, { invoke });
+    expect((await screen.findByTestId("form-gains")).textContent!.replace(/\s+/g, " ")).toContain(`Your ${year} 1099-B form shows $1,350 short-term and $12,000 long-term`);
+    await fireEvent.click(screen.getByRole("button", { name: "Use these" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Estimate" }));
+    await screen.findByText(/of income/);
+    const req = (calls.find(([c]) => c === "estimate_tax")![1] as { req: Record<string, number> }).req;
+    expect(req.shortTermGainsCents).toBe(135_000);
+    expect(req.longTermGainsCents).toBe(1_200_000);
+  });
   it("explains that the engine lives in the desktop app when run in a browser", async () => {
     render(TaxCalculator);
     await fireEvent.click(screen.getByRole("button", { name: "Estimate" }));

@@ -6,6 +6,7 @@ pub mod brokerage;
 pub mod csv_reader;
 pub mod dates;
 pub mod docclass;
+pub mod form1099b;
 pub mod holdings;
 pub mod ocr;
 pub mod ofx;
