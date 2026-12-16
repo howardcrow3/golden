@@ -302,7 +302,7 @@
 </section>
 
 <style>
-  .row { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: 0.35rem 0; border-bottom: 1px solid var(--tb-line, #eee); }
+  .row { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: 0.35rem 0; border-bottom: 1px solid var(--line); }
   .btns { display: flex; gap: 0.4rem; flex-wrap: wrap; }
   .rule-form fieldset { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; margin: 0.6rem 0; }
   .part { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
