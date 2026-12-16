@@ -56,7 +56,7 @@
     const svg = e.currentTarget as SVGSVGElement;
     const r = svg.getBoundingClientRect();
     const x = ((e.clientX - r.left) / Math.max(1, r.width)) * W;
-    const plot = W - 60;
+    const plot = W - 80;
     const i = Math.round(((x - 56) / Math.max(1, plot)) * Math.max(1, years.length - 1));
     hover = years.length ? Math.min(years.length - 1, Math.max(0, i)) : null;
   }

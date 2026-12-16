@@ -97,7 +97,7 @@
   .r { display: contents; }
   .rate, .yr { font-size: 11px; color: var(--muted); align-self: center; }
   .yr { text-align: center; }
-  .c { height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 2px; min-width: 0; }
+  .c { height: 22px; width: 100%; padding: 0; border: 1px solid var(--line); border-radius: 2px; min-width: 0; }
   .eff { font-size: 10px; text-align: center; color: var(--body); font-variant-numeric: tabular-nums; }
   .hint { color: var(--muted); margin: 0; font-size: 12px; }
   ul { margin: 6px 0 0; padding-left: 18px; }

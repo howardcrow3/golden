@@ -41,7 +41,7 @@ describe("planCharts", () => {
     expect(g.max).toBe(13_000_000);
     const y2027 = g.bars.filter((b) => b.year === 2027);
     expect(y2027).toHaveLength(2);
-    expect(Math.min(...y2027.map((b) => b.y))).toBeCloseTo(2, 5);
+    expect(Math.min(...y2027.map((b) => b.y))).toBeCloseTo(10, 5);
   });
 
   it("saves, replaces and removes charts by name", () => {

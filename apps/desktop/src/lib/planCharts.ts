@@ -97,8 +97,8 @@ export interface Geometry {
 /** Lays out the chosen figures over the plan's years in a width x height box (with a left gutter for labels). */
 export function layout(years: YearPoint[], keys: string[], type: ChartType, width: number, height: number, gutter = 56): Geometry {
   const series = keys.map(seriesByKey).filter((s): s is Series => !!s);
-  const plotW = Math.max(1, width - gutter - 4);
-  const plotH = Math.max(1, height - 18);
+  const plotW = Math.max(1, width - gutter - 24);
+  const plotH = Math.max(1, height - 30);
   const vals = series.map((s) => years.map(s.get));
   let max = 0;
   let min = 0;
@@ -114,7 +114,7 @@ export function layout(years: YearPoint[], keys: string[], type: ChartType, widt
     for (const v of vals) for (const x of v) { max = Math.max(max, x); min = Math.min(min, x); }
   }
   if (max === min) max = min + 1;
-  const yOf = (v: number) => 2 + plotH - ((v - min) / (max - min)) * plotH;
+  const yOf = (v: number) => 10 + plotH - ((v - min) / (max - min)) * plotH;
   const step = years.length > 1 ? plotW / (years.length - 1) : 0;
   const xOf = (i: number) => gutter + (years.length > 1 ? i * step : plotW / 2);
   const lines =

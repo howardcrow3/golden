@@ -70,7 +70,7 @@
   .pickyear input[type="range"] { flex: 1; height: auto; padding: 0; border: none; background: none; }
   .marks { margin: 0; color: var(--accent); font-weight: 500; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .wide { grid-template-columns: 170px 1fr 100px; }
+  .wide { grid-template-columns: 200px 1fr 100px; }
   .neg { color: var(--danger); }
   .hint { color: var(--muted); }
 </style>
