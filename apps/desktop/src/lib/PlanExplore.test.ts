@@ -1,0 +1,66 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import PlanExplore from "./PlanExplore.svelte";
+
+const yp = (year: number, age: number) => ({
+  year, age, balanceCents: 100_000_000 + (year - 2026) * 1_000_000, spendingCents: 6_000_000, taxesCents: 1_000_000,
+  p10Cents: 50_000_000, p50Cents: 100_000_000, p90Cents: 200_000_000, agiCents: 8_000_000, incomeTaxCents: 800_000,
+  marginalRate: 0.22, earnedCents: 9_000_000, socialSecurityCents: 0, withdrawalsCents: 0, rmdCents: 0, medicareCents: 0,
+});
+const plan = {
+  successRate: 0.9, depletedYear: null, p10Cents: 0, p50Cents: 0, p90Cents: 0, realReturn: 0.04, volatility: 0.12, horizonAge: 95, ssClaimAge: 67,
+  years: [yp(2026, 60), yp(2027, 61), yp(2028, 62)], milestones: [{ key: "retire", label: "You retire", year: 2027, age: 61 }],
+};
+const fake = (saved: boolean) => async (cmd: string) => (cmd === "run_plan" ? plan : cmd === "household_is_saved" ? saved : null);
+
+describe("PlanExplore", () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(cleanup);
+
+  it("charts the plan from the example household and says the numbers are assumptions", async () => {
+    let went = "";
+    render(PlanExplore, { invoke: fake(false), onnavigate: (p: string) => (went = p) });
+    await waitFor(() => screen.getByTestId("chart-builder"));
+    expect(screen.getByTestId("explore-example").textContent).toContain("assumption");
+    expect(screen.getByTestId("cb-legend").textContent).toContain("middle outcome");
+    await fireEvent.click(screen.getByText("Enter your own details"));
+    expect(went).toBe("Retirement");
+  });
+
+  it("builds, tables and saves a chart of chosen figures", async () => {
+    render(PlanExplore, { invoke: fake(true) });
+    await waitFor(() => screen.getByTestId("chart-builder"));
+    expect(screen.queryByTestId("explore-example")).toBeNull();
+    await fireEvent.click(screen.getByText("Spending and taxes"));
+    await fireEvent.click(screen.getByLabelText("Medicare premiums"));
+    await fireEvent.click(screen.getByText("Table"));
+    const table = screen.getByTestId("cb-table").textContent!;
+    expect(table).toContain("Medicare premiums");
+    expect(table).toContain("$60,000");
+    // Picking a rate starts a new chart, since rates cannot share a money axis.
+    await fireEvent.click(screen.getByLabelText(/Tax rate on the next dollar/));
+    expect(screen.getByTestId("cb-legend").textContent).toBe("Tax rate on the next dollar");
+    await fireEvent.input(screen.getByLabelText("Chart name"), { target: { value: "My rate" } });
+    await fireEvent.click(screen.getByText("Save chart"));
+    expect(screen.getByRole("status").textContent).toContain("Saved");
+    expect(JSON.parse(localStorage.getItem("golden.planCharts")!)[0]).toEqual({ name: "My rate", keys: ["marginal"], type: "bars" });
+    await fireEvent.click(screen.getByLabelText("Delete chart My rate"));
+    expect(JSON.parse(localStorage.getItem("golden.planCharts")!)).toEqual([]);
+  });
+
+  it("steps through the years and shows the milestones of each", async () => {
+    render(PlanExplore, { invoke: fake(true), tab: "year" });
+    await waitFor(() => screen.getByTestId("year-explorer"));
+    expect(screen.getByTestId("ye-year").textContent).toContain("2026");
+    await fireEvent.click(screen.getByLabelText("Next year"));
+    expect(screen.getByTestId("ye-year").textContent).toContain("2027 · age 61");
+    expect(screen.getByTestId("ye-marks").textContent).toContain("You retire");
+    expect(screen.getByTestId("ye-balance").textContent).toBe("$1,010,000");
+  });
+
+  it("shows an error when the plan cannot be worked out", async () => {
+    render(PlanExplore, { invoke: async () => { throw new Error("No plan"); } });
+    await waitFor(() => screen.getByRole("alert"));
+    expect(screen.getByRole("alert").textContent).toContain("No plan");
+  });
+});
