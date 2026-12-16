@@ -46,6 +46,7 @@ pub mod mcp_tools;
 pub mod merchants;
 pub mod model;
 pub mod needs_wants;
+pub mod net_worth;
 pub mod offset;
 pub mod owners;
 pub mod paystub;
@@ -181,7 +182,7 @@ fn today_local() -> NaiveDate {
     chrono::Local::now().date_naive()
 }
 
-fn grain_of(s: &str) -> Result<Grain, String> {
+pub(crate) fn grain_of(s: &str) -> Result<Grain, String> {
     match s {
         "week" => Ok(Grain::Week),
         "month" => Ok(Grain::Month),
