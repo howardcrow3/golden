@@ -107,6 +107,7 @@ fn a_pension_starts_at_retirement_and_pays_no_payroll_tax() {
         kind: Some("pension".into()),
         employer_match_cents: 5,
         hsa_cents: 5,
+        ..Default::default()
     });
     let p = h.plan_input(today()).unwrap();
     let s = p.streams.last().unwrap();
@@ -137,6 +138,7 @@ fn a_government_pension_is_a_pension_that_some_states_exempt() {
         kind: Some("public_pension".into()),
         employer_match_cents: 0,
         hsa_cents: 0,
+        ..Default::default()
     });
     let p = h.plan_input(today()).unwrap();
     let s = p.streams.last().unwrap();
@@ -188,6 +190,7 @@ fn military_retired_pay_starts_now_and_some_states_leave_it_out() {
         kind: Some("military_pension".into()),
         employer_match_cents: 0,
         hsa_cents: 0,
+        ..Default::default()
     });
     let p = h.plan_input(today()).unwrap();
     let s = p.streams.last().unwrap();

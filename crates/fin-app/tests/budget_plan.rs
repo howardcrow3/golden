@@ -143,3 +143,33 @@ fn years_add_up_their_months() {
     assert!(a.budget_grid("2026", "year", 11, None).is_err());
     assert!(a.budget_grid("2026", "week", 2, None).is_err());
 }
+
+#[test]
+fn an_alternate_plan_keeps_its_own_months() {
+    let a = app();
+    a.set_budget_months("Groceries", &["2027-02".into()], Some(60_000), None)
+        .unwrap();
+    let alt = a.new_plan("Tighter").unwrap();
+    a.set_active_plan(Some(alt.id)).unwrap();
+    // The alternate starts as the Base plan does.
+    let g = a.budget_grid("2027-02", "month", 1, None).unwrap();
+    assert_eq!(row(&g, "Groceries").cells[0].planned_cents, 60_000);
+    a.set_budget_months("Groceries", &["2027-02".into()], Some(40_000), None)
+        .unwrap();
+    let g = a.budget_grid("2027-02", "month", 1, None).unwrap();
+    assert_eq!(row(&g, "Groceries").cells[0].planned_cents, 40_000);
+    // The Base plan is unchanged, and later Base edits still reach the alternate.
+    a.set_active_plan(None).unwrap();
+    let g = a.budget_grid("2027-02", "month", 1, None).unwrap();
+    assert_eq!(row(&g, "Groceries").cells[0].planned_cents, 60_000);
+    a.set_budget_months("Groceries", &["2027-03".into()], Some(55_000), None)
+        .unwrap();
+    a.set_active_plan(Some(alt.id)).unwrap();
+    let g = a.budget_grid("2027-02", "month", 2, None).unwrap();
+    let c: Vec<i64> = row(&g, "Groceries")
+        .cells
+        .iter()
+        .map(|c| c.planned_cents)
+        .collect();
+    assert_eq!(c, [40_000, 55_000]);
+}

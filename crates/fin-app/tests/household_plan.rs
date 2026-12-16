@@ -156,6 +156,7 @@ fn a_second_person_and_their_income_help_the_plan() {
         start_year: None,
         end_year: None,
         contribution_cents: 1_000_000,
+        ..Default::default()
     });
     app.save_household(&h).unwrap();
     let (plan, _) = app.plan(TODAY()).unwrap();
@@ -193,6 +194,7 @@ fn lumpy_income_is_a_one_time_stream_in_its_own_year() {
         start_year: Some(2028),
         end_year: Some(2028),
         contribution_cents: 0,
+        ..Default::default()
     });
     app.save_household(&h).unwrap();
     let (plan, _) = app.plan(TODAY()).unwrap();

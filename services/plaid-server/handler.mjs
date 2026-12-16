@@ -22,6 +22,8 @@ const ROUTES = {
   "/link/exchange": "/item/public_token/exchange",
   "/transactions/sync": "/transactions/sync",
   "/item/remove": "/item/remove",
+  // The bank's name, logo and colour for the app's account list. Two Plaid calls (see `institution`).
+  "/institution": "/item/get",
 };
 
 const SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
@@ -122,6 +124,7 @@ export function plaidBody(path, input, creds) {
       return b;
     }
     case "/item/remove":
+    case "/institution":
       return { ...base, access_token: input.access_token };
     default:
       return null;
@@ -167,7 +170,7 @@ export function createHandler({ fetchImpl = fetch, env = process.env, now = () =
     const lic = checkLicence(input.licence, env.GOLDEN_LICENCE_PUBLIC_KEY ?? "", major, today);
     if (!lic.ok) return reply(403, { error_code: "LICENCE", error_message: lic.why });
 
-    const needs = { "/link/exchange": "public_token", "/transactions/sync": "access_token", "/item/remove": "access_token" };
+    const needs = { "/link/exchange": "public_token", "/transactions/sync": "access_token", "/item/remove": "access_token", "/institution": "access_token" };
     if (needs[path] && typeof input[needs[path]] !== "string") {
       return reply(400, { error: `${needs[path]} is required` });
     }
@@ -188,8 +191,43 @@ export function createHandler({ fetchImpl = fetch, env = process.env, now = () =
       return reply(502, { error: "could not reach Plaid" });
     }
     const text = await res.text();
+    if (path === "/institution" && res.status === 200) {
+      return institution(text, { fetchImpl, host, creds: { client_id: env.PLAID_CLIENT_ID, secret: env.PLAID_SECRET } });
+    }
     return { statusCode: res.status, headers: { "content-type": "application/json" }, body: text };
   };
+}
+
+/** After /item/get: look the bank up and answer with only its name, logo (base64 PNG, or null)
+ * and brand colour. Nothing about the person's accounts goes back. */
+async function institution(itemText, { fetchImpl, host, creds }) {
+  let id;
+  try {
+    id = JSON.parse(itemText)?.item?.institution_id;
+  } catch {
+    id = null;
+  }
+  if (typeof id !== "string" || !id) return reply(200, { name: null, logo: null, primary_color: null });
+  let res;
+  try {
+    res = await fetchImpl(host + "/institutions/get_by_id", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...creds, institution_id: id, country_codes: ["US"], options: { include_optional_metadata: true } }),
+    });
+  } catch {
+    return reply(502, { error: "could not reach Plaid" });
+  }
+  const text = await res.text();
+  if (res.status !== 200) return { statusCode: res.status, headers: { "content-type": "application/json" }, body: text };
+  let inst;
+  try {
+    inst = JSON.parse(text)?.institution ?? {};
+  } catch {
+    inst = {};
+  }
+  const str = (v) => (typeof v === "string" && v ? v : null);
+  return reply(200, { name: str(inst.name), logo: str(inst.logo), primary_color: str(inst.primary_color) });
 }
 
 export const handler = createHandler();
