@@ -675,6 +675,18 @@ fn plan_separation(state: Shared, row: fin_app::separation::SeparationRow) -> Re
     lock(&state)?.plan_separation(row)
 }
 
+/// The estate report for the plan being viewed, in a year (the plan's last year when None).
+#[tauri::command]
+fn estate_report(state: Shared, year: Option<i32>) -> Result<fin_app::estate::EstateView, String> {
+    lock(&state)?.estate_report(year, today())
+}
+
+/// Save heirs and giving into the plan being viewed.
+#[tauri::command]
+fn save_estate(state: Shared, settings: fin_app::estate::EstateRow) -> Result<(), String> {
+    lock(&state)?.save_estate(&settings)
+}
+
 /// The Surviving partner view: the plan with both partners and with each one dying.
 #[tauri::command]
 fn survivor_outlook(state: Shared) -> Result<fin_app::survivor::SurvivorOutlook, String> {
@@ -2588,6 +2600,8 @@ pub fn run() {
             household,
             save_household,
             family_timeline,
+            estate_report,
+            save_estate,
             survivor_outlook,
             separation_view,
             save_separation,

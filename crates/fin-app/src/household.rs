@@ -235,6 +235,10 @@ pub struct Household {
     /// still come out).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold: Option<HoldRow>,
+    /// Who inherits and what goes to charity, for the estate report. Missing means the
+    /// children share equally and nothing is left to charity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estate: Option<crate::estate::EstateRow>,
     /// Purchases that come back every few years: a car, a roof, appliances.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub replacements: Vec<ReplacementRow>,
@@ -704,6 +708,7 @@ impl From<LegacyHousehold> for Household {
             needs_cents: None,
             move_to: None,
             hold: None,
+            estate: None,
             replacements: vec![],
             survivor: None,
             spending_growth_bp: None,
