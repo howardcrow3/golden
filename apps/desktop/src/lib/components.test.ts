@@ -416,6 +416,21 @@ describe("household form helpers", () => {
     expect(fromForm(f).home).toEqual(own.home);
     expect(fromForm(toForm(h)).home).toBeUndefined();
   });
+  it("keeps family details (relationship, birth date, college plans) through the form", () => {
+    const kid = { name: "Kim", birthYear: 2012, birthDate: "2012-08-20", relationship: "grandchild", collegeAge: 19, collegeYears: 5, childcareCents: 0, collegeCents: 3_000_000 };
+    const own = { ...h, people: [{ ...h.people[0], relationship: "self" }], children: [kid] };
+    const back = fromForm(toForm(own));
+    expect(back.children).toEqual([kid]);
+    expect(back.people[0].relationship).toBe("self");
+    const plain = fromForm(toForm({ ...h, children: [{ name: "Sam", birthYear: 2020, childcareCents: 0, collegeCents: 0 }] }));
+    expect(plain.children).toEqual([{ name: "Sam", birthYear: 2020, childcareCents: 0, collegeCents: 0 }]);
+    const f = toForm(own);
+    f.children[0].collegeYears = "12";
+    expect(() => fromForm(f)).toThrow(/years of college/);
+    f.children[0].collegeYears = "";
+    f.children[0].birthDate = "Aug 2012";
+    expect(() => fromForm(f)).toThrow(/birth date/);
+  });
   it("refuses an out-of-range mortgage rate", () => {
     const f = toForm({ ...h, home: { valueCents: 1, basisCents: 1, mortgageBalanceCents: 1, mortgageRateBp: 450, mortgageYearsLeft: 1, sellYear: null, sellingCostBp: 600, replacementCostCents: 0, rentAfterCents: 0 } });
     f.home!.rate = "99";

@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 
 const KEY: &str = "household";
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonRow {
     /// A stable random id, so accounts and transactions can name their owner even if the
@@ -25,6 +25,10 @@ pub struct PersonRow {
     pub retire_age: i32,
     /// Estimated Social Security per year in today's dollars (at the assumed claim age).
     pub ss_annual_cents: i64,
+    /// How this adult relates to the first person: "self", "spouse" or "partner". Missing
+    /// means "self" for the first person and "spouse" for the second.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relationship: Option<String>,
 }
 
 /// One source of earned income. Leave the years empty for "from now until that person retires";
@@ -161,12 +165,25 @@ pub struct HealthRow {
     pub ltc_chance_bp: i32,
 }
 
-/// A child, with what you expect to pay on top of everyday spending.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// A child or other dependent, with what you expect to pay on top of everyday spending.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChildRow {
     pub name: String,
     pub birth_year: i32,
+    /// Full birth date (YYYY-MM-DD) when known; its year wins over `birth_year`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub birth_date: Option<String>,
+    /// "child", "grandchild" or "dependent" (a parent or other relative you support).
+    /// Missing means "child".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relationship: Option<String>,
+    /// Age college starts; missing means 18.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub college_age: Option<i32>,
+    /// Years of college you pay for; missing means 4.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub college_years: Option<i32>,
     /// Yearly childcare cost from birth through age 12.
     #[serde(default)]
     pub childcare_cents: i64,
@@ -194,6 +211,69 @@ pub struct HomeRow {
     pub replacement_cost_cents: i64,
     #[serde(default)]
     pub rent_after_cents: i64,
+}
+
+impl ChildRow {
+    /// The birth year, from the full date when one is given.
+    pub fn year_born(&self) -> i32 {
+        self.birth_date
+            .as_deref()
+            .and_then(|d| NaiveDate::parse_from_str(d.trim(), "%Y-%m-%d").ok())
+            .map_or(self.birth_year, |d| d.year())
+    }
+    pub fn college_start_age(&self) -> i32 {
+        self.college_age
+            .unwrap_or(fin_plan::family::COLLEGE_FIRST_AGE)
+    }
+    pub fn college_year_count(&self) -> i32 {
+        self.college_years
+            .unwrap_or(fin_plan::family::COLLEGE_YEARS)
+    }
+    /// "child", "grandchild" or "dependent".
+    pub fn relation(&self) -> &str {
+        self.relationship.as_deref().unwrap_or("child")
+    }
+
+    fn check(&self) -> Result<(), String> {
+        let name = if self.name.trim().is_empty() {
+            "A child"
+        } else {
+            self.name.trim()
+        };
+        if self.childcare_cents < 0 || self.college_cents < 0 {
+            return Err("Childcare and college costs cannot be negative.".into());
+        }
+        if let Some(d) = self.birth_date.as_deref().filter(|d| !d.trim().is_empty()) {
+            NaiveDate::parse_from_str(d.trim(), "%Y-%m-%d")
+                .map_err(|_| format!("{name}: enter the birth date as YYYY-MM-DD."))?;
+        }
+        if !(1900..=2200).contains(&self.year_born()) {
+            return Err(format!("{name}: enter a four-digit birth year."));
+        }
+        if !matches!(self.relation(), "child" | "grandchild" | "dependent") {
+            return Err(format!("{name}: choose child, grandchild or dependent."));
+        }
+        if !(14..=40).contains(&self.college_start_age()) {
+            return Err(format!(
+                "{name}: college should start between ages 14 and 40."
+            ));
+        }
+        if !(1..=8).contains(&self.college_year_count()) {
+            return Err(format!("{name}: college should last 1 to 8 years."));
+        }
+        Ok(())
+    }
+}
+
+impl PersonRow {
+    /// "self", "spouse" or "partner"; `index` is the person's place in the household.
+    pub fn relation(&self, index: usize) -> &str {
+        match self.relationship.as_deref() {
+            Some(r) if !r.trim().is_empty() => r,
+            _ if index == 0 => "self",
+            _ => "spouse",
+        }
+    }
 }
 
 fn default_selling_cost() -> i32 {
@@ -271,6 +351,7 @@ impl From<LegacyHousehold> for Household {
                 birth_date: l.birth_date,
                 retire_age: l.retire_age,
                 ss_annual_cents: l.ss_annual_cents,
+                relationship: None,
             }],
             streams: if l.salary_cents > 0 {
                 vec![StreamRow {
@@ -389,6 +470,11 @@ impl Household {
             }
             if p.ss_annual_cents < 0 {
                 return Err("Amounts cannot be negative.".into());
+            }
+            if let Some(r) = p.relationship.as_deref().filter(|r| !r.trim().is_empty()) {
+                if !matches!(r, "self" | "spouse" | "partner") {
+                    return Err(format!("{name}: choose self, spouse or partner."));
+                }
             }
         }
         if let Some(bp) = self.traditional_first_bp {
@@ -581,20 +667,17 @@ impl Household {
         };
         let family_costs = {
             for c in &self.children {
-                if c.childcare_cents < 0 || c.college_cents < 0 {
-                    return Err("Childcare and college costs cannot be negative.".into());
-                }
-                if !(1900..=2200).contains(&c.birth_year) {
-                    return Err(format!("{}: enter a four-digit birth year.", c.name));
-                }
+                c.check()?;
             }
             let kids: Vec<fin_plan::family::Child> = self
                 .children
                 .iter()
                 .map(|c| fin_plan::family::Child {
-                    birth_year: c.birth_year,
+                    birth_year: c.year_born(),
                     childcare: Money::from_cents(c.childcare_cents),
                     college: Money::from_cents(c.college_cents),
+                    college_age: c.college_start_age(),
+                    college_years: c.college_year_count(),
                 })
                 .collect();
             let streams_ref = &streams;

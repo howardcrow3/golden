@@ -525,6 +525,14 @@ fn save_household(state: Shared, household: Household) -> Result<(), String> {
     lock(&state)?.save_household(&household)
 }
 
+/// The family timeline: when each person reaches retirement, Social Security, Medicare and
+/// required withdrawals, and when each child reaches school and college.
+#[tauri::command]
+fn family_timeline(state: Shared) -> Result<Vec<fin_app::family::LifeEvent>, String> {
+    let h = lock(&state)?.household()?;
+    Ok(fin_app::family::timeline(&h, today()))
+}
+
 #[tauri::command]
 fn set_pick(state: Shared, key: String, label: String) -> Result<Household, String> {
     lock(&state)?.set_pick(&key, &label)
@@ -2206,6 +2214,7 @@ pub fn run() {
             set_library_folder,
             household,
             save_household,
+            family_timeline,
             set_pick,
             assumptions,
             run_plan,

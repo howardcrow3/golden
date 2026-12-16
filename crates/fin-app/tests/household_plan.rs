@@ -25,6 +25,7 @@ fn second_person() -> PersonRow {
         birth_date: "1983-02-10".into(),
         retire_age: 60,
         ss_annual_cents: 2_400_000,
+        ..Default::default()
     }
 }
 
