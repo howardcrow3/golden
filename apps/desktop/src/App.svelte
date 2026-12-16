@@ -2,6 +2,8 @@
   import Overview from "./lib/Overview.svelte";
   import TaxCalculator from "./lib/TaxCalculator.svelte";
   import Retirement from "./lib/Retirement.svelte";
+  import SimulatedFutures from "./lib/SimulatedFutures.svelte";
+  import PlanVsActual from "./lib/PlanVsActual.svelte";
   import Documents from "./lib/Documents.svelte";
   import Transactions from "./lib/Transactions.svelte";
   import WhatIf from "./lib/WhatIf.svelte";
@@ -229,6 +231,8 @@
     {:else if page === "Documents"}<Documents onsettings={() => (settings = "Folders")} />
     {:else if page === "Ask"}{#key askStart}<Ask start={askStart} onnavigate={goPage} />{/key}
     {:else if page === "What if"}<WhatIf />
+    {:else if page === "Simulated futures"}<SimulatedFutures onnavigate={goPage} />
+    {:else if page === "Plan vs actual"}<PlanVsActual onnavigate={goPage} />
     {:else if page === "Retirement"}<Retirement onnavigate={goPage} />
     {:else}<TaxCalculator />{/if}
     {/key}

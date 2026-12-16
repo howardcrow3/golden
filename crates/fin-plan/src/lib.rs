@@ -9,6 +9,7 @@ pub mod equity;
 pub mod estate;
 pub mod estimate;
 pub mod family;
+pub mod futures;
 pub mod glide;
 pub mod harvest;
 pub mod healthcare;
