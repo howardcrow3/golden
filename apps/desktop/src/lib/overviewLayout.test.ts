@@ -13,24 +13,24 @@ describe("overview layout", () => {
     expect(l.hidden).toEqual([]);
   });
   it("moves, hides and keeps new cards at the end", () => {
-    let l = move(loadLayout(), "budgets", -1);
-    expect(l.order.indexOf("budgets")).toBe(CARDS.length - 3);
+    let l = move(loadLayout(), "next", -1);
+    expect(l.order.indexOf("next")).toBe(CARDS.length - 2);
     expect(move(l, l.order[0], -1)).toBe(l);
-    l = toggle(l, "debts");
-    saveLayout({ order: ["goals", "gone"], hidden: ["debts", "gone"] });
+    l = toggle(l, "safe");
+    saveLayout({ order: ["close", "gone"], hidden: ["safe", "gone"] });
     const back = loadLayout();
-    expect(back.order[0]).toBe("goals");
+    expect(back.order[0]).toBe("close");
     expect(back.order.length).toBe(CARDS.length);
-    expect(back.hidden).toEqual(["debts"]);
-    expect(toggle(back, "debts").hidden).toEqual([]);
+    expect(back.hidden).toEqual(["safe"]);
+    expect(toggle(back, "safe").hidden).toEqual([]);
   });
   it("lets you hide a card from the Overview", async () => {
     render(Overview, { invoke: vi.fn(async () => undefined) });
     await fireEvent.click(screen.getByText("Choose and order cards"));
-    await fireEvent.click(screen.getByLabelText("Show Debts"));
-    expect(loadLayout().hidden).toEqual(["debts"]);
-    await fireEvent.click(screen.getByLabelText("Move Goals up"));
+    await fireEvent.click(screen.getByLabelText("Show Safe to spend"));
+    expect(loadLayout().hidden).toEqual(["safe"]);
+    await fireEvent.click(screen.getByLabelText("Move Next weeks up"));
     const l = loadLayout();
-    expect(l.order.indexOf("goals")).toBeLessThan(l.order.indexOf("watch"));
+    expect(l.order.indexOf("next")).toBeLessThan(l.order.indexOf("safe"));
   });
 });

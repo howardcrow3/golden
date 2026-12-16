@@ -7,16 +7,6 @@ export const CARDS: { key: string; label: string }[] = [
   { key: "balance", label: "Net worth" },
   { key: "safe", label: "Safe to spend" },
   { key: "next", label: "Next weeks" },
-  { key: "bills", label: "Bills calendar" },
-  { key: "recurring", label: "Recurring" },
-  { key: "watch", label: "Watch lists" },
-  { key: "goals", label: "Goals" },
-  { key: "debts", label: "Debts" },
-  { key: "offset", label: "Mortgage offset" },
-  { key: "equity", label: "Equity" },
-  { key: "forecast", label: "Forecast" },
-  { key: "budgets", label: "Budgets" },
-  { key: "cashflow", label: "Cash flow" },
 ];
 
 export interface Layout { order: string[]; hidden: string[] }
