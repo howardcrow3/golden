@@ -255,6 +255,36 @@ impl Db {
         Ok(out)
     }
 
+    /// The setting keys noted as changed, and the newest note number of any kind (0 when none).
+    pub fn sync_changed_settings(&self) -> Result<(Vec<String>, i64)> {
+        let mut st = self
+            .conn
+            .prepare("SELECT DISTINCT gid FROM sync_outbox WHERE tbl = 'setting' AND gid IS NOT NULL ORDER BY gid")?;
+        let keys = st
+            .query_map([], |r| r.get(0))?
+            .collect::<std::result::Result<Vec<String>, _>>()?;
+        let max: i64 =
+            self.conn
+                .query_row("SELECT coalesce(max(seq), 0) FROM sync_outbox", [], |r| {
+                    r.get(0)
+                })?;
+        Ok((keys, max))
+    }
+
+    /// Choose which setting keys are shared with a partner (and noted when they change).
+    pub fn set_sync_setting_keys(&self, keys: &[&str]) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM sync_setting_key", [])?;
+        for k in keys {
+            tx.execute(
+                "INSERT OR IGNORE INTO sync_setting_key(key) VALUES (?1)",
+                [k],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Forget notes up to and including `seq`, once they are safely written out.
     pub fn clear_sync_changes(&self, upto: i64) -> Result<usize> {
         Ok(self
