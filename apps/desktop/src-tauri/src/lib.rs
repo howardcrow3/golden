@@ -14,6 +14,7 @@ mod backups;
 mod bank;
 mod deep_link;
 mod feedback;
+mod logos;
 mod keychain;
 mod recap_notice;
 mod turtle_ai;
@@ -2230,6 +2231,10 @@ pub fn run() {
             turtle_ai::ai_notice,
             turtle_ai::ai_cloud_status,
             bank::bank_items,
+            logos::company_logos_on,
+            logos::set_company_logos,
+            logos::company_logo_images,
+            logos::download_company_logos,
             bank::bank_connect,
             bank::bank_relink,
             bank::bank_finish_link,

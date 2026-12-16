@@ -146,7 +146,14 @@ fn a_second_sync_sends_the_saved_cursor_and_adds_only_what_is_new() {
     );
     let r = app.bank_sync(&f, &s, "item-1").unwrap();
     assert_eq!((r.added, r.updated), (1, 0));
-    let last = f.sent.borrow().last().unwrap().clone();
+    let last = f
+        .sent
+        .borrow()
+        .iter()
+        .rev()
+        .find(|(p, _)| p == "/transactions/sync")
+        .unwrap()
+        .clone();
     assert_eq!(last.1["cursor"], "c1");
     assert_eq!(app.bank_items().unwrap()[0].cursor, "c2");
     assert_eq!(app.db().txn_count().unwrap(), 3);
@@ -657,4 +664,67 @@ fn an_older_service_falls_back_to_linking_as_new() {
         .iter()
         .any(|i| i.item_id == "item-2"));
     assert!(app.bank_relink_token(&f, &s, "nope").is_err());
+}
+
+#[test]
+fn the_bank_logo_is_asked_for_once_and_kept() {
+    let mut app = app_with_plaid(true);
+    let (f, s) = (Fake::default(), Secrets::default());
+    f.on(
+        "/institution",
+        200,
+        json!({"name": "Chase", "logo": "iVBORw0KGgo=", "primary_color": "#095AA6"}),
+    );
+    linked(&mut app, &f, &s);
+    let item = &app.bank_items().unwrap()[0];
+    assert_eq!(item.logo, "data:image/png;base64,iVBORw0KGgo=");
+    assert_eq!(item.color, "#095aa6");
+    assert!(item.logo_checked);
+    let (path, body) = f
+        .sent
+        .borrow()
+        .iter()
+        .find(|(p, _)| p == "/institution")
+        .cloned()
+        .unwrap();
+    assert_eq!(path, "/institution");
+    assert_eq!(body["access_token"], "access-1");
+    // A second sync doesn't ask again.
+    app.bank_sync(&f, &s, "item-1").unwrap();
+    let asked = f
+        .sent
+        .borrow()
+        .iter()
+        .filter(|(p, _)| p == "/institution")
+        .count();
+    assert_eq!(asked, 1);
+}
+
+#[test]
+fn a_missing_or_odd_logo_leaves_the_initial() {
+    let mut app = app_with_plaid(true);
+    let (f, s) = (Fake::default(), Secrets::default());
+    f.on(
+        "/institution",
+        200,
+        json!({"name": "Tiny CU", "logo": "<svg onload=x>", "primary_color": "red"}),
+    );
+    linked(&mut app, &f, &s);
+    let item = &app.bank_items().unwrap()[0];
+    assert_eq!(item.logo, "");
+    assert_eq!(item.color, "");
+    assert!(item.logo_checked);
+}
+
+#[test]
+fn a_service_without_the_logo_path_still_links() {
+    let mut app = app_with_plaid(true);
+    let (f, s) = (Fake::default(), Secrets::default());
+    linked(&mut app, &f, &s);
+    let item = &app.bank_items().unwrap()[0];
+    assert_eq!(item.logo, "");
+    assert!(
+        !item.logo_checked,
+        "asks again next sync once the service answers"
+    );
 }

@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render } from "@testing-library/svelte";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetLogos();
+});
 import Logo from "./Logo.svelte";
-import { BRANDS, FALLBACK, colorFor, findBrand, initials, markFor } from "./logos";
+import { BRANDS, FALLBACK, colorFor, findBrand, initials, markFor, textOn } from "./logos";
+import { companyImage, imageFor, resetLogos, setBankLogos, setCompanyLogos } from "./logoImages.svelte";
 
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
@@ -15,6 +19,12 @@ function contrast(a: string, b: string): number {
 }
 
 describe("brand directory", () => {
+  it("bundles only plain path marks", () => {
+    const withIcons = BRANDS.filter((b) => b.icon);
+    expect(withIcons.length).toBeGreaterThan(30);
+    for (const b of withIcons) expect(b.icon, b.name).toMatch(/^[MmLlHhVvCcSsQqTtAaZz0-9.,\s-]+$/);
+  });
+
   it("has unique keys, colours and a domain for every company", () => {
     expect(new Set(BRANDS.map((b) => b.key)).size).toBe(BRANDS.length);
     for (const b of BRANDS) {
@@ -71,12 +81,16 @@ describe("monogram", () => {
 });
 
 describe("Logo", () => {
-  it("draws the initial circle when there is no image", () => {
-    const { getByTestId } = render(Logo, { name: "Netflix" });
+  it("draws a bundled brand mark, or the initial when there is none", () => {
+    const nf = render(Logo, { name: "Netflix" }).getByTestId("logo");
+    expect(nf.querySelector("svg path")?.getAttribute("d")).toBe(findBrand("Netflix")?.icon);
+    cleanup();
+    const { getByTestId } = render(Logo, { name: "Puget Sound Energy" });
     const el = getByTestId("logo");
-    expect(el.textContent?.trim()).toBe("N");
+    expect(el.querySelector("svg")).toBeNull();
+    expect(el.textContent?.trim()).toBe("P");
     expect(el.getAttribute("aria-hidden")).toBe("true");
-    expect(el.dataset.brand).toBe("netflix");
+    expect(el.dataset.brand).toBe("puget-sound-energy");
     expect(el.querySelector("img")).toBeNull();
   });
 
@@ -88,6 +102,43 @@ describe("Logo", () => {
     await Promise.resolve();
     await new Promise((r) => setTimeout(r));
     expect(getByTestId("logo").querySelector("img")).toBeNull();
-    expect(getByTestId("logo").textContent?.trim()).toBe("C");
+    expect(getByTestId("logo").querySelector("svg")).not.toBeNull();
+  });
+});
+
+describe("bank logos from a connection", () => {
+  const bank = (institution: string, logo = "", color = "") => ({ itemId: institution, institution, cursor: "", status: "active", logo, color });
+
+  it("gives accounts named after a linked bank its logo", () => {
+    setBankLogos([bank("Chase", "data:image/png;base64,AAAA"), bank("Chase Business", "data:image/png;base64,BBBB")]);
+    expect(imageFor("Chase Total Checking ••4821")).toBe("data:image/png;base64,AAAA");
+    expect(imageFor("Chase Business Checking")).toBe("data:image/png;base64,BBBB");
+    expect(imageFor("Purchase at Chasers")).toBeNull();
+    expect(imageFor(undefined)).toBeNull();
+  });
+
+  it("draws the bank's logo without being handed one", () => {
+    setBankLogos([bank("Chase", "data:image/png;base64,AAAA")]);
+    const { getByTestId } = render(Logo, { name: "Chase Total Checking" });
+    expect(getByTestId("logo").querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,AAAA");
+  });
+
+  it("uses an unknown bank's own colour with readable text", () => {
+    setBankLogos([bank("Tiny Valley CU", "", "#ffe600")]);
+    const el = render(Logo, { name: "Tiny Valley CU Savings" }).getByTestId("logo");
+    expect(el.style.background).toBe("rgb(255, 230, 0)");
+    expect(el.style.color).toBe("rgb(17, 17, 17)");
+    expect(textOn("#000000")).toBe("#ffffff");
+  });
+});
+
+describe("company logos", () => {
+  it("are used only while turned on", () => {
+    setCompanyLogos(true, [{ key: "netflix", image: "data:image/png;base64,NNNN" }]);
+    expect(companyImage("netflix")).toBe("data:image/png;base64,NNNN");
+    const { getByTestId } = render(Logo, { name: "NETFLIX.COM" });
+    expect(getByTestId("logo").querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,NNNN");
+    setCompanyLogos(false);
+    expect(companyImage("netflix")).toBeNull();
   });
 });
