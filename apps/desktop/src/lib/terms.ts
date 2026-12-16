@@ -5,7 +5,7 @@
 //
 // DRAFT: a lawyer must review this text before release. Placeholders in [BRACKETS] are filled in then.
 
-export const TERMS_VERSION = "2026-12-05";
+export const TERMS_VERSION = "2026-12-16";
 export const TERMS_TITLE = "Golden Terms of Use";
 
 export interface TermsSection {
@@ -54,7 +54,7 @@ export const TERMS: TermsSection[] = [
   {
     heading: "5. Your licence",
     paragraphs: [
-      "When you buy Golden, we grant you a personal, non-exclusive, non-transferable licence to install and use Golden on up to 2 computers that you own or control, for your own personal and household use. The licence is not for business use or for managing other people's money for pay.",
+      "When you buy Golden, we grant you a personal, non-exclusive, non-transferable licence to install and use Golden on up to 2 computers that you own or control, for your own personal and household use. Two partners who share one household with household sync may use one licence on one computer each. The licence is not for business use or for managing other people's money for pay.",
       "You may not sell, rent, lend, share, sublicense or transfer your licence or licence key, or publish it. You may not copy Golden except as needed to install it and make a backup, and you may not modify it, or reverse engineer, decompile or disassemble it, except to the extent the law allows this despite this limit. You may not remove notices or get around the licence or trial checks.",
       "Golden is licensed, not sold. We and our licensors keep all rights not expressly granted to you.",
     ],
@@ -84,6 +84,7 @@ export const TERMS: TermsSection[] = [
       "Golden is built to keep your financial life on your computer. Your statements, transactions, balances, household details, plans and documents are stored only on your computer, in an encrypted database. We do not collect, sell, share or use your financial data, and we do not use it to train AI models or for product development. The only exception is the optional bank updates add-on, which relays your bank transactions to your computer without keeping them (section 7).",
       "Private mode keeps your data local: none of your financial data, documents or files leaves your computer. The only thing Golden still sends in Private mode is the anonymous usage statistics described below. Settings > Privacy lists every outside service Golden can reach, what it sends and when.",
       "Anonymous usage statistics. Once a day Golden sends High Turtle a short summary of which features were used, opened or left unfinished, with Golden's version, your operating system, your licence type and the week Golden was installed. It contains no name, email, licence key, device or install identifier, and never any financial data, amounts, account names, merchants, file names or text you type, so it cannot be linked to you. We use it to run and improve Golden. It is part of how Golden works, it is sent in every mode including Private mode, and it cannot be turned off; nothing is sent until you accept these terms. Feedback you choose to send (your rating, words and optional email, with the app version and operating system) may be used to improve Golden.",
+      "Household sync. If you and your partner turn on household sync, Golden copies the accounts, transactions, settings and plans you choose to share to your partner's copy of Golden, through a folder you choose that a cloud storage service (such as iCloud Drive, Google Drive or Dropbox) keeps in step on both computers. The files are encrypted with a key only your two computers hold, so the storage service and we cannot read them; that service's own terms apply to storing them. While it is on, Private mode is off. Accounts set to Private are never copied, Balance only accounts copy only their balance, and a line marked private copies only its date, amount and account. Anything you share can be seen, changed and kept by your partner, and leaving the household does not remove what your partner already has.",
       "You are responsible for keeping your computer secure and for keeping backups. Deleting Golden's data or losing your computer may lose your data for good, because we have no copy.",
     ],
   },

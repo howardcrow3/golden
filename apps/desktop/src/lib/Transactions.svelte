@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { localToday } from "./localDate";
-  import { businessEnabled, categoryChoices, deleteTransactions, deleteView, saveView, savedViews, type SavedView, restoreTransaction, exportHouseholdWorkbook, exportTransactions, exportTransactionsXlsx, listAccounts, listTransactions, ownerChoices, setTxnOwner, saveSplit, setCategory, setHidden, setNoteTags, setSplits, setTxnSide, undoCategory, type CategoryUndo, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow } from "./api";
+  import { businessEnabled, categoryChoices, deleteTransactions, deleteView, saveView, savedViews, type SavedView, restoreTransaction, exportHouseholdWorkbook, householdStatus, setTxnPrivate, exportTransactions, exportTransactionsXlsx, listAccounts, listTransactions, ownerChoices, setTxnOwner, saveSplit, setCategory, setHidden, setNoteTags, setSplits, setTxnSide, undoCategory, type CategoryUndo, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow } from "./api";
   import CategorySuggest from "./CategorySuggest.svelte";
   import Rules from "./Rules.svelte";
   import CategoryEditor from "./CategoryEditor.svelte";
@@ -92,6 +92,24 @@
       await restoreTransaction(lastDeleted.id, invoke);
       note = `Restored ${lastDeleted.payee}.`;
       lastDeleted = null;
+      await load();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  let inHousehold = $state(false);
+  $effect(() => {
+    householdStatus(invoke)
+      .then((s) => (inHousehold = !!s?.folder))
+      .catch(() => (inHousehold = false));
+  });
+
+  async function togglePrivate(row: TxnRow) {
+    note = "";
+    try {
+      await setTxnPrivate(row.id, !row.private, invoke);
+      note = row.private ? "Shared with your partner again." : "Kept private: your partner sees only its date, amount and account.";
       await load();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -397,7 +415,7 @@
 </script>
 
 {#snippet payeeCell(r: TxnRow)}
-  <span class="payee"><Logo name={r.merchant ?? r.payee} size={22} /> <span title={r.merchant ? `Bank text: ${r.payee}` : undefined}>{r.merchant ?? r.payee}</span>{#if r.byHand} <span class="badge" data-testid="by-hand-tag" title="Entered by hand. When the statement or bank line arrives it takes this one over, keeping your category and note.">Entered by hand</span>{/if}{#if r.hidden} <span class="badge" data-testid="hidden-tag" title="Left out of spending, income and budgets. Still in the balance.">Hidden</span>{/if}{#if r.refunded} <span class="badge" title="This purchase and its refund cancel out, so neither counts in spending or income.">Refunded</span>{/if}{#if r.partialRefund} <span class="badge" title="Money back for part of an earlier purchase from this shop. It lowers spending instead of counting as income.">Part refund</span>{/if}{#if business && r.side === "business"} <span class="badge biz" data-testid="business-tag">Business</span>{/if}</span>
+  <span class="payee"><Logo name={r.merchant ?? r.payee} size={22} /> <span title={r.merchant ? `Bank text: ${r.payee}` : undefined}>{r.merchant ?? r.payee}</span>{#if r.byHand} <span class="badge" data-testid="by-hand-tag" title="Entered by hand. When the statement or bank line arrives it takes this one over, keeping your category and note.">Entered by hand</span>{/if}{#if r.private} <span class="badge" data-testid="private-tag" title="Your partner sees only its date, amount and account.">Private</span>{/if}{#if r.hidden} <span class="badge" data-testid="hidden-tag" title="Left out of spending, income and budgets. Still in the balance.">Hidden</span>{/if}{#if r.refunded} <span class="badge" title="This purchase and its refund cancel out, so neither counts in spending or income.">Refunded</span>{/if}{#if r.partialRefund} <span class="badge" title="Money back for part of an earlier purchase from this shop. It lowers spending instead of counting as income.">Part refund</span>{/if}{#if business && r.side === "business"} <span class="badge biz" data-testid="business-tag">Business</span>{/if}</span>
 {/snippet}
 {#snippet amountCell(r: TxnRow)}<span class="num" class:neg={r.amountCents < 0}>{formatCents(r.amountCents)}</span>{/snippet}
 {#snippet categoryCell(r: TxnRow)}
@@ -428,6 +446,7 @@
 {#snippet actions(r: TxnRow)}
   <span class="tb-list-hover rowacts">
     <button type="button" class="link" aria-label={`${r.hidden ? "Count" : "Hide"} ${label(r)}`} title={r.hidden ? "Count it in spending and income again" : "Leave it out of spending, income and budgets"} onclick={() => toggleHidden(r)}>{r.hidden ? "Count" : "Hide"}</button>
+    {#if inHousehold}<button type="button" class="link" aria-label={`${r.private ? "Share" : "Keep private"} ${label(r)}`} title={r.private ? "Let your partner see who, what and why again" : "Your partner sees only the date, amount and account"} onclick={() => togglePrivate(r)}>{r.private ? "Share" : "Keep private"}</button>{/if}
     <button type="button" class="link" aria-label={`History of ${label(r)}`} onclick={() => (historyOf = r)}>History</button>
     <button type="button" class="link" aria-label={`Delete ${label(r)}`} onclick={() => remove(r)}>Delete</button>
   </span>

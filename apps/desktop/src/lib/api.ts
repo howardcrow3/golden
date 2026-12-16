@@ -840,6 +840,8 @@ export interface TxnRow {
   merchant?: string;
   /** Left out of spending, income and budgets; still counts in the balance. */
   hidden?: boolean;
+  /** Kept private from a household partner: their copy sees only its date, amount and account. */
+  private?: boolean;
   /** Entered by hand; no statement or bank copy has arrived for it yet. */
   byHand?: boolean;
 }
