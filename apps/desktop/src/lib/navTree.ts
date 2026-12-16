@@ -12,6 +12,8 @@ export const PAGES = [
   "Reports",
   "Retirement",
   "What if",
+  "Simulated futures",
+  "Plan vs actual",
   "Tax estimate",
   "Goals",
   "Suggestions",
@@ -62,6 +64,8 @@ export const NAV: NavEntry[] = [
     items: [
       { label: "Retirement", page: "Retirement" },
       { label: "What if", page: "What if" },
+      { label: "Simulated futures", page: "Simulated futures" },
+      { label: "Plan vs actual", page: "Plan vs actual" },
       { label: "Tax estimate", page: "Tax estimate" },
       { label: "Goals", page: "Goals" },
       { label: "Suggestions", page: "Suggestions" },

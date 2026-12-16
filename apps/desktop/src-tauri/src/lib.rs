@@ -665,6 +665,21 @@ async fn simulated_future(
     .map_err(|e| e.to_string())?
 }
 
+/// Your real savings against the plan's path from a start date (Plan vs actual).
+#[tauri::command]
+fn plan_vs_actual(state: Shared) -> Result<fin_app::plan_vs_actual::PlanVsActual, String> {
+    lock(&state)?.plan_vs_actual()
+}
+
+/// Save Plan vs actual's start date and inflation (empty for the defaults).
+#[tauri::command]
+fn save_plan_vs_actual(
+    state: Shared,
+    settings: fin_app::plan_vs_actual::PlanVsActualSettings,
+) -> Result<(), String> {
+    lock(&state)?.save_plan_vs_actual_settings(&settings)
+}
+
 /// The saved plan in one sentence, for the top of Overview.
 #[tauri::command]
 async fn plan_summary(state: Shared<'_>) -> Result<fin_app::plan_summary::PlanSummary, String> {
@@ -2458,6 +2473,8 @@ pub fn run() {
             run_plan,
             simulated_futures,
             simulated_future,
+            plan_vs_actual,
+            save_plan_vs_actual,
             plan_summary,
             interview_prefill,
             household_is_saved,
