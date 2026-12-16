@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getDebtPlan, setDebtTerms, type DebtPlan, type Invoke, type Payoff } from "./api";
   import { formatCents, parseDollars } from "./money";
+  import { onAdded } from "./addPickerState.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
   let plan = $state<DebtPlan | null>(null);
@@ -30,6 +31,7 @@
   $effect(() => {
     load();
   });
+  $effect(() => onAdded(() => load()));
 
   async function save(name: string) {
     error = "";

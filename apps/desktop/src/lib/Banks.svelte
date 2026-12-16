@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AddButtons from "./AddButtons.svelte";
   import Logo from "./Logo.svelte";
   import {
     bankConnect,
@@ -115,7 +116,7 @@
   });
 </script>
 
-<h1>Banks</h1>
+<div class="head"><h1>Banks</h1><AddButtons /></div>
 <p class="muted">Optional. Linked banks bring in transactions automatically, so you can skip downloading statements. Statement files keep working, and when one covers a month, it replaces the bank's lines for it. Private mode stays the default: no bank data is sent until you connect a bank.</p>
 
 {#if error}<p class="err" role="alert">{error}</p>{/if}
@@ -154,6 +155,8 @@
 {/if}
 
 <style>
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .head h1 { margin: 0 0 6px; }
   .who { display: inline-flex; align-items: center; gap: 10px; }
   .list { list-style: none; padding: 0; display: grid; gap: 12px; }
   .head { display: flex; justify-content: space-between; align-items: center; }

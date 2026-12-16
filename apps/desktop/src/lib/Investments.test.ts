@@ -23,6 +23,21 @@ function mock(saved: unknown[] = []) {
 }
 
 describe("Investments", () => {
+  it("keeps shares and price for a holding added by ticker until its value is changed", async () => {
+    const lot = { name: "VTI", valueCents: 245_100, class: "stock", expenseBp: 3, singleStock: false, ticker: "VTI", shares: 10, priceCents: 24_510, priceDay: "2026-12-16" };
+    const { invoke, calls } = mock([lot, { ...lot, name: "AAPL", ticker: "AAPL" }]);
+    render(Investments, { invoke });
+    await waitFor(() => expect(screen.getAllByTestId("holding-lot")).toHaveLength(2));
+    expect(screen.getAllByTestId("holding-lot")[0].textContent).toContain("10 at $245.10 on 2026-12-16");
+    await fireEvent.input(screen.getByLabelText("Holding 2 value"), { target: { value: "3000" } });
+    await fireEvent.click(screen.getByText("Check my investments"));
+    await waitFor(() => expect(calls.some(([c]) => c === "save_holdings")).toBe(true));
+    const save = calls.find(([c]) => c === "save_holdings")![1] as { holdings: Record<string, unknown>[] };
+    expect(save.holdings[0]).toMatchObject({ ticker: "VTI", shares: 10, priceCents: 24_510, valueCents: 245_100 });
+    expect(save.holdings[1]).toMatchObject({ ticker: "AAPL", valueCents: 300_000 });
+    expect(save.holdings[1].shares).toBeUndefined();
+  });
+
   it("loads saved holdings, saves edits and shows the check-up", async () => {
     const { invoke, calls } = mock([{ name: "Total market", valueCents: 7_000_000, class: "stock", expenseBp: 3, singleStock: false }]);
     render(Investments, { invoke });

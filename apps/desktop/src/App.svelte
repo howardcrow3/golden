@@ -7,6 +7,9 @@
   import WhatIf from "./lib/WhatIf.svelte";
   import Banks from "./lib/Banks.svelte";
   import BalanceSheet from "./lib/BalanceSheet.svelte";
+  import AddButtons from "./lib/AddButtons.svelte";
+  import AddPicker from "./lib/AddPicker.svelte";
+  import { announceAdded, closeAddPicker, picker } from "./lib/addPickerState.svelte";
   import CashFlowScreen from "./lib/CashFlowScreen.svelte";
   import BudgetScreen from "./lib/BudgetScreen.svelte";
   import RecurringScreen from "./lib/RecurringScreen.svelte";
@@ -205,12 +208,13 @@
     </div>
   </nav>
   <main>
+    {#if picker.open}<AddPicker kind={picker.open} onclose={closeAddPicker} onnavigate={goPage} onadded={announceAdded} />{/if}
     <UpdateBanner />
     <SuggestionBanner onreview={() => (settings = "Assistants")} />
     {#if paletteNote}<p class="palette-note" role="status">{paletteNote}</p>{/if}
     {#key hide}
     {#if page === "Overview"}<Overview onnavigate={goPage} />
-    {:else if page === "Net worth"}<h1>Net worth</h1><BalanceSheet />
+    {:else if page === "Net worth"}<div class="page-head"><h1>Net worth</h1><AddButtons /></div><BalanceSheet />
     {:else if page === "Transactions"}{#key `${txnSearch}|${txnView}`}<Transactions search={txnSearch} openView={txnView} />{/key}
     {:else if page === "Cash flow"}<CashFlowScreen />
     {:else if page === "Budget"}<BudgetScreen />
@@ -241,6 +245,8 @@
   .shell { display: flex; height: 100vh; }
   .shell > nav { width: 216px; flex: none; }
   .shell > main { flex: 1; }
+  .page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .page-head h1 { margin: 0 0 6px; }
   /* .side, .wm and .nav come from the framework; the nav buttons here are plain buttons, so reset the bare-control look. */
   nav.side { overflow: visible; }
   /* The longer, nested sidebar scrolls instead of squeezing its rows. */
