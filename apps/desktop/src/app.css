@@ -6,6 +6,7 @@
 @import "./turtlebox/extensions.css";
 @import "./turtlebox/downloads.css";
 @import "./turtlebox/charts.css";
+@import "./turtlebox/list.css";
 
 :root {
   --sans: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
