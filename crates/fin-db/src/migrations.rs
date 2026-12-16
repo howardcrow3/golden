@@ -262,6 +262,61 @@ const MIGRATIONS: &[&str] = &[
                 coalesce((SELECT who FROM history_actor WHERE k = 1), 'you'));
     END;
     "#,
+    // Household-wide ids (couples sync): a row's local integer id differs between two computers,
+    // so each synced row also carries a gid that is the same everywhere. Accounts, splits and
+    // documents get random ids. A transaction's id comes from what identifies the bank line:
+    // the bank's own id, else its account's gid plus the import key (day, amount, payee, memo,
+    // copy number), so the same statement imported on two computers gives the same ids once the
+    // account is shared. A gid is set when the row is made and never changes.
+    r#"
+    ALTER TABLE account ADD COLUMN gid TEXT;
+    ALTER TABLE txn ADD COLUMN gid TEXT;
+    ALTER TABLE split ADD COLUMN gid TEXT;
+    ALTER TABLE document ADD COLUMN gid TEXT;
+    UPDATE account SET gid = 'a:' || lower(hex(randomblob(16)));
+    UPDATE txn SET gid = CASE
+        WHEN external_id IS NOT NULL THEN 'x:' || external_id
+        WHEN dedupe_key IS NOT NULL AND instr(dedupe_key, '|') > 0
+            THEN 'd:' || (SELECT gid FROM account WHERE account.id = txn.account_id)
+                 || substr(dedupe_key, instr(dedupe_key, '|'))
+        ELSE 't:' || lower(hex(randomblob(16))) END;
+    UPDATE split SET gid = 's:' || lower(hex(randomblob(16)));
+    UPDATE document SET gid = 'f:' || lower(hex(randomblob(16)));
+    CREATE UNIQUE INDEX account_gid ON account(gid);
+    CREATE UNIQUE INDEX txn_gid ON txn(gid);
+    CREATE UNIQUE INDEX split_gid ON split(gid);
+    CREATE UNIQUE INDEX document_gid ON document(gid);
+    CREATE TRIGGER account_gid_new AFTER INSERT ON account WHEN NEW.gid IS NULL
+    BEGIN
+        UPDATE account SET gid = 'a:' || lower(hex(randomblob(16))) WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER txn_gid_new AFTER INSERT ON txn WHEN NEW.gid IS NULL
+    BEGIN
+        UPDATE txn SET gid = CASE
+            WHEN NEW.external_id IS NOT NULL THEN 'x:' || NEW.external_id
+            WHEN NEW.dedupe_key IS NOT NULL AND instr(NEW.dedupe_key, '|') > 0
+                THEN 'd:' || (SELECT gid FROM account WHERE account.id = NEW.account_id)
+                     || substr(NEW.dedupe_key, instr(NEW.dedupe_key, '|'))
+            ELSE 't:' || lower(hex(randomblob(16))) END
+        WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER split_gid_new AFTER INSERT ON split WHEN NEW.gid IS NULL
+    BEGIN
+        UPDATE split SET gid = 's:' || lower(hex(randomblob(16))) WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER document_gid_new AFTER INSERT ON document WHEN NEW.gid IS NULL
+    BEGIN
+        UPDATE document SET gid = 'f:' || lower(hex(randomblob(16))) WHERE id = NEW.id;
+    END;
+    "#,
+    // What a partner's copy of Golden ever receives from an account (couples sync):
+    // 'shared' (everything), 'balance' (name, kind and balance, no lines) or 'private'
+    // (nothing). A private line in a shared account sends its amount but not its details.
+    r#"
+    ALTER TABLE account ADD COLUMN visibility TEXT NOT NULL DEFAULT 'shared'
+        CHECK (visibility IN ('shared','balance','private'));
+    ALTER TABLE txn ADD COLUMN private INTEGER NOT NULL DEFAULT 0;
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> crate::Result<()> {

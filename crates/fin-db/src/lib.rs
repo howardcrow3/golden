@@ -3,6 +3,7 @@
 pub mod bank;
 pub mod documents;
 pub mod dupes;
+pub mod gids;
 pub mod history;
 pub mod ledger;
 pub mod manual;
@@ -11,6 +12,7 @@ pub mod owners;
 pub mod settings;
 pub mod sides;
 pub mod trash;
+pub mod visibility;
 
 use rusqlite::Connection;
 use std::path::Path;
