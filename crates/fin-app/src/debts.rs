@@ -14,6 +14,9 @@ const MAX_APR_BP: i64 = 10_000;
 pub struct Terms {
     pub apr_bp: i64,
     pub min_cents: i64,
+    /// Months left to pay, when the person gave it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub term_months: Option<i64>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -23,6 +26,8 @@ pub struct DebtRow {
     pub balance_cents: i64,
     pub apr_bp: i64,
     pub min_cents: i64,
+    /// Months left to pay, when known.
+    pub term_months: Option<i64>,
     /// False until a rate and minimum have been entered.
     pub has_terms: bool,
 }
@@ -51,6 +56,18 @@ impl App {
     /// Record the yearly rate (hundredths of a percent) and monthly minimum for one debt.
     pub fn set_debt_terms(&self, name: &str, apr_bp: i64, min_cents: i64) -> Result<(), String> {
         self.require_edit()?;
+        let term = self.saved_terms()?.get(name).and_then(|t| t.term_months);
+        self.save_debt_terms(name, apr_bp, min_cents, term)
+    }
+
+    /// Save a debt's rate, minimum and months left.
+    pub(crate) fn save_debt_terms(
+        &self,
+        name: &str,
+        apr_bp: i64,
+        min_cents: i64,
+        term_months: Option<i64>,
+    ) -> Result<(), String> {
         if !(0..=MAX_APR_BP).contains(&apr_bp) {
             return Err("The interest rate must be between 0% and 100%.".into());
         }
@@ -61,7 +78,14 @@ impl App {
             return Err(format!("{name} isn't one of the debts Golden knows about."));
         }
         let mut t = self.saved_terms()?;
-        t.insert(name.to_string(), Terms { apr_bp, min_cents });
+        t.insert(
+            name.to_string(),
+            Terms {
+                apr_bp,
+                min_cents,
+                term_months,
+            },
+        );
         let json = serde_json::to_string(&t).map_err(|e| e.to_string())?;
         self.db.set_setting(KEY, &json).map_err(|e| e.to_string())
     }
@@ -82,6 +106,7 @@ impl App {
                     has_terms: t.is_some(),
                     apr_bp: t.map_or(0, |t| t.apr_bp),
                     min_cents: t.map_or(0, |t| t.min_cents),
+                    term_months: t.and_then(|t| t.term_months),
                     name: d.name,
                     balance_cents: d.cents,
                 }

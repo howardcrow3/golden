@@ -55,6 +55,10 @@ impl App {
                 },
                 expense_bp: p.expense_bp,
                 single_stock: p.single_stock,
+                ticker: None,
+                shares: None,
+                price_cents: None,
+                price_day: None,
             })
             .collect())
     }

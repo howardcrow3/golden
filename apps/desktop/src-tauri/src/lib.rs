@@ -1438,6 +1438,29 @@ fn add_holding(state: Shared, name: String, kind: String, value_cents: i64) -> R
 }
 
 #[tauri::command]
+fn add_manual_account(state: Shared, name: String, kind: String, balance_cents: i64) -> Result<i64, String> {
+    lock(&state)?.add_manual_account(&name, &kind, balance_cents)
+}
+
+#[tauri::command]
+fn add_debt(state: Shared, debt: fin_app::add_accounts::NewDebt) -> Result<i64, String> {
+    lock(&state)?.add_debt(&debt)
+}
+
+/// Rough AI value of something the person owns. Off the async runtime, since a model can take
+/// seconds; nothing is saved.
+#[tauri::command]
+async fn estimate_value(app: tauri::AppHandle, kind: String, description: String) -> Result<fin_app::estimate::ValueEstimate, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<Core>>();
+        let core = lock(&state)?;
+        core.estimate_value(&kind, &description)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 fn watch_lists(state: Shared) -> Result<Vec<fin_app::watchlists::WatchList>, String> {
     lock(&state)?.watch_lists()
 }
@@ -2282,6 +2305,9 @@ pub fn run() {
             watch_lists,
             save_watch_lists,
             add_holding,
+            add_manual_account,
+            add_debt,
+            estimate_value,
             cancel_marks,
             set_cancel_mark,
             set_budget_rollover,

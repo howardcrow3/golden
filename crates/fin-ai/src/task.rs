@@ -205,6 +205,17 @@ pub const ASK_ROUTE: TaskSpec = TaskSpec {
     temperature: 0.0,
 };
 
+/// Guess what something the person owns would sell for today, as a low, likely and high dollar
+/// figure with a short basis. The app labels it an estimate and the person confirms the value.
+pub const ESTIMATE_VALUE: TaskSpec = TaskSpec {
+    id: "estimate_value",
+    version: 1,
+    prompt: "{{input}}",
+    schema: include_str!("../prompts/estimate_value.schema.json"),
+    max_tokens: 200,
+    temperature: 0.0,
+};
+
 /// Every task, so a completer can find one by the name the app asks for.
 pub const ALL: &[&TaskSpec] = &[
     &WHATIF,
@@ -213,6 +224,7 @@ pub const ALL: &[&TaskSpec] = &[
     &EXPLAIN,
     &SUGGEST_ASSUMPTIONS,
     &ASK_ROUTE,
+    &ESTIMATE_VALUE,
 ];
 
 pub fn by_id(id: &str) -> Option<&'static TaskSpec> {
