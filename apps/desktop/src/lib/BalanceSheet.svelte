@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Logo from "./Logo.svelte";
   import { addHolding, getBalanceSheet, setAccountGroup, HOLDING_KINDS, getNetWorthHistory, listAccounts, setAmountsReversed, setOpeningBalance, type AccountRow, type BalanceSheet, type NetWorthPoint, type Invoke } from "./api";
   import { formatCents, parseDollars } from "./money";
   import AccountOwners from "./AccountOwners.svelte";
@@ -107,13 +108,13 @@
       <div>
         <h3>You have <span class="num">{formatCents(data.assetsCents, { whole: true })}</span></h3>
         {#each data.assets as l}
-          <div class="row" data-testid="asset-row"><span>{l.name}{#if (HOLDING_KINDS as readonly string[]).includes(l.kind)} <span class="muted">· {l.kind}</span>{/if}</span><span class="num">{formatCents(l.cents, { whole: true })}</span></div>
+          <div class="row" data-testid="asset-row"><span class="who"><Logo name={l.name} size={22} />{l.name}{#if (HOLDING_KINDS as readonly string[]).includes(l.kind)} <span class="muted">· {l.kind}</span>{/if}</span><span class="num">{formatCents(l.cents, { whole: true })}</span></div>
         {/each}
       </div>
       <div>
         <h3>You owe <span class="num">{formatCents(data.debtsCents, { whole: true })}</span></h3>
         {#each data.debts as l}
-          <div class="row" data-testid="debt-row"><span>{l.name}</span><span class="num">{formatCents(l.cents, { whole: true })}</span></div>
+          <div class="row" data-testid="debt-row"><span class="who"><Logo name={l.name} size={22} />{l.name}</span><span class="num">{formatCents(l.cents, { whole: true })}</span></div>
         {/each}
         {#if !data.debts.length}<p class="muted">Nothing owed.</p>{/if}
       </div>
@@ -170,6 +171,7 @@
 {/if}
 
 <style>
+  .who { display: inline-flex; align-items: center; gap: 8px; }
   section { margin-top: 16px; }
   .big { font-size: 28px; margin: 0 0 8px; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
