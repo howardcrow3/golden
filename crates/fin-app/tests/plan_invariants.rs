@@ -25,6 +25,7 @@ fn with_pensions(mut h: Household) -> Household {
             kind: Some(kind.into()),
             employer_match_cents: 0,
             hsa_cents: 0,
+            ..Default::default()
         });
     }
     h

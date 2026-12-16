@@ -27,6 +27,7 @@ pub mod rmd;
 pub mod roth;
 pub mod safespend;
 pub mod scenario;
+pub mod schedule;
 pub mod sepp;
 pub mod ss;
 pub mod stress;

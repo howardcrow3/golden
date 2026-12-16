@@ -2,6 +2,7 @@
 //! Rules live in versioned JSON data files so they can be updated yearly without code changes.
 
 pub mod brackets;
+pub mod byrate;
 pub mod federal;
 
 pub use brackets::{Bracket, BracketTable};

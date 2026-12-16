@@ -271,7 +271,7 @@ fn call(app: &App, name: &str, a: &Value) -> Result<Value, String> {
             )?)
         }
         "retire_when" => ser(crate::retire_when::scan(
-            &app.household()?,
+            &app.viewed_household()?,
             (app.clock)(),
             number(a, "target")?,
             200,

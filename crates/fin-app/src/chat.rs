@@ -169,6 +169,7 @@ impl Change {
                 start_year: Some(*year),
                 end_year: Some(*year),
                 contribution_cents: 0,
+                ..Default::default()
             }),
             Change::Raise { person, bp } => {
                 if *person >= h.people.len() {
@@ -225,6 +226,7 @@ impl Change {
                     start_year: *start_year,
                     end_year: None,
                     contribution_cents: 0,
+                    ..Default::default()
                 });
             }
             Change::PlannedCost { label, cents, year } => h.events.push(EventRow {

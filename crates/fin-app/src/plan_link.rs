@@ -165,6 +165,7 @@ impl App {
                 kind: None,
                 employer_match_cents: 0,
                 hsa_cents: 0,
+                ..Default::default()
             }),
         }
         self.save_household(&h)?;
