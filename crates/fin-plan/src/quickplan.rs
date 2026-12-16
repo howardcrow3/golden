@@ -208,6 +208,7 @@ pub fn run(req: &QuickPlanRequest) -> Result<QuickPlanResult, String> {
         moved_to: None,
         hold: Default::default(),
         survivor: None,
+        separation: None,
     };
     run_plan(&plan, &req.picks, req.runs)
 }

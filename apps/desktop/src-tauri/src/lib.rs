@@ -652,6 +652,29 @@ fn family_timeline(state: Shared) -> Result<Vec<fin_app::family::LifeEvent>, Str
     Ok(fin_app::family::timeline(&h, today()))
 }
 
+/// The separation card: saved settings or the defaults, and the two households afterward.
+#[tauri::command]
+fn separation_view(state: Shared) -> Result<Option<fin_app::separation::SeparationView>, String> {
+    lock(&state)?.separation_view()
+}
+
+/// Save separation settings in the plan being viewed (None removes them).
+#[tauri::command]
+fn save_separation(
+    state: Shared,
+    row: Option<fin_app::separation::SeparationRow>,
+) -> Result<Option<fin_app::separation::SeparationView>, String> {
+    let app = lock(&state)?;
+    app.save_separation(row)?;
+    app.separation_view()
+}
+
+/// Make an alternate plan with the separation in it; returns the plan's id.
+#[tauri::command]
+fn plan_separation(state: Shared, row: fin_app::separation::SeparationRow) -> Result<u32, String> {
+    lock(&state)?.plan_separation(row)
+}
+
 /// The Surviving partner view: the plan with both partners and with each one dying.
 #[tauri::command]
 fn survivor_outlook(state: Shared) -> Result<fin_app::survivor::SurvivorOutlook, String> {
@@ -2566,6 +2589,9 @@ pub fn run() {
             save_household,
             family_timeline,
             survivor_outlook,
+            separation_view,
+            save_separation,
+            plan_separation,
             save_survivor,
             student_loans_view,
             student_loan_candidates,

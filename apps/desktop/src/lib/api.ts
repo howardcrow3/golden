@@ -515,6 +515,48 @@ export interface Household {
   spendingChanges?: ChangeRow[];
   /** Student loans and how they are repaid. */
   studentLoans?: StudentLoanRow[];
+  /** A separation or divorce; counted only when `on`. */
+  separation?: SeparationRow | null;
+}
+/** Separation settings; a missing field means Golden's default assumption. */
+export interface SeparationRow {
+  on?: boolean;
+  /** Index into people of the partner you separate from (1 or more). */
+  person: number;
+  year: number;
+  /** Your share of the accounts, basis points (default 5000). */
+  keepBp?: number;
+  /** Your spending afterward as a share of the couple's, basis points (default 7100). */
+  spendingBp?: number;
+  costsCents?: number;
+  /** Per year: positive if you pay, negative if you receive. */
+  alimonyCents?: number;
+  alimonyUntil?: number;
+  childSupportCents?: number;
+  childrenWithYou?: boolean;
+}
+export interface SeparationOutlook {
+  year: number;
+  partner: string;
+  yoursCents: number;
+  theirsCents: number;
+  yourIncomeCents: number;
+  theirIncomeCents: number;
+  yourSpendingCents: number;
+  theirSpendingCents: number;
+  supportCents: number;
+  filingAfter: "single" | "head_of_household";
+  on: boolean;
+}
+export interface SeparationView { row: SeparationRow; outlook: SeparationOutlook; assumed: boolean }
+export async function separationView(invoke?: Invoke): Promise<SeparationView | null> {
+  return (await (await resolve(invoke))("separation_view")) as SeparationView | null;
+}
+export async function saveSeparation(row: SeparationRow | null, invoke?: Invoke): Promise<SeparationView | null> {
+  return (await (await resolve(invoke))("save_separation", { row })) as SeparationView | null;
+}
+export async function planSeparation(row: SeparationRow, invoke?: Invoke): Promise<number> {
+  return (await (await resolve(invoke))("plan_separation", { row })) as number;
 }
 /** Surviving partner settings; a missing field means Golden's default assumption. */
 export interface SurvivorRow {

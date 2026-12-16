@@ -102,6 +102,7 @@
           f.children = fresh.children;
           f.streams = fresh.streams;
           f.studentLoans = fresh.studentLoans;
+          f.separation = fresh.separation;
         })
         .catch(() => {});
     };

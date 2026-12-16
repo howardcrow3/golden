@@ -254,6 +254,9 @@ pub struct Household {
     /// Student loans and how they are repaid.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub student_loans: Vec<crate::student_loans::StudentLoanRow>,
+    /// A separation or divorce: the settings, and whether this plan includes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub separation: Option<crate::separation::SeparationRow>,
 }
 
 /// A partner's death at a chosen age. Every field but `person` may be left out, which means
@@ -707,6 +710,7 @@ impl From<LegacyHousehold> for Household {
             spending_limit_cents: None,
             spending_changes: vec![],
             student_loans: vec![],
+            separation: None,
         }
     }
 }
@@ -872,6 +876,9 @@ impl Household {
         }
         if let Some(sv) = &self.survivor {
             sv.check(self.people.len())?;
+        }
+        if let Some(sep) = self.separation.as_ref().filter(|s| s.on) {
+            sep.check(self.people.len(), today.year())?;
         }
         if let Some(h) = &self.hold {
             if [h.taxable, h.traditional, h.roth]
@@ -1155,6 +1162,12 @@ impl Household {
             .as_ref()
             .filter(|s| s.on && people.len() >= 2)
             .and_then(|s| s.to_engine(&people, &self.children));
+        // A separation, when this plan includes it.
+        let separation_row = self
+            .separation
+            .as_ref()
+            .filter(|s| s.on && people.len() >= 2 && s.person > 0 && s.person < people.len());
+        let separation = separation_row.map(|s| s.to_engine(&self.children));
         let traditional_split =
             if let (Some(bp), true) = (self.traditional_first_bp, people.len() >= 2) {
                 let first = bp.clamp(0, 10_000) as f64 / 10_000.0;
@@ -1212,6 +1225,9 @@ impl Household {
                 costs.extend(home_costs);
                 costs.extend(family_costs);
                 costs.extend(replacement_costs);
+                if let Some(s) = separation_row {
+                    costs.extend(s.flows(&self.children));
+                }
                 costs
             },
             horizon_age: 95,
@@ -1240,6 +1256,7 @@ impl Household {
                 })
                 .unwrap_or_default(),
             survivor,
+            separation,
         })
     }
 }
