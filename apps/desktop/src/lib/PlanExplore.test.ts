@@ -93,3 +93,34 @@ describe("PlanExplore life map", () => {
     expect(screen.getByTestId("lm-assumed").textContent).toContain("Alex is 40");
   });
 });
+
+describe("PlanExplore tax rates", () => {
+  afterEach(cleanup);
+  const byRate = (year: number, agi: number) => ({
+    year, agiCents: agi, taxableCents: agi - 3_220_000, taxCents: 600_000, effectiveRate: 600_000 / agi,
+    slices: [{ rate: 0, cents: 3_220_000 }, { rate: 0.1, cents: 2_400_000 }, { rate: 0.12, cents: agi - 5_620_000 }, { rate: 0.22, cents: 0 }],
+  });
+
+  it("draws income by bracket for each year, using the plan's filing status", async () => {
+    const calls: unknown[] = [];
+    const household = { people: [{ name: "Sam", birthDate: "1966-01-01", retireAge: 61, ssAnnualCents: 0 }], filing: "single" };
+    const invoke = async (cmd: string, raw?: Record<string, unknown>) => {
+      const args = raw as { filing: string; years: { year: number; agiCents: number }[] } | undefined;
+      if (cmd === "tax_by_rate") { calls.push(args); return args!.years.map((y) => byRate(y.year, y.agiCents)); }
+      return cmd === "run_plan" ? plan : cmd === "household_is_saved" ? true : cmd === "household" ? household : null;
+    };
+    render(PlanExplore, { invoke, tab: "tax" });
+    await waitFor(() => screen.getByTestId("tr-total"));
+    expect(calls[0]).toEqual({ filing: "single", years: [{ year: 2026, agiCents: 8_000_000 }, { year: 2027, agiCents: 8_000_000 }, { year: 2028, agiCents: 8_000_000 }] });
+    expect(screen.getByTestId("tr-total").textContent).toBe("$18,000");
+    expect(screen.getByTestId("tr-top").textContent).toBe("12%");
+    expect(screen.queryByTestId("tr-assumed")).toBeNull();
+    // The 22% row has no income in any year, so it is left out.
+    expect(screen.queryByLabelText(/taxed at 22%/)).toBeNull();
+    await fireEvent.click(screen.getByLabelText("2027: $24,000 taxed at 10%"));
+    expect(screen.getByTestId("tr-year").textContent).toContain("Not taxed: $32,200");
+    await fireEvent.change(screen.getByLabelText("Filing status"), { target: { value: "head_of_household" } });
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect((calls[1] as { filing: string }).filing).toBe("head_of_household");
+  });
+});

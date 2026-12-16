@@ -2952,3 +2952,21 @@ export async function budgetGrid(from: string, grain: "month" | "year", count: n
 export async function setBudgetMonths(category: string, months: string[], cents: number | null, invoke?: Invoke, side?: SideFilter): Promise<void> {
   await (await resolve(invoke))("set_budget_months", withSide({ category, months, cents }, side));
 }
+
+export interface RateSlice {
+  /** 0 for the part the standard deduction covers. */
+  rate: number;
+  cents: number;
+}
+export interface YearByRate {
+  year: number;
+  agiCents: number;
+  taxableCents: number;
+  slices: RateSlice[];
+  taxCents: number;
+  effectiveRate: number;
+}
+/** How much of each year's income falls in each federal bracket (2026 rules). */
+export async function taxByRate(filing: Household["filing"], years: { year: number; agiCents: number }[], invoke?: Invoke): Promise<YearByRate[]> {
+  return (await (await resolve(invoke))("tax_by_rate", { filing, years })) as YearByRate[];
+}
