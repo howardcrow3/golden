@@ -5,23 +5,12 @@
   import GettingStarted from "./GettingStarted.svelte";
   import PlanSentence from "./PlanSentence.svelte";
   import PlanCheck from "./PlanCheck.svelte";
-  import CashFlow from "./CashFlow.svelte";
-  import Budgets from "./Budgets.svelte";
-  import Forecast from "./Forecast.svelte";
   import BalanceSheet from "./BalanceSheet.svelte";
-  import RecurringList from "./RecurringList.svelte";
-  import WatchLists from "./WatchLists.svelte";
   import NextWeeks from "./NextWeeks.svelte";
-  import BillsCalendar from "./BillsCalendar.svelte";
   import SafeToSpend from "./SafeToSpend.svelte";
-  import Debts from "./Debts.svelte";
-  import Offset from "./Offset.svelte";
-  import Equity from "./Equity.svelte";
   import Insights from "./Insights.svelte";
-  import Goals from "./Goals.svelte";
   import MonthClose from "./MonthClose.svelte";
   import SideSwitch from "./SideSwitch.svelte";
-  import BusinessTax from "./BusinessTax.svelte";
   import { businessEnabled, type Invoke, type SideFilter } from "./api";
   import { loadSideView, saveSideView } from "./sideView";
   import { FOCI, loadFocus, saveFocus } from "./focus";
@@ -86,16 +75,6 @@
   {:else if k === "balance"}<BalanceSheet />
   {:else if k === "safe"}<SafeToSpend personal={business} />
   {:else if k === "next"}<NextWeeks />
-  {:else if k === "bills"}<BillsCalendar />
-  {:else if k === "recurring"}<RecurringList />
-  {:else if k === "watch"}<WatchLists />
-  {:else if k === "goals"}<Goals />
-  {:else if k === "debts"}<Debts />
-  {:else if k === "offset"}<Offset />
-  {:else if k === "equity"}<Equity />
-  {:else if k === "forecast"}<Forecast />
-  {:else if k === "budgets"}<Budgets {grain} side={shownSide} />{#if business && shownSide !== "personal"}<BusinessTax {invoke} />{/if}
-  {:else if k === "cashflow"}<CashFlow {grain} side={shownSide} />
   {/if}
 {/snippet}
 
