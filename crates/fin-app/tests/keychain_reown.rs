@@ -31,7 +31,10 @@ fn reown_failing_after_the_delete_is_recovered_from_the_spare() {
     assert!(reown(&s, "database-key", "abc").is_err());
     assert_eq!(s.get("database-key").unwrap(), None);
     *s.fail_set_for.borrow_mut() = None;
-    assert_eq!(read_recovering(&s, "database-key").unwrap().as_deref(), Some("abc"));
+    assert_eq!(
+        read_recovering(&s, "database-key").unwrap().as_deref(),
+        Some("abc")
+    );
     assert_eq!(s.get("database-key").unwrap().as_deref(), Some("abc"));
     assert_eq!(s.get(&spare_name("database-key")).unwrap(), None);
 }
@@ -56,7 +59,8 @@ fn reown_log_remembers_items_per_version() {
     assert!(!log.done("app.golden.desktop/database-key"));
     log.mark("app.golden.desktop/database-key").unwrap();
     log.mark("app.golden.desktop/database-key").unwrap();
-    log.mark("studio.turtlebox.golden/feedback-install-key").unwrap();
+    log.mark("studio.turtlebox.golden/feedback-install-key")
+        .unwrap();
     assert!(log.done("app.golden.desktop/database-key"));
     assert!(log.done("studio.turtlebox.golden/feedback-install-key"));
     // A new version re-saves again.

@@ -129,10 +129,15 @@ pub struct ReownLog {
 
 impl ReownLog {
     pub fn new(path: impl Into<std::path::PathBuf>, version: &str) -> Self {
-        ReownLog { path: path.into(), version: version.to_string() }
+        ReownLog {
+            path: path.into(),
+            version: version.to_string(),
+        }
     }
     fn items(&self) -> Vec<String> {
-        let Ok(text) = std::fs::read_to_string(&self.path) else { return Vec::new() };
+        let Ok(text) = std::fs::read_to_string(&self.path) else {
+            return Vec::new();
+        };
         let mut lines = text.lines();
         if lines.next() != Some(self.version.as_str()) {
             return Vec::new();
@@ -173,7 +178,9 @@ impl NamedSecrets for MemorySecrets {
         if self.fail_set_for.borrow().as_deref() == Some(account) {
             return Err("keychain refused".into());
         }
-        self.items.borrow_mut().insert(account.to_string(), value.to_string());
+        self.items
+            .borrow_mut()
+            .insert(account.to_string(), value.to_string());
         Ok(())
     }
     fn delete(&self, account: &str) -> Result<(), String> {
