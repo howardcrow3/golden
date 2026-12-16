@@ -19,6 +19,12 @@ function contrast(a: string, b: string): number {
 }
 
 describe("brand directory", () => {
+  it("bundles only plain path marks", () => {
+    const withIcons = BRANDS.filter((b) => b.icon);
+    expect(withIcons.length).toBeGreaterThan(30);
+    for (const b of withIcons) expect(b.icon, b.name).toMatch(/^[MmLlHhVvCcSsQqTtAaZz0-9.,\s-]+$/);
+  });
+
   it("has unique keys, colours and a domain for every company", () => {
     expect(new Set(BRANDS.map((b) => b.key)).size).toBe(BRANDS.length);
     for (const b of BRANDS) {
@@ -75,12 +81,16 @@ describe("monogram", () => {
 });
 
 describe("Logo", () => {
-  it("draws the initial circle when there is no image", () => {
-    const { getByTestId } = render(Logo, { name: "Netflix" });
+  it("draws a bundled brand mark, or the initial when there is none", () => {
+    const nf = render(Logo, { name: "Netflix" }).getByTestId("logo");
+    expect(nf.querySelector("svg path")?.getAttribute("d")).toBe(findBrand("Netflix")?.icon);
+    cleanup();
+    const { getByTestId } = render(Logo, { name: "Puget Sound Energy" });
     const el = getByTestId("logo");
-    expect(el.textContent?.trim()).toBe("N");
+    expect(el.querySelector("svg")).toBeNull();
+    expect(el.textContent?.trim()).toBe("P");
     expect(el.getAttribute("aria-hidden")).toBe("true");
-    expect(el.dataset.brand).toBe("netflix");
+    expect(el.dataset.brand).toBe("puget-sound-energy");
     expect(el.querySelector("img")).toBeNull();
   });
 
@@ -92,7 +102,7 @@ describe("Logo", () => {
     await Promise.resolve();
     await new Promise((r) => setTimeout(r));
     expect(getByTestId("logo").querySelector("img")).toBeNull();
-    expect(getByTestId("logo").textContent?.trim()).toBe("C");
+    expect(getByTestId("logo").querySelector("svg")).not.toBeNull();
   });
 });
 

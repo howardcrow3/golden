@@ -39,6 +39,8 @@
 >
   {#if showImage}
     <img src={image} alt="" onerror={() => (failed = true)} />
+  {:else if mark.icon}
+    <svg viewBox="0 0 24 24" width={Math.round(size * 0.56)} height={Math.round(size * 0.56)} fill="currentColor" focusable="false"><path d={mark.icon} /></svg>
   {:else}
     {mark.text}
   {/if}
