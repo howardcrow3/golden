@@ -69,7 +69,7 @@ pub(crate) fn call(app: &App, name: &str, a: &Value) -> Option<Result<Value, Str
         "documents" => app
             .vault_list(a.get("query").and_then(Value::as_str).unwrap_or(""))
             .and_then(ser),
-        "household" => app.household().and_then(ser),
+        "household" => app.viewed_household().and_then(ser),
         "progress" => app.progress().and_then(ser),
         _ => return None,
     })

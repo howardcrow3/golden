@@ -1775,6 +1775,10 @@ export async function itemStates(plan: number, key: string, list: string, invoke
   return (await (await resolve(invoke))("item_states", { plan, key, list })) as Record<string, "changed" | "added">;
 }
 
+/** The plan being viewed: id null for the Base plan. */
+export async function viewedPlan(invoke?: Invoke): Promise<{ id: number | null; name: string }> {
+  return (await (await resolve(invoke))("viewed_plan", {})) as { id: number | null; name: string };
+}
 /** View a plan: an alternate's id, or null for the Base plan. */
 export async function setActivePlan(plan: number | null, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("set_active_plan", { plan });

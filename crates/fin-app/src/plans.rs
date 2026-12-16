@@ -26,6 +26,15 @@ use serde_json::Value;
 /// What the plans panel shows for the Base plan.
 pub const BASE_NAME: &str = "Base plan";
 
+/// The plan being viewed.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewedPlan {
+    /// None for the Base plan.
+    pub id: Option<u32>,
+    pub name: String,
+}
+
 /// One plan in the plans panel: the Base plan first (id None), then each alternate.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -404,6 +413,20 @@ impl App {
         Ok(match id {
             Some(id) if self.list_scenarios()?.iter().any(|s| s.id == id) => Some(id),
             _ => None,
+        })
+    }
+
+    /// The plan being viewed, with its name, for screens that show which plan they edit.
+    pub fn viewed_plan(&self) -> Result<ViewedPlan, String> {
+        Ok(match self.active_plan()? {
+            None => ViewedPlan {
+                id: None,
+                name: BASE_NAME.to_string(),
+            },
+            Some(id) => ViewedPlan {
+                id: Some(id),
+                name: self.scenario(id)?.name,
+            },
         })
     }
 

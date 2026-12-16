@@ -1234,6 +1234,12 @@ fn item_states(state: Shared, plan: u32, key: String, list: String) -> Result<st
     lock(&state)?.item_states(plan, &key, &list)
 }
 
+/// The plan being viewed, with its name.
+#[tauri::command]
+fn viewed_plan(state: Shared) -> Result<fin_app::plans::ViewedPlan, String> {
+    lock(&state)?.viewed_plan()
+}
+
 /// View a plan: an alternate's id, or none for the Base plan.
 #[tauri::command]
 fn set_active_plan(state: Shared, plan: Option<u32>) -> Result<(), String> {
@@ -2269,6 +2275,7 @@ pub fn run() {
             plan_cards,
             new_plan,
             set_active_plan,
+            viewed_plan,
             item_plans,
             set_item_plans,
             item_states,

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { getGoals, listAccounts, removeGoal, setGoal, type AccountRow, type GoalRow, type Invoke } from "./api";
+  import { getGoals, itemStates, listAccounts, removeGoal, setGoal, viewedPlan, type AccountRow, type GoalRow, type Invoke } from "./api";
+  import PlanTag from "./PlanTag.svelte";
   import { formatCents, parseDollars } from "./money";
 
   let { invoke }: { invoke?: Invoke } = $props();
@@ -15,6 +16,10 @@
   let fromAccount = $state("");
   let fromAmount = $state("");
 
+  /** The plan being viewed; goals can differ between the Base plan and alternates. */
+  let viewing = $state<{ id: number | null; name: string }>({ id: null, name: "Base plan" });
+  let states = $state<Record<string, string>>({});
+
   async function load() {
     try {
       rows = await getGoals(invoke);
@@ -22,6 +27,14 @@
     } catch {
       rows = [];
       available = false;
+    }
+    try {
+      const v = await viewedPlan(invoke);
+      viewing = v && typeof v === "object" && "name" in v ? v : { id: null, name: "Base plan" };
+      states = viewing.id === null ? {} : ((await itemStates(viewing.id, "goals", "", invoke)) ?? {});
+    } catch {
+      viewing = { id: null, name: "Base plan" };
+      states = {};
     }
   }
   $effect(() => {
@@ -76,6 +89,9 @@
 {#if available}
   <section class="tb-section" data-testid="goals">
     <h2>Goals</h2>
+    {#if viewing.id !== null}
+      <p class="viewing-note" role="status">Viewing <strong>{viewing.name}</strong>. Goals you add, change or remove here change this plan only.</p>
+    {/if}
     {#each rows as g}
       <div class="goal" data-testid="goal-row">
         <b>{g.name}</b> <span class="num">{formatCents(g.savedCents, { whole: true })} of {formatCents(g.targetCents, { whole: true })}</span> by {g.byDate}{#if g.linkedAccounts?.length} <span class="muted">· filled from {g.linkedAccounts.join(", ")}</span>{/if}
@@ -83,6 +99,7 @@
         <span class="muted">
           {#if g.status !== "done"}About <span class="num">{formatCents(g.monthlyNeededCents, { whole: true })}</span> a month. {/if}<span data-status={g.status}>{words[g.status]}.</span>
         </span>
+        <PlanTag {invoke} plan={viewing.id} {states} key="goals" list="" id={g.id} label={g.name} />
         <button class="link" onclick={() => drop(g.name)} aria-label={`Remove ${g.name}`}>Remove</button>
       </div>
     {/each}
@@ -116,6 +133,7 @@
   label { display: inline-flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   input { width: 120px; }
   .muted { color: var(--muted); }
+  .viewing-note { margin: 0 0 12px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--accent-soft); }
   .err { color: var(--bad); }
   .link { background: none; border: none; padding: 0 0 0 8px; color: inherit; text-decoration: underline; cursor: pointer; }
 </style>
