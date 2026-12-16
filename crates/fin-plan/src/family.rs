@@ -19,8 +19,12 @@ pub struct Child {
     pub birth_year: i32,
     /// Yearly childcare cost from birth through age 12.
     pub childcare: Money,
-    /// Yearly college cost you will pay, for four years from age 18.
+    /// Yearly college cost you will pay, for `college_years` years from `college_age`.
     pub college: Money,
+    /// Age college starts (usually 18).
+    pub college_age: i32,
+    /// Years of college paid for (usually 4).
+    pub college_years: i32,
 }
 
 /// The credit for `children` under 17, at `income` (modified AGI).
@@ -57,7 +61,7 @@ pub fn yearly_costs(
             if (0..=CHILDCARE_THROUGH_AGE).contains(&age) {
                 cents += c.childcare.cents();
             }
-            if (COLLEGE_FIRST_AGE..COLLEGE_FIRST_AGE + COLLEGE_YEARS).contains(&age) {
+            if (c.college_age..c.college_age + c.college_years).contains(&age) {
                 cents += c.college.cents();
             }
             if (0..CREDIT_UNDER_AGE).contains(&age) {
@@ -89,6 +93,8 @@ mod tests {
             birth_year: birth,
             childcare: d(care),
             college: d(college),
+            college_age: COLLEGE_FIRST_AGE,
+            college_years: COLLEGE_YEARS,
         }
     }
     fn at(costs: &[OneTimeCost], year: i32) -> i64 {
@@ -174,5 +180,17 @@ mod tests {
         );
         assert_eq!(at(&costs, 2026), -d(2_200).cents());
         assert_eq!(at(&costs, 2027), -d(1_700).cents());
+    }
+
+    #[test]
+    fn college_can_start_later_and_run_longer() {
+        let mut c = child(2010, 0, 10_000);
+        c.college_age = 19;
+        c.college_years = 5;
+        let costs = yearly_costs(&[c], FilingStatus::Single, 2026, 2040, |_| d(0));
+        assert_eq!(at(&costs, 2028), 0);
+        assert_eq!(at(&costs, 2029), 10_000 * 100);
+        assert_eq!(at(&costs, 2033), 10_000 * 100);
+        assert_eq!(at(&costs, 2034), 0);
     }
 }

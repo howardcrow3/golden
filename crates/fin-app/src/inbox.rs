@@ -182,7 +182,7 @@ impl App {
                 return Ok(Some(out));
             }
             let Some((account, kind)) = crate::folder::ofx_account(bytes) else {
-                return Err("A CSV file doesn't say which account it's from. Import it from the Import screen and pick the account.".into());
+                return Err("A CSV file doesn't say which account it's from. Add it on the Documents page, where you pick the account, or set an account for CSV files on a watched folder.".into());
             };
             let r = self.import_file(original, bytes, &account, kind)?;
             out.filed_as = r.filed_as.clone();
@@ -300,76 +300,22 @@ impl App {
         Ok(Some(out))
     }
 
-    /// Bills, statements, tax forms, paystubs and receipts saved into a folder Golden watches
-    /// (such as Downloads) are filed and imported like a scan, and the originals stay where
-    /// they are. Anything else there is left alone, and each file is looked at once.
-    pub fn file_watched_documents(&mut self, dir: &Path) -> Result<usize, String> {
-        self.require_edit()?;
-        const SEEN: &str = "watched_docs_seen";
-        let mut seen: Vec<String> = self
-            .db
-            .get_setting(SEEN)
-            .map_err(|e| e.to_string())?
-            .and_then(|j| serde_json::from_str(&j).ok())
-            .unwrap_or_default();
-        let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
-            .map_err(|e| e.to_string())?
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.is_file())
-            .filter(|p| {
-                p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
-                    ["pdf", "jpg", "jpeg", "png", "heic", "heif", "tif", "tiff"]
-                        .contains(&e.to_ascii_lowercase().as_str())
-                })
-            })
-            .filter(|p| {
-                p.file_name()
-                    .and_then(|n| n.to_str())
-                    .is_some_and(|n| !n.starts_with('.') && !n.starts_with('~'))
-            })
-            .collect();
-        files.sort();
-        let mut filed = 0;
-        let mut looked = 0;
-        for p in files {
-            let size = std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0) as usize;
-            if size == 0 || size > crate::vault::MAX_BYTES {
-                continue;
-            }
-            let Ok(bytes) = std::fs::read(&p) else {
-                continue;
-            };
-            let fp = crate::folder::file_hash(&bytes);
-            if seen.contains(&fp) {
-                continue;
-            }
-            if looked >= PER_SCAN {
-                break;
-            }
-            looked += 1;
-            seen.push(fp);
-            let name = p
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default();
-            if let Ok(Some(d)) = self.file_document_if(&name, &bytes, true) {
-                if !d.duplicate {
-                    filed += 1;
-                }
-            }
+    /// One file from a watched folder (see [`crate::watch`]). With `only_financial`, a document
+    /// that reads as none of Golden's kinds is left alone and `None` comes back; without it,
+    /// every document is filed (a stack of bills in one PDF is cut up, as from the Inbox).
+    pub fn file_watched_document(
+        &mut self,
+        original: &str,
+        bytes: &[u8],
+        only_financial: bool,
+    ) -> Result<Option<Vec<FiledDoc>>, String> {
+        if only_financial {
+            Ok(self
+                .file_document_if(original, bytes, true)?
+                .map(|d| vec![d]))
+        } else {
+            self.file_documents(original, bytes).map(Some)
         }
-        if seen.len() > 20_000 {
-            let drop = seen.len() - 20_000;
-            seen.drain(..drop);
-        }
-        self.db
-            .set_setting(
-                SEEN,
-                &serde_json::to_string(&seen).map_err(|e| e.to_string())?,
-            )
-            .map_err(|e| e.to_string())?;
-        Ok(filed)
     }
 
     /// File a scan as one PDF ("Scan 2026-12-14 0915.pdf" until it is read and renamed), cut
@@ -556,6 +502,7 @@ impl App {
                 }
             }
         }
+        self.log_filing(INBOX, &report.filed, &report.failed);
         Ok(Some(report))
     }
 }

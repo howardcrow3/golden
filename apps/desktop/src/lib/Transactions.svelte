@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { localToday } from "./localDate";
-  import { businessEnabled, categoryChoices, deleteTransactions, deleteView, saveView, savedViews, type SavedView, restoreTransaction, exportBackup, exportHouseholdWorkbook, exportTransactions, exportTransactionsXlsx, listAccounts, listTransactions, ownerChoices, setTxnOwner, restoreBackup, saveSplit, setCategory, setHidden, setNoteTags, setSplits, setTxnSide, undoCategory, type CategoryUndo, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow } from "./api";
+  import { businessEnabled, categoryChoices, deleteTransactions, deleteView, saveView, savedViews, type SavedView, restoreTransaction, exportHouseholdWorkbook, exportTransactions, exportTransactionsXlsx, listAccounts, listTransactions, ownerChoices, setTxnOwner, saveSplit, setCategory, setHidden, setNoteTags, setSplits, setTxnSide, undoCategory, type CategoryUndo, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow } from "./api";
   import CategorySuggest from "./CategorySuggest.svelte";
   import Rules from "./Rules.svelte";
   import CategoryEditor from "./CategoryEditor.svelte";
@@ -11,6 +11,7 @@
   import MerchantMerge from "./MerchantMerge.svelte";
   import SideSuggest from "./SideSuggest.svelte";
   import SideSwitch from "./SideSwitch.svelte";
+  import MoreMenu from "./MoreMenu.svelte";
   import { loadSideView, saveSideView } from "./sideView";
   import { formatCents } from "./money";
   import { splitLeftCents, splitToParts, type SplitDraft } from "./splitMath";
@@ -33,6 +34,8 @@
   let groupFilter = $state("");
   let shown = $derived(filterTxns(filterByAccounts(business ? filterBySide(rows, sideFilter) : rows, groupFilter ? (groups.get(groupFilter) ?? []) : null), query));
   let totals = $derived(sumTxns(shown));
+  /** Lines still waiting for a category; with the filter on, every listed line is one. */
+  let todoCount = $derived(onlyTodo ? rows.length : rows.filter((r) => !r.category).length);
   let view = $state<"list" | "board">("list");
   let showRules = $state(false);
   let showCategories = $state(false);
@@ -241,52 +244,6 @@
     }
   }
 
-  async function backup() {
-    note = "";
-    try {
-      note = `Backup saved to ${await exportBackup(invoke)}`;
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    }
-  }
-
-  function readBytes(f: File): Promise<Uint8Array> {
-    return new Promise((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(new Uint8Array(r.result as ArrayBuffer));
-      r.onerror = () => reject(new Error("Couldn't read that file."));
-      r.readAsArrayBuffer(f);
-    });
-  }
-
-  /** "Ana", "Ana and Ben", "Ana, Ben and Cy". */
-  function listNames(names: string[]): string {
-    return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-  }
-
-  async function restore(e: Event) {
-    const input = e.currentTarget as HTMLInputElement;
-    const f = input.files?.[0];
-    if (!f) return;
-    note = "";
-    error = "";
-    try {
-      const r = await restoreBackup(await readBytes(f), invoke);
-      note = `Restored ${r.added} transactions (${r.skippedDuplicates} were already here` +
-        (r.skippedClosed ? `, ${r.skippedClosed} left out because their month is closed` : "") + `)` +
-        (r.settingsRestored.length ? ` and your ${r.settingsRestored.join(", ").replace("user_rules", "category rules")}.` : ".") +
-        (r.documentsRestored ? ` ${r.documentsRestored} document${r.documentsRestored === 1 ? "" : "s"} added to the vault.` : "") +
-        (r.unmatchedPeople?.length
-          ? ` No one in this household matches ${listNames(r.unmatchedPeople)} from the backup, so what they owned was restored as joint.`
-          : "");
-      await load();
-    } catch (err) {
-      error = err instanceof Error ? err.message : String(err);
-    } finally {
-      input.value = "";
-    }
-  }
-
   // Bulk select: checkbox per row, shift-click for a range, then file the whole selection under one category.
   let selected = $state<Set<number>>(new Set());
   let lastIdx = $state<number | null>(null);
@@ -431,44 +388,64 @@
   }
 </script>
 
-<h1>Transactions</h1>
-<p class="sub">Newest first; the last twelve months unless you change the dates. Pick a category to fix a line.</p>
+<header class="head">
+  <h1>Transactions</h1>
+  <div class="acts">
+    <button type="button" class="primary" aria-pressed={showAdd} onclick={() => (showAdd = !showAdd)}>Add a transaction</button>
+    <MoreMenu>
+      <div class="grp">Export these dates</div>
+      <button type="button" role="menuitem" onclick={() => exportCsv()}>Export CSV</button>
+      <button type="button" role="menuitem" onclick={() => exportCsv("xlsx")}>Export Excel</button>
+      <button type="button" role="menuitem" onclick={workbook} disabled={saving} title="Everything in one formatted Excel file: accounts, transactions, mine/yours/ours, budgets, plan and scenarios. Saved only where you choose.">{saving ? "Saving workbook…" : "Household workbook"}</button>
+      <hr />
+      <div class="grp">Organize</div>
+      <button type="button" role="menuitem" onclick={() => (showRules = !showRules)}>{showRules ? "Close rules" : "Rules"}</button>
+      <button type="button" role="menuitem" onclick={() => (showCategories = !showCategories)}>{showCategories ? "Close categories" : "Categories"}</button>
+      <button type="button" role="menuitem" onclick={() => (showMerchants = !showMerchants)}>{showMerchants ? "Close look-alike merchants" : "Look-alike merchants"}</button>
+      <button type="button" role="menuitem" onclick={() => (showDeleted = !showDeleted)}>{showDeleted ? "Close recently deleted" : "Recently deleted"}</button>
+      <hr />
+      <button type="button" role="menuitem" onclick={() => { viewName = currentView; naming = true; }}>Save this view…</button>
+      {#if currentView}<button type="button" role="menuitem" onclick={removeView}>Delete the view "{currentView}"</button>{/if}
+      <hr />
+      <button type="button" role="menuitemcheckbox" aria-checked={remember} onclick={() => (remember = !remember)} title="When you change a category, also change other lines from the same merchant, now and later"><span class="tick" aria-hidden="true">{remember ? "✓" : ""}</span>Remember this merchant for next time</button>
+    </MoreMenu>
+  </div>
+</header>
 
-<div class="bar">
-  <label class="check">From <input type="date" bind:value={fromDay} aria-label="From date" /></label>
-  <label class="check">To <input type="date" bind:value={toDay} aria-label="To date" /></label>
-  <label class="check"><input type="checkbox" bind:checked={onlyTodo} /> Only lines that need a category</label>
-  <label class="check"><input type="checkbox" bind:checked={remember} /> Remember this merchant for next time</label>
-  <label class="check">Search <input type="search" bind:value={query} placeholder="payee, category, -leave out…" aria-label="Search transactions" /></label>
+<div class="toolbar">
+  <input class="search" type="search" bind:value={query} placeholder="Search payee, category or note  (-word leaves out)" aria-label="Search transactions" />
+  <span class="dates">
+    <input type="date" bind:value={fromDay} aria-label="From date" />
+    <span class="muted" aria-hidden="true">to</span>
+    <input type="date" bind:value={toDay} aria-label="To date" />
+  </span>
   {#if groups.size > 0}
-    <label class="check">Accounts <select aria-label="Account group" bind:value={groupFilter}>
+    <select aria-label="Account group" bind:value={groupFilter}>
       <option value="">All accounts</option>
       {#each [...groups.keys()] as g}<option value={g}>{g}</option>{/each}
-    </select></label>
+    </select>
   {/if}
-  <label class="check">View <select aria-label="Saved views" value={currentView} onchange={(e) => { const v = views.find((x) => x.name === e.currentTarget.value); if (v) applyView(v); else currentView = ""; }}>
-    <option value="">None</option>
-    {#each views as v}<option value={v.name}>{v.name}</option>{/each}
-  </select></label>
-  {#if naming}
-    <label class="check">Name <input bind:value={viewName} aria-label="View name" /></label>
-    <button type="button" disabled={!viewName.trim()} onclick={saveCurrentView}>Save</button>
-    <button type="button" class="link" onclick={() => (naming = false)}>Cancel</button>
-  {:else}
-    <button type="button" onclick={() => { viewName = currentView; naming = true; }}>Save view</button>
-    {#if currentView}<button type="button" class="link" onclick={removeView}>Delete view</button>{/if}
+  {#if views.length > 0}
+    <select aria-label="Saved views" value={currentView} onchange={(e) => { const v = views.find((x) => x.name === e.currentTarget.value); if (v) applyView(v); else currentView = ""; }}>
+      <option value="">Saved views</option>
+      {#each views as v}<option value={v.name}>{v.name}</option>{/each}
+    </select>
   {/if}
-  <button type="button" onclick={() => exportCsv()}>Export CSV</button>
-  <button type="button" onclick={() => exportCsv("xlsx")}>Export Excel</button>
-  <button type="button" onclick={workbook} disabled={saving} title="Everything in one formatted Excel file: accounts, transactions, mine/yours/ours, budgets, plan and scenarios. Saved only where you choose.">{saving ? "Saving workbook…" : "Household workbook"}</button>
-  <button type="button" aria-pressed={showRules} onclick={() => (showRules = !showRules)}>Rules</button>
-  <button type="button" aria-pressed={showCategories} onclick={() => (showCategories = !showCategories)}>Categories</button>
-  <button type="button" aria-pressed={showMerchants} onclick={() => (showMerchants = !showMerchants)}>Look-alike merchants</button>
-  <button type="button" aria-pressed={showDeleted} onclick={() => (showDeleted = !showDeleted)}>Recently deleted</button>
-  <button type="button" aria-pressed={showAdd} onclick={() => (showAdd = !showAdd)}>Add a transaction</button>
-  <button type="button" onclick={backup}>Back up everything</button>
-  <label class="check">Restore from backup <input type="file" accept=".json" aria-label="Backup file" onchange={restore} /></label>
+  <button type="button" class="chip" aria-pressed={onlyTodo} onclick={() => (onlyTodo = !onlyTodo)} title="Show only lines that still need a category">Needs a category{#if loaded}<span class="count" data-testid="todo-count">{todoCount}</span>{/if}</button>
+  {#if business}<SideSwitch bind:value={sideFilter} onchange={saveSideView} />{/if}
+  <span class="grow"></span>
+  <div class="tb-seg" role="group" aria-label="View">
+    <button type="button" aria-pressed={view === "list"} onclick={() => (view = "list")}>List</button>
+    <button type="button" aria-pressed={view === "board"} onclick={() => (view = "board")}>By category</button>
+  </div>
 </div>
+{#if naming}
+  <div class="naming">
+    <label>Name this view <input bind:value={viewName} aria-label="View name" data-plain /></label>
+    <button type="button" class="primary" disabled={!viewName.trim()} onclick={saveCurrentView}>Save</button>
+    <button type="button" class="link" onclick={() => (naming = false)}>Cancel</button>
+  </div>
+{/if}
 
 {#if showAdd}<AddTransaction {invoke} categories={choices} onadded={load} onclose={() => (showAdd = false)} />{/if}
 {#if showCategories}<CategoryEditor {invoke} onchange={load} />{/if}
@@ -484,19 +461,11 @@
 
 <datalist id="categories">{#each choices as c}<option value={c}></option>{/each}</datalist>
 
-{#if loaded && rows.length === 0}
-  <p class="empty">{onlyTodo ? "Everything has a category." : "No transactions yet. Import a statement first."}</p>
-{:else if rows.length > 0}
-  <p class="muted" data-testid="shown">{shown.length} of {rows.length} lines · in {formatCents(totals.inCents)} · out {formatCents(totals.outCents)}</p>
-  {#if shown.length === 0}<p class="empty">Nothing matches that search.</p>{/if}
-  {#if business}
-    <SideSwitch bind:value={sideFilter} onchange={saveSideView} />
-  {/if}
-  <div class="tb-seg" role="group" aria-label="View">
-    <button type="button" aria-pressed={view === "list"} onclick={() => (view = "list")}>List</button>
-    <button type="button" aria-pressed={view === "board"} onclick={() => (view = "board")}>By category</button>
-  </div>
-  {#if view === "board"}
+{#if rows.length > 0}
+  <p class="muted summary" data-testid="shown">{shown.length} of {rows.length} lines · in {formatCents(totals.inCents)} · out {formatCents(totals.outCents)}</p>
+{/if}
+{#if loaded || rows.length > 0}
+  {#if view === "board" && shown.length > 0}
     <div class="board" data-testid="board">
       {#each lanes as lane (lane.category ?? "")}
         <section class="lane" aria-label={lane.category ?? "Needs a category"}>
@@ -511,7 +480,7 @@
   {#if selected.size > 0}
     <div class="bulk" role="group" aria-label="Selected transactions" data-testid="bulk-bar">
       <b>{selected.size} selected</b>
-      <input list="categories" bind:value={bulkCategory} placeholder="Category for all…" aria-label="Category for selected" />
+      <input list="categories" bind:value={bulkCategory} placeholder="Category for all…" aria-label="Category for selected" data-plain />
       <button type="button" onclick={applyBulk} disabled={!bulkCategory.trim()}>File under this</button>
       {#if business}
         <button type="button" onclick={() => moveSelected("business")}>Move to Business</button>
@@ -523,6 +492,22 @@
   <table class="card">
     <thead><tr><th class="sel"><input type="checkbox" aria-label="Select all shown" checked={allShown} onchange={(e) => toggleAll(e.currentTarget.checked)} /></th><th>Date</th><th>Payee</th><th>Account</th><th class="r">Amount</th><th>Category</th><th>Note and tags</th><th>Split</th>{#if couple}<th>Whose</th>{/if}{#if business}<th>Side</th>{/if}</tr></thead>
     <tbody>
+      {#if shown.length === 0}
+        <tr class="empty-row"><td colspan={8 + (business ? 1 : 0) + (couple ? 1 : 0)}>
+          <div class="empty" data-testid="empty">
+            {#if rows.length > 0}
+              <b>Nothing matches that search.</b>
+              <button type="button" class="link" onclick={() => { query = ""; groupFilter = ""; sideFilter = "all"; }}>Clear the search</button>
+            {:else if onlyTodo}
+              <b>Everything in these dates has a category.</b>
+              <button type="button" class="link" onclick={() => (onlyTodo = false)}>Show all transactions</button>
+            {:else}
+              <b>No transactions in these dates.</b>
+              <span>Import a statement, connect a bank, or <button type="button" class="link" onclick={() => (showAdd = true)}>add one by hand</button>.</span>
+            {/if}
+          </div>
+        </td></tr>
+      {/if}
       {#each shown as r, i (r.id)}
         <tr class:sel={selected.has(r.id)}>
           <td class="sel"><input type="checkbox" aria-label={`Select ${r.payee} on ${r.day}`} checked={selected.has(r.id)} onclick={(e) => toggle(i, e.currentTarget.checked, e.shiftKey)} /></td>
@@ -531,11 +516,11 @@
           <td class="muted">{r.account}</td>
           <td class="r num" class:neg={r.amountCents < 0}>{formatCents(r.amountCents)}</td>
           <td>
-            <input list="categories" value={r.category ?? ""} placeholder="Choose…" aria-label={`Category for ${r.payee} on ${r.day}`} onchange={(e) => change(r, e.currentTarget.value)} />
+            <input list="categories" value={r.category ?? ""} placeholder="Choose…" aria-label={`Category for ${r.payee} on ${r.day}`} data-plain onchange={(e) => change(r, e.currentTarget.value)} />
           </td>
           <td class="extras">
-            <input value={r.note ?? ""} placeholder="Note" aria-label={`Note for ${r.payee} on ${r.day}`} onchange={(e) => saveExtras(r, e.currentTarget.value, (r.tags ?? []).join(","))} />
-            <input value={(r.tags ?? []).join(", ")} placeholder="tags, comma separated" aria-label={`Tags for ${r.payee} on ${r.day}`} onchange={(e) => saveExtras(r, r.note ?? "", e.currentTarget.value)} />
+            <input value={r.note ?? ""} placeholder="Note" aria-label={`Note for ${r.payee} on ${r.day}`} data-plain onchange={(e) => saveExtras(r, e.currentTarget.value, (r.tags ?? []).join(","))} />
+            <input value={(r.tags ?? []).join(", ")} placeholder="tags, comma separated" aria-label={`Tags for ${r.payee} on ${r.day}`} data-plain onchange={(e) => saveExtras(r, r.note ?? "", e.currentTarget.value)} />
           </td>
           <td>
             <button type="button" aria-label={`Split ${r.payee} on ${r.day}`} onclick={() => openSplit(r)}>{(r.splits ?? []).length ? `Split ${r.splits.length} ways` : "Split"}</button>
@@ -564,7 +549,7 @@
             <td colspan={7 + (business ? 1 : 0) + (couple ? 1 : 0)}>
               {#each drafts as p, i}
                 <div class="part">
-                  <input list="categories" bind:value={p.category} placeholder="Category" aria-label={`Part ${i + 1} category`} />
+                  <input list="categories" bind:value={p.category} placeholder="Category" aria-label={`Part ${i + 1} category`} data-plain />
                   <input bind:value={p.amount} placeholder="0.00" inputmode="decimal" aria-label={`Part ${i + 1} amount`} />
                   {#if business}
                     <select bind:value={p.side} aria-label={`Part ${i + 1} side`}>
@@ -596,17 +581,35 @@
 <style>
   .badge { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 1px 6px; margin-left: 6px; white-space: nowrap; }
   .badge.biz { color: var(--accent); border-color: var(--accent); }
-  .sub { color: var(--muted); margin: 0 0 16px; }
-  .bar { display: flex; gap: 24px; margin-bottom: 12px; flex-wrap: wrap; }
-  .check { display: flex; gap: 6px; align-items: center; font-size: 13px; }
-  .check input { padding: 0; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .head h1 { margin: 0; }
+  .acts { display: flex; gap: 8px; align-items: center; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .toolbar .search { flex: 1 1 260px; min-width: 200px; max-width: 380px; }
+  .dates { display: inline-flex; gap: 6px; align-items: center; }
+  .grow { flex: 1; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; border-radius: var(--r-pill); }
+  .chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
+  .count { font-size: 11px; min-width: 18px; height: 16px; padding: 0 5px; border-radius: var(--r-pill); background: var(--hover); color: var(--body); display: inline-grid; place-items: center; }
+  .link { border: 0; background: none; height: auto; padding: 0; color: var(--muted); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  .link:hover { color: var(--ink); }
+  .empty .link { font-size: inherit; color: var(--ink); justify-self: center; }
+  .primary { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+  .primary:hover:not(:disabled), .primary[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); opacity: .88; }
+  td.num { white-space: nowrap; }
+  .tick { width: 12px; display: inline-block; color: var(--ink); }
+  .naming { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .naming label { display: flex; gap: 6px; align-items: center; }
+  .summary { margin: 0 0 8px; font-size: 12.5px; }
+  .empty-row td { border-bottom: 0; }
+  .empty { display: grid; gap: 6px; justify-items: center; text-align: center; padding: 36px 12px; color: var(--muted); }
+  .empty b { color: var(--ink); font-weight: 600; }
   table { width: 100%; border-collapse: collapse; padding: 0; }
   th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; font-weight: normal; }
   th { color: var(--muted); font-size: 12px; }
   .r { text-align: right; }
   .neg { color: var(--bad); }
   .muted { color: var(--muted); }
-  .empty { color: var(--muted); }
   .err { color: var(--bad); }
   td input:not([type="checkbox"]) { width: 100%; min-width: 150px; }
   .part { display: flex; gap: 8px; align-items: center; margin: 4px 0; }

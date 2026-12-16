@@ -16,13 +16,13 @@ describe("Overview", () => {
 });
 
 describe("Overview quick actions", () => {
-  it("jumps to Ask, What if and Import", async () => {
+  it("jumps to Ask, What if and Documents", async () => {
     const go = vi.fn();
     render(Overview, { onnavigate: go });
     await fireEvent.click(screen.getByRole("button", { name: "Ask about your money" }));
     await fireEvent.click(screen.getByRole("button", { name: "Try a what if" }));
     await fireEvent.click(screen.getByRole("button", { name: "Import a statement" }));
-    expect(go.mock.calls.map((c) => c[0])).toEqual(["Ask", "What if", "Import"]);
+    expect(go.mock.calls.map((c) => c[0])).toEqual(["Ask", "What if", "Documents"]);
   });
 });
 
@@ -41,118 +41,7 @@ describe("TaxCalculator", () => {
 });
 
 
-import Import from "./Import.svelte";
 import CashFlow from "./CashFlow.svelte";
-
-describe("Import folder", () => {
-  it("changes the Golden folder and shows the new one", async () => {
-    const calls: [string, Record<string, unknown> | undefined][] = [];
-    const invoke = async (cmd: string, args?: Record<string, unknown>) => {
-      calls.push([cmd, args]);
-      return cmd === "library_folder" ? "/data/Statements" : cmd === "set_library_folder" ? (args as { path: string }).path : [];
-    };
-    render(Import, { invoke });
-    await screen.findByTestId("folder");
-    await fireEvent.click(screen.getByRole("button", { name: "Change Golden folder" }));
-    const box = screen.getByLabelText("Golden folder") as HTMLInputElement;
-    expect(box.value).toBe("/data/Statements");
-    await fireEvent.input(box, { target: { value: "/Users/me/Statements" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Use this folder" }));
-    expect((await screen.findByTestId("folder")).textContent).toBe("/Users/me/Statements");
-    expect(screen.getByRole("status").textContent).toMatch(/Files already filed stay where they are/);
-    expect(calls.find(([c]) => c === "set_library_folder")![1]).toEqual({ path: "/Users/me/Statements" });
-  });
-  it("shows the app's reason when the folder is refused", async () => {
-    const invoke = async (cmd: string) => {
-      if (cmd === "library_folder") return "/data/Statements";
-      throw "Enter the full path of the folder";
-    };
-    render(Import, { invoke });
-    await screen.findByTestId("folder");
-    await fireEvent.click(screen.getByRole("button", { name: "Change Golden folder" }));
-    await fireEvent.click(screen.getByRole("button", { name: "Use this folder" }));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/full path/);
-    expect(screen.getByTestId("folder").textContent).toBe("/data/Statements");
-  });
-});
-
-describe("Import", () => {
-  it("sends the file to the engine and shows the report", async () => {
-    const calls: [string, Record<string, unknown> | undefined][] = [];
-    const invoke = async (cmd: string, args?: Record<string, unknown>) => {
-      calls.push([cmd, args]);
-      if (cmd === "library_folder") return "/data/Statements";
-      return { account: "Checking", parsed: 3, added: 2, skippedDuplicates: 1, uncategorized: 1, totalCents: -1234, periodEnd: "2026-10-31", filedAs: "Statements/Checking/2026/2026-10-31 Checking statement.csv" };
-    };
-    render(Import, { invoke });
-    const file = new File(["Date,Description,Amount\n"], "oct.csv", { type: "text/csv" });
-    await fireEvent.change(screen.getByLabelText("Statement files"), { target: { files: [file] } });
-    const report = await screen.findByTestId("report");
-    expect(report.textContent).toMatch(/2 added, 1 already imported/);
-    expect(report.textContent).toMatch(/-\$12\.34/);
-    expect(report.textContent).toMatch(/1 need a category/);
-    expect(report.textContent).toMatch(/Filed as Statements\/Checking\/2026\/2026-10-31 Checking statement\.csv/);
-    expect((await screen.findByTestId("folder")).textContent).toBe("/data/Statements");
-    const [cmd, rawArgs] = calls.find(([c]) => c === "import_file")!;
-    const args = rawArgs as { name: string; account: string; kind: string };
-    expect(cmd).toBe("import_file");
-    expect(args.name).toBe("oct.csv");
-    expect(args.account).toBe("Checking");
-  });
-  it("says whether the balance matches the statement", async () => {
-    const base = { account: "A", parsed: 1, added: 1, skippedDuplicates: 0, uncategorized: 0, totalCents: 100, periodEnd: "2026-10-31", filedAs: null };
-    const run = async (extra: Record<string, unknown>) => {
-      const invoke = async (cmd: string) => (cmd === "library_folder" ? "/d" : { ...base, ...extra });
-      const { unmount } = render(Import, { invoke });
-      const file = new File(["x"], "a.ofx");
-      await fireEvent.change(screen.getByLabelText("Statement files"), { target: { files: [file] } });
-      const el = await screen.findByTestId("recon");
-      const text = el.textContent ?? "";
-      unmount();
-      return text;
-    };
-    expect(await run({ statementBalanceCents: 350000, balanceAfterCents: 350000, reconciled: true, differenceCents: 0 })).toMatch(/matches the statement/);
-    expect(await run({ statementBalanceCents: 400000, balanceAfterCents: 350000, reconciled: false, differenceCents: 50000 })).toMatch(/off by \$500\.00/);
-  });
-  it("shows no balance line when the statement prints none", async () => {
-    const invoke = async (cmd: string) => (cmd === "library_folder" ? "/d" : { account: "A", parsed: 1, added: 1, skippedDuplicates: 0, uncategorized: 0, totalCents: 100, periodEnd: null, filedAs: null, reconciled: null });
-    render(Import, { invoke });
-    await fireEvent.change(screen.getByLabelText("Statement files"), { target: { files: [new File(["x"], "a.csv")] } });
-    await screen.findByTestId("report");
-    expect(screen.queryByTestId("recon")).toBeNull();
-  });
-  it("shows the engine's error with the file name", async () => {
-    const invoke = async () => {
-      throw new Error("could not find a date column");
-    };
-    render(Import, { invoke });
-    const file = new File(["x"], "bad.ofx");
-    await fireEvent.change(screen.getByLabelText("Statement files"), { target: { files: [file] } });
-    expect((await screen.findByRole("alert")).textContent).toMatch(/bad\.ofx: could not find a date column/);
-  });
-  it("asks which column is which when a CSV's headings aren't recognised", async () => {
-    const calls: [string, Record<string, unknown> | undefined][] = [];
-    const report = { account: "Checking", parsed: 2, added: 2, skippedDuplicates: 0, uncategorized: 0, totalCents: 100, periodEnd: null, filedAs: null };
-    const invoke = async (cmd: string, args?: Record<string, unknown>) => {
-      calls.push([cmd, args]);
-      if (cmd === "library_folder") return null;
-      if (cmd === "import_file") throw new Error("could not find a date column");
-      if (cmd === "csv_preview") return { headers: ["When", "Who", "How much"], rows: [["10/01/2026", "Bakery", "-4.50"]], guess: { date: 0, description: 1, amount: null, debit: null, credit: null } };
-      if (cmd === "import_file_mapped") return report;
-      return undefined;
-    };
-    render(Import, { invoke });
-    await fireEvent.change(screen.getByLabelText("Statement files"), { target: { files: [new File(["When,Who,How much\n"], "odd.csv")] } });
-    await screen.findByTestId("column-mapper");
-    expect(screen.getByText("Bakery")).toBeTruthy();
-    await fireEvent.change(screen.getByLabelText("Column for Amount (minus for money out)"), { target: { value: "2" } });
-    await fireEvent.click(screen.getByText("Import with these columns"));
-    await screen.findByTestId("report");
-    const pick = (calls.find(([c]) => c === "import_file_mapped")![1] as { pick: unknown }).pick;
-    expect(pick).toEqual({ date: 0, description: 1, amount: 2, debit: null, credit: null });
-    expect(screen.queryByTestId("column-mapper")).toBeNull();
-  });
-});
 
 describe("CashFlow", () => {
   it("renders periods and categories from the engine", async () => {
@@ -416,6 +305,21 @@ describe("household form helpers", () => {
     expect(fromForm(f).home).toEqual(own.home);
     expect(fromForm(toForm(h)).home).toBeUndefined();
   });
+  it("keeps family details (relationship, birth date, college plans) through the form", () => {
+    const kid = { name: "Kim", birthYear: 2012, birthDate: "2012-08-20", relationship: "grandchild", collegeAge: 19, collegeYears: 5, childcareCents: 0, collegeCents: 3_000_000 };
+    const own = { ...h, people: [{ ...h.people[0], relationship: "self" }], children: [kid] };
+    const back = fromForm(toForm(own));
+    expect(back.children).toEqual([kid]);
+    expect(back.people[0].relationship).toBe("self");
+    const plain = fromForm(toForm({ ...h, children: [{ name: "Sam", birthYear: 2020, childcareCents: 0, collegeCents: 0 }] }));
+    expect(plain.children).toEqual([{ name: "Sam", birthYear: 2020, childcareCents: 0, collegeCents: 0 }]);
+    const f = toForm(own);
+    f.children[0].collegeYears = "12";
+    expect(() => fromForm(f)).toThrow(/years of college/);
+    f.children[0].collegeYears = "";
+    f.children[0].birthDate = "Aug 2012";
+    expect(() => fromForm(f)).toThrow(/birth date/);
+  });
   it("refuses an out-of-range mortgage rate", () => {
     const f = toForm({ ...h, home: { valueCents: 1, basisCents: 1, mortgageBalanceCents: 1, mortgageRateBp: 450, mortgageYearsLeft: 1, sellYear: null, sellingCostBp: 600, replacementCostCents: 0, rentAfterCents: 0 } });
     f.home!.rate = "99";
@@ -599,8 +503,9 @@ describe("Transactions", () => {
     const log: [string, Record<string, unknown> | undefined][] = [];
     render(Transactions, { invoke: fake(log) });
     await screen.findByText("ACME PAYROLL");
-    await fireEvent.click(screen.getByLabelText("Remember this merchant for next time"));
-    await fireEvent.click(screen.getByLabelText("Only lines that need a category"));
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Remember this merchant for next time" }));
+    await fireEvent.click(screen.getByRole("button", { name: /Needs a category/ }));
     await screen.findByLabelText("Category for MYSTERY VENDOR 22 on 2026-10-09");
     expect(screen.queryByText("ACME PAYROLL")).toBeNull();
     await fireEvent.change(screen.getByLabelText("Category for MYSTERY VENDOR 22 on 2026-10-09"), { target: { value: "Hobbies" } });
@@ -656,7 +561,8 @@ describe("Transactions", () => {
       cmd === "export_transactions" ? (log.push([cmd, args]), "/data/Exports/golden-transactions.csv") : base(cmd, args);
     render(Transactions, { invoke, today: new Date("2026-11-16T00:00:00Z") });
     await screen.findByText("ACME PAYROLL");
-    await fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Export CSV" }));
     expect((await screen.findByRole("status")).textContent).toBe("Exported to /data/Exports/golden-transactions.csv");
     expect(log.find(([c]) => c === "export_transactions")![1]).toEqual({ from: "2025-11-16", to: "2026-11-16" });
   });
@@ -667,7 +573,8 @@ describe("Transactions", () => {
       cmd === "export_transactions_xlsx" ? (log.push([cmd, args]), "/data/Exports/golden-transactions.xlsx") : base(cmd, args);
     render(Transactions, { invoke, today: new Date("2026-11-16T00:00:00Z") });
     await screen.findByText("ACME PAYROLL");
-    await fireEvent.click(screen.getByRole("button", { name: "Export Excel" }));
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Export Excel" }));
     expect((await screen.findByRole("status")).textContent).toBe("Exported to /data/Exports/golden-transactions.xlsx");
     expect(log.find(([c]) => c === "export_transactions_xlsx")![1]).toEqual({ from: "2025-11-16", to: "2026-11-16" });
   });
@@ -678,7 +585,8 @@ describe("Transactions", () => {
       cmd === "export_household_workbook" ? (log.push([cmd, args]), "/Users/a/Documents/golden-household-2026-11-16.xlsx") : base(cmd, args);
     render(Transactions, { invoke, today: new Date("2026-11-16T00:00:00Z") });
     await screen.findByText("ACME PAYROLL");
-    await fireEvent.click(screen.getByRole("button", { name: "Household workbook" }));
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Household workbook" }));
     expect((await screen.findByRole("status")).textContent).toBe("Household workbook saved to /Users/a/Documents/golden-household-2026-11-16.xlsx");
     expect(log.find(([c]) => c === "export_household_workbook")![1]).toEqual({ from: "2025-11-16", to: "2026-11-16" });
   });
@@ -687,8 +595,10 @@ describe("Transactions", () => {
     const invoke = async (cmd: string, args?: Record<string, unknown>) => (cmd === "export_household_workbook" ? null : base(cmd, args));
     render(Transactions, { invoke, today: new Date("2026-11-16T00:00:00Z") });
     await screen.findByText("ACME PAYROLL");
-    await fireEvent.click(screen.getByRole("button", { name: "Household workbook" }));
-    await waitFor(() => expect((screen.getByRole("button", { name: "Household workbook" }) as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Household workbook" }));
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await waitFor(() => expect((screen.getByRole("menuitem", { name: "Household workbook" }) as HTMLButtonElement).disabled).toBe(false));
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -701,7 +611,8 @@ describe("Transactions", () => {
     await screen.findByText("ACME PAYROLL");
     await fireEvent.input(screen.getByLabelText("From date"), { target: { value: "2026-01-01" } });
     await fireEvent.input(screen.getByLabelText("To date"), { target: { value: "2026-06-30" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Export CSV" }));
     await screen.findByText(/Exported to/);
     expect(log.find(([c]) => c === "export_transactions")![1]).toEqual({ from: "2026-01-01", to: "2026-06-30" });
     const lists = log.filter(([c]) => c === "transactions");
@@ -712,67 +623,15 @@ describe("Transactions", () => {
     render(Transactions, { invoke: fake(log), today: new Date("2026-11-16T00:00:00Z") });
     await screen.findByText("ACME PAYROLL");
     await fireEvent.input(screen.getByLabelText("To date"), { target: { value: "2020-01-01" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Export CSV" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/start date must be on or before/);
     expect(log.some(([c]) => c === "export_transactions")).toBe(false);
   });
-  it("backs up everything and shows where the file went", async () => {
-    const log: [string, Record<string, unknown> | undefined][] = [];
-    const base = fake(log);
-    const invoke = async (cmd: string, args?: Record<string, unknown>) =>
-      cmd === "export_backup" ? (log.push([cmd, args]), "/data/Exports/golden-backup-2026-11-16.json") : base(cmd, args);
-    render(Transactions, { invoke, today: new Date("2026-11-16T00:00:00Z") });
-    await screen.findByText("ACME PAYROLL");
-    await fireEvent.click(screen.getByRole("button", { name: "Back up everything" }));
-    expect((await screen.findByRole("status")).textContent).toBe("Backup saved to /data/Exports/golden-backup-2026-11-16.json");
-    expect(log.some(([c]) => c === "export_backup")).toBe(true);
-  });
-  it("restores a backup file and reloads the list", async () => {
-    const log: [string, Record<string, unknown> | undefined][] = [];
-    const base = fake(log);
-    const invoke = async (cmd: string, args?: Record<string, unknown>) =>
-      cmd === "restore_backup"
-        ? (log.push([cmd, args]), { accounts: 1, added: 3, skippedDuplicates: 1, settingsRestored: ["budgets", "user_rules"] })
-        : base(cmd, args);
-    render(Transactions, { invoke, today: new Date("2026-11-16T00:00:00Z") });
-    await screen.findByText("ACME PAYROLL");
-    const before = log.filter(([c]) => c === "transactions").length;
-    const file = new File(['{"app":"Golden","backupVersion":1}'], "golden-backup.json", { type: "application/json" });
-    await fireEvent.change(screen.getByLabelText("Backup file"), { target: { files: [file] } });
-    expect((await screen.findByRole("status")).textContent).toBe("Restored 3 transactions (1 were already here) and your budgets, category rules.");
-    expect((log.find(([c]) => c === "restore_backup")![1] as { bytes: number[] }).bytes.length).toBeGreaterThan(10);
-    await vi.waitFor(() => expect(log.filter(([c]) => c === "transactions").length).toBeGreaterThan(before));
-  });
-  it("says how many documents came back and who couldn't be matched", async () => {
-    const base = fake([]);
-    const invoke = async (cmd: string, args?: Record<string, unknown>) =>
-      cmd === "restore_backup"
-        ? { accounts: 1, added: 0, skippedDuplicates: 3, skippedClosed: 0, settingsRestored: [], documentsRestored: 2, unmatchedPeople: ["Ana", "Ben"] }
-        : base(cmd, args);
-    render(Transactions, { invoke, today: new Date("2026-11-16T00:00:00Z") });
-    await screen.findByText("ACME PAYROLL");
-    const file = new File(['{"app":"Golden","backupVersion":1}'], "golden-backup.json", { type: "application/json" });
-    await fireEvent.change(screen.getByLabelText("Backup file"), { target: { files: [file] } });
-    expect((await screen.findByRole("status")).textContent).toBe(
-      "Restored 0 transactions (3 were already here). 2 documents added to the vault. " +
-        "No one in this household matches Ana and Ben from the backup, so what they owned was restored as joint.",
-    );
-  });
-  it("shows the app's reason when a backup is refused", async () => {
-    const base = fake([]);
-    const invoke = async (cmd: string, args?: Record<string, unknown>) => {
-      if (cmd === "restore_backup") throw "That file isn't a Golden backup.";
-      return base(cmd, args);
-    };
-    render(Transactions, { invoke, today: new Date("2026-11-16T00:00:00Z") });
-    await screen.findByText("ACME PAYROLL");
-    const file = new File(["nope"], "x.json");
-    await fireEvent.change(screen.getByLabelText("Backup file"), { target: { files: [file] } });
-    expect((await screen.findByRole("alert")).textContent).toMatch(/isn't a Golden backup/);
-  });
   it("shows a friendly message when there is nothing to list", async () => {
     render(Transactions, { invoke: async (cmd: string) => (cmd === "transactions" ? [] : []) });
-    expect((await screen.findByText(/Import a statement first/)).textContent).toBeTruthy();
+    expect((await screen.findByTestId("empty")).textContent).toContain("No transactions in these dates.");
+    expect(screen.getByRole("columnheader", { name: "Payee" })).toBeTruthy();
   });
 });
 

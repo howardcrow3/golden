@@ -14,6 +14,7 @@ mod backups;
 mod bank;
 mod deep_link;
 mod feedback;
+mod keychain;
 mod recap_notice;
 mod turtle_ai;
 mod updates;
@@ -22,22 +23,13 @@ mod usage;
 /// The database key lives in the macOS Keychain / Windows Credential Manager.
 struct OsKeyStore;
 
-impl OsKeyStore {
-    fn entry() -> Result<keyring::Entry, String> {
-        keyring::Entry::new("app.golden.desktop", "database-key").map_err(|e| e.to_string())
-    }
-}
-
 impl KeyStore for OsKeyStore {
     fn get(&self) -> Result<Option<String>, String> {
-        match Self::entry()?.get_password() {
-            Ok(k) => Ok(Some(k)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(e.to_string()),
-        }
+        keychain::Service("app.golden.desktop").read("database-key")
     }
     fn set(&self, key: &str) -> Result<(), String> {
-        Self::entry()?.set_password(key).map_err(|e| e.to_string())
+        use fin_app::keystore::NamedSecrets;
+        keychain::Service("app.golden.desktop").set("database-key", key)
     }
 }
 
@@ -68,7 +60,9 @@ async fn import_file(app: tauri::AppHandle, name: String, bytes: Vec<u8>, accoun
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Mutex<Core>>();
         let mut core = lock(&state)?;
-        core.import_file(&name, &bytes, &account, &kind)
+        let r = core.import_file(&name, &bytes, &account, &kind)?;
+        core.log_import("Added", &name, &r);
+        Ok(r)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -121,6 +115,96 @@ fn watch_folder(state: Shared, path: String, account: String, kind: String) -> R
     let w = core.watch_folder(&path, &account, &kind)?;
     core.scan_watched();
     Ok(w)
+}
+
+/// Every watched folder (such as Downloads) and how each is handled.
+#[tauri::command]
+fn watched_folders(state: Shared) -> Result<Vec<fin_app::watch::WatchedFolder>, String> {
+    lock(&state)?.watched_folders()
+}
+
+/// Watch another folder; it is looked at straight away.
+#[tauri::command]
+async fn add_watched_folder(
+    app: tauri::AppHandle,
+    path: String,
+    mode: fin_app::watch::WatchMode,
+    only_financial: bool,
+) -> Result<Vec<fin_app::watch::WatchedFolder>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<Core>>();
+        let mut core = lock(&state)?;
+        core.add_watched_folder(&path, mode, only_financial)?;
+        core.scan_watched_folders();
+        core.watched_folders()
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn update_watched_folder(state: Shared, folder: fin_app::watch::WatchedFolder) -> Result<Vec<fin_app::watch::WatchedFolder>, String> {
+    lock(&state)?.update_watched_folder(&folder)
+}
+
+#[tauri::command]
+fn remove_watched_folder(state: Shared, path: String) -> Result<Vec<fin_app::watch::WatchedFolder>, String> {
+    lock(&state)?.remove_watched_folder(&path)
+}
+
+/// Look in every watched folder now.
+#[tauri::command]
+async fn scan_watched_folders(app: tauri::AppHandle) -> Result<Vec<fin_app::watch::WatchScan>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<Core>>();
+        let mut core = lock(&state)?;
+        Ok(core.scan_watched_folders())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Ask the person for a folder to watch (or, with purpose "golden", for the Golden folder).
+/// Returns None when they cancel.
+#[tauri::command]
+async fn choose_watch_folder(app: tauri::AppHandle, purpose: Option<String>) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let golden = purpose.as_deref() == Some("golden");
+    let mut dialog = app.dialog().file().set_title(if golden {
+        "Choose where Golden files your documents"
+    } else {
+        "Choose a folder for Golden to watch"
+    });
+    let start = if golden { app.path().document_dir() } else { app.path().download_dir() };
+    if let Ok(dir) = start {
+        dialog = dialog.set_directory(dir);
+    }
+    let Some(picked) = dialog.blocking_pick_folder() else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    Ok(Some(path.to_string_lossy().to_string()))
+}
+
+/// The person's Downloads folder, to suggest watching it.
+#[tauri::command]
+fn downloads_folder(app: tauri::AppHandle) -> Option<String> {
+    app.path()
+        .download_dir()
+        .ok()
+        .filter(|p| p.is_dir())
+        .map(|p| p.to_string_lossy().to_string())
+}
+
+/// What was filed or imported lately, newest first.
+#[tauri::command]
+fn filing_log(state: Shared) -> Result<Vec<fin_app::filing_log::FilingEntry>, String> {
+    lock(&state)?.filing_log()
+}
+
+#[tauri::command]
+fn clear_filing_log(state: Shared) -> Result<(), String> {
+    lock(&state)?.clear_filing_log()
 }
 
 #[tauri::command]
@@ -525,6 +609,14 @@ fn save_household(state: Shared, household: Household) -> Result<(), String> {
     lock(&state)?.save_household(&household)
 }
 
+/// The family timeline: when each person reaches retirement, Social Security, Medicare and
+/// required withdrawals, and when each child reaches school and college.
+#[tauri::command]
+fn family_timeline(state: Shared) -> Result<Vec<fin_app::family::LifeEvent>, String> {
+    let h = lock(&state)?.household()?;
+    Ok(fin_app::family::timeline(&h, today()))
+}
+
 #[tauri::command]
 fn set_pick(state: Shared, key: String, label: String) -> Result<Household, String> {
     lock(&state)?.set_pick(&key, &label)
@@ -796,7 +888,9 @@ async fn file_document(app: tauri::AppHandle, name: String, bytes: Vec<u8>) -> R
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Mutex<Core>>();
         let mut core = lock(&state)?;
-        core.file_documents(&name, &bytes)
+        let filed = core.file_documents(&name, &bytes)?;
+        core.log_filing("Added", &filed, &[]);
+        Ok(filed)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -808,7 +902,9 @@ async fn file_scan(app: tauri::AppHandle, pages: Vec<Vec<u8>>, stamp: String) ->
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Mutex<Core>>();
         let mut core = lock(&state)?;
-        core.file_scan(&pages, &stamp)
+        let filed = core.file_scan(&pages, &stamp)?;
+        core.log_filing("Camera", &filed, &[]);
+        Ok(filed)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -850,6 +946,7 @@ async fn scan_with_scanner(
         let state = app.state::<Mutex<Core>>();
         let mut core = lock(&state)?;
         let filed = core.file_scan(&scanned.pages, &stamp)?;
+        core.log_filing("Scanner", &filed, &[]);
         let _ = core.set_scanner_choice(
             &serde_json::json!({ "scanner": scanner, "options": options }).to_string(),
         );
@@ -1853,6 +1950,17 @@ fn net_worth_history(
 }
 
 #[tauri::command]
+fn net_worth_series(
+    state: Shared,
+    grain: String,
+    periods: u32,
+    owner: Option<String>,
+    side: Option<String>,
+) -> Result<fin_app::net_worth::NetWorthSeries, String> {
+    lock(&state)?.net_worth_series_str(&grain, periods, owner, side)
+}
+
+#[tauri::command]
 fn withholding_check(
     state: Shared,
 ) -> Result<fin_app::withholding::WithholdingCheck, String> {
@@ -1962,6 +2070,7 @@ pub fn run() {
             if let Err(e) = fin_log::init(&dir.join("Logs"), verbose) {
                 eprintln!("could not start the log: {e}");
             }
+            keychain::enable_resaving(&dir);
             let db = open_private(&dir.join("golden.db"), &OsKeyStore)?;
             let mut core = Core::new(db)
                 .with_public_key(bundled_public_key())
@@ -2005,10 +2114,13 @@ pub fn run() {
                     {
                         let mut core = state.lock().unwrap_or_else(|e| e.into_inner());
                         let _ = core.scan_inbox();
+                        // Watched folders such as Downloads every minute.
+                        if tick % 2 == 0 {
+                            core.scan_watched_folders();
+                        }
                         if tick % 10 != 0 {
                             continue;
                         }
-                        core.scan_watched();
                         // And the receipts folder, which files and matches new receipts.
                         let _ = core.scan_receipts();
                         // Linked banks refresh about once a day while Golden is open.
@@ -2073,6 +2185,15 @@ pub fn run() {
             import_folder,
             watched_folder,
             watch_folder,
+            watched_folders,
+            add_watched_folder,
+            update_watched_folder,
+            remove_watched_folder,
+            scan_watched_folders,
+            choose_watch_folder,
+            downloads_folder,
+            filing_log,
+            clear_filing_log,
             stop_watching,
             ask,
             list_scenarios,
@@ -2107,6 +2228,7 @@ pub fn run() {
             balance_sheet,
             withholding_check,
             net_worth_history,
+            net_worth_series,
             start_progress,
             stop_progress,
             add_journal_entry,
@@ -2206,6 +2328,7 @@ pub fn run() {
             set_library_folder,
             household,
             save_household,
+            family_timeline,
             set_pick,
             assumptions,
             run_plan,

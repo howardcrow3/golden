@@ -6,7 +6,6 @@
   import { ageAtYearEnd, limitHint, matchFromFormula } from "./limits";
   import { fromForm, newChild, newHome, newPerson, newStream, removePerson, toForm, yearHints, type Form } from "./household";
   import Assumptions from "./Assumptions.svelte";
-  import Allocate from "./Allocate.svelte";
   import SafeSpend from "./SafeSpend.svelte";
   import RetireWhen from "./RetireWhen.svelte";
   import RothExplorer from "./RothExplorer.svelte";
@@ -33,8 +32,6 @@
   import Daf from "./Daf.svelte";
   import RentBuy from "./RentBuy.svelte";
   import Harvest from "./Harvest.svelte";
-  import Investments from "./Investments.svelte";
-  import PortfolioReturns from "./PortfolioReturns.svelte";
   import PlanFile from "./PlanFile.svelte";
   import Progress from "./Progress.svelte";
   import CashFlowSankey from "./CashFlowSankey.svelte";
@@ -65,6 +62,24 @@
     getHousehold(invoke)
       .then((h: Household) => (f = toForm(h)))
       .catch((e) => (error = e instanceof Error ? e.message : String(e)));
+  });
+
+  // Settings > Family saves the same household: take its people and children without losing
+  // other edits on this screen.
+  $effect(() => {
+    const onSaved = () => {
+      getHousehold(invoke)
+        .then((h: Household) => {
+          if (!f) return;
+          const fresh = toForm(h);
+          f.people = fresh.people;
+          f.children = fresh.children;
+          f.streams = fresh.streams;
+        })
+        .catch(() => {});
+    };
+    window.addEventListener("golden:household-saved", onSaved);
+    return () => window.removeEventListener("golden:household-saved", onSaved);
   });
 
   /** After a plan file replaces the saved household, show the new one and clear the old result. */
@@ -134,6 +149,7 @@
 <form onsubmit={(e) => { e.preventDefault(); run(); }}>
   <section class="tb-section" aria-label="People">
     <h2>People</h2>
+    <p class="hint">Birth dates and children are also in Settings, Family, with a timeline of what comes up when.</p>
     {#each f.people as p, i}
       <div class="controls">
         <label>Name <input bind:value={p.name} aria-label={`Name ${i + 1}`} /></label>
@@ -359,8 +375,6 @@
     <Sepp {invoke} />
     <Daf {invoke} />
     <Harvest {invoke} />
-    <Investments {invoke} />
-    <PortfolioReturns {invoke} />
     <PlanFile {invoke} onimported={reloadHousehold} />
     <RentBuy {invoke} />
     <Rental onadd={(label, c) => { if (f) { const st = newStream(false, thisYear); f.streams.push({ ...st, label, kind: "other", amount: String(Math.round(c / 100)) }); } }} />
@@ -381,7 +395,6 @@
 <Progress {invoke} />
 
 <Assumptions {invoke} onchange={rerun} />
-<Allocate {invoke} />
 
 <style>
   .sub { color: var(--muted); margin: 0 0 20px; }
