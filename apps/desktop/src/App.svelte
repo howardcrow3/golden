@@ -15,8 +15,9 @@
   import InvestmentsScreen from "./lib/InvestmentsScreen.svelte";
   import LoansScreen from "./lib/LoansScreen.svelte";
   import SuggestionsScreen from "./lib/SuggestionsScreen.svelte";
+  import Reports from "./lib/Reports.svelte";
   import SideNav from "./lib/SideNav.svelte";
-  import { PAGES, isPage, type NavItem, type Page } from "./lib/navTree";
+  import { PAGES, defaultTab, isPage, type NavItem, type Page } from "./lib/navTree";
   import ChatDock from "./lib/ChatDock.svelte";
   import Settings, { type SettingsTab } from "./lib/Settings.svelte";
   import Ask from "./lib/Ask.svelte";
@@ -42,7 +43,7 @@
   let tab = $state("");
   function go(i: NavItem) {
     page = i.page;
-    tab = i.tab ?? "";
+    tab = i.tab ?? defaultTab(i.page);
   }
   let settings = $state<SettingsTab | null>(null);
   let canFeedback = $state(false);
@@ -215,6 +216,7 @@
     {:else if page === "Recurring"}<RecurringScreen />
     {:else if page === "Investments"}<InvestmentsScreen />
     {:else if page === "Loans"}<LoansScreen />
+    {:else if page === "Reports"}<Reports {tab} ontab={(t) => (tab = t)} />
     {:else if page === "Goals"}<GoalsScreen />
     {:else if page === "Suggestions"}<SuggestionsScreen onnavigate={goPage} />
     {:else if page === "Import"}<Import />
@@ -241,6 +243,8 @@
   .shell > main { flex: 1; }
   /* .side, .wm and .nav come from the framework; the nav buttons here are plain buttons, so reset the bare-control look. */
   nav.side { overflow: visible; }
+  /* The longer, nested sidebar scrolls instead of squeezing its rows. */
+  nav.side .scroll > :global(*) { flex-shrink: 0; }
   nav.side .nav { border-color: transparent; background: transparent; height: 28px; padding: 0 8px; font-weight: 450; }
   nav.side .nav:hover:not(:disabled) { background: var(--hover); }
   nav.side .nav[aria-pressed="true"] { background: var(--selected); border-color: transparent; color: var(--ink); }

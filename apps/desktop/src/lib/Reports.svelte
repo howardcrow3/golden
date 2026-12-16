@@ -1,0 +1,168 @@
+<script lang="ts">
+  // Reports: summary tiles for a period, then spending or income by category, or a map of money in and out.
+  import { localToday } from "./localDate";
+  import { categories, listTransactions, sideCategories, type CategoryRow, type Invoke, type SideFilter, type TxnRow } from "./api";
+  import type { Grain } from "./grain";
+  import { formatCents, formatPercent } from "./money";
+  import PeriodBar from "./PeriodBar.svelte";
+  import Donut from "./Donut.svelte";
+  import FlowMap from "./FlowMap.svelte";
+  import { categoryFlow, periodBounds, periodLabel, slices } from "./reportsData";
+
+  export type ReportTab = "spending" | "income" | "map";
+  const TABS: [ReportTab, string][] = [["spending", "Spending"], ["income", "Income"], ["map", "Cash flow map"]];
+
+  let { tab = "spending", ontab, today = localToday(), invoke }: { tab?: string; ontab?: (t: ReportTab) => void; today?: Date; invoke?: Invoke } = $props();
+  let shown = $derived<ReportTab>(tab === "income" || tab === "map" ? tab : "spending");
+  let grain = $state<Grain>("month");
+  let side = $state<SideFilter>("all");
+  let offset = $state(0);
+  let picked = $state("");
+  let income = $state<CategoryRow[]>([]);
+  let spending = $state<CategoryRow[]>([]);
+  let txns = $state<TxnRow[]>([]);
+  let ready = $state(false);
+
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  let bounds = $derived(periodBounds(iso(today), grain, offset));
+  let label = $derived(periodLabel(bounds.from, bounds.to, grain));
+
+  $effect(() => {
+    const { day, from, to } = bounds;
+    const g = grain;
+    const sd = side;
+    (async () => {
+      try {
+        const get = (inc: boolean) => (sd === "all" ? categories(day, g, inc, invoke) : sideCategories(day, g, inc, sd, invoke));
+        const [i, s] = await Promise.all([get(true), get(false)]);
+        income = Array.isArray(i) ? i : [];
+        spending = Array.isArray(s) ? s : [];
+        ready = true;
+      } catch {
+        income = [];
+        spending = [];
+        ready = false;
+      }
+      try {
+        const t = await listTransactions(from, to, false, invoke);
+        txns = Array.isArray(t) ? t : [];
+      } catch {
+        txns = [];
+      }
+    })();
+  });
+  $effect(() => {
+    void shown;
+    void bounds;
+    picked = "";
+  });
+
+  let inTotal = $derived(income.reduce((n, r) => n + Math.max(0, r.cents), 0));
+  let outTotal = $derived(spending.reduce((n, r) => n + Math.max(0, r.cents), 0));
+  let net = $derived(inTotal - outTotal);
+  let rate = $derived(inTotal > 0 ? net / inTotal : null);
+  let spendSlices = $derived(slices(spending));
+  let incomeSlices = $derived(slices(income));
+  let current = $derived(shown === "income" ? incomeSlices : spendSlices);
+  let flow = $derived(categoryFlow(income, spending));
+
+  /** Lines in the period on the chosen side of the ledger, narrowed to the picked category. */
+  let lines = $derived.by(() => {
+    const want = shown === "income" ? (c: number) => c > 0 : (c: number) => c < 0;
+    const named = new Set(current.filter((s) => !s.other).map((s) => s.category));
+    const cats = (t: TxnRow) => (t.splits?.length ? t.splits.map((p) => p.category) : [t.category ?? "Uncategorized"]);
+    return txns
+      .filter((t) => !t.refunded && want(t.amountCents))
+      .filter((t) => !picked || (picked === "Everything else" ? cats(t).some((c) => !named.has(c)) : cats(t).includes(picked)))
+      .sort((a, b) => Math.abs(b.amountCents) - Math.abs(a.amountCents));
+  });
+  let summary = $derived.by(() => {
+    const n = lines.length;
+    const sum = lines.reduce((s, t) => s + Math.abs(t.amountCents), 0);
+    return { n, sum, largest: n ? Math.abs(lines[0].amountCents) : 0, average: n ? Math.round(sum / n) : 0 };
+  });
+  function choose(t: ReportTab) {
+    ontab?.(t);
+  }
+</script>
+
+<h1>Reports</h1>
+<div class="tb-seg tabs" role="group" aria-label="Report">
+  {#each TABS as [t, name]}
+    <button type="button" aria-pressed={shown === t} onclick={() => choose(t)}>{name}</button>
+  {/each}
+</div>
+<PeriodBar bind:grain bind:side {invoke} />
+<div class="period">
+  <button type="button" class="step" aria-label="Previous period" onclick={() => offset--}>‹</button>
+  <strong data-testid="report-period">{label}</strong>
+  <button type="button" class="step" aria-label="Next period" disabled={offset >= 0} onclick={() => offset++}>›</button>
+  {#if offset !== 0}<button type="button" class="link" onclick={() => (offset = 0)}>Back to now</button>{/if}
+</div>
+
+<div class="tiles" data-testid="report-tiles">
+  <div class="tile"><span class="num v good">{formatCents(inTotal, { whole: true })}</span><span class="k">Income</span></div>
+  <div class="tile"><span class="num v bad">{formatCents(outTotal, { whole: true })}</span><span class="k">Spending</span></div>
+  <div class="tile"><span class="num v" class:bad={net < 0}>{formatCents(net, { whole: true })}</span><span class="k">Net</span></div>
+  <div class="tile"><span class="num v">{rate === null ? "—" : formatPercent(rate)}</span><span class="k">Saved</span></div>
+</div>
+
+{#if !ready || (inTotal === 0 && outTotal === 0)}
+  <div class="tb-empty" data-testid="report-empty"><p>No income or spending in {label}. Import a statement, or step back to an earlier period.</p></div>
+{:else if shown === "map"}
+  <section class="tb-section">
+    <h2>Where the money went in {label}</h2>
+    <FlowMap {flow} />
+    {#if flow.drawn > 0}<p class="note">You spent {formatCents(flow.drawn, { whole: true })} more than came in, so the map shows it coming from savings.</p>{/if}
+  </section>
+{:else}
+  <section class="tb-section">
+    <h2>{shown === "income" ? "Income" : "Spending"} by category, {label}</h2>
+    {#if current.length}<Donut slices={current} label={shown === "income" ? "Income" : "Spending"} bind:picked />{:else}<p class="note">None in this period.</p>{/if}
+  </section>
+  <div class="below">
+    <section class="tb-section">
+      <h2>{picked ? `${picked} transactions` : "Biggest transactions"}</h2>
+      {#if lines.length}
+        <table class="txns">
+          <tbody>
+            {#each lines.slice(0, 12) as t (t.id)}
+              <tr><td class="day">{t.day}</td><td class="payee">{t.payee}</td><td class="cat">{t.category ?? "Uncategorized"}</td><td class="r num" class:neg={t.amountCents < 0}>{formatCents(t.amountCents)}</td></tr>
+            {/each}
+          </tbody>
+        </table>
+        {#if lines.length > 12}<p class="note">{lines.length - 12} more in Transactions.</p>{/if}
+      {:else}<p class="note">No transactions to list.</p>{/if}
+    </section>
+    <section class="tb-section sum" data-testid="report-summary">
+      <h2>Summary</h2>
+      <div class="line"><span>Transactions</span><b class="num">{summary.n}</b></div>
+      <div class="line"><span>Largest</span><b class="num">{formatCents(summary.largest)}</b></div>
+      <div class="line"><span>Average</span><b class="num">{formatCents(summary.average)}</b></div>
+      <div class="line"><span>Total</span><b class="num">{formatCents(summary.sum)}</b></div>
+    </section>
+  </div>
+{/if}
+
+<style>
+  .tabs { margin: 4px 0 16px; }
+  .period { display: flex; align-items: center; gap: 8px; margin: -8px 0 16px; }
+  .step { width: 26px; padding: 0; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+  .tile { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md, 10px); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+  .v { font-size: 20px; font-weight: 600; color: var(--ink); }
+  .v.good { color: var(--ok); }
+  .v.bad { color: var(--danger); }
+  .k { font-size: 12px; color: var(--muted); }
+  .below { display: grid; grid-template-columns: 1fr 260px; gap: 16px; align-items: start; }
+  .txns { width: 100%; font-size: 13px; }
+  .txns td { padding: 5px 6px; border-bottom: 1px solid var(--line); }
+  .day { color: var(--muted); white-space: nowrap; }
+  .cat { color: var(--muted); }
+  .r { text-align: right; }
+  .neg { color: var(--danger); }
+  .line { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .note { color: var(--muted); font-size: 13px; }
+  section { margin-bottom: 16px; }
+  @media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, 1fr); } .below { grid-template-columns: 1fr; } }
+</style>
