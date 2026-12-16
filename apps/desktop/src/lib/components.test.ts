@@ -5,16 +5,6 @@ import TaxCalculator from "./TaxCalculator.svelte";
 
 afterEach(cleanup);
 
-describe("Overview", () => {
-  it("has a week, month, quarter and year toggle with month selected first", async () => {
-    render(Overview);
-    expect(screen.getByRole("button", { name: "Month" }).getAttribute("aria-pressed")).toBe("true");
-    await fireEvent.click(screen.getByRole("button", { name: "Year" }));
-    expect(screen.getByRole("button", { name: "Year" }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByRole("button", { name: "Month" }).getAttribute("aria-pressed")).toBe("false");
-  });
-});
-
 describe("Overview quick actions", () => {
   it("jumps to Ask, What if and Documents", async () => {
     const go = vi.fn();

@@ -4,6 +4,7 @@
   import CashFlow from "./CashFlow.svelte";
   import Forecast from "./Forecast.svelte";
   import NextWeeks from "./NextWeeks.svelte";
+  import MineYoursOurs from "./MineYoursOurs.svelte";
   import type { Grain } from "./grain";
   import type { Invoke, SideFilter } from "./api";
 
@@ -17,6 +18,7 @@
 <PeriodBar bind:grain bind:side {invoke} />
 <ScreenBody hint="Nothing to show yet. Import a bank or card statement on Documents and your income and spending appear here.">
 <CashFlow {grain} {side} {invoke} />
+<MineYoursOurs {invoke} />
 <NextWeeks />
 <Forecast {invoke} />
 </ScreenBody>

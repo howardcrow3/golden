@@ -14,6 +14,7 @@ mod backups;
 mod bank;
 mod deep_link;
 mod feedback;
+mod household_sync;
 mod logos;
 mod keychain;
 mod recap_notice;
@@ -344,6 +345,24 @@ fn restore_transaction(state: Shared, id: i64) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn dashboard_layout(state: Shared) -> Result<fin_app::dashboard::DashboardLayout, String> {
+    lock(&state)?.dashboard_layout()
+}
+
+#[tauri::command]
+fn save_dashboard_layout(
+    state: Shared,
+    layout: fin_app::dashboard::DashboardLayout,
+) -> Result<fin_app::dashboard::DashboardLayout, String> {
+    lock(&state)?.save_dashboard_layout(&layout)
+}
+
+#[tauri::command]
+fn spending_pace(state: Shared, today: String) -> Result<fin_app::dashboard::SpendingPace, String> {
+    lock(&state)?.spending_pace_str(&today)
+}
+
+#[tauri::command]
 fn saved_views(state: Shared) -> Result<Vec<fin_app::saved_views::SavedView>, String> {
     lock(&state)?.saved_views()
 }
@@ -608,6 +627,20 @@ fn household(state: Shared) -> Result<Household, String> {
 #[tauri::command]
 fn save_household(state: Shared, household: Household) -> Result<(), String> {
     lock(&state)?.save_viewed_household(&household)
+}
+
+/// The student loans in the plan being viewed, each with its schedule and every plan side by side.
+#[tauri::command]
+fn student_loans_view(state: Shared) -> Result<Vec<fin_app::student_loans::LoanView>, String> {
+    lock(&state)?.student_loans_view()
+}
+
+/// Student loans on the balance sheet that the plan doesn't have yet.
+#[tauri::command]
+fn student_loan_candidates(
+    state: Shared,
+) -> Result<Vec<fin_app::student_loans::LoanCandidate>, String> {
+    lock(&state)?.student_loan_candidates()
 }
 
 /// The family timeline: when each person reaches retirement, Social Security, Medicare and
@@ -2243,6 +2276,7 @@ pub fn run() {
             usage::start(app, &dir);
             updates::start(app);
             backups::start(app);
+            household_sync::start(app);
             recap_notice::start(app);
             app.manage(bank::PendingLink::default());
             app.manage(std::sync::Arc::new(fin_ai::manager::DownloadState::default()));
@@ -2313,6 +2347,22 @@ pub fn run() {
             assistants::set_assistant_suggestions,
             assistants::pending_suggestions,
             assistants::decide_suggestion,
+            household_sync::household_status,
+            household_sync::choose_household_folder,
+            household_sync::start_household,
+            household_sync::new_household_invite,
+            household_sync::join_household,
+            household_sync::household_pending,
+            household_sync::accept_household_partner,
+            household_sync::household_sync_now,
+            household_sync::household_conflicts,
+            household_sync::settle_household_conflict,
+            household_sync::set_account_visibility,
+            household_sync::set_txn_private,
+            household_sync::mine_yours_ours,
+            household_sync::set_owner_budget,
+            household_sync::leave_household,
+            household_sync::remove_household_partner,
             backups::backup_overview,
             backups::set_backup_settings,
             backups::back_up_now,
@@ -2453,6 +2503,9 @@ pub fn run() {
             merge_merchants,
             dismiss_lookalike,
             saved_views,
+            dashboard_layout,
+            save_dashboard_layout,
+            spending_pace,
             save_view,
             delete_view,
             recap_notice::recap_notice,
@@ -2496,6 +2549,8 @@ pub fn run() {
             household,
             save_household,
             family_timeline,
+            student_loans_view,
+            student_loan_candidates,
             set_pick,
             assumptions,
             run_plan,

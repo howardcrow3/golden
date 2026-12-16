@@ -435,6 +435,70 @@ const MIGRATIONS: &[&str] = &[
     END;
 
     "#,
+    // Couples sync bookkeeping: the clock and value of the newest change to each synced field
+    // (local or a partner's), deletes kept as tombstones so a late copy can't bring a row back, values
+    // that lost to a newer edit (so either partner can switch back), and how far each
+    // partner device's files have been read.
+    r#"
+    CREATE TABLE sync_field (
+        tbl   TEXT NOT NULL,
+        gid   TEXT NOT NULL,
+        field TEXT NOT NULL,
+        at    TEXT NOT NULL,
+        value TEXT NOT NULL DEFAULT 'null',
+        PRIMARY KEY (tbl, gid, field)
+    );
+    CREATE TABLE sync_tomb (
+        tbl TEXT NOT NULL,
+        gid TEXT NOT NULL,
+        at  TEXT NOT NULL,
+        PRIMARY KEY (tbl, gid)
+    );
+    CREATE TABLE sync_conflict (
+        id      INTEGER PRIMARY KEY,
+        tbl     TEXT NOT NULL,
+        gid     TEXT NOT NULL,
+        field   TEXT NOT NULL,
+        kept    TEXT NOT NULL,
+        lost    TEXT NOT NULL,
+        lost_at TEXT NOT NULL,
+        at      TEXT NOT NULL,
+        settled INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE sync_cursor (
+        device TEXT PRIMARY KEY,
+        seq    INTEGER NOT NULL
+    );
+    "#,
+    // Couples sync of settings: the keys shared with a partner (set by the app), and notes of
+    // their changes.
+    r#"
+    CREATE TABLE sync_setting_key (key TEXT PRIMARY KEY);
+    CREATE TRIGGER sync_setting_ins AFTER INSERT ON setting
+    WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1) AND NEW.key IN (SELECT key FROM sync_setting_key)
+    BEGIN
+        INSERT INTO sync_outbox(tbl, gid, field, ms) VALUES ('setting', NEW.key, '*', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER sync_setting_upd AFTER UPDATE OF value ON setting
+    WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1) AND NEW.key IN (SELECT key FROM sync_setting_key)
+         AND NEW.value IS NOT OLD.value
+    BEGIN
+        INSERT INTO sync_outbox(tbl, gid, field, ms) VALUES ('setting', NEW.key, '*', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER sync_setting_del AFTER DELETE ON setting
+    WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1) AND OLD.key IN (SELECT key FROM sync_setting_key)
+    BEGIN
+        INSERT INTO sync_outbox(tbl, gid, field, ms) VALUES ('setting', OLD.key, '*', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    "#,
+    // Rows made from a partner's changes: their owner decides what they share.
+    r#"
+    CREATE TABLE sync_origin (
+        tbl TEXT NOT NULL,
+        gid TEXT NOT NULL,
+        PRIMARY KEY (tbl, gid)
+    );
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> crate::Result<()> {

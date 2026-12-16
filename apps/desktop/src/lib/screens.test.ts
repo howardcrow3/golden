@@ -33,6 +33,9 @@ describe("money and plan screens", () => {
     cleanup();
     render(LoansScreen, { invoke });
     expect((await screen.findByTestId("screen-empty")).textContent).toContain("card or loan statement");
+    cleanup();
+    render(BudgetScreen, { invoke });
+    expect((await screen.findByTestId("screen-empty")).textContent).toContain("No limits yet");
   });
   it("says suggestions are not financial advice", () => {
     render(SuggestionsScreen, { invoke });

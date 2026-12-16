@@ -36,7 +36,7 @@ pub enum Applied {
     Changed { before: Option<Value> },
     /// Older than what is already there, or already applied: nothing changed.
     Ignored,
-    /// A newer edit replaced a different value made by another device: both are kept so either
+    /// A newer edit replaced a different value its maker hadn't seen: both are kept so either
     /// partner can switch back.
     Conflict {
         kept: Value,
@@ -88,7 +88,11 @@ impl Replica {
                         let (h, v) = (h.clone(), v.clone());
                         row.fields
                             .insert(op.field.clone(), (op.at.clone(), op.value.clone()));
-                        if h.dev != op.at.dev && v != op.value && was_alive {
+                        if op.base.as_ref() != Some(&h)
+                            && h.dev != op.at.dev
+                            && v != op.value
+                            && was_alive
+                        {
                             Applied::Conflict {
                                 kept: op.value.clone(),
                                 lost: v,
