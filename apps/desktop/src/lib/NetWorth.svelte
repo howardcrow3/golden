@@ -2,6 +2,8 @@
   import { fade } from "svelte/transition";
   import {
     getHousehold,
+    familyTimeline,
+    type LifeEvent,
     getNetWorthSeries,
     householdIsSaved,
     runPlan,
@@ -89,6 +91,8 @@
     (async () => {
       try {
         household = await getHousehold(invoke);
+        // Ages for the markers come from Settings > Family; older builds without it use the plan's.
+        timeline = await familyTimeline(invoke).catch(() => null);
         if (!(await householdIsSaved(invoke))) {
           planNote = "Set up your plan to see where your net worth is heading.";
           return;
@@ -100,13 +104,14 @@
     })();
   });
 
+  let timeline = $state<LifeEvent[] | null>(null);
   let birthYear = $derived(household?.people[0]?.birthDate ? Number(household.people[0].birthDate.slice(0, 4)) : undefined);
   let past = $derived(series ? historyRows(series, birthYear) : []);
   let rows = $derived.by((): NwRow[] => {
     if (view !== "lifetime" || !plan || filtered || past.length === 0) return past;
     return [...past, ...projectionRows(plan, past[past.length - 1], household)];
   });
-  let marks = $derived(view === "lifetime" && !filtered ? planMarkers(plan, household) : []);
+  let marks = $derived(view === "lifetime" && !filtered ? planMarkers(plan, household, timeline) : []);
   let todayIndex = $derived(Math.max(0, past.length - 1));
   // Land on today whenever the data changes.
   $effect(() => {

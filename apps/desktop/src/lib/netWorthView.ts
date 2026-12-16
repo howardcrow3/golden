@@ -1,6 +1,6 @@
 // The Net worth screen's numbers: history from the ledger and the plan's projection, laid out
 // as one row per bar, with what the detail panel shows for each.
-import type { Household, NetWorthSeries, QuickPlanResult } from "./api";
+import type { Household, LifeEvent, NetWorthSeries, QuickPlanResult } from "./api";
 
 /** One bar on the chart: a past period or a projected year. */
 export interface NwRow {
@@ -146,12 +146,34 @@ const GLYPH: Record<string, string> = {
   event: "•",
 };
 
-/** Markers from the plan's milestones and the household's own dated events. */
-export function markers(plan: QuickPlanResult | null, household: Household | null): Marker[] {
+/** Family timeline steps shown on the chart, with their glyph. */
+const FAMILY: Record<string, string> = { retire: "R", ss_claim: "S", medicare: "+", rmd: "D", college_start: "C" };
+/** Plan milestones the family timeline replaces when it is there. */
+const FROM_FAMILY = new Set(["retire", "ss", "medicare", "rmd"]);
+
+/**
+ * Markers from the plan's milestones, the family timeline (Settings > Family: retirement,
+ * Social Security, Medicare, RMDs and college for each person) and the household's own dated
+ * events. Without a timeline, the plan's milestones and children's college years stand in.
+ */
+export function markers(plan: QuickPlanResult | null, household: Household | null, timeline?: LifeEvent[] | null): Marker[] {
   const out: Marker[] = [];
-  for (const m of plan?.milestones ?? []) out.push({ key: m.key, label: m.label, year: m.year, glyph: GLYPH[m.key] ?? "•" });
-  for (const c of household?.children ?? []) {
-    if (c.collegeCents > 0) out.push({ key: `college-${c.name}`, label: `${c.name || "Child"} starts college`, year: c.birthYear + 18, glyph: GLYPH.college });
+  const family = timeline && timeline.length ? timeline : null;
+  for (const m of plan?.milestones ?? []) {
+    if (family && FROM_FAMILY.has(m.key)) continue;
+    out.push({ key: m.key, label: m.label, year: m.year, glyph: GLYPH[m.key] ?? "•" });
+  }
+  if (family) {
+    for (const e of family) {
+      const glyph = FAMILY[e.key];
+      if (!glyph) continue;
+      const label = e.label.toLowerCase().includes(e.who.toLowerCase()) ? e.label : `${e.who}: ${e.label}`;
+      out.push({ key: `${e.key}-${e.whoId}`, label: `${label} (age ${e.age})`, year: e.year, glyph });
+    }
+  } else {
+    for (const c of household?.children ?? []) {
+      if (c.collegeCents > 0) out.push({ key: `college-${c.name}`, label: `${c.name || "Child"} starts college`, year: c.birthYear + 18, glyph: GLYPH.college });
+    }
   }
   if (household?.home?.sellYear) out.push({ key: "sale", label: "Sell the home", year: household.home.sellYear, glyph: GLYPH.sale });
   if (household?.moveTo) out.push({ key: "move", label: `Move to ${household.moveTo.state}`, year: household.moveTo.year, glyph: GLYPH.move });
