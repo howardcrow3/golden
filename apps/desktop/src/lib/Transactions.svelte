@@ -16,6 +16,8 @@
   import { formatCents } from "./money";
   import { splitLeftCents, splitToParts, type SplitDraft } from "./splitMath";
   import { accountGroups, filterByAccounts, filterBySide, filterTxns, groupByCategory, sumTxns } from "./txnFilter";
+  import TbList from "../turtlebox/TbList.svelte";
+  import type { Column, Key } from "../turtlebox/tb-list";
 
   let { invoke, today = localToday(), search = "", openView = "" }: { invoke?: Invoke; today?: Date; search?: string; openView?: string } = $props();
   let rows = $state<TxnRow[]>([]);
@@ -32,7 +34,9 @@
   /** Account groups (Kids, Rental…) and the one shown; "" shows every account. */
   let groups = $state<Map<string, string[]>>(new Map());
   let groupFilter = $state("");
-  let shown = $derived(filterTxns(filterByAccounts(business ? filterBySide(rows, sideFilter) : rows, groupFilter ? (groups.get(groupFilter) ?? []) : null), query));
+  let inView = $derived(filterByAccounts(business ? filterBySide(rows, sideFilter) : rows, groupFilter ? (groups.get(groupFilter) ?? []) : null));
+  let inViewIds = $derived(new Set(inView.map((r) => r.id)));
+  let shown = $derived(filterTxns(inView, query));
   let totals = $derived(sumTxns(shown));
   /** Lines still waiting for a category; with the filter on, every listed line is one. */
   let todoCount = $derived(onlyTodo ? rows.length : rows.filter((r) => !r.category).length);
@@ -244,36 +248,22 @@
     }
   }
 
-  // Bulk select: checkbox per row, shift-click for a range, then file the whole selection under one category.
-  let selected = $state<Set<number>>(new Set());
-  let lastIdx = $state<number | null>(null);
+  // Bulk select lives in the shared list (checkboxes, shift-click ranges, x, Cmd+A); the bar files the whole selection.
+  let selected = $state<Set<Key>>(new Set());
   let bulkCategory = $state("");
-  let allShown = $derived(shown.length > 0 && shown.every((r) => selected.has(r.id)));
 
-  function toggle(i: number, on: boolean, range: boolean) {
-    const next = new Set(selected);
-    const [a, b] = range && lastIdx !== null ? [Math.min(lastIdx, i), Math.max(lastIdx, i)] : [i, i];
-    for (let k = a; k <= b; k++) (on ? next.add(shown[k].id) : next.delete(shown[k].id));
-    selected = next;
-    lastIdx = i;
-  }
-  function toggleAll(on: boolean) {
-    selected = on ? new Set(shown.map((r) => r.id)) : new Set();
-    lastIdx = null;
-  }
   async function applyBulk() {
     const v = bulkCategory.trim();
     if (!v || selected.size === 0) return;
     note = "";
     error = "";
     try {
-      const ids = [...selected];
+      const ids = [...selected] as number[];
       const done = [];
       for (const id of ids) done.push((await setCategory(id, v, remember, invoke)).undo);
       offerUndo(done, `Filed ${ids.length} ${ids.length === 1 ? "line" : "lines"} under ${v}.`);
       selected = new Set();
       bulkCategory = "";
-      lastIdx = null;
       await load();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -313,11 +303,10 @@
     note = "";
     error = "";
     try {
-      const ids = [...selected];
+      const ids = [...selected] as number[];
       for (const id of ids) await setTxnSide(id, side, false, invoke);
       note = `Moved ${ids.length} ${ids.length === 1 ? "line" : "lines"} to ${side === "business" ? "Business" : "Personal"}.`;
       selected = new Set();
-      lastIdx = null;
       await load();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -386,7 +375,88 @@
       error = e instanceof Error ? e.message : String(e);
     }
   }
+  const label = (r: TxnRow) => `${r.payee} on ${r.day}`;
+  const columns = $derived<Column<TxnRow>[]>([
+    { id: "day", label: "Date", kind: "date", width: "92px" },
+    { id: "payee", label: "Payee", value: (r) => r.merchant ?? r.payee, cell: payeeCell, nowrap: false },
+    { id: "account", label: "Account" },
+    { id: "amountCents", label: "Amount", align: "right", format: (c: number) => formatCents(c), cell: amountCell },
+    { id: "category", label: "Category", cell: categoryCell },
+    { id: "note", label: "Note and tags", sortable: false, cell: extrasCell },
+    { id: "split", label: "Split", sortable: false, cell: splitCell },
+    ...(couple ? [{ id: "owner", label: "Whose", value: (r: TxnRow) => ownerName(r.owner), cell: ownerCell }] : []),
+    ...(business ? [{ id: "side", label: "Side", cell: sideCell }] : []),
+  ]);
+  function clearFilters() {
+    query = "";
+    groupFilter = "";
+    sideFilter = "all";
+    saveSideView(sideFilter);
+  }
 </script>
+
+{#snippet payeeCell(r: TxnRow)}
+  <span class="payee"><span title={r.merchant ? `Bank text: ${r.payee}` : undefined}>{r.merchant ?? r.payee}</span>{#if r.byHand} <span class="badge" data-testid="by-hand-tag" title="Entered by hand. When the statement or bank line arrives it takes this one over, keeping your category and note.">Entered by hand</span>{/if}{#if r.hidden} <span class="badge" data-testid="hidden-tag" title="Left out of spending, income and budgets. Still in the balance.">Hidden</span>{/if}{#if r.refunded} <span class="badge" title="This purchase and its refund cancel out, so neither counts in spending or income.">Refunded</span>{/if}{#if r.partialRefund} <span class="badge" title="Money back for part of an earlier purchase from this shop. It lowers spending instead of counting as income.">Part refund</span>{/if}{#if business && r.side === "business"} <span class="badge biz" data-testid="business-tag">Business</span>{/if}</span>
+{/snippet}
+{#snippet amountCell(r: TxnRow)}<span class="num" class:neg={r.amountCents < 0}>{formatCents(r.amountCents)}</span>{/snippet}
+{#snippet categoryCell(r: TxnRow)}
+  <input class="tb-list-edit cat" list="categories" value={r.category ?? ""} placeholder="Choose…" aria-label={`Category for ${label(r)}`} data-plain onchange={(e) => change(r, e.currentTarget.value)} />
+{/snippet}
+{#snippet extrasCell(r: TxnRow)}
+  <span class="extras">
+    <input class="tb-list-edit" value={r.note ?? ""} placeholder="Note" aria-label={`Note for ${label(r)}`} data-plain onchange={(e) => saveExtras(r, e.currentTarget.value, (r.tags ?? []).join(","))} />
+    <input class="tb-list-edit" value={(r.tags ?? []).join(", ")} placeholder="tags" aria-label={`Tags for ${label(r)}`} data-plain onchange={(e) => saveExtras(r, r.note ?? "", e.currentTarget.value)} />
+  </span>
+{/snippet}
+{#snippet splitCell(r: TxnRow)}
+  <button type="button" class="link" aria-label={`Split ${label(r)}`} onclick={() => (splitting === r.id ? (splitting = null) : openSplit(r))}>{(r.splits ?? []).length ? `${r.splits.length} ways` : "Split"}</button>
+{/snippet}
+{#snippet ownerCell(r: TxnRow)}
+  <select class="tb-list-edit" aria-label={`Whose is ${label(r)}`} value={r.ownerByHand ? r.owner : ""} onchange={(e) => moveOwner(r, e.currentTarget.value)}>
+    <option value="">{r.ownerByHand ? "As its account" : `As its account (${ownerName(r.owner)})`}</option>
+    {#each owners as o (o.id)}<option value={o.id}>{o.label}</option>{/each}
+  </select>
+{/snippet}
+{#snippet sideCell(r: TxnRow)}
+  <select class="tb-list-edit" aria-label={`Side for ${label(r)}`} value={r.sideByHand ? r.side : ""} onchange={(e) => moveSide(r, e.currentTarget.value as Side | "")}>
+    <option value="">{r.sideByHand ? "As its account" : `As its account (${r.side === "business" ? "Business" : "Personal"})`}</option>
+    <option value="personal">Personal</option>
+    <option value="business">Business</option>
+  </select>
+{/snippet}
+{#snippet actions(r: TxnRow)}
+  <span class="tb-list-hover rowacts">
+    <button type="button" class="link" aria-label={`${r.hidden ? "Count" : "Hide"} ${label(r)}`} title={r.hidden ? "Count it in spending and income again" : "Leave it out of spending, income and budgets"} onclick={() => toggleHidden(r)}>{r.hidden ? "Count" : "Hide"}</button>
+    <button type="button" class="link" aria-label={`History of ${label(r)}`} onclick={() => (historyOf = r)}>History</button>
+    <button type="button" class="link" aria-label={`Delete ${label(r)}`} onclick={() => remove(r)}>Delete</button>
+  </span>
+{/snippet}
+{#snippet splitEditor(r: TxnRow)}
+  <div data-testid="split-editor">
+    {#each drafts as p, i}
+      <div class="part">
+        <input list="categories" bind:value={p.category} placeholder="Category" aria-label={`Part ${i + 1} category`} data-plain />
+        <input bind:value={p.amount} placeholder="0.00" inputmode="decimal" aria-label={`Part ${i + 1} amount`} />
+        {#if business}
+          <select bind:value={p.side} aria-label={`Part ${i + 1} side`}>
+            <option value="">As the line</option>
+            <option value="personal">Personal</option>
+            <option value="business">Business</option>
+          </select>
+        {/if}
+      </div>
+    {/each}
+    <div class="part">
+      <button type="button" onclick={() => (drafts = [...drafts, { category: "", amount: "", side: "" }])}>Add a part</button>
+      <span class="muted" data-testid="split-left">{formatCents(splitLeftCents(r.amountCents, drafts))} left</span>
+      <label class="check"><input type="checkbox" bind:checked={rememberSplit} /> Split {r.payee} this way from now on</label>
+      <button type="button" onclick={() => saveSplitFor(r)}>Save split</button>
+      {#if (r.splits ?? []).length}<button type="button" onclick={() => clearSplit(r)}>Remove split</button>{/if}
+      <button type="button" onclick={() => (splitting = null)}>Cancel</button>
+    </div>
+    {#if splitError}<p class="err" role="alert">{splitError}</p>{/if}
+  </div>
+{/snippet}
 
 <header class="head">
   <h1>Transactions</h1>
@@ -477,104 +547,47 @@
       {/each}
     </div>
   {:else}
-  {#if selected.size > 0}
-    <div class="bulk" role="group" aria-label="Selected transactions" data-testid="bulk-bar">
-      <b>{selected.size} selected</b>
-      <input list="categories" bind:value={bulkCategory} placeholder="Category for all…" aria-label="Category for selected" data-plain />
-      <button type="button" onclick={applyBulk} disabled={!bulkCategory.trim()}>File under this</button>
-      {#if business}
-        <button type="button" onclick={() => moveSelected("business")}>Move to Business</button>
-        <button type="button" onclick={() => moveSelected("personal")}>Move to Personal</button>
-      {/if}
-      <button type="button" onclick={() => toggleAll(false)}>Clear</button>
-    </div>
-  {/if}
-  <table class="card">
-    <thead><tr><th class="sel"><input type="checkbox" aria-label="Select all shown" checked={allShown} onchange={(e) => toggleAll(e.currentTarget.checked)} /></th><th>Date</th><th>Payee</th><th>Account</th><th class="r">Amount</th><th>Category</th><th>Note and tags</th><th>Split</th>{#if couple}<th>Whose</th>{/if}{#if business}<th>Side</th>{/if}</tr></thead>
-    <tbody>
-      {#if shown.length === 0}
-        <tr class="empty-row"><td colspan={8 + (business ? 1 : 0) + (couple ? 1 : 0)}>
-          <div class="empty" data-testid="empty">
-            {#if rows.length > 0}
-              <b>Nothing matches that search.</b>
-              <button type="button" class="link" onclick={() => { query = ""; groupFilter = ""; sideFilter = "all"; }}>Clear the search</button>
-            {:else if onlyTodo}
-              <b>Everything in these dates has a category.</b>
-              <button type="button" class="link" onclick={() => (onlyTodo = false)}>Show all transactions</button>
-            {:else}
-              <b>No transactions in these dates.</b>
-              <span>Import a statement, connect a bank, or <button type="button" class="link" onclick={() => (showAdd = true)}>add one by hand</button>.</span>
-            {/if}
-          </div>
-        </td></tr>
-      {/if}
-      {#each shown as r, i (r.id)}
-        <tr class:sel={selected.has(r.id)}>
-          <td class="sel"><input type="checkbox" aria-label={`Select ${r.payee} on ${r.day}`} checked={selected.has(r.id)} onclick={(e) => toggle(i, e.currentTarget.checked, e.shiftKey)} /></td>
-          <td class="num">{r.day}</td>
-          <td><span title={r.merchant ? `Bank text: ${r.payee}` : undefined}>{r.merchant ?? r.payee}</span>{#if r.byHand} <span class="badge" data-testid="by-hand-tag" title="Entered by hand. When the statement or bank line arrives it takes this one over, keeping your category and note.">Entered by hand</span>{/if}{#if r.hidden} <span class="badge" data-testid="hidden-tag" title="Left out of spending, income and budgets. Still in the balance.">Hidden</span>{/if} <button type="button" class="link" aria-label={`${r.hidden ? "Count" : "Hide"} ${r.payee} on ${r.day}`} onclick={() => toggleHidden(r)}>{r.hidden ? "Count" : "Hide"}</button> <button type="button" class="link" aria-label={`Delete ${r.payee} on ${r.day}`} onclick={() => remove(r)}>Delete</button> <button type="button" class="link" aria-label={`History of ${r.payee} on ${r.day}`} onclick={() => (historyOf = r)}>History</button>{#if r.refunded} <span class="badge" title="This purchase and its refund cancel out, so neither counts in spending or income.">Refunded</span>{/if}{#if r.partialRefund} <span class="badge" title="Money back for part of an earlier purchase from this shop. It lowers spending instead of counting as income.">Part refund</span>{/if}{#if business && r.side === "business"} <span class="badge biz" data-testid="business-tag">Business</span>{/if}</td>
-          <td class="muted">{r.account}</td>
-          <td class="r num" class:neg={r.amountCents < 0}>{formatCents(r.amountCents)}</td>
-          <td>
-            <input list="categories" value={r.category ?? ""} placeholder="Choose…" aria-label={`Category for ${r.payee} on ${r.day}`} data-plain onchange={(e) => change(r, e.currentTarget.value)} />
-          </td>
-          <td class="extras">
-            <input value={r.note ?? ""} placeholder="Note" aria-label={`Note for ${r.payee} on ${r.day}`} data-plain onchange={(e) => saveExtras(r, e.currentTarget.value, (r.tags ?? []).join(","))} />
-            <input value={(r.tags ?? []).join(", ")} placeholder="tags, comma separated" aria-label={`Tags for ${r.payee} on ${r.day}`} data-plain onchange={(e) => saveExtras(r, r.note ?? "", e.currentTarget.value)} />
-          </td>
-          <td>
-            <button type="button" aria-label={`Split ${r.payee} on ${r.day}`} onclick={() => openSplit(r)}>{(r.splits ?? []).length ? `Split ${r.splits.length} ways` : "Split"}</button>
-          </td>
-          {#if couple}
-            <td>
-              <select aria-label={`Whose is ${r.payee} on ${r.day}`} value={r.ownerByHand ? r.owner : ""} onchange={(e) => moveOwner(r, e.currentTarget.value)}>
-                <option value="">{r.ownerByHand ? "As its account" : `As its account (${ownerName(r.owner)})`}</option>
-                {#each owners as o (o.id)}<option value={o.id}>{o.label}</option>{/each}
-              </select>
-            </td>
-          {/if}
-          {#if business}
-            <td>
-              <select aria-label={`Side for ${r.payee} on ${r.day}`} value={r.sideByHand ? r.side : ""} onchange={(e) => moveSide(r, e.currentTarget.value as Side | "")}>
-                <option value="">{r.sideByHand ? "As its account" : `As its account (${r.side === "business" ? "Business" : "Personal"})`}</option>
-                <option value="personal">Personal</option>
-                <option value="business">Business</option>
-              </select>
-            </td>
-          {/if}
-        </tr>
-        {#if splitting === r.id}
-          <tr data-testid="split-editor">
-            <td></td>
-            <td colspan={7 + (business ? 1 : 0) + (couple ? 1 : 0)}>
-              {#each drafts as p, i}
-                <div class="part">
-                  <input list="categories" bind:value={p.category} placeholder="Category" aria-label={`Part ${i + 1} category`} data-plain />
-                  <input bind:value={p.amount} placeholder="0.00" inputmode="decimal" aria-label={`Part ${i + 1} amount`} />
-                  {#if business}
-                    <select bind:value={p.side} aria-label={`Part ${i + 1} side`}>
-                      <option value="">As the line</option>
-                      <option value="personal">Personal</option>
-                      <option value="business">Business</option>
-                    </select>
-                  {/if}
-                </div>
-              {/each}
-              <div class="part">
-                <button type="button" onclick={() => (drafts = [...drafts, { category: "", amount: "", side: "" }])}>Add a part</button>
-                <span class="muted" data-testid="split-left">{formatCents(splitLeftCents(r.amountCents, drafts))} left</span>
-                <label class="check"><input type="checkbox" bind:checked={rememberSplit} /> Split {r.payee} this way from now on</label>
-                <button type="button" onclick={() => saveSplitFor(r)}>Save split</button>
-                {#if (r.splits ?? []).length}<button type="button" onclick={() => clearSplit(r)}>Remove split</button>{/if}
-                <button type="button" onclick={() => (splitting = null)}>Cancel</button>
-              </div>
-              {#if splitError}<p class="err" role="alert">{splitError}</p>{/if}
-            </td>
-          </tr>
+  <TbList
+    rows={rows}
+    {columns}
+    key={(r) => r.id}
+    label="Transactions"
+    noun={{ one: "line", many: "lines" }}
+    search={false}
+    bind:query
+    match={(r, q) => filterTxns([r], q).length > 0}
+    filter={(r) => inViewIds.has(r.id)}
+    onclearfilters={clearFilters}
+    selectable
+    bind:selected
+    expanded={splitting}
+    rowLabel={label}
+    rowClass={(r) => (r.hidden ? "is-hidden" : "")}
+    maxHeight="calc(100vh - 230px)"
+    {actions}
+    expand={splitEditor}>
+    {#snippet bulk()}
+      <span class="bulk" data-testid="bulk-bar">
+        <input list="categories" bind:value={bulkCategory} placeholder="Category for all…" aria-label="Category for selected" data-plain />
+        <button type="button" onclick={applyBulk} disabled={!bulkCategory.trim()}>File under this</button>
+        {#if business}
+          <button type="button" onclick={() => moveSelected("business")}>Move to Business</button>
+          <button type="button" onclick={() => moveSelected("personal")}>Move to Personal</button>
         {/if}
-      {/each}
-    </tbody>
-  </table>
+      </span>
+    {/snippet}
+    {#snippet empty()}
+      <div class="empty" data-testid="empty">
+        {#if onlyTodo}
+          <b>Everything in these dates has a category.</b>
+          <button type="button" class="link" onclick={() => (onlyTodo = false)}>Show all transactions</button>
+        {:else}
+          <b>No transactions in these dates.</b>
+          <span>Import a statement, connect a bank, or <button type="button" class="link" onclick={() => (showAdd = true)}>add one by hand</button>.</span>
+        {/if}
+      </div>
+    {/snippet}
+  </TbList>
   {/if}
 {/if}
 
@@ -596,28 +609,25 @@
   .empty .link { font-size: inherit; color: var(--ink); justify-self: center; }
   .primary { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
   .primary:hover:not(:disabled), .primary[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); opacity: .88; }
-  td.num { white-space: nowrap; }
   .tick { width: 12px; display: inline-block; color: var(--ink); }
   .naming { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
   .naming label { display: flex; gap: 6px; align-items: center; }
   .summary { margin: 0 0 8px; font-size: 12.5px; }
-  .empty-row td { border-bottom: 0; }
-  .empty { display: grid; gap: 6px; justify-items: center; text-align: center; padding: 36px 12px; color: var(--muted); }
+  .empty { display: grid; gap: 6px; justify-items: center; text-align: center; color: var(--muted); }
   .empty b { color: var(--ink); font-weight: 600; }
-  table { width: 100%; border-collapse: collapse; padding: 0; }
-  th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; font-weight: normal; }
-  th { color: var(--muted); font-size: 12px; }
-  .r { text-align: right; }
   .neg { color: var(--bad); }
   .muted { color: var(--muted); }
   .err { color: var(--bad); }
-  td input:not([type="checkbox"]) { width: 100%; min-width: 150px; }
   .part { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
   .part input:not([type="checkbox"]) { max-width: 200px; min-width: 100px; }
-  .extras { display: flex; flex-direction: column; gap: 4px; }
-  .sel { width: 28px; padding-right: 0; }
-  tr.sel td { background: var(--accent-soft); }
-  .bulk { display: flex; gap: 8px; align-items: center; margin: 0 0 8px; padding: 6px 10px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: var(--r-sm); font-size: 12.5px; color: var(--ink); }
+  .cat { min-width: 140px; }
+  .extras { display: flex; gap: 4px; min-width: 220px; }
+  .extras input { min-width: 0; }
+  .payee { display: block; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .num { white-space: nowrap; }
+  .rowacts { display: inline-flex; gap: 10px; }
+  :global(.tb-list-row.is-hidden td) { color: var(--muted); }
+  .bulk { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .bulk input { width: 220px; }
   .tb-seg { margin: 0 0 10px; }
   .board { display: flex; gap: 12px; overflow-x: auto; align-items: flex-start; padding-bottom: 8px; }
