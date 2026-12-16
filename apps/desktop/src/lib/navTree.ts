@@ -12,6 +12,7 @@ export const PAGES = [
   "Reports",
   "Retirement",
   "What if",
+  "Surviving partner",
   "Simulated futures",
   "Plan vs actual",
   "Tax estimate",
@@ -57,6 +58,7 @@ export const NAV: NavEntry[] = [
       { label: "Spending", page: "Reports", tab: "spending" },
       { label: "Income", page: "Reports", tab: "income" },
       { label: "Cash flow map", page: "Reports", tab: "map" },
+      { label: "Estate", page: "Reports", tab: "estate" },
     ],
   },
   {
@@ -66,6 +68,7 @@ export const NAV: NavEntry[] = [
     items: [
       { label: "Retirement", page: "Retirement" },
       { label: "What if", page: "What if" },
+      { label: "Surviving partner", page: "Surviving partner" },
       { label: "Simulated futures", page: "Simulated futures" },
       { label: "Plan vs actual", page: "Plan vs actual" },
       { label: "Tax estimate", page: "Tax estimate" },

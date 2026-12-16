@@ -19,6 +19,7 @@
   import LoansScreen from "./lib/LoansScreen.svelte";
   import SuggestionsScreen from "./lib/SuggestionsScreen.svelte";
   import Reports from "./lib/Reports.svelte";
+  import Survivor from "./lib/Survivor.svelte";
   import PlanExplore from "./lib/PlanExplore.svelte";
   import EstateDocuments from "./lib/EstateDocuments.svelte";
   import SideNav from "./lib/SideNav.svelte";
@@ -233,6 +234,7 @@
     {:else if page === "Documents"}<Documents onsettings={() => (settings = "Folders")} />
     {:else if page === "Ask"}{#key askStart}<Ask start={askStart} onnavigate={goPage} />{/key}
     {:else if page === "What if"}<WhatIf />
+    {:else if page === "Surviving partner"}<Survivor onfamily={() => (settings = "Family")} />
     {:else if page === "Simulated futures"}<SimulatedFutures onnavigate={goPage} />
     {:else if page === "Plan vs actual"}<PlanVsActual onnavigate={goPage} />
     {:else if page === "Retirement"}<Retirement onnavigate={goPage} />

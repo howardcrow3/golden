@@ -1,4 +1,4 @@
-import type { ChangeRow, EventRow, Household, PersonRow, StreamRow, StudentLoanRow } from "./api";
+import type { ChangeRow, EventRow, Household, PersonRow, ReplacementRow, StreamRow, StudentLoanRow, SurvivorRow } from "./api";
 import { formatCents, parseDollars } from "./money";
 
 /** Editable text version of a household: money and years are strings while being typed. */
@@ -17,6 +17,10 @@ export interface Form {
   picks: Record<string, string>;
   /** Not edited here, but kept so saving the form does not drop what the what-if chat added. */
   events: EventRow[];
+  /** Recurring purchases, edited as rows by the Replacements card. */
+  replacements: ReplacementRow[];
+  /** Surviving partner settings, edited on their own screen; kept so saving here keeps them. */
+  survivor?: SurvivorRow | null;
   spendingRule: string;
   withdrawalOrder: string;
   medicare: boolean;
@@ -38,6 +42,8 @@ export interface Form {
   healthDetail: HealthForm;
   /** The first person's share of the pre-tax balance as a percentage; empty to split by pay. */
   traditionalFirst: string;
+  /** Estate report settings, edited on that screen and carried through untouched. */
+  estate?: Household["estate"];
   /** Change over time for everyday spending (edited by ChangeOverTime, kept as stored). */
   spendingGrowthBp?: number;
   spendingLimitCents?: number;
@@ -138,6 +144,8 @@ export function toForm(h: Household): Form {
     roth: dollars(h.rothCents),
     picks: h.picks,
     events: h.events ?? [],
+    replacements: h.replacements ?? [],
+    survivor: h.survivor ?? null,
     spendingRule: h.spendingRule ?? "fixed",
     withdrawalOrder: h.withdrawalOrder ?? "standard",
     medicare: h.medicare ?? true,
@@ -164,6 +172,7 @@ export function toForm(h: Household): Form {
     holdTraditional: h.hold?.traditional?.toString() ?? "",
     holdRoth: h.hold?.roth?.toString() ?? "",
     traditionalFirst: h.traditionalFirstBp == null ? "" : String(h.traditionalFirstBp / 100),
+    ...(h.estate ? { estate: h.estate } : {}),
     ...(h.spendingGrowthBp != null ? { spendingGrowthBp: h.spendingGrowthBp } : {}),
     ...(h.spendingLimitCents != null ? { spendingLimitCents: h.spendingLimitCents } : {}),
     ...(h.spendingChanges?.length ? { spendingChanges: h.spendingChanges } : {}),
@@ -280,6 +289,8 @@ export function fromForm(f: Form): Household {
     rothCents: money(f.roth, "Roth"),
     picks: f.picks,
     events: f.events,
+    ...(f.replacements?.length ? { replacements: f.replacements } : {}),
+    ...(f.survivor ? { survivor: f.survivor } : {}),
     spendingRule: f.spendingRule,
     withdrawalOrder: f.withdrawalOrder,
     medicare: f.medicare,
@@ -317,6 +328,7 @@ export function fromForm(f: Form): Household {
     ...(f.locality ? { locality: f.locality } : {}),
     ...(moveOf(f)),
     ...(holdOf(f)),
+    ...(f.estate ? { estate: f.estate } : {}),
     ...(f.spendingGrowthBp ? { spendingGrowthBp: f.spendingGrowthBp } : {}),
     ...(f.spendingLimitCents != null ? { spendingLimitCents: f.spendingLimitCents } : {}),
     ...(f.spendingChanges?.length ? { spendingChanges: f.spendingChanges } : {}),
