@@ -40,6 +40,8 @@ pub struct GoalLink {
 #[derive(Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct GoalRow {
+    /// The goal's stable id (empty only for a goal saved before ids, until it is read once).
+    pub id: String,
     pub name: String,
     pub target_cents: i64,
     pub saved_cents: i64,
@@ -69,18 +71,33 @@ fn months_between(from: NaiveDate, to: NaiveDate) -> i64 {
 }
 
 impl App {
-    fn saved_goals(&self) -> Result<Vec<Goal>, String> {
+    /// The Base plan's goals. Goals saved before they had ids get them here, once, for good.
+    fn base_goals(&self) -> Result<Vec<Goal>, String> {
         match self.db.get_setting(KEY).map_err(|e| e.to_string())? {
-            Some(s) => {
+            Some(s) if !s.is_empty() => {
                 let mut all: Vec<Goal> = serde_json::from_str(&s)
                     .map_err(|e| format!("saved goals are unreadable: {e}"))?;
-                // Goals saved before they had ids get them once, for good.
                 if crate::household::fill_item_ids(all.iter_mut().map(|g| &mut g.id)) {
-                    self.write_goals(&all)?;
+                    let json = serde_json::to_string(&all).map_err(|e| e.to_string())?;
+                    self.db.set_setting(KEY, &json).map_err(|e| e.to_string())?;
                 }
                 Ok(all)
             }
-            None => Ok(vec![]),
+            _ => Ok(vec![]),
+        }
+    }
+
+    /// The goals of the plan being viewed: the Base plan's, or an alternate's version of them.
+    fn saved_goals(&self) -> Result<Vec<Goal>, String> {
+        let base = self.base_goals()?;
+        let Some(plan) = self.active_plan()? else {
+            return Ok(base);
+        };
+        match self.plan_setting(Some(plan), KEY)? {
+            Some(v) => {
+                serde_json::from_value(v).map_err(|e| format!("saved goals are unreadable: {e}"))
+            }
+            None => Ok(base),
         }
     }
 
@@ -94,9 +111,19 @@ impl App {
             .unwrap_or_default())
     }
 
+    /// Save the goals into the plan being viewed. An alternate keeps only how its goals differ
+    /// from the Base plan's.
     fn write_goals(&self, g: &[Goal]) -> Result<(), String> {
-        let json = serde_json::to_string(g).map_err(|e| e.to_string())?;
-        self.db.set_setting(KEY, &json).map_err(|e| e.to_string())
+        match self.active_plan()? {
+            Some(plan) => {
+                let v = serde_json::to_value(g).map_err(|e| e.to_string())?;
+                self.save_plan_setting(plan, KEY, &v)
+            }
+            None => {
+                let json = serde_json::to_string(g).map_err(|e| e.to_string())?;
+                self.db.set_setting(KEY, &json).map_err(|e| e.to_string())
+            }
+        }
     }
 
     /// Add a goal, or replace the one with the same name.
@@ -226,6 +253,7 @@ impl App {
                     .filter_map(|l| names.get(&l.account_id).cloned())
                     .collect();
                 GoalRow {
+                    id: g.id.clone(),
                     linked_accounts,
                     links: g.links.clone(),
                     percent: (g.saved_cents * 100 / g.target_cents).clamp(0, 100),

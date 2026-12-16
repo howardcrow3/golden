@@ -93,4 +93,22 @@ describe("Goals", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByTestId("goals")).toBeNull();
   });
+
+  it("says which alternate plan it is editing and tags goals changed in it", async () => {
+    const changed = { ...row, id: "aaaaaaaaaaaa" };
+    const invoke = async (c: string) =>
+      c === "goals" ? [changed] : c === "viewed_plan" ? { id: 3, name: "Retire at 60" } : c === "item_states" ? { aaaaaaaaaaaa: "changed" } : c === "accounts" ? [] : null;
+    render(Goals, { invoke });
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Retire at 60"));
+    await waitFor(() => expect(screen.getByTestId("goal-row").textContent).toContain("Changed in this plan"));
+  });
+
+  it("offers In plans on the Base plan when there are alternates", async () => {
+    const based = { ...row, id: "bbbbbbbbbbbb" };
+    const invoke = async (c: string) =>
+      c === "goals" ? [based] : c === "viewed_plan" ? { id: null, name: "Base plan" } : c === "item_plans" ? [{ plan: 3, name: "Retire at 60", included: true }] : c === "accounts" ? [] : null;
+    render(Goals, { invoke });
+    await waitFor(() => expect(screen.getByText("In plans: All plans")).toBeTruthy());
+    expect(screen.queryByRole("status")).toBeNull();
+  });
 });

@@ -195,6 +195,109 @@ fn goals_can_differ_by_plan() {
 }
 
 #[test]
+fn goals_screen_follows_the_viewed_plan() {
+    let a = app();
+    let goal = |name: &str, target: i64| Goal {
+        id: String::new(),
+        name: name.into(),
+        target_cents: target,
+        saved_cents: 0,
+        by_date: "2030-01-01".into(),
+        links: vec![],
+    };
+    a.set_goal(goal("Car", 3_000_000)).unwrap();
+    a.set_goal(goal("Boat", 5_000_000)).unwrap();
+    let ids: Vec<String> = a.goals().unwrap().iter().map(|g| g.id.clone()).collect();
+    assert!(ids.iter().all(|id| id.len() == 12));
+    let p = a.new_plan("Bigger car, no boat").unwrap();
+    a.set_active_plan(Some(p.id)).unwrap();
+    assert_eq!(a.viewed_plan().unwrap().name, "Bigger car, no boat");
+
+    // Edits while viewing the alternate change only the alternate.
+    a.set_goal(goal("Car", 4_500_000)).unwrap();
+    a.remove_goal("Boat").unwrap();
+    a.set_goal(goal("Cabin", 9_000_000)).unwrap();
+    let alt = a.goals().unwrap();
+    let names: Vec<_> = alt.iter().map(|g| g.name.as_str()).collect();
+    assert_eq!(names.len(), 2);
+    assert!(names.contains(&"Car") && names.contains(&"Cabin"));
+    let car = alt.iter().find(|g| g.name == "Car").unwrap();
+    assert_eq!(car.target_cents, 4_500_000);
+    assert!(ids.contains(&car.id), "the car keeps its Base id");
+    let states = a.item_states(p.id, "goals", "").unwrap();
+    assert_eq!(states.get(&car.id).map(String::as_str), Some("changed"));
+    let cabin = alt.iter().find(|g| g.name == "Cabin").unwrap();
+    assert_eq!(states.get(&cabin.id).map(String::as_str), Some("added"));
+
+    // The Base plan keeps its own goals.
+    a.set_active_plan(None).unwrap();
+    assert_eq!(a.viewed_plan().unwrap().id, None);
+    let base = a.goals().unwrap();
+    assert_eq!(base.len(), 2);
+    assert_eq!(
+        base.iter().find(|g| g.name == "Car").unwrap().target_cents,
+        3_000_000
+    );
+    assert!(base.iter().any(|g| g.name == "Boat"));
+    // A Base edit to a goal the alternate didn't touch still reaches it: none left untouched
+    // here, so a new Base goal shows up in the alternate.
+    a.set_goal(goal("Roof", 2_000_000)).unwrap();
+    a.set_active_plan(Some(p.id)).unwrap();
+    assert!(a.goals().unwrap().iter().any(|g| g.name == "Roof"));
+}
+
+#[test]
+fn an_alternate_item_can_become_the_base_one() {
+    let a = app();
+    let p = a.new_plan("Pricier roof").unwrap();
+    let q = a.new_plan("Other").unwrap();
+    let mut h = a.household_for(Some(p.id)).unwrap();
+    let roof = h.events.iter().position(|e| e.label == "New roof").unwrap();
+    let id = h.events[roof].id.clone();
+    h.events[roof].cents = 3_000_000;
+    h.events.push(EventRow {
+        id: String::new(),
+        label: "Boat".into(),
+        year: 2031,
+        cents: 4_000_000,
+        off: false,
+    });
+    a.save_household_in(Some(p.id), &h).unwrap();
+    let states = a.item_states(p.id, "household", "events").unwrap();
+    assert_eq!(states.get(&id).map(String::as_str), Some("changed"));
+    let boat = states
+        .iter()
+        .find(|(_, v)| v.as_str() == "added")
+        .unwrap()
+        .0
+        .clone();
+
+    a.use_in_base(p.id, "household", "events", &id).unwrap();
+    a.use_in_base(p.id, "household", "events", &boat).unwrap();
+    let base = a.household().unwrap();
+    assert_eq!(
+        base.events.iter().find(|e| e.id == id).unwrap().cents,
+        3_000_000
+    );
+    assert!(base
+        .events
+        .iter()
+        .any(|e| e.id == boat && e.label == "Boat"));
+    // The alternate no longer differs, and the other alternate gets both.
+    assert!(a
+        .item_states(p.id, "household", "events")
+        .unwrap()
+        .is_empty());
+    let other = a.household_for(Some(q.id)).unwrap();
+    assert_eq!(
+        other.events.iter().find(|e| e.id == id).unwrap().cents,
+        3_000_000
+    );
+    assert!(other.events.iter().any(|e| e.id == boat));
+    assert!(a.use_in_base(p.id, "household", "events", "nope").is_err());
+}
+
+#[test]
 fn compare_and_make_plan_use_the_alternate() {
     let a = app();
     let p = a.new_plan("Retire at 60").unwrap();
