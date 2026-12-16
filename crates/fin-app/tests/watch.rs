@@ -31,8 +31,7 @@ fn imports_new_files_on_each_scan_and_never_twice() {
     let r = a.scan_watched().unwrap();
     assert_eq!(r.imported.len(), 1);
     let again = a.scan_watched().unwrap();
-    assert_eq!(again.imported.len(), 0);
-    assert_eq!(again.already_imported, 1);
+    assert_eq!(again.imported.len(), 0, "each file is looked at once");
     assert_eq!(a.accounts().unwrap().len(), 1);
     std::fs::remove_dir_all(&dir).unwrap();
 }

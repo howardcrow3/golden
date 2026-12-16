@@ -7,6 +7,16 @@
   import Transactions from "./lib/Transactions.svelte";
   import WhatIf from "./lib/WhatIf.svelte";
   import Banks from "./lib/Banks.svelte";
+  import BalanceSheet from "./lib/BalanceSheet.svelte";
+  import CashFlowScreen from "./lib/CashFlowScreen.svelte";
+  import BudgetScreen from "./lib/BudgetScreen.svelte";
+  import RecurringScreen from "./lib/RecurringScreen.svelte";
+  import GoalsScreen from "./lib/GoalsScreen.svelte";
+  import InvestmentsScreen from "./lib/InvestmentsScreen.svelte";
+  import LoansScreen from "./lib/LoansScreen.svelte";
+  import SuggestionsScreen from "./lib/SuggestionsScreen.svelte";
+  import SideNav from "./lib/SideNav.svelte";
+  import { PAGES, isPage, type NavItem, type Page } from "./lib/navTree";
   import ChatDock from "./lib/ChatDock.svelte";
   import Settings, { type SettingsTab } from "./lib/Settings.svelte";
   import Ask from "./lib/Ask.svelte";
@@ -26,8 +36,14 @@
   let { invoke }: { invoke?: Invoke } = $props();
   import { setHideAmounts } from "./lib/money";
 
-  const pages = ["Overview", "Transactions", "Import", "Banks", "Documents", "Ask", "Retirement", "What if", "Tax estimate"] as const;
-  let page = $state<(typeof pages)[number]>("Overview");
+  const pages = PAGES;
+  let page = $state<Page>("Overview");
+  /** The tab a sidebar item opened, on screens that have tabs. */
+  let tab = $state("");
+  function go(i: NavItem) {
+    page = i.page;
+    tab = i.tab ?? "";
+  }
   let settings = $state<SettingsTab | null>(null);
   let canFeedback = $state(false);
   // Pick up a model download already running, so the Downloads button shows it on any page.
@@ -132,7 +148,7 @@
     ...viewList.map((v) => ({ id: `view:${v.name}`, label: `View: ${v.name}`, words: `saved view ${v.query}` })),
   ]);
   function goPage(p: string) {
-    if ((pages as readonly string[]).includes(p)) page = p as (typeof pages)[number];
+    if (isPage(p)) go({ label: p, page: p });
   }
   function runCommand(c: Command) {
     paletteNote = "";
@@ -141,16 +157,16 @@
     else if (c.kind === "action" && c.action.startsWith("view:")) {
       txnSearch = "";
       txnView = c.action.slice(5);
-      page = "Transactions";
+      goPage("Transactions");
     } else if (c.kind === "txn") {
       txnView = "";
       txnSearch = c.search;
-      page = "Transactions";
+      goPage("Transactions");
     } else if (c.kind === "ask") {
       askStart = c.text;
-      page = "Ask";
-    } else if (c.action === "import") page = "Import";
-    else if (c.action === "goal") page = "Overview";
+      goPage("Ask");
+    } else if (c.action === "import") goPage("Import");
+    else if (c.action === "goal") goPage("Goals");
     else if (c.action === "hide") toggleHide();
     else if (c.action === "dock") setDock(!dockOpen);
     else if (c.action === "feedback") settings = "Feedback";
@@ -175,9 +191,7 @@
   <nav class="side" aria-label="Main">
     <div class="wm"><i>G</i>Golden</div>
     <div class="scroll">
-    {#each pages as p}
-      <button class="nav" aria-pressed={page === p} aria-current={page === p ? "true" : undefined} onclick={() => (page = p)}>{p}</button>
-    {/each}
+    <SideNav {page} {tab} ongo={go} />
     <div class="grow"></div>
     <button class="nav" onclick={() => (palette = true)} title="Jump anywhere, find a payee, run an action or ask (Ctrl/⌘K)">Search ⌘K</button>
     <button class="nav" aria-pressed={dockOpen} onclick={() => setDock(!dockOpen)} title="Ask about your numbers beside any screen">Chat pane</button>
@@ -193,7 +207,23 @@
     <SuggestionBanner onreview={() => (settings = "Assistants")} />
     {#if paletteNote}<p class="palette-note" role="status">{paletteNote}</p>{/if}
     {#key hide}
-    {#if page === "Overview"}<Overview onnavigate={(p) => { if ((pages as readonly string[]).includes(p)) page = p as (typeof pages)[number]; }} />{:else if page === "Transactions"}{#key `${txnSearch}|${txnView}`}<Transactions search={txnSearch} openView={txnView} />{/key}{:else if page === "Import"}<Import />{:else if page === "Banks"}<Banks />{:else if page === "Documents"}<Documents />{:else if page === "Ask"}{#key askStart}<Ask start={askStart} onnavigate={goPage} />{/key}{:else if page === "What if"}<WhatIf />{:else if page === "Retirement"}<Retirement />{:else}<TaxCalculator />{/if}
+    {#if page === "Overview"}<Overview onnavigate={goPage} />
+    {:else if page === "Net worth"}<h1>Net worth</h1><BalanceSheet />
+    {:else if page === "Transactions"}{#key `${txnSearch}|${txnView}`}<Transactions search={txnSearch} openView={txnView} />{/key}
+    {:else if page === "Cash flow"}<CashFlowScreen />
+    {:else if page === "Budget"}<BudgetScreen />
+    {:else if page === "Recurring"}<RecurringScreen />
+    {:else if page === "Investments"}<InvestmentsScreen />
+    {:else if page === "Loans"}<LoansScreen />
+    {:else if page === "Goals"}<GoalsScreen />
+    {:else if page === "Suggestions"}<SuggestionsScreen onnavigate={goPage} />
+    {:else if page === "Import"}<Import />
+    {:else if page === "Banks"}<Banks />
+    {:else if page === "Documents"}<Documents />
+    {:else if page === "Ask"}{#key askStart}<Ask start={askStart} onnavigate={goPage} />{/key}
+    {:else if page === "What if"}<WhatIf />
+    {:else if page === "Retirement"}<Retirement />
+    {:else}<TaxCalculator />{/if}
     {/key}
   </main>
   <DownloadsPanel />
@@ -215,7 +245,9 @@
   nav.side .nav:hover:not(:disabled) { background: var(--hover); }
   nav.side .nav[aria-pressed="true"] { background: var(--selected); border-color: transparent; color: var(--ink); }
   .acct-foot { display: flex; flex-direction: column; gap: 2px; }
-  .hide :global(input) { -webkit-text-security: disc; }
+  /* Hide amounts masks typed text that could be money. Dates, files, search and checkboxes are not money,
+     and data-plain marks a text box that never holds an amount (a category, a note). */
+  .hide :global(input:not([type="date"], [type="month"], [type="time"], [type="datetime-local"], [type="file"], [type="search"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [data-plain])) { -webkit-text-security: disc; }
   main { padding: 28px 36px; overflow-y: auto; min-width: 0; }
   main > :global(*) { max-width: 1040px; }
 </style>
