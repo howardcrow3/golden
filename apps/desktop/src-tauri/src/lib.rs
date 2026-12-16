@@ -1102,6 +1102,15 @@ fn sepp(balance_cents: i64, age: i32, rate_bp: i64) -> Result<Vec<fin_plan::sepp
     fin_plan::sepp::calculate_cents(balance_cents, age, rate_bp)
 }
 
+/// How much of each year's income falls in each federal bracket (2026 rules), for Plan > Tax rates.
+#[tauri::command]
+fn tax_by_rate(
+    filing: fin_plan::tax::FilingStatus,
+    years: Vec<fin_plan::tax::byrate::YearIncome>,
+) -> Vec<fin_plan::tax::byrate::YearByRate> {
+    fin_plan::tax::byrate::years_by_rate(&fin_plan::tax::FederalTaxYear::y2026(), filing, &years)
+}
+
 /// Whether bunching several years of charity into one donor-advised fund gift saves tax.
 #[tauri::command]
 fn daf_bunching(
@@ -2488,6 +2497,7 @@ pub fn run() {
             espp_purchase,
             rent_vs_buy,
             daf_bunching,
+            tax_by_rate,
             ss_explore,
             backtest,
             backtest_compare,
