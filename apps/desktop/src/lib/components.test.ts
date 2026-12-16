@@ -507,9 +507,9 @@ describe("WhatIf", () => {
     };
     render(WhatIf, { invoke });
     await fireEvent.click(screen.getByRole("button", { name: "Spend $80k a year" }));
-    const save = await screen.findByRole("button", { name: "Save as scenario" });
+    const save = await screen.findByRole("button", { name: "Save as alternate plan" });
     expect((save as HTMLButtonElement).disabled).toBe(true);
-    await fireEvent.input(screen.getByLabelText("Scenario name"), { target: { value: "Early" } });
+    await fireEvent.input(screen.getByLabelText("Plan name"), { target: { value: "Early" } });
     await fireEvent.click(save);
     expect((await screen.findByTestId("scenario-saved")).textContent).toMatch(/Saved as "Early"/);
     const sent = calls.find(([c]) => c === "save_scenario")![1] as { name: string; changes: unknown[] };

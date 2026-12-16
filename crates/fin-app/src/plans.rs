@@ -41,6 +41,146 @@ pub struct PlanCard {
     pub viewing: bool,
 }
 
+fn dollars(cents: i64) -> String {
+    let d = cents.abs() / 100;
+    let s = d.to_string();
+    let mut out = String::new();
+    for (i, ch) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    format!("{}${out}", if cents < 0 { "-" } else { "" })
+}
+
+/// How an alternate's household differs from the Base plan's, in short plain sentences, for
+/// the compare view and the plans sheet. Empty when they are the same.
+pub fn differences(base: &Household, alt: &Household) -> Vec<String> {
+    differences_inner(base, alt)
+}
+
+/// What a plan column says about an alternate: its what-if wording when it is only what-if
+/// changes, else how it differs from the Base plan.
+pub(crate) fn describe(base: &Household, alt: &Household, s: &SavedScenario) -> Vec<String> {
+    if s.diffs.is_empty() && !s.descriptions.is_empty() {
+        s.descriptions.clone()
+    } else {
+        differences(base, alt)
+    }
+}
+
+fn differences_inner(base: &Household, alt: &Household) -> Vec<String> {
+    let mut out = vec![];
+    for p in &alt.people {
+        let b = base
+            .people
+            .iter()
+            .find(|b| b.id == p.id && !p.id.is_empty());
+        match b {
+            Some(b) if b.retire_age != p.retire_age => out.push(format!(
+                "{}: retire at {} (Base {})",
+                p.name, p.retire_age, b.retire_age
+            )),
+            Some(b) if b.ss_annual_cents != p.ss_annual_cents => out.push(format!(
+                "{}: Social Security {} a year (Base {})",
+                p.name,
+                dollars(p.ss_annual_cents),
+                dollars(b.ss_annual_cents)
+            )),
+            _ => {}
+        }
+    }
+    if alt.spending_cents != base.spending_cents {
+        out.push(format!(
+            "Spending {} a year (Base {})",
+            dollars(alt.spending_cents),
+            dollars(base.spending_cents)
+        ));
+    }
+    if alt.state != base.state {
+        out.push(format!("Lives in {} (Base {})", alt.state, base.state));
+    }
+    if alt.move_to != base.move_to {
+        match &alt.move_to {
+            Some(m) => out.push(format!("Moves to {} in {}", m.state, m.year)),
+            None => out.push("No move".into()),
+        }
+    }
+    if alt.home != base.home {
+        match (&alt.home, &base.home) {
+            (Some(h), _)
+                if h.sell_year.is_some()
+                    && base.home.as_ref().and_then(|b| b.sell_year) != h.sell_year =>
+            {
+                out.push(format!(
+                    "Sells the home in {}",
+                    h.sell_year.unwrap_or_default()
+                ))
+            }
+            (None, Some(_)) => out.push("No home".into()),
+            _ => out.push("Home details differ".into()),
+        }
+    }
+    for (k, v) in &alt.picks {
+        if base.picks.get(k) != Some(v) {
+            out.push(format!("{}: {v}", k.replace('_', " ")));
+        }
+    }
+    for k in base.picks.keys() {
+        if !alt.picks.contains_key(k) {
+            out.push(format!("{}: the likeliest", k.replace('_', " ")));
+        }
+    }
+    if alt.spending_rule != base.spending_rule {
+        out.push(format!(
+            "Spending rule: {}",
+            alt.spending_rule.replace('_', " ")
+        ));
+    }
+    if alt.withdrawal_order != base.withdrawal_order {
+        out.push(format!(
+            "Withdrawal order: {}",
+            alt.withdrawal_order.replace('_', " ")
+        ));
+    }
+    macro_rules! items {
+        ($list:ident, $name:expr, $what:expr) => {
+            for a in &alt.$list {
+                match base.$list.iter().find(|b| !b.id.is_empty() && b.id == a.id) {
+                    None => out.push(format!("Adds {} {}", $what, $name(a))),
+                    Some(b) if b != a => out.push(format!("Changes {} {}", $what, $name(a))),
+                    _ => {}
+                }
+            }
+            for b in &base.$list {
+                if !alt.$list.iter().any(|a| !b.id.is_empty() && a.id == b.id) {
+                    out.push(format!("Leaves out {} {}", $what, $name(b)));
+                }
+            }
+        };
+    }
+    items!(
+        streams,
+        |s: &crate::household::StreamRow| s.label.clone(),
+        "income"
+    );
+    items!(
+        events,
+        |e: &crate::household::EventRow| format!("{} ({})", e.label, e.year),
+        "event"
+    );
+    items!(
+        children,
+        |c: &crate::household::ChildRow| c.name.clone(),
+        "child"
+    );
+    if out.is_empty() && alt != base {
+        out.push("Other details differ".into());
+    }
+    out
+}
+
 /// Whether one Base item is in one alternate plan, for the "In plans" control.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]

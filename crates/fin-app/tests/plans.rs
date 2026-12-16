@@ -324,3 +324,41 @@ fn the_viewed_alternate_says_which_items_are_its_own() {
     );
     assert!(!events.contains_key(&alt.events[0].id));
 }
+
+#[test]
+fn compare_says_how_each_alternate_differs_from_base() {
+    let a = app();
+    let p = a.new_plan("Retire at 60").unwrap();
+    let mut h = a.household_for(Some(p.id)).unwrap();
+    h.people[0].retire_age = 60;
+    h.events.clear();
+    h.spending_cents += 1_000_000;
+    a.save_household_in(Some(p.id), &h).unwrap();
+    let reply = a
+        .prepare_compare(&[p.id], today())
+        .unwrap()
+        .run(100)
+        .unwrap();
+    assert_eq!(reply.columns[0].name, "Base plan");
+    let words = reply.columns[1].descriptions.join(" | ");
+    assert!(words.contains("retire at 60"), "{words}");
+    assert!(words.contains("Spending"), "{words}");
+    assert!(
+        words.contains("Leaves out event New roof (2030)"),
+        "{words}"
+    );
+    // A plain saved what-if keeps its own wording.
+    let s = a
+        .save_scenario(
+            "Retire at 62",
+            &[Change::RetireAt { person: 0, age: 62 }],
+            today(),
+        )
+        .unwrap();
+    let reply = a
+        .prepare_compare(&[s.id], today())
+        .unwrap()
+        .run(100)
+        .unwrap();
+    assert_eq!(reply.columns[1].descriptions, s.descriptions);
+}

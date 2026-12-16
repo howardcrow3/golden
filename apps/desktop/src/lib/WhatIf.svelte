@@ -89,7 +89,7 @@
   <input bind:value={text} aria-label="What if question" placeholder="What if I retire at 65?" />
   {#if scenarios.length}
     <select bind:value={base} aria-label="Build on">
-      <option value="">Current plan</option>
+      <option value="">Base plan</option>
       {#each scenarios as sc}<option value={String(sc.id)}>{sc.name}</option>{/each}
     </select>
   {/if}
@@ -139,8 +139,8 @@
           <p role="status" data-testid="scenario-saved">Saved as "{saved[i]}" below.</p>
         {:else}
           <div class="actions">
-            <input bind:value={saveName[i]} aria-label="Scenario name" placeholder="Name this scenario" />
-            <button type="button" onclick={() => saveAsScenario(i)} disabled={!(saveName[i] ?? "").trim()}>Save as scenario</button>
+            <input bind:value={saveName[i]} aria-label="Plan name" placeholder="Name this plan" />
+            <button type="button" onclick={() => saveAsScenario(i)} disabled={!(saveName[i] ?? "").trim()}>Save as alternate plan</button>
           </div>
         {/if}
       {:else}

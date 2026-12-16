@@ -232,7 +232,7 @@ impl App {
     ) -> Result<(Vec<(String, Vec<String>, Plan)>, Vec<String>), String> {
         let h = self.household()?;
         let mut out = vec![(
-            "Current plan".to_string(),
+            crate::plans::BASE_NAME.to_string(),
             vec![],
             (h.plan_input(today)?, h.picks.clone()),
         )];
@@ -240,9 +240,13 @@ impl App {
         for s in self.list_scenarios()? {
             match alt_household(&h, &s).and_then(|alt| {
                 let plan = alt.plan_input(today)?;
-                Ok((plan, alt.picks.clone()))
+                Ok((
+                    plan,
+                    alt.picks.clone(),
+                    crate::plans::describe(&h, &alt, &s),
+                ))
             }) {
-                Ok(plan) => out.push((s.name.clone(), s.descriptions.clone(), plan)),
+                Ok((plan, picks, words)) => out.push((s.name.clone(), words, (plan, picks))),
                 Err(e) => skipped.push(format!("{}: {e}", s.name)),
             }
         }
@@ -262,7 +266,7 @@ impl App {
         let list = self.list_scenarios()?;
         let h = self.household()?;
         let mut columns = vec![(
-            "Current plan".to_string(),
+            crate::plans::BASE_NAME.to_string(),
             vec![],
             (h.plan_input(today)?, h.picks.clone()),
         )];
@@ -277,7 +281,7 @@ impl App {
                 .map_err(|e| format!("{} no longer works: {e}", s.name))?;
             columns.push((
                 s.name.clone(),
-                s.descriptions.clone(),
+                crate::plans::describe(&h, &alt, s),
                 (plan, alt.picks.clone()),
             ));
         }

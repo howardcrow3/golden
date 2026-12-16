@@ -30,7 +30,7 @@ describe("Scenarios", () => {
     expect((await screen.findAllByTestId("scenario")).length).toBe(4);
     cleanup();
     render(Scenarios, { invoke: async (c: string) => (c === "list_scenarios" ? [] : null) });
-    expect(await screen.findByText(/Nothing saved yet/)).toBeTruthy();
+    expect(await screen.findByText(/No alternate plans yet/)).toBeTruthy();
   });
   it("compares at most three and shows the table", async () => {
     const calls: [string, Record<string, unknown> | undefined][] = [];
@@ -38,7 +38,7 @@ describe("Scenarios", () => {
     await screen.findAllByTestId("scenario");
     for (const n of ["Retire at 62", "Retire at 67", "Spend less"]) await fireEvent.click(screen.getByLabelText(`Compare ${n}`));
     expect((screen.getByLabelText("Compare Move") as HTMLInputElement).disabled).toBe(true);
-    await fireEvent.click(screen.getByRole("button", { name: /Compare with my current plan/ }));
+    await fireEvent.click(screen.getByRole("button", { name: /Compare with my Base plan/ }));
     const table = await screen.findByTestId("compare");
     expect(table.textContent).toMatch(/Current plan.*Retire at 62/);
     expect(table.textContent).toMatch(/80%/);
@@ -48,14 +48,14 @@ describe("Scenarios", () => {
   it("compare is disabled until one is chosen", async () => {
     render(Scenarios, { invoke: fake([]) });
     await screen.findAllByTestId("scenario");
-    expect((screen.getByRole("button", { name: /Compare with my current plan/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: /Compare with my Base plan/ }) as HTMLButtonElement).disabled).toBe(true);
   });
   it("makes a scenario the plan and tells the page", async () => {
     const calls: [string, Record<string, unknown> | undefined][] = [];
     let changed = 0;
     render(Scenarios, { invoke: fake(calls), onchange: () => changed++ });
     await screen.findAllByTestId("scenario");
-    await fireEvent.click(screen.getAllByRole("button", { name: "Make this my plan" })[0]);
+    await fireEvent.click(screen.getAllByRole("button", { name: "Make this my Base plan" })[0]);
     expect((await screen.findByTestId("scenario-note")).textContent).toMatch(/Retire at 62.*now your plan/);
     expect(calls.find(([c]) => c === "make_plan")?.[1]).toEqual({ id: 1 });
     await waitFor(() => expect(changed).toBe(1));
@@ -107,7 +107,7 @@ describe("Scenarios", () => {
     render(Scenarios, { invoke });
     await screen.findAllByTestId("scenario");
     await fireEvent.click(screen.getByLabelText("Compare Retire at 62"));
-    await fireEvent.click(screen.getByRole("button", { name: /Compare with my current plan/ }));
+    await fireEvent.click(screen.getByRole("button", { name: /Compare with my Base plan/ }));
     const chart = await screen.findByTestId("overlay");
     expect(chart.querySelectorAll("polyline")).toHaveLength(2);
   });

@@ -171,7 +171,7 @@ fn budgets_plan_and_scenarios_are_filled_in() {
     assert!(sheet(&p, 8).contains("<autoFilter"));
     assert!(plan.contains(">Ana<") && plan.contains(">Ben<"));
     let sc = sheet(&p, 9);
-    assert!(sc.contains(">Current plan<") && sc.contains(">Retire at 58<"));
+    assert!(sc.contains(">Base plan<") && sc.contains(">Retire at 58<"));
 }
 
 #[test]

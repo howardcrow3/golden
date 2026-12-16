@@ -63,7 +63,7 @@ fn compares_up_to_three_beside_the_current_plan() {
         .run(50)
         .unwrap();
     let names: Vec<_> = reply.columns.iter().map(|c| c.name.as_str()).collect();
-    assert_eq!(names, vec!["Current plan", "A", "B", "C"]);
+    assert_eq!(names, vec!["Base plan", "A", "B", "C"]);
     assert!(reply.columns[0].descriptions.is_empty());
     assert!(a.prepare_compare(&[1, 2, 3, 4], today()).is_err());
     assert!(a.prepare_compare(&[], today()).is_err());
