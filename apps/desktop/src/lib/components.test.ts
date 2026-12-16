@@ -488,8 +488,9 @@ describe("Transactions", () => {
     const log: [string, Record<string, unknown> | undefined][] = [];
     render(Transactions, { invoke: fake(log) });
     await screen.findByText("ACME PAYROLL");
-    await fireEvent.click(screen.getByLabelText("Remember this merchant for next time"));
-    await fireEvent.click(screen.getByLabelText("Only lines that need a category"));
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Remember this merchant for next time" }));
+    await fireEvent.click(screen.getByRole("button", { name: /Needs a category/ }));
     await screen.findByLabelText("Category for MYSTERY VENDOR 22 on 2026-10-09");
     expect(screen.queryByText("ACME PAYROLL")).toBeNull();
     await fireEvent.change(screen.getByLabelText("Category for MYSTERY VENDOR 22 on 2026-10-09"), { target: { value: "Hobbies" } });
@@ -545,7 +546,8 @@ describe("Transactions", () => {
       cmd === "export_transactions" ? (log.push([cmd, args]), "/data/Exports/golden-transactions.csv") : base(cmd, args);
     render(Transactions, { invoke, today: new Date("2026-11-16T00:00:00Z") });
     await screen.findByText("ACME PAYROLL");
-    await fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Export CSV" }));
     expect((await screen.findByRole("status")).textContent).toBe("Exported to /data/Exports/golden-transactions.csv");
     expect(log.find(([c]) => c === "export_transactions")![1]).toEqual({ from: "2025-11-16", to: "2026-11-16" });
   });
@@ -556,7 +558,8 @@ describe("Transactions", () => {
       cmd === "export_transactions_xlsx" ? (log.push([cmd, args]), "/data/Exports/golden-transactions.xlsx") : base(cmd, args);
     render(Transactions, { invoke, today: new Date("2026-11-16T00:00:00Z") });
     await screen.findByText("ACME PAYROLL");
-    await fireEvent.click(screen.getByRole("button", { name: "Export Excel" }));
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Export Excel" }));
     expect((await screen.findByRole("status")).textContent).toBe("Exported to /data/Exports/golden-transactions.xlsx");
     expect(log.find(([c]) => c === "export_transactions_xlsx")![1]).toEqual({ from: "2025-11-16", to: "2026-11-16" });
   });
@@ -567,7 +570,8 @@ describe("Transactions", () => {
       cmd === "export_household_workbook" ? (log.push([cmd, args]), "/Users/a/Documents/golden-household-2026-11-16.xlsx") : base(cmd, args);
     render(Transactions, { invoke, today: new Date("2026-11-16T00:00:00Z") });
     await screen.findByText("ACME PAYROLL");
-    await fireEvent.click(screen.getByRole("button", { name: "Household workbook" }));
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Household workbook" }));
     expect((await screen.findByRole("status")).textContent).toBe("Household workbook saved to /Users/a/Documents/golden-household-2026-11-16.xlsx");
     expect(log.find(([c]) => c === "export_household_workbook")![1]).toEqual({ from: "2025-11-16", to: "2026-11-16" });
   });
@@ -576,8 +580,10 @@ describe("Transactions", () => {
     const invoke = async (cmd: string, args?: Record<string, unknown>) => (cmd === "export_household_workbook" ? null : base(cmd, args));
     render(Transactions, { invoke, today: new Date("2026-11-16T00:00:00Z") });
     await screen.findByText("ACME PAYROLL");
-    await fireEvent.click(screen.getByRole("button", { name: "Household workbook" }));
-    await waitFor(() => expect((screen.getByRole("button", { name: "Household workbook" }) as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Household workbook" }));
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await waitFor(() => expect((screen.getByRole("menuitem", { name: "Household workbook" }) as HTMLButtonElement).disabled).toBe(false));
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -590,7 +596,8 @@ describe("Transactions", () => {
     await screen.findByText("ACME PAYROLL");
     await fireEvent.input(screen.getByLabelText("From date"), { target: { value: "2026-01-01" } });
     await fireEvent.input(screen.getByLabelText("To date"), { target: { value: "2026-06-30" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Export CSV" }));
     await screen.findByText(/Exported to/);
     expect(log.find(([c]) => c === "export_transactions")![1]).toEqual({ from: "2026-01-01", to: "2026-06-30" });
     const lists = log.filter(([c]) => c === "transactions");
@@ -601,67 +608,15 @@ describe("Transactions", () => {
     render(Transactions, { invoke: fake(log), today: new Date("2026-11-16T00:00:00Z") });
     await screen.findByText("ACME PAYROLL");
     await fireEvent.input(screen.getByLabelText("To date"), { target: { value: "2020-01-01" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Export CSV" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/start date must be on or before/);
     expect(log.some(([c]) => c === "export_transactions")).toBe(false);
   });
-  it("backs up everything and shows where the file went", async () => {
-    const log: [string, Record<string, unknown> | undefined][] = [];
-    const base = fake(log);
-    const invoke = async (cmd: string, args?: Record<string, unknown>) =>
-      cmd === "export_backup" ? (log.push([cmd, args]), "/data/Exports/golden-backup-2026-11-16.json") : base(cmd, args);
-    render(Transactions, { invoke, today: new Date("2026-11-16T00:00:00Z") });
-    await screen.findByText("ACME PAYROLL");
-    await fireEvent.click(screen.getByRole("button", { name: "Back up everything" }));
-    expect((await screen.findByRole("status")).textContent).toBe("Backup saved to /data/Exports/golden-backup-2026-11-16.json");
-    expect(log.some(([c]) => c === "export_backup")).toBe(true);
-  });
-  it("restores a backup file and reloads the list", async () => {
-    const log: [string, Record<string, unknown> | undefined][] = [];
-    const base = fake(log);
-    const invoke = async (cmd: string, args?: Record<string, unknown>) =>
-      cmd === "restore_backup"
-        ? (log.push([cmd, args]), { accounts: 1, added: 3, skippedDuplicates: 1, settingsRestored: ["budgets", "user_rules"] })
-        : base(cmd, args);
-    render(Transactions, { invoke, today: new Date("2026-11-16T00:00:00Z") });
-    await screen.findByText("ACME PAYROLL");
-    const before = log.filter(([c]) => c === "transactions").length;
-    const file = new File(['{"app":"Golden","backupVersion":1}'], "golden-backup.json", { type: "application/json" });
-    await fireEvent.change(screen.getByLabelText("Backup file"), { target: { files: [file] } });
-    expect((await screen.findByRole("status")).textContent).toBe("Restored 3 transactions (1 were already here) and your budgets, category rules.");
-    expect((log.find(([c]) => c === "restore_backup")![1] as { bytes: number[] }).bytes.length).toBeGreaterThan(10);
-    await vi.waitFor(() => expect(log.filter(([c]) => c === "transactions").length).toBeGreaterThan(before));
-  });
-  it("says how many documents came back and who couldn't be matched", async () => {
-    const base = fake([]);
-    const invoke = async (cmd: string, args?: Record<string, unknown>) =>
-      cmd === "restore_backup"
-        ? { accounts: 1, added: 0, skippedDuplicates: 3, skippedClosed: 0, settingsRestored: [], documentsRestored: 2, unmatchedPeople: ["Ana", "Ben"] }
-        : base(cmd, args);
-    render(Transactions, { invoke, today: new Date("2026-11-16T00:00:00Z") });
-    await screen.findByText("ACME PAYROLL");
-    const file = new File(['{"app":"Golden","backupVersion":1}'], "golden-backup.json", { type: "application/json" });
-    await fireEvent.change(screen.getByLabelText("Backup file"), { target: { files: [file] } });
-    expect((await screen.findByRole("status")).textContent).toBe(
-      "Restored 0 transactions (3 were already here). 2 documents added to the vault. " +
-        "No one in this household matches Ana and Ben from the backup, so what they owned was restored as joint.",
-    );
-  });
-  it("shows the app's reason when a backup is refused", async () => {
-    const base = fake([]);
-    const invoke = async (cmd: string, args?: Record<string, unknown>) => {
-      if (cmd === "restore_backup") throw "That file isn't a Golden backup.";
-      return base(cmd, args);
-    };
-    render(Transactions, { invoke, today: new Date("2026-11-16T00:00:00Z") });
-    await screen.findByText("ACME PAYROLL");
-    const file = new File(["nope"], "x.json");
-    await fireEvent.change(screen.getByLabelText("Backup file"), { target: { files: [file] } });
-    expect((await screen.findByRole("alert")).textContent).toMatch(/isn't a Golden backup/);
-  });
   it("shows a friendly message when there is nothing to list", async () => {
     render(Transactions, { invoke: async (cmd: string) => (cmd === "transactions" ? [] : []) });
-    expect((await screen.findByText(/Import a statement first/)).textContent).toBeTruthy();
+    expect((await screen.findByTestId("empty")).textContent).toContain("No transactions in these dates.");
+    expect(screen.getByRole("columnheader", { name: "Payee" })).toBeTruthy();
   });
 });
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Logo from "./Logo.svelte";
   import { localToday } from "./localDate";
   import { getRecurring, type Invoke } from "./api";
   import { formatCents } from "./money";
@@ -33,7 +34,7 @@
         {#each items as i}
           <tr data-testid="next-weeks-row">
             <td>{i.date}</td>
-            <td>{i.payee}</td>
+            <td><span class="who"><Logo name={i.payee} size={22} />{i.payee}</span></td>
             <td class="r num" class:neg={i.cents < 0}>{formatCents(i.cents)}</td>
           </tr>
         {/each}
@@ -43,6 +44,7 @@
 {/if}
 
 <style>
+  .who { display: inline-flex; align-items: center; gap: 8px; }
   section { margin-top: 16px; }
   .muted { color: var(--muted); margin: 0 0 8px; }
   table { width: 100%; border-collapse: collapse; }

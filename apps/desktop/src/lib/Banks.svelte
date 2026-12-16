@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Logo from "./Logo.svelte";
   import {
     bankConnect,
     bankRelink,
@@ -134,7 +135,7 @@
     <ul class="list">
       {#each items as i (i.itemId)}
         <li class="card" data-testid="bank-item">
-          <div class="head"><b>{i.institution}</b><span class="pill">{STATUS[i.status] ?? i.status}</span></div>
+          <div class="head"><span class="who"><Logo name={i.institution} /><b>{i.institution}</b></span><span class="pill">{STATUS[i.status] ?? i.status}</span></div>
           <p class="health" class:err={bankHealth(i, today.toISOString().slice(0, 10)).level === "bad"} class:warn={bankHealth(i, today.toISOString().slice(0, 10)).level === "warn"} data-testid="bank-health">{bankHealth(i, today.toISOString().slice(0, 10)).text}</p>
           {#if i.status === "login_required"}
             <p>Sign in again in your browser: the connection, its history and its place in the sync all stay.
@@ -153,6 +154,7 @@
 {/if}
 
 <style>
+  .who { display: inline-flex; align-items: center; gap: 10px; }
   .list { list-style: none; padding: 0; display: grid; gap: 12px; }
   .head { display: flex; justify-content: space-between; align-items: center; }
   .row { display: flex; gap: 8px; margin: 8px 0; }

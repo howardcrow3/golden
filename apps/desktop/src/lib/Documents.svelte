@@ -24,6 +24,7 @@
   } from "./api";
   import { formatCents } from "./money";
   import CameraScan from "./CameraScan.svelte";
+  import Logo from "./Logo.svelte";
   import ScannerScan from "./ScannerScan.svelte";
   import ColumnMapper from "./ColumnMapper.svelte";
   import ScannedBills from "./ScannedBills.svelte";
@@ -324,7 +325,7 @@
       {#each docs as d (d.id)}
         <li data-testid="doc-row">
           <div class="line1">
-            <strong>{d.name}</strong>
+            <Logo name={d.name} size={24} /><strong>{d.name}</strong>
             <span class="meta">{d.kind}{d.year ? ` ${d.year}` : ""} · {size(d.size)} · added {d.added}</span>
             <span class="right">
               <button type="button" onclick={() => act(() => vaultExport(d.id, invoke), (p) => `Copied to ${p}`)}>Save a copy</button>
