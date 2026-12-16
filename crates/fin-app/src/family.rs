@@ -121,6 +121,29 @@ pub fn timeline(h: &Household, today: NaiveDate) -> Vec<LifeEvent> {
                 y(claim_age),
             );
         }
+        // A plan that counts a partner's death (the surviving partner what-if).
+        if let Some(sv) = h.survivor.as_ref().filter(|s| s.on && h.people.len() >= 2) {
+            let age = sv.death_age_or_default();
+            if sv.person == i {
+                add(
+                    "death",
+                    "Dies in this plan (surviving partner)".into(),
+                    y(age),
+                );
+            } else if let Some(dead) = h
+                .people
+                .get(sv.person)
+                .and_then(|d| NaiveDate::parse_from_str(d.birth_date.trim(), "%Y-%m-%d").ok())
+            {
+                // The survivor's age in the first year after the death.
+                let first = dead.year() + age + 1;
+                add(
+                    "survivor",
+                    "Plans alone as the surviving partner".into(),
+                    y(first - birth.year()),
+                );
+            }
+        }
     }
     for (i, c) in h.children.iter().enumerate() {
         let who = if c.name.trim().is_empty() {
@@ -190,6 +213,38 @@ pub fn timeline(h: &Household, today: NaiveDate) -> Vec<LifeEvent> {
         ))
     });
     out
+}
+
+#[cfg(test)]
+mod survivor_tests {
+    use super::*;
+    use crate::household::{PersonRow, SurvivorRow};
+
+    #[test]
+    fn a_counted_death_and_the_survivor_are_on_the_timeline() {
+        let today = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        let mut h = Household::sample();
+        h.people.push(PersonRow {
+            name: "Sam".into(),
+            birth_date: "1983-03-01".into(),
+            retire_age: 65,
+            ..Default::default()
+        });
+        assert!(!timeline(&h, today).iter().any(|e| e.key == "death"));
+        h.survivor = Some(SurvivorRow {
+            on: true,
+            death_age: Some(80),
+            ..Default::default()
+        });
+        let t = timeline(&h, today);
+        let death = t.iter().find(|e| e.key == "death").unwrap();
+        assert_eq!((death.year, death.who.as_str()), (2061, "You"));
+        let alone = t.iter().find(|e| e.key == "survivor").unwrap();
+        assert_eq!((alone.year, alone.who.as_str()), (2062, "Sam"));
+        // Settings kept but not counted: nothing on the timeline.
+        h.survivor.as_mut().unwrap().on = false;
+        assert!(!timeline(&h, today).iter().any(|e| e.key == "survivor"));
+    }
 }
 
 #[cfg(test)]

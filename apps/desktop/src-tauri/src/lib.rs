@@ -613,7 +613,8 @@ fn save_household(state: Shared, household: Household) -> Result<(), String> {
 /// required withdrawals, and when each child reaches school and college.
 #[tauri::command]
 fn family_timeline(state: Shared) -> Result<Vec<fin_app::family::LifeEvent>, String> {
-    let h = lock(&state)?.household()?;
+    // The plan being viewed: an alternate can retire earlier or count a partner's death.
+    let h = lock(&state)?.viewed_household()?;
     Ok(fin_app::family::timeline(&h, today()))
 }
 
