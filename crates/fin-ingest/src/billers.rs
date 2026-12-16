@@ -108,9 +108,14 @@ pub const BILLERS: &[Biller] = &[
     b!("Bilt", Card, ["bilt"]),
     // Brokerages and retirement
     b!(
-        "Fidelity Investments",
+        "Fidelity",
         Brokerage,
-        ["fidelity investments", "fidelity.com", "fidelity brokerage"]
+        [
+            "fidelity investments",
+            "fidelity.com",
+            "fidelity brokerage",
+            "fidelity"
+        ]
     ),
     b!(
         "Charles Schwab",

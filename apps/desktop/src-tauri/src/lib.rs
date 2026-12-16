@@ -119,6 +119,17 @@ fn watch_folder(state: Shared, path: String, account: String, kind: String) -> R
     Ok(w)
 }
 
+/// Whether to show, once, the tip that folders can be watched for statements.
+#[tauri::command]
+fn watch_tip_due(state: Shared) -> Result<bool, String> {
+    lock(&state)?.watch_tip_due()
+}
+
+#[tauri::command]
+fn watch_tip_shown(state: Shared) -> Result<(), String> {
+    lock(&state)?.watch_tip_shown()
+}
+
 /// Every watched folder (such as Downloads) and how each is handled.
 #[tauri::command]
 fn watched_folders(state: Shared) -> Result<Vec<fin_app::watch::WatchedFolder>, String> {
@@ -207,6 +218,13 @@ fn filing_log(state: Shared) -> Result<Vec<fin_app::filing_log::FilingEntry>, St
 #[tauri::command]
 fn clear_filing_log(state: Shared) -> Result<(), String> {
     lock(&state)?.clear_filing_log()
+}
+
+/// Open a filed document (a path inside the Golden folder, as filed) in its own app.
+#[tauri::command]
+fn open_filed_document(state: Shared, path: String) -> Result<(), String> {
+    let file = lock(&state)?.filed_file(&path)?;
+    open_in_browser(&file.to_string_lossy())
 }
 
 #[tauri::command]
@@ -2509,6 +2527,9 @@ pub fn run() {
             downloads_folder,
             filing_log,
             clear_filing_log,
+            open_filed_document,
+            watch_tip_due,
+            watch_tip_shown,
             stop_watching,
             ask,
             list_scenarios,

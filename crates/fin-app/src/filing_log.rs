@@ -42,6 +42,17 @@ pub struct FilingEntry {
     /// Why it couldn't be filed (then nothing else is set).
     #[serde(default)]
     pub error: Option<String>,
+    /// The full path of the filed file on this computer, to open it.
+    #[serde(default)]
+    pub path: Option<String>,
+    /// For one document cut out of a longer file: that file's name, how many documents it was
+    /// cut into, and which pages this one was ("pages 15-21 of 54").
+    #[serde(default)]
+    pub split_from: Option<String>,
+    #[serde(default)]
+    pub split_count: Option<usize>,
+    #[serde(default)]
+    pub pages: Option<String>,
 }
 
 fn now() -> String {
@@ -64,6 +75,7 @@ impl App {
     /// Note what was filed (and what failed) from `source`. Nothing to note, nothing written.
     pub fn log_filing(&self, source: &str, filed: &[FiledDoc], failed: &[(String, String)]) {
         let at = now();
+        let full = |rel: &Option<String>| self.full_path(rel.as_deref());
         let mut list = vec![];
         for d in filed {
             list.push(FilingEntry {
@@ -79,6 +91,10 @@ impl App {
                 duplicate: d.duplicate,
                 note: d.note.clone(),
                 error: None,
+                path: full(&d.filed_as),
+                split_from: d.split_from.clone(),
+                split_count: d.split_count,
+                pages: d.pages.clone(),
             });
         }
         for (name, why) in failed {
@@ -111,8 +127,34 @@ impl App {
             account: Some(r.account.clone()),
             added: r.added,
             already: r.skipped_duplicates,
+            path: self.full_path(r.filed_as.as_deref()),
             ..FilingEntry::default()
         }]);
+    }
+
+    fn full_path(&self, rel: Option<&str>) -> Option<String> {
+        Some(self.filed_file(rel?).ok()?.to_string_lossy().to_string())
+    }
+
+    /// The file at `rel` (a path inside the Golden folder, as filed) on this computer. Only a
+    /// file inside the Golden folder that exists; nothing outside it can be named.
+    pub fn filed_file(&self, rel: &str) -> Result<std::path::PathBuf, String> {
+        let root = self.library_root().ok_or("There's no Golden folder yet.")?;
+        let rel = std::path::Path::new(rel);
+        let inside = rel
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)));
+        if !inside || rel.as_os_str().is_empty() {
+            return Err("That file isn't in the Golden folder.".into());
+        }
+        let path = root.join(rel);
+        if !path.is_file() {
+            return Err(
+                "That file isn't in the Golden folder any more. It may have been moved or renamed."
+                    .into(),
+            );
+        }
+        Ok(path)
     }
 
     fn push_entries(&self, new: Vec<FilingEntry>) {

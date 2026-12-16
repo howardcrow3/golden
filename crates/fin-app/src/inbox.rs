@@ -53,6 +53,22 @@ pub struct FiledDoc {
     pub note: Option<String>,
     /// For one document cut out of a longer scan: which pages it was ("pages 3-4 of 7").
     pub pages: Option<String>,
+    /// For one document cut out of a longer file: that file's name, and how many documents
+    /// it was cut into. Each one is stored as a file of its own.
+    pub split_from: Option<String>,
+    pub split_count: Option<usize>,
+}
+
+/// What the whole file says, for a document cut out of it that doesn't say it again: the
+/// institution and the statement date (a combined brokerage statement names Fidelity and the
+/// month on its cover, not on the disclosure pages at the back).
+#[derive(Debug, Clone, Default)]
+struct Whole {
+    company: Option<String>,
+    date: Option<chrono::NaiveDate>,
+    statement: bool,
+    /// "pages 40-41".
+    pages: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, PartialEq, Eq)]
@@ -142,7 +158,7 @@ impl App {
     /// Put one scanned or downloaded file through the whole pipeline: vault, name, Golden
     /// folder, and its data into Golden. The same file twice is filed once.
     pub fn file_document(&mut self, original: &str, bytes: &[u8]) -> Result<FiledDoc, String> {
-        self.file_document_if(original, bytes, false)
+        self.file_document_if(original, bytes, false, &Whole::default())
             .map(|d| d.expect("every document is filed"))
     }
 
@@ -153,6 +169,7 @@ impl App {
         original: &str,
         bytes: &[u8],
         only_financial: bool,
+        whole: &Whole,
     ) -> Result<Option<FiledDoc>, String> {
         self.require_edit()?;
         let original = original.trim();
@@ -173,6 +190,8 @@ impl App {
             duplicate: false,
             note: None,
             pages: None,
+            split_from: None,
+            split_count: None,
         };
         // Bank data files: straight to the statement import, which files and dedups them.
         if matches!(ext.as_str(), "ofx" | "qfx" | "csv") {
@@ -207,7 +226,13 @@ impl App {
             return Ok(None);
         }
         out.kind = reading.kind.to_string();
-        let bill = parse_bill(&reading.body);
+        let mut bill = parse_bill(&reading.body);
+        // A part of a longer file that doesn't name its company or date takes the file's.
+        if let Some(c) = whole.company.as_ref().filter(|_| !bill.known) {
+            bill.biller = c.clone();
+        }
+        let file_date = fin_ingest::dates::date_in_file_name(original);
+        bill.statement_date = bill.statement_date.or(whole.date);
         let overrides = self.biller_names()?;
         let biller = overrides
             .get(&bill.biller.to_lowercase())
@@ -237,23 +262,28 @@ impl App {
                 };
             match imported {
                 Ok(r) if r.parsed > 0 => {
-                    meta.date = bill.statement_date.or_else(|| {
-                        r.period_end
-                            .as_deref()
-                            .and_then(|d| crate::parse_day(d).ok())
-                    });
+                    meta.date = bill
+                        .statement_date
+                        .or_else(|| {
+                            r.period_end
+                                .as_deref()
+                                .and_then(|d| crate::parse_day(d).ok())
+                        })
+                        .or(file_date);
                     out.imported = Some(r);
                     self.remember_file(bytes)?;
                 }
                 Ok(_) | Err(_) => {
-                    meta.date = bill.statement_date;
+                    meta.date = bill.statement_date.or(file_date);
                     out.note = Some(
                         "No transactions could be read from this statement. It's filed; import the bank's download for its transactions.".into(),
                     );
                 }
             }
             meta.class = DocClass::Statement;
-            meta.company = account;
+            // Filed by institution, then account: Statements/Fidelity/Brokerage 1094/2026.
+            meta.company = if biller.is_empty() { account } else { biller };
+            meta.detail = label.to_string();
             meta.last4 = bill.last4.clone();
         } else if kind == Kind::Bill {
             meta.class = DocClass::Bill;
@@ -276,6 +306,17 @@ impl App {
                 .map(|b| b.name.to_string())
                 .unwrap_or_default();
             meta.date = first_date(&reading.body);
+        } else if whole.statement {
+            // Pages of a combined statement that belong to no one account (its summary, the
+            // notices at the back): kept with the statement, named for the pages they were.
+            meta.class = DocClass::Statement;
+            meta.company = biller;
+            meta.date = bill.statement_date.or(file_date);
+            meta.detail = format!("statement {}", whole.pages.clone().unwrap_or_default())
+                .trim()
+                .to_string();
+        } else if meta.date.is_none() {
+            meta.date = file_date;
         }
         let name = doc_file_name(&meta);
         let doc = self.store_document(&name, bytes, reading.kind, &reading)?;
@@ -311,7 +352,7 @@ impl App {
     ) -> Result<Option<Vec<FiledDoc>>, String> {
         if only_financial {
             Ok(self
-                .file_document_if(original, bytes, true)?
+                .file_document_if(original, bytes, true, &Whole::default())?
                 .map(|d| vec![d]))
         } else {
             self.file_documents(original, bytes).map(Some)
@@ -413,20 +454,34 @@ impl App {
             return Ok(vec![self.file_document(original, bytes)?]);
         }
         let total = texts.len();
-        let stem = original
-            .rsplit_once('.')
-            .map(|(s, _)| s)
-            .unwrap_or(original)
-            .to_string();
+        let count = groups.len();
+        let all = texts.join("\n");
+        let first = parse_bill(&texts[0]);
+        let mut whole = Whole {
+            company: fin_ingest::billers::find(&all).map(|b| b.name.to_string()),
+            date: first
+                .statement_date
+                .or_else(|| fin_ingest::dates::date_in_file_name(original)),
+            statement: texts
+                .iter()
+                .any(|t| statement_kind(classify(t), t).is_some()),
+            pages: None,
+        };
         let mut out = vec![];
-        for (n, g) in groups.into_iter().enumerate() {
+        for g in groups {
             let part = fin_ingest::split::pdf_pages(bytes, g.clone())?;
-            let mut d = self.file_document(&format!("{stem} part {}.pdf", n + 1), &part)?;
-            d.pages = Some(if g.len() == 1 {
-                format!("page {} of {total}", g.start + 1)
+            let pages = if g.len() == 1 {
+                format!("page {}", g.start + 1)
             } else {
-                format!("pages {}-{} of {total}", g.start + 1, g.end)
-            });
+                format!("pages {}-{}", g.start + 1, g.end)
+            };
+            whole.pages = Some(pages.clone());
+            let mut d = self
+                .file_document_if(original, &part, false, &whole)?
+                .expect("every document is filed");
+            d.pages = Some(format!("{pages} of {total}"));
+            d.split_from = Some(original.to_string());
+            d.split_count = Some(count);
             out.push(d);
         }
         Ok(out)

@@ -292,7 +292,21 @@ fn current_company(file_name: &str, b: &Bill) -> String {
         .rsplit_once('.')
         .map(|(s, _)| s)
         .unwrap_or(file_name);
-    let rest = stem.split_once(' ').map(|(_, r)| r).unwrap_or(stem);
+    // After the date: "2026-10-31 " (older names) or "2026 October 31 ".
+    let words: Vec<&str> = stem.splitn(4, ' ').collect();
+    let long_date = words.len() == 4
+        && words[0].len() == 4
+        && words[0].chars().all(|c| c.is_ascii_digit())
+        && chrono::NaiveDate::parse_from_str(
+            &format!("{} {} {}", words[0], words[1], words[2]),
+            "%Y %B %d",
+        )
+        .is_ok();
+    let rest = if long_date {
+        words[3]
+    } else {
+        stem.split_once(' ').map(|(_, r)| r).unwrap_or(stem)
+    };
     if rest.starts_with("bill") {
         return String::new();
     }

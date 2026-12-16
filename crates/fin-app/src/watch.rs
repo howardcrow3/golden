@@ -127,7 +127,29 @@ fn stamp_of(p: &Path) -> Option<String> {
     Some(format!("{}|{}|{modified}", p.display(), m.len()))
 }
 
+/// Setting: the tip about watching folders was shown after the first statement import.
+const WATCH_TIP: &str = "watch_tip_shown";
+
 impl App {
+    /// After the first statement comes in: whether to tell the person once that Golden can
+    /// watch a folder (such as Downloads) and import statements by itself. Never again once
+    /// shown, and not at all when a folder is already watched.
+    pub fn watch_tip_due(&self) -> Result<bool, String> {
+        let shown = self
+            .db
+            .get_setting(WATCH_TIP)
+            .map_err(|e| e.to_string())?
+            .is_some_and(|v| !v.is_empty());
+        Ok(!shown && self.watched_folders()?.is_empty())
+    }
+
+    /// The tip was shown; it won't come back.
+    pub fn watch_tip_shown(&self) -> Result<(), String> {
+        self.db
+            .set_setting(WATCH_TIP, "1")
+            .map_err(|e| e.to_string())
+    }
+
     /// Every watched folder, in the order they were added.
     pub fn watched_folders(&self) -> Result<Vec<WatchedFolder>, String> {
         if let Some(j) = self.db.get_setting(LIST).map_err(|e| e.to_string())? {
@@ -353,6 +375,8 @@ impl App {
                                 duplicate: false,
                                 note: None,
                                 pages: None,
+                                split_from: None,
+                                split_count: None,
                             }])
                         })
                 }
