@@ -1,0 +1,136 @@
+MR_CE _XXXXXXXXXXXXXXX_BBBBB 20260130S
+15 of 54
+
+INVESTMENT REPORT
+January 1, 2026 - January 31, 2026
+
+ Account # X00-001234
+SAM Q SAMPLE III - JOINT WROSAccount Summary
+ Account Holdings
+ 49% Mutual Funds ($1,000)
+
+Account Value:    $2,013.20
+
+This Period Year-to-Date
+
+Beginning Account Value $2,500.00 $2,500.00
+
+Subtractions -500.00 -500.00
+Withdrawals -500.00 -500.00
+
+Ending Account Value  $2,013.20 $2,013.20
+MR_CE _XXXXXXXXXXXXXXX_BBBBB 20260130S
+16 of 54
+
+INVESTMENT REPORT
+January 1, 2026 - January 31, 2026
+
+ Account # X00-001234
+SAM Q SAMPLE III - JOINT WROS
+Holdings 
+
+Core Account
+
+Description
+ Beginning
+Market Value
+Jan 1, 2026 Quantity
+Jan 31, 2026
+ Price
+Per Unit
+Jan 31, 2026
+ Ending
+Market Value
+Jan 31, 2026 Total
+Cost Basis
+EY (%)
+CASH   TF  $500.00 13.200 $1.0000 $13.20 not applicable not applicable -
+-
+
+Total Core Account (0% of account
+holdings) $500.00 $13.20   -
+
+Mutual Funds 
+
+Short-Term Funds
+
+FIDELITY MONEY MARKET (SPRXX)
+-- 7-day yield:  3.39%   $1,000.00 1,000.000 $1.0000 $1,000.00 not applicable not applicable $40.00
+3.930%
+
+Total Mutual Funds (49% of account
+holdings) $1,000.00 $1,000.00 $40.00
+MR_CE _XXXXXXXXXXXXXXX_BBBBB 20260130S
+17 of 54
+
+INVESTMENT REPORT
+January 1, 2026 - January 31, 2026
+
+ Account # X00-001234
+SAM Q SAMPLE III - JOINT WROSHoldings 
+
+Other ETPs
+
+SPDR GOLD TR GOLD SHS (GLD)  unavailable 1.000 400.0000 400.00 390.00 10.00 -
+-
+
+Stocks 
+
+Common Stock
+
+M EXAMPLE FOODS INC COM NEW
+(EXFD)   unavailable 10.000 $60.0000 $600.00 $550.00 $50.00 $7.00
+1.100%
+
+Total Holdings $2,013.20 $940.00 $60.00 $47.00
+
+Activity  
+
+Securities Bought & Sold
+
+Settlement
+Date Security Name Symbol/
+CUSIP Description Quantity Price Transaction
+Cost Amount
+01/12  FIDELITY MONEY MARKET 
+REDEEMED TO COVER A SETTLED
+OBLIGATION @ 1
+ 31617H201  You Sold  -550.000 - - $550.00
+
+01/27  EXAMPLE FOODS INC COM NEW 
+EX-DIV DATE 01/28/26 RECORD DATE
+01/28/26 PAYABLE DTE 02/12/26
+ 000000000  You Bought  10.000 55.00000 - -550.00
+Total Securities Bought - -$550.00
+MR_CE _XXXXXXXXXXXXXXX_BBBBB 20260130S
+19 of 54
+
+INVESTMENT REPORT
+January 1, 2026 - January 31, 2026
+
+ Account # X00-001234
+SAM Q SAMPLE III - JOINT WROSActivity
+
+Dividends, Interest & Other Income 
+
+01/30  CASH   315994103  Interest Earned   - - $13.20
+Total Dividends, Interest & Other Income $13.20
+
+Withdrawals 
+
+Date Reference Description Amount
+01/12  Wire Tfr To Bank  WD00000001
+BANC OF CALIFORNIA
+WELLS FARGO BANK, NA ******9999 
+ -$500.00
+
+Total Withdrawals -$500.00
+
+Core Fund Activity 
+
+01/12  CASH  You Sold  CASH @ 1  -500.000 1.0000 -500.00 -
+01/30  CASH  You Bought  CASH @ 1  13.200 1.0000 13.20 13.20
+
+Estimated Cash Flow (Rolling as of January 31, 2026 )
+Please refer to Help/Glossary on
+Fidelity.com for additional information on these calculations.
