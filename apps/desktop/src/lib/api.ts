@@ -3048,3 +3048,35 @@ export async function importPastBalances(text: string, invoke?: Invoke): Promise
 export async function removePastBalance(month: string, invoke?: Invoke): Promise<PastBalance[]> {
   return (await (await resolve(invoke))("remove_past_balance", { month })) as PastBalance[];
 }
+
+/** One estate document on the checklist (see fin_app::estate_docs). */
+export interface EstateDoc {
+  kind: string;
+  /** The person's name, or "" for the household. */
+  person: string;
+  /** "" not answered, "have", "update", "missing" or "na". */
+  status: "" | "have" | "update" | "missing" | "na";
+  /** Signed or last reviewed, YYYY-MM or YYYY-MM-DD. */
+  reviewed: string;
+  kept: string;
+  contact: string;
+  note: string;
+}
+/** A will worksheet: the choices to take to an attorney or a will-writing service. */
+export interface WillPlan {
+  person: string;
+  executor: string;
+  backupExecutor: string;
+  guardian: string;
+  backupGuardian: string;
+  gifts: string;
+  rest: string;
+  wishes: string;
+}
+export interface EstateDocs { docs: EstateDoc[]; wills: WillPlan[] }
+export async function getEstateDocuments(invoke?: Invoke): Promise<EstateDocs> {
+  return (await (await resolve(invoke))("estate_documents")) as EstateDocs;
+}
+export async function saveEstateDocuments(docs: EstateDocs, invoke?: Invoke): Promise<EstateDocs> {
+  return (await (await resolve(invoke))("save_estate_documents", { docs })) as EstateDocs;
+}

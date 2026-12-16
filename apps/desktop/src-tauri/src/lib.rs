@@ -2068,6 +2068,20 @@ fn remove_past_balance(
     lock(&state)?.remove_past_balance(&month)
 }
 
+/// The estate documents checklist and will worksheets.
+#[tauri::command]
+fn estate_documents(state: Shared) -> Result<fin_app::estate_docs::EstateDocs, String> {
+    lock(&state)?.estate_documents()
+}
+
+#[tauri::command]
+fn save_estate_documents(
+    state: Shared,
+    docs: fin_app::estate_docs::EstateDocs,
+) -> Result<fin_app::estate_docs::EstateDocs, String> {
+    lock(&state)?.save_estate_documents(docs)
+}
+
 #[tauri::command]
 fn net_worth_history(
     state: Shared,
@@ -2523,6 +2537,8 @@ pub fn run() {
             past_balances,
             import_past_balances,
             remove_past_balance,
+            estate_documents,
+            save_estate_documents,
             ss_explore,
             backtest,
             backtest_compare,
