@@ -6,6 +6,10 @@ use crate::tax::{
 };
 use fin_core::{Datelike, Money, Person};
 
+#[cfg(test)]
+#[path = "projection_extra_tests.rs"]
+mod extra_tests;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Accounts {
     pub cash: Money,
@@ -160,6 +164,52 @@ pub struct PlanInput {
     /// spending (a pension-style 401(k) that can't be touched yet, or taxable money kept for
     /// heirs). Required distributions still come out. None means it can be drawn any time.
     pub hold: PotHold,
+    /// Settings most plans leave alone: a glide path, a tax-law what-if, expenses paid from a
+    /// chosen kind of account.
+    pub extra: PlanExtra,
+}
+
+/// Plan settings most plans leave alone.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PlanExtra {
+    /// Stocks falling with age; each year's return follows the mix held that year.
+    pub glide: Option<crate::glide::Glide>,
+    /// A change in federal income tax law from a future year.
+    pub tax_law: Option<crate::taxlaw::TaxLaw>,
+    /// Planned costs paid from a chosen kind of account before the usual withdrawal order.
+    pub paid_from: Vec<PaidFrom>,
+}
+
+/// A kind of account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Pot {
+    Cash,
+    Taxable,
+    Traditional,
+    Roth,
+}
+
+impl Pot {
+    pub fn parse(s: &str) -> Option<Pot> {
+        match s {
+            "cash" => Some(Pot::Cash),
+            "taxable" => Some(Pot::Taxable),
+            "traditional" => Some(Pot::Traditional),
+            "roth" => Some(Pot::Roth),
+            _ => None,
+        }
+    }
+}
+
+/// Pay `amount` of the year's planned costs out of `pot` first. The cost itself is still listed
+/// in `one_time_costs`; this only says where the money comes from. Whatever the pot can't cover
+/// comes from the usual withdrawal order.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PaidFrom {
+    pub year: i32,
+    pub amount: Money,
+    pub pot: Pot,
 }
 
 /// The earliest age (of the primary person) each kind of account may be drawn on.
@@ -262,7 +312,8 @@ impl Projection {
 
 /// Run the projection with `real_return(i)` giving the real return for the i-th year.
 pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Projection {
-    let fed = FederalTaxYear::y2026();
+    let fed_now = FederalTaxYear::y2026();
+    let fed_law = input.extra.tax_law.map(|l| l.apply(&fed_now));
     let states = StateTaxYear::y2026();
     let primary = &input.people[0];
     let shares = input.owner_shares();
@@ -281,10 +332,19 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
 
     for i in 0..years {
         let year = input.start_year + i as i32;
-        let r = real_return(i);
+        // Federal rules for the year: today's, or a changed law once it starts.
+        let fed: &FederalTaxYear = match (&fed_law, input.extra.tax_law) {
+            (Some(f), Some(l)) if l.applies(year) => f,
+            _ => &fed_now,
+        };
         // Required minimum distributions come out of the pre-tax accounts first and count as
         // ordinary income; what is not needed for spending is saved in the taxable account.
         let age_now = primary.age_on(chrono_start(year));
+        // With a glide path the year's return follows the stock share held at this age.
+        let r = match &input.extra.glide {
+            Some(g) => g.adjust(age_now, real_return(i)),
+            None => real_return(i),
+        };
         // Each owner's distribution starts at their own age and is due on their own share.
         let mut rmd = Money::ZERO;
         for (person, share) in input.people.iter().zip(&shares) {
@@ -654,8 +714,16 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
         let mut final_ord = base_ordinary;
         let mut final_gains = Money::ZERO;
         let mut gap = spending - cash_in;
+        // Planned costs the household chose to pay from a particular kind of account.
+        let directed: Vec<(Pot, Money)> = input
+            .extra
+            .paid_from
+            .iter()
+            .filter(|p| p.year == year && p.amount > Money::ZERO)
+            .map(|p| (p.pot, p.amount))
+            .collect();
 
-        if gap > Money::ZERO {
+        if gap > Money::ZERO || !directed.is_empty() {
             // Draw cash, then taxable, then traditional, then Roth, grossing up for tax.
             let mut need = gap;
             let mut a = acc;
@@ -672,6 +740,26 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
                     *w += t;
                     t
                 };
+                // Chosen accounts pay their costs first, even when income would have covered
+                // them (what isn't needed is saved below) and even if the account is held back.
+                for (pot, amount) in &directed {
+                    let mut want = *amount;
+                    let t = match pot {
+                        Pot::Cash => take(&mut a.cash, &mut want, &mut withdrawn),
+                        Pot::Taxable => {
+                            let t = take(&mut a.taxable, &mut want, &mut withdrawn);
+                            gains += t.mul_rate(acc.taxable_gain_share);
+                            t
+                        }
+                        Pot::Traditional => {
+                            let t = take(&mut a.traditional, &mut want, &mut withdrawn);
+                            ord += t;
+                            t
+                        }
+                        Pot::Roth => take(&mut a.roth, &mut want, &mut withdrawn),
+                    };
+                    left -= t;
+                }
                 take(&mut a.cash, &mut left, &mut withdrawn);
                 // Accounts held back until an age sit out this year's draw.
                 let age_now = primary.age_on(chrono_start(year));
@@ -764,6 +852,10 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
             gap = spending + (taxes - fica - income_tax_base) - cash_in;
             if gap > Money::from_dollars(1) && depleted.is_none() {
                 depleted = Some(year);
+            }
+            if !directed.is_empty() && gap < Money::ZERO {
+                // Drawn from the chosen account but not needed this year: saved.
+                acc.taxable += -gap;
             }
         } else {
             // Surplus is saved: leftover cash to the taxable account.
@@ -918,6 +1010,7 @@ pub(crate) mod fixtures {
             locality: None,
             moved_to: None,
             hold: PotHold::default(),
+            extra: Default::default(),
         }
     }
 }

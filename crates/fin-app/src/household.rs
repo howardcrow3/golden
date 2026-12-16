@@ -998,6 +998,7 @@ impl Household {
                     roth: h.roth,
                 })
                 .unwrap_or_default(),
+            extra: Default::default(),
         })
     }
 }

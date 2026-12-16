@@ -207,6 +207,7 @@ pub fn run(req: &QuickPlanRequest) -> Result<QuickPlanResult, String> {
         locality: None,
         moved_to: None,
         hold: Default::default(),
+        extra: Default::default(),
     };
     run_plan(&plan, &req.picks, req.runs)
 }
