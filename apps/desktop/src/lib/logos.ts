@@ -1,7 +1,7 @@
 // Small round logos beside accounts, bills, subscriptions and merchants.
 // Everything here works offline: a known company gets a circle in its own brand colour with its
-// initial, anything else gets an initial in a colour picked from its name. No artwork is bundled
-// and nothing is fetched from here; real logo images come only from sources the person turned on
+// mark (a bundled Simple Icons drawing where one exists) or initial, anything else gets initials
+// in a colour picked from its name. Nothing is fetched from here; real logo images come only from sources the person turned on
 // (see `LogoSource`), and the circle is the fallback whenever an image is missing or fails.
 import brandList from "./brands.json";
 
@@ -21,6 +21,9 @@ export interface Brand {
   match: string[];
   /** Letters for the circle when the first letter alone would not say who it is (AT&T, PG&E). */
   mark?: string;
+  /** The brand's mark as one SVG path in a 24×24 box, from Simple Icons (CC0; the trademark stays the
+   * brand's, see docs/legal/bundled-logos.md). Drawn in `fg` on `color`. */
+  icon?: string;
 }
 
 export const BRANDS = brandList as Brand[];
@@ -76,8 +79,19 @@ export function colorFor(name: string): string {
   return FALLBACK[(h >>> 0) % FALLBACK.length];
 }
 
+/** White or near-black, whichever reads better on a "#rrggbb" fill. */
+export function textOn(hex: string): string {
+  const [r, g, b] = [1, 3, 5]
+    .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.05 ? "#ffffff" : "#111111";
+}
+
 export interface Mark {
   text: string;
+  /** A bundled brand mark to draw instead of `text`. */
+  icon: string | null;
   bg: string;
   fg: string;
   brand: Brand | null;
@@ -86,7 +100,7 @@ export interface Mark {
 /** What to draw for a name when there is no image: a known company's first letter in its brand colours, otherwise one or two initials in a colour from the name. */
 export function markFor(name: string | null | undefined): Mark {
   const brand = findBrand(name);
-  if (brand) return { text: brand.mark ?? brand.name[0].toUpperCase(), bg: brand.color, fg: brand.fg, brand };
+  if (brand) return { text: brand.mark ?? brand.name[0].toUpperCase(), icon: brand.icon ?? null, bg: brand.color, fg: brand.fg, brand };
   const label = (name ?? "").trim();
-  return { text: initials(label), bg: label ? colorFor(label) : "var(--line)", fg: "#ffffff", brand: null };
+  return { text: initials(label), icon: null, bg: label ? colorFor(label) : "var(--line)", fg: "#ffffff", brand: null };
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import Privacy from "./Privacy.svelte";
 
 afterEach(cleanup);
@@ -55,5 +55,24 @@ describe("Privacy", () => {
     await fireEvent.input(screen.getByLabelText("Confirm deletion"), { target: { value: "DELETE" } });
     await fireEvent.click(screen.getByRole("button", { name: "Delete everything" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/Type DELETE/);
+  });
+  it("turns Company logos on and off from its connection", async () => {
+    const calls: [string, unknown][] = [];
+    let on = false;
+    const logoItem = () => ({ name: "Company logos", host: "Each company's own website", sends: "A request for the icon.", inUse: on, when: "Off until you turn it on" });
+    const invoke = async (cmd: string, args?: unknown) => {
+      calls.push([cmd, args]);
+      if (cmd === "set_company_logos") on = (args as { on: boolean }).on;
+      if (cmd === "company_logo_images") return [{ key: "chase", image: "data:image/png;base64,AAAA" }];
+      return { private: !on, items: [...items, logoItem()] };
+    };
+    render(Privacy, { invoke });
+    const box = (await screen.findByTestId("company-logos")) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    await fireEvent.click(box);
+    await waitFor(() => expect(calls).toContainEqual(["set_company_logos", { on: true }]));
+    await waitFor(() => expect(screen.getByTestId("private-status").textContent).toMatch(/outside service/));
+    await fireEvent.click(screen.getByTestId("company-logos"));
+    await waitFor(() => expect(calls).toContainEqual(["set_company_logos", { on: false }]));
   });
 });

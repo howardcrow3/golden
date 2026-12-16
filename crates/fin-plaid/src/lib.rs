@@ -243,4 +243,13 @@ pub struct LinkedItem {
     /// What went wrong on the last try, if it failed; empty when it worked.
     #[serde(default)]
     pub last_error: String,
+    /// The bank's logo from Plaid as a `data:image/png;base64,` address; empty when it has none.
+    #[serde(default)]
+    pub logo: String,
+    /// The bank's brand colour from Plaid ("#rrggbb"); empty when it has none.
+    #[serde(default)]
+    pub color: String,
+    /// True once the logo was asked for, so a bank without one is not asked again on every sync.
+    #[serde(default)]
+    pub logo_checked: bool,
 }

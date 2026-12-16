@@ -2210,6 +2210,10 @@ export interface BankItem {
   lastSynced?: string;
   /** Why the last try failed; empty when it worked. */
   lastError?: string;
+  /** Plaid's logo for the bank as a data: address; empty when it has none. */
+  logo?: string;
+  /** Plaid's brand colour for the bank ("#rrggbb"); empty when it has none. */
+  color?: string;
 }
 export interface BankSyncReport {
   added: number;
@@ -2940,6 +2944,26 @@ export async function scannerChoice(invoke?: Invoke): Promise<{ scanner: Scanner
   }
 }
 
+/** Company logos (opt-in): pictures from each company's own site, kept on this computer. */
+export interface CompanyLogo {
+  key: string;
+  /** A data: address. */
+  image: string;
+}
+export async function companyLogosOn(invoke?: Invoke): Promise<boolean> {
+  return (await (await resolve(invoke))("company_logos_on")) as boolean;
+}
+/** Turning it off also deletes the pictures kept so far. */
+export async function setCompanyLogos(on: boolean, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_company_logos", { on });
+}
+export async function companyLogoImages(invoke?: Invoke): Promise<CompanyLogo[]> {
+  return (await (await resolve(invoke))("company_logo_images")) as CompanyLogo[];
+}
+/** Ask the sites of these brands (keys from brands.json) for their icons; returns those found. */
+export async function downloadCompanyLogos(keys: string[], invoke?: Invoke): Promise<CompanyLogo[]> {
+  return (await (await resolve(invoke))("download_company_logos", { keys })) as CompanyLogo[];
+}
 /** One category's money in a period of the budget grid. */
 export interface GridCell { actualCents: number; plannedCents: number; source: "" | "set" | "budget" | "recurring" | "mixed" }
 export interface GridRow { category: string; group: "income" | "fixed" | "flexible" | "nonMonthly"; dueDay: number | null; budgeted: boolean; cells: GridCell[] }
