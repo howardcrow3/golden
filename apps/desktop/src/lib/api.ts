@@ -1973,6 +1973,10 @@ export interface BankItem {
   lastSynced?: string;
   /** Why the last try failed; empty when it worked. */
   lastError?: string;
+  /** Plaid's logo for the bank as a data: address; empty when it has none. */
+  logo?: string;
+  /** Plaid's brand colour for the bank ("#rrggbb"); empty when it has none. */
+  color?: string;
 }
 export interface BankSyncReport {
   added: number;

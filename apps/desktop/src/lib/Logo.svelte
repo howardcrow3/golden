@@ -1,18 +1,25 @@
 <script lang="ts">
-  import { markFor } from "./logos";
+  import { markFor, textOn } from "./logos";
+  import { colorFromBank, ensureLogos, imageFor } from "./logoImages.svelte";
 
   // A small round logo for an account, bill, subscription or merchant. The name is shown beside it,
-  // so the circle is decorative. `src` is a logo image the person allowed (Plaid's institution logo
-  // or one downloaded with Company logos on); without one, or if it fails to load, the circle shows
+  // so the circle is decorative. `src` is a logo image the person allowed; without it, a logo their bank
+  // connection provided (see logoImages) is used; without one, or if it fails to load, the circle shows
   // the company's initial in its brand colour, or a colour picked from the name.
   let { name, src = null, size = 28 }: { name: string | null | undefined; src?: string | null; size?: number } = $props();
+  ensureLogos();
   let mark = $derived(markFor(name));
+  let image = $derived(src ?? imageFor(name));
+  // A bank connection's own colour beats the colour picked from the name, but not a known brand's.
+  let bankColor = $derived(mark.brand ? null : colorFromBank(name));
+  let bg = $derived(bankColor ?? mark.bg);
+  let fg = $derived(bankColor ? textOn(bankColor) : mark.fg);
   let failed = $state(false);
   $effect(() => {
-    void src;
+    void image;
     failed = false;
   });
-  let showImage = $derived(!!src && !failed);
+  let showImage = $derived(!!image && !failed);
 </script>
 
 <span
@@ -24,11 +31,11 @@
   style:width={`${size}px`}
   style:height={`${size}px`}
   style:font-size={`${Math.round(size * (mark.text.length > 2 ? 0.3 : mark.text.length > 1 ? 0.38 : 0.46))}px`}
-  style:background={showImage ? "#fff" : mark.bg}
-  style:color={mark.fg}
+  style:background={showImage ? "#fff" : bg}
+  style:color={fg}
 >
   {#if showImage}
-    <img src={src} alt="" onerror={() => (failed = true)} />
+    <img src={image} alt="" onerror={() => (failed = true)} />
   {:else}
     {mark.text}
   {/if}

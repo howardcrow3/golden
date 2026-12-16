@@ -47,6 +47,18 @@ pub struct BankOutcome {
     pub error: Option<String>,
 }
 
+/// A logo is kept only if it is plain base64 and not huge (Plaid's are small PNGs).
+fn is_base64(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 200_000
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/' || b == b'=')
+}
+
+fn is_hex_color(s: &str) -> bool {
+    s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 fn secret_key(item_id: &str) -> String {
     format!("plaid:{item_id}")
 }
@@ -215,6 +227,9 @@ impl App {
             status: "active".into(),
             last_synced: String::new(),
             last_error: String::new(),
+            logo: String::new(),
+            color: String::new(),
+            logo_checked: false,
         });
         self.save_bank_items(&items)?;
         let report = self.bank_sync(t, secrets, &ex.item_id)?;
@@ -258,7 +273,43 @@ impl App {
         secrets: &dyn SecretStore,
         item_id: &str,
     ) -> Result<BankSyncReport, String> {
-        self.acting("bank", |a| a.bank_sync_logged(t, secrets, item_id))
+        let report = self.acting("bank", |a| a.bank_sync_logged(t, secrets, item_id))?;
+        self.bank_logo(t, secrets, item_id);
+        Ok(report)
+    }
+
+    /// Ask the sync service once for the bank's logo and colour (Plaid's, which come with a
+    /// bank connection). Best effort: a bank without a logo keeps its round initial.
+    fn bank_logo(&self, t: &dyn BankTransport, secrets: &dyn SecretStore, item_id: &str) {
+        let Ok(mut items) = self.bank_items() else {
+            return;
+        };
+        let Some(at) = items.iter().position(|i| i.item_id == item_id) else {
+            return;
+        };
+        if items[at].logo_checked {
+            return;
+        }
+        let (Ok(lic), Ok(Some(token))) = (self.bank_licence(), secrets.get(&secret_key(item_id)))
+        else {
+            return;
+        };
+        let Ok(inst) = call::<proxy::Institution>(
+            t,
+            proxy::PATH_INSTITUTION,
+            &proxy::institution_body(&lic, &token),
+        ) else {
+            return;
+        };
+        let item = &mut items[at];
+        item.logo_checked = true;
+        if let Some(png) = inst.logo.filter(|l| is_base64(l)) {
+            item.logo = format!("data:image/png;base64,{png}");
+        }
+        if let Some(c) = inst.primary_color.filter(|c| is_hex_color(c)) {
+            item.color = c.to_ascii_lowercase();
+        }
+        let _ = self.save_bank_items(&items);
     }
 
     fn bank_sync_logged(

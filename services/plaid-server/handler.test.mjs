@@ -158,3 +158,34 @@ test("the paid-through day still works in the evening in US time zones", async (
     body: JSON.stringify({ licence: licence({ plaid_until: "2026-11-23" }), access_token: "a" }) });
   assert.equal(r.statusCode, 403);
 });
+
+test("institution looks the bank up and returns only its name, logo and colour", async () => {
+  const seen = [];
+  const fetchImpl = async (url, init) => {
+    seen.push({ url, body: JSON.parse(init.body) });
+    if (url.endsWith("/item/get")) return { status: 200, text: async () => JSON.stringify({ item: { institution_id: "ins_3", item_id: "it" }, status: {} }) };
+    return { status: 200, text: async () => JSON.stringify({ institution: { name: "Chase", logo: "iVBORw0K", primary_color: "#095aa6", url: "https://chase.com", products: ["x"] } }) };
+  };
+  const r = await call("/institution", { licence: licence(), access_token: "acc" }, { fetchImpl });
+  assert.equal(r.statusCode, 200);
+  assert.deepEqual(JSON.parse(r.body), { name: "Chase", logo: "iVBORw0K", primary_color: "#095aa6" });
+  assert.equal(seen[0].url, "https://sandbox.plaid.com/item/get");
+  assert.deepEqual(seen[0].body, { client_id: "cid", secret: "sec", access_token: "acc" });
+  assert.equal(seen[1].url, "https://sandbox.plaid.com/institutions/get_by_id");
+  assert.deepEqual(seen[1].body, { client_id: "cid", secret: "sec", institution_id: "ins_3", country_codes: ["US"], options: { include_optional_metadata: true } });
+  assert.ok(!r.body.includes("sec"));
+});
+
+test("institution with no id, a missing token or a Plaid error", async () => {
+  const noId = async () => ({ status: 200, text: async () => '{"item":{}}' });
+  const r = await call("/institution", { licence: licence(), access_token: "acc" }, { fetchImpl: noId });
+  assert.deepEqual(JSON.parse(r.body), { name: null, logo: null, primary_color: null });
+  const missing = await call("/institution", { licence: licence() }, { fetchImpl: okFetch() });
+  assert.equal(missing.statusCode, 400);
+  const fail = async (url) =>
+    url.endsWith("/item/get")
+      ? { status: 200, text: async () => '{"item":{"institution_id":"ins_1"}}' }
+      : { status: 400, text: async () => '{"error_code":"INVALID_INSTITUTION"}' };
+  const bad = await call("/institution", { licence: licence(), access_token: "acc" }, { fetchImpl: fail });
+  assert.equal(bad.statusCode, 400);
+});

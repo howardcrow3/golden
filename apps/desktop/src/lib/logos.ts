@@ -76,6 +76,15 @@ export function colorFor(name: string): string {
   return FALLBACK[(h >>> 0) % FALLBACK.length];
 }
 
+/** White or near-black, whichever reads better on a "#rrggbb" fill. */
+export function textOn(hex: string): string {
+  const [r, g, b] = [1, 3, 5]
+    .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.05 ? "#ffffff" : "#111111";
+}
+
 export interface Mark {
   text: string;
   bg: string;

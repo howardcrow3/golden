@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render } from "@testing-library/svelte";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetLogos();
+});
 import Logo from "./Logo.svelte";
-import { BRANDS, FALLBACK, colorFor, findBrand, initials, markFor } from "./logos";
+import { BRANDS, FALLBACK, colorFor, findBrand, initials, markFor, textOn } from "./logos";
+import { imageFor, resetLogos, setBankLogos } from "./logoImages.svelte";
 
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
@@ -89,5 +93,31 @@ describe("Logo", () => {
     await new Promise((r) => setTimeout(r));
     expect(getByTestId("logo").querySelector("img")).toBeNull();
     expect(getByTestId("logo").textContent?.trim()).toBe("C");
+  });
+});
+
+describe("bank logos from a connection", () => {
+  const bank = (institution: string, logo = "", color = "") => ({ itemId: institution, institution, cursor: "", status: "active", logo, color });
+
+  it("gives accounts named after a linked bank its logo", () => {
+    setBankLogos([bank("Chase", "data:image/png;base64,AAAA"), bank("Chase Business", "data:image/png;base64,BBBB")]);
+    expect(imageFor("Chase Total Checking ••4821")).toBe("data:image/png;base64,AAAA");
+    expect(imageFor("Chase Business Checking")).toBe("data:image/png;base64,BBBB");
+    expect(imageFor("Purchase at Chasers")).toBeNull();
+    expect(imageFor(undefined)).toBeNull();
+  });
+
+  it("draws the bank's logo without being handed one", () => {
+    setBankLogos([bank("Chase", "data:image/png;base64,AAAA")]);
+    const { getByTestId } = render(Logo, { name: "Chase Total Checking" });
+    expect(getByTestId("logo").querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,AAAA");
+  });
+
+  it("uses an unknown bank's own colour with readable text", () => {
+    setBankLogos([bank("Tiny Valley CU", "", "#ffe600")]);
+    const el = render(Logo, { name: "Tiny Valley CU Savings" }).getByTestId("logo");
+    expect(el.style.background).toBe("rgb(255, 230, 0)");
+    expect(el.style.color).toBe("rgb(17, 17, 17)");
+    expect(textOn("#000000")).toBe("#ffffff");
   });
 });
