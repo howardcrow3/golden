@@ -6,9 +6,10 @@
   import YearExplorer from "./YearExplorer.svelte";
   import LifeMap from "./LifeMap.svelte";
   import TaxRates from "./TaxRates.svelte";
+  import TaxStrategyGrid from "./TaxStrategyGrid.svelte";
 
-  export type ExploreTab = "charts" | "year" | "life" | "tax";
-  const TABS: [ExploreTab, string][] = [["charts", "Charts"], ["year", "A year"], ["life", "Life map"], ["tax", "Tax rates"]];
+  export type ExploreTab = "charts" | "year" | "life" | "tax" | "strategies";
+  const TABS: [ExploreTab, string][] = [["charts", "Charts"], ["year", "A year"], ["life", "Life map"], ["tax", "Tax rates"], ["strategies", "Tax strategies"]];
   const RUNS = 300;
 
   let { tab = "charts", ontab, onnavigate, invoke }: { tab?: string; ontab?: (t: ExploreTab) => void; onnavigate?: (page: string) => void; invoke?: Invoke } = $props();
@@ -59,6 +60,8 @@
   <YearExplorer years={plan.years} milestones={plan.milestones ?? []} />
 {:else if shown === "life"}
   <LifeMap {people} milestones={plan.milestones ?? []} horizonAge={plan.horizonAge} />
+{:else if shown === "strategies"}
+  <TaxStrategyGrid {invoke} />
 {:else if shown === "tax"}
   <TaxRates years={plan.years} filing={filing ?? (people.length > 1 ? "married_joint" : "single")} filingAssumed={example || !filing} {invoke} />
 {/if}

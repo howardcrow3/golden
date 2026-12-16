@@ -124,3 +124,29 @@ describe("PlanExplore tax rates", () => {
     expect((calls[1] as { filing: string }).filing).toBe("head_of_household");
   });
 });
+
+describe("PlanExplore tax strategies", () => {
+  afterEach(cleanup);
+  const row = (o: string, c: string, legacy: number, tax: number, chance: number, current = false) => ({ withdrawalOrder: o, conversion: c, legacyCents: legacy, lifetimeTaxCents: tax, successRate: chance, current });
+  const search = { tried: 4, rows: [
+    row("standard", "No conversions", 100_000_000, 30_000_000, 0.9, true),
+    row("standard", "Fill the 12% bracket", 120_000_000, 25_000_000, 0.88),
+    row("roth_first", "No conversions", 90_000_000, 35_000_000, 0.93),
+    row("roth_first", "Fill the 12% bracket", 110_000_000, 28_000_000, 0.91),
+  ] };
+  const invoke = async (cmd: string) => (cmd === "run_plan" ? plan : cmd === "household_is_saved" ? true : cmd === "tax_plan_search" ? search : null);
+
+  it("lays every strategy out as a grid and names the best on each measure", async () => {
+    render(PlanExplore, { invoke, tab: "strategies" });
+    await waitFor(() => screen.getByTestId("ts-best"));
+    expect(screen.getByTestId("ts-best").textContent).toContain("Fill the 12% bracket");
+    expect(screen.getByTestId("ts-best").textContent).toContain("$200,000 more left after tax");
+    await fireEvent.click(screen.getByText("Lifetime tax"));
+    expect(screen.getByTestId("ts-best").textContent).toContain("$50,000 less tax");
+    await fireEvent.click(screen.getByText("Chance the money lasts"));
+    expect(screen.getByTestId("ts-best").textContent).toContain("Roth first");
+    expect(screen.getByTestId("ts-best").textContent).toContain("93% against your 90%");
+    await fireEvent.click(screen.getByLabelText("Roth first, No conversions: 93%"));
+    expect(screen.getByTestId("ts-picked").textContent).toContain("lifetime tax $350,000");
+  });
+});
