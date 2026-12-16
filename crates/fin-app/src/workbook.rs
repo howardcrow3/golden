@@ -303,6 +303,52 @@ impl WorkbookPrep {
         )
     }
 
+    /// Per owner (people, then joint): income, spending (as a positive amount), what they
+    /// hold and owe, and spending by category.
+    pub(crate) fn owner_split(&self) -> Vec<crate::mine_yours::OwnerSplit> {
+        (0..self.owners.len())
+            .map(|o| {
+                let mut by_category: BTreeMap<String, i64> = BTreeMap::new();
+                for l in self
+                    .lines
+                    .iter()
+                    .filter(|l| l.owner == o && l.counts == Counts::Spending)
+                {
+                    let name = if l.category.is_empty() {
+                        "Uncategorized"
+                    } else {
+                        l.category.as_str()
+                    };
+                    *by_category.entry(name.to_string()).or_default() -= l.cents;
+                }
+                by_category.retain(|_, v| *v != 0);
+                crate::mine_yours::OwnerSplit {
+                    id: self.owners[o].id.clone(),
+                    label: self.owners[o].label.clone(),
+                    income_cents: self.counted(Some(o), Counts::Income),
+                    spending_cents: -self.counted(Some(o), Counts::Spending),
+                    holds_cents: self
+                        .accounts
+                        .iter()
+                        .filter(|a| a.owner == o)
+                        .map(|a| a.cents.max(0))
+                        .sum(),
+                    owes_cents: -self
+                        .accounts
+                        .iter()
+                        .filter(|a| a.owner == o)
+                        .map(|a| a.cents.min(0))
+                        .sum::<i64>(),
+                    by_category,
+                }
+            })
+            .collect()
+    }
+
+    pub(crate) fn range(&self) -> (NaiveDate, NaiveDate) {
+        (self.from, self.to)
+    }
+
     fn counted(&self, owner: Option<usize>, counts: Counts) -> i64 {
         self.lines
             .iter()

@@ -2189,6 +2189,8 @@ pub fn run() {
             household_sync::settle_household_conflict,
             household_sync::set_account_visibility,
             household_sync::set_txn_private,
+            household_sync::mine_yours_ours,
+            household_sync::set_owner_budget,
             backups::backup_overview,
             backups::set_backup_settings,
             backups::back_up_now,

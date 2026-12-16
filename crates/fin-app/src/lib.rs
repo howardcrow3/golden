@@ -47,6 +47,7 @@ pub(crate) mod mcp_plan;
 pub(crate) mod mcp_suggest;
 pub mod mcp_tools;
 pub mod merchants;
+pub mod mine_yours;
 pub mod model;
 pub mod needs_wants;
 pub mod net_worth;

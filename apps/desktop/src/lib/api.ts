@@ -2944,3 +2944,33 @@ export async function setAccountVisibility(accountId: number, visibility: Visibi
 export async function setTxnPrivate(id: number, isPrivate: boolean, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("set_txn_private", { id, private: isPrivate });
 }
+
+/** Mine, yours and ours for a couple, with each partner's own budgets (HH-01). */
+export interface OwnerBudget {
+  category: string;
+  budgetCents: number;
+  monthlyCents: number;
+  spentCents: number;
+}
+export interface OwnerView {
+  id: string;
+  label: string;
+  incomeCents: number;
+  spendingCents: number;
+  holdsCents: number;
+  owesCents: number;
+  byCategory: Record<string, number>;
+  budgets: OwnerBudget[];
+}
+export interface MineYoursOurs {
+  from: string;
+  to: string;
+  months: number;
+  owners: OwnerView[];
+}
+export async function mineYoursOurs(from: string, to: string, invoke?: Invoke): Promise<MineYoursOurs> {
+  return (await (await resolve(invoke))("mine_yours_ours", { from, to })) as MineYoursOurs;
+}
+export async function setOwnerBudget(owner: string, category: string, monthlyCents: number | null, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_owner_budget", { owner, category, monthlyCents });
+}

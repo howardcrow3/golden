@@ -32,6 +32,7 @@ pub const INCLUDED_SETTINGS: &[(&str, Shape)] = &[
     ),
     ("budgets", MAP),
     ("budgets.business", MAP),
+    ("budgets.owners", MAP),
     ("budget.kinds", MAP),
     ("user_rules", Shape::List("contains")),
     ("split_rules", MAP),

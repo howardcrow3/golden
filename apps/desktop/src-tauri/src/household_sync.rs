@@ -118,3 +118,13 @@ pub fn start(app: &tauri::App) {
         }
     });
 }
+
+#[tauri::command]
+pub fn mine_yours_ours(app: AppHandle, from: String, to: String) -> Result<fin_app::mine_yours::MineYoursOurs, String> {
+    core(&app).mine_yours_ours(&from, &to)
+}
+
+#[tauri::command]
+pub fn set_owner_budget(app: AppHandle, owner: String, category: String, monthly_cents: Option<i64>) -> Result<(), String> {
+    core(&app).set_owner_budget(&owner, &category, monthly_cents)
+}
