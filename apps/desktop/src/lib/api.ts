@@ -421,6 +421,23 @@ export interface StreamRow {
   kind?: string;
   employerMatchCents?: number;
   hsaCents?: number;
+  /** Yearly growth above inflation in hundredths of a percent; missing keeps pace with inflation. */
+  growthBp?: number;
+  /** Growth stops at this yearly amount (a ceiling, or a floor when shrinking). */
+  limitCents?: number;
+  /** Steps up or down in chosen years. */
+  changes?: ChangeRow[];
+}
+/** A change to an amount in one year; empty parts leave that part alone. */
+export interface ChangeRow {
+  year: number;
+  /** From this year the amount is this, per year (today's dollars). */
+  setCents?: number;
+  /** One-off change in hundredths of a percent: 1000 is +10%, -2500 is -25%. */
+  stepBp?: number;
+  /** Yearly growth above inflation from the next year on, in hundredths of a percent. */
+  growthBp?: number;
+  note?: string;
 }
 export interface HomeRow {
   valueCents: number;
@@ -470,6 +487,12 @@ export interface Household {
   healthDetail?: HealthRow;
   /** First person's share of the pre-tax balance in basis points; missing means split by pay. */
   traditionalFirstBp?: number | null;
+  /** Everyday spending growth above inflation, hundredths of a percent; missing keeps pace with inflation. */
+  spendingGrowthBp?: number;
+  /** Spending stops growing (or falling) at this yearly amount. */
+  spendingLimitCents?: number;
+  /** Everyday spending stepping up or down in chosen years. */
+  spendingChanges?: ChangeRow[];
 }
 export interface HealthRow {
   pre65Cents: number;

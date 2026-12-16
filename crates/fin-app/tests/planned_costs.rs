@@ -155,6 +155,7 @@ fn a_raise_scales_regular_income_but_not_one_time_amounts() {
         start_year: Some(2028),
         end_year: Some(2028),
         contribution_cents: 0,
+        ..Default::default()
     });
     Change::Raise {
         person: 0,
