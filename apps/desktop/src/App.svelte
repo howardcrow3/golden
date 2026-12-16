@@ -215,7 +215,9 @@
   nav.side .nav:hover:not(:disabled) { background: var(--hover); }
   nav.side .nav[aria-pressed="true"] { background: var(--selected); border-color: transparent; color: var(--ink); }
   .acct-foot { display: flex; flex-direction: column; gap: 2px; }
-  .hide :global(input) { -webkit-text-security: disc; }
+  /* Hide amounts masks typed text that could be money. Dates, files, search and checkboxes are not money,
+     and data-plain marks a text box that never holds an amount (a category, a note). */
+  .hide :global(input:not([type="date"], [type="month"], [type="time"], [type="datetime-local"], [type="file"], [type="search"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [data-plain])) { -webkit-text-security: disc; }
   main { padding: 28px 36px; overflow-y: auto; min-width: 0; }
   main > :global(*) { max-width: 1040px; }
 </style>

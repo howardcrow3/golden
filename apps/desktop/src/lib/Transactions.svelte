@@ -451,7 +451,7 @@
     {#each views as v}<option value={v.name}>{v.name}</option>{/each}
   </select></label>
   {#if naming}
-    <label class="check">Name <input bind:value={viewName} aria-label="View name" /></label>
+    <label class="check">Name <input bind:value={viewName} aria-label="View name" data-plain /></label>
     <button type="button" disabled={!viewName.trim()} onclick={saveCurrentView}>Save</button>
     <button type="button" class="link" onclick={() => (naming = false)}>Cancel</button>
   {:else}
@@ -511,7 +511,7 @@
   {#if selected.size > 0}
     <div class="bulk" role="group" aria-label="Selected transactions" data-testid="bulk-bar">
       <b>{selected.size} selected</b>
-      <input list="categories" bind:value={bulkCategory} placeholder="Category for all…" aria-label="Category for selected" />
+      <input list="categories" bind:value={bulkCategory} placeholder="Category for all…" aria-label="Category for selected" data-plain />
       <button type="button" onclick={applyBulk} disabled={!bulkCategory.trim()}>File under this</button>
       {#if business}
         <button type="button" onclick={() => moveSelected("business")}>Move to Business</button>
@@ -531,11 +531,11 @@
           <td class="muted">{r.account}</td>
           <td class="r num" class:neg={r.amountCents < 0}>{formatCents(r.amountCents)}</td>
           <td>
-            <input list="categories" value={r.category ?? ""} placeholder="Choose…" aria-label={`Category for ${r.payee} on ${r.day}`} onchange={(e) => change(r, e.currentTarget.value)} />
+            <input list="categories" value={r.category ?? ""} placeholder="Choose…" aria-label={`Category for ${r.payee} on ${r.day}`} data-plain onchange={(e) => change(r, e.currentTarget.value)} />
           </td>
           <td class="extras">
-            <input value={r.note ?? ""} placeholder="Note" aria-label={`Note for ${r.payee} on ${r.day}`} onchange={(e) => saveExtras(r, e.currentTarget.value, (r.tags ?? []).join(","))} />
-            <input value={(r.tags ?? []).join(", ")} placeholder="tags, comma separated" aria-label={`Tags for ${r.payee} on ${r.day}`} onchange={(e) => saveExtras(r, r.note ?? "", e.currentTarget.value)} />
+            <input value={r.note ?? ""} placeholder="Note" aria-label={`Note for ${r.payee} on ${r.day}`} data-plain onchange={(e) => saveExtras(r, e.currentTarget.value, (r.tags ?? []).join(","))} />
+            <input value={(r.tags ?? []).join(", ")} placeholder="tags, comma separated" aria-label={`Tags for ${r.payee} on ${r.day}`} data-plain onchange={(e) => saveExtras(r, r.note ?? "", e.currentTarget.value)} />
           </td>
           <td>
             <button type="button" aria-label={`Split ${r.payee} on ${r.day}`} onclick={() => openSplit(r)}>{(r.splits ?? []).length ? `Split ${r.splits.length} ways` : "Split"}</button>
@@ -564,7 +564,7 @@
             <td colspan={7 + (business ? 1 : 0) + (couple ? 1 : 0)}>
               {#each drafts as p, i}
                 <div class="part">
-                  <input list="categories" bind:value={p.category} placeholder="Category" aria-label={`Part ${i + 1} category`} />
+                  <input list="categories" bind:value={p.category} placeholder="Category" aria-label={`Part ${i + 1} category`} data-plain />
                   <input bind:value={p.amount} placeholder="0.00" inputmode="decimal" aria-label={`Part ${i + 1} amount`} />
                   {#if business}
                     <select bind:value={p.side} aria-label={`Part ${i + 1} side`}>
