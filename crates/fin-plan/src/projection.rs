@@ -240,6 +240,8 @@ pub struct YearRow {
     /// Medicare premiums included in spending this year.
     pub medicare: Money,
     pub end_balance: Money,
+    /// The accounts at the end of the year, after growth (what an estate would hold then).
+    pub accounts: Accounts,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -820,6 +822,7 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
             marginal_rate,
             medicare,
             end_balance: acc.total(),
+            accounts: acc,
         });
         if depleted.is_some() {
             // Stop: the plan failed; remaining years would all be shortfalls.
@@ -840,6 +843,13 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
                     marginal_rate: 0.0,
                     medicare: Money::ZERO,
                     end_balance: Money::ZERO,
+                    accounts: Accounts {
+                        cash: Money::ZERO,
+                        taxable: Money::ZERO,
+                        taxable_gain_share: 0.0,
+                        traditional: Money::ZERO,
+                        roth: Money::ZERO,
+                    },
                 });
             }
             break;

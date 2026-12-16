@@ -7,6 +7,7 @@ pub mod daf;
 pub mod debt;
 pub mod equity;
 pub mod estate;
+pub mod estate_report;
 pub mod estimate;
 pub mod family;
 pub mod harvest;
