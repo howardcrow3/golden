@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { connections, eraseAllData, type Connections, type Invoke } from "./api";
+  import { companyLogoImages, connections, eraseAllData, setCompanyLogos, type Connections, type Invoke } from "./api";
+  import { setCompanyLogos as showCompanyLogos } from "./logoImages.svelte";
   import AiActivity from "./AiActivity.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
@@ -13,6 +14,16 @@
       await eraseAllData(word, invoke);
       erased = true;
       word = "";
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+  async function toggleLogos(on: boolean) {
+    error = "";
+    try {
+      await setCompanyLogos(on, invoke);
+      showCompanyLogos(on, on ? await companyLogoImages(invoke) : []);
+      data = await connections(invoke);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
@@ -37,6 +48,10 @@
         <div class="head"><b>{c.name}</b><span class="pill" class:on={c.inUse}>{c.inUse ? "In use" : "Off"}</span></div>
         <div class="muted">{c.host} · {c.when}</div>
         <p>{c.sends}</p>
+        {#if c.name === "Company logos"}
+          <label class="toggle"><input type="checkbox" checked={c.inUse} onchange={(e) => toggleLogos(e.currentTarget.checked)} data-testid="company-logos" />
+            Show company logos. Without this, each company gets its initial in its own colour, drawn on this computer. Turning it off deletes the logos already downloaded.</label>
+        {/if}
       </li>
     {/each}
   </ul>
@@ -53,6 +68,7 @@
 
 <style>
   .erase { margin-top: 24px; }
+  .toggle { display: flex; gap: 8px; align-items: flex-start; }
   .erase label { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; max-width: 240px; }
   .list { list-style: none; padding: 0; display: grid; gap: 12px; }
   .head { display: flex; justify-content: space-between; align-items: center; }
