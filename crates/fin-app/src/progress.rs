@@ -46,10 +46,10 @@ pub struct ProgressReport {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-struct JournalEntry {
-    date: String,
-    savings_cents: i64,
-    note: String,
+pub(crate) struct JournalEntry {
+    pub(crate) date: String,
+    pub(crate) savings_cents: i64,
+    pub(crate) note: String,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -181,7 +181,19 @@ impl App {
         }))
     }
 
-    fn journal_entries(&self) -> Result<Vec<JournalEntry>, String> {
+    /// The day progress tracking began, if it has.
+    pub(crate) fn progress_started(&self) -> Result<Option<NaiveDate>, String> {
+        let raw = self.db.get_setting(KEY).map_err(|e| e.to_string())?;
+        let Some(raw) = raw.filter(|r| !r.is_empty()) else {
+            return Ok(None);
+        };
+        let b: Baseline = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+        NaiveDate::parse_from_str(&b.started, "%Y-%m-%d")
+            .map(Some)
+            .map_err(|e| e.to_string())
+    }
+
+    pub(crate) fn journal_entries(&self) -> Result<Vec<JournalEntry>, String> {
         match self
             .db
             .get_setting(JOURNAL_KEY)

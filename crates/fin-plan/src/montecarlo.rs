@@ -28,6 +28,46 @@ pub struct MonteCarloResult {
     pub bands: Vec<Band>,
     /// How many runs ended in each tenth of the range from zero to the largest final balance.
     pub histogram: Vec<HistogramBin>,
+    /// Every simulated future, in the order it was run, with the returns it drew so it can be
+    /// replayed year by year with [`replay`].
+    pub trials: Vec<Trial>,
+    /// How many failed runs ran out at each age of the first person, youngest first, with every
+    /// age between the first and last included (zero counts too). Empty when no run failed.
+    pub depletion_ages: Vec<AgeBin>,
+}
+
+/// One simulated future.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Trial {
+    /// Real return drawn for each year of the plan, first year first.
+    pub returns: Vec<f64>,
+    /// Savings at the end of each year of the plan.
+    pub balances: Vec<Money>,
+    pub final_balance: Money,
+    /// First year spending could not be covered, if it ever happened.
+    pub depleted_year: Option<i32>,
+    /// The first person's age in that year.
+    pub depleted_age: Option<i32>,
+}
+
+impl Trial {
+    pub fn succeeded(&self) -> bool {
+        self.depleted_year.is_none()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AgeBin {
+    pub age: i32,
+    pub count: usize,
+}
+
+/// Re-run one simulated future year by year: the same plan with the trial's own returns.
+pub fn replay(input: &PlanInput, trial: &Trial) -> crate::projection::Projection {
+    let n = trial.returns.len().max(1);
+    project(input, &|i| {
+        trial.returns.get(i.min(n - 1)).copied().unwrap_or(0.0)
+    })
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -96,14 +136,29 @@ fn run_with(
     let mut year_labels: Vec<i32> = Vec::new();
     let mut depletion_years = vec![];
     let mut ok = 0usize;
+    let mut trials = Vec::with_capacity(runs);
+    let mut ages = vec![];
     for _ in 0..runs {
         let path = draw(&mut rng, years);
         let p = project(input, &|i| path[i.min(years - 1)]);
+        let depleted_age = p
+            .depleted_year
+            .and_then(|y| p.rows.iter().find(|r| r.year == y).map(|r| r.age));
         if p.succeeded() {
             ok += 1;
         } else if let Some(y) = p.depleted_year {
             depletion_years.push(y);
         }
+        if let Some(a) = depleted_age {
+            ages.push(a);
+        }
+        trials.push(Trial {
+            balances: p.rows.iter().map(|r| r.end_balance).collect(),
+            returns: path,
+            final_balance: p.final_balance(),
+            depleted_year: p.depleted_year,
+            depleted_age,
+        });
         for (k, row) in p.rows.iter().enumerate().take(years) {
             by_year[k].push(row.end_balance);
         }
@@ -144,7 +199,18 @@ fn run_with(
             count,
         })
         .collect();
+    let depletion_ages = match (ages.iter().min(), ages.iter().max()) {
+        (Some(&lo), Some(&hi)) => (lo..=hi)
+            .map(|age| AgeBin {
+                age,
+                count: ages.iter().filter(|&&a| a == age).count(),
+            })
+            .collect(),
+        _ => vec![],
+    };
     MonteCarloResult {
+        trials,
+        depletion_ages,
         bands,
         histogram,
         runs,
@@ -304,6 +370,73 @@ mod tests {
         assert_eq!(r.histogram[0].from, Money::ZERO);
         for w in r.histogram.windows(2) {
             assert_eq!(w[0].to, w[1].from);
+        }
+    }
+
+    #[test]
+    fn every_run_is_kept_as_a_trial() {
+        let r = run(&couple(), M, 120, 4);
+        assert_eq!(r.trials.len(), 120);
+        let ok = r.trials.iter().filter(|t| t.succeeded()).count();
+        assert_eq!(ok as f64 / 120.0, r.success_rate);
+        let mut finals: Vec<Money> = r.trials.iter().map(|t| t.final_balance).collect();
+        finals.sort();
+        assert_eq!(
+            finals[((finals.len() - 1) as f64 * 0.5).round() as usize],
+            r.p50
+        );
+        assert_eq!(r.trials[0].returns.len(), r.bands.len());
+    }
+
+    #[test]
+    fn replaying_a_trial_gives_the_same_future() {
+        let r = run(&couple(), M, 40, 12);
+        for t in r.trials.iter().take(10) {
+            let p = replay(&couple(), t);
+            assert_eq!(p.final_balance(), t.final_balance);
+            assert_eq!(p.depleted_year, t.depleted_year);
+            let b: Vec<Money> = p.rows.iter().map(|r| r.end_balance).collect();
+            assert_eq!(b, t.balances);
+        }
+        let b = run_bootstrap(&couple(), &hist(), 5, 20, 3);
+        let p = replay(&couple(), &b.trials[7]);
+        assert_eq!(p.final_balance(), b.trials[7].final_balance);
+    }
+
+    #[test]
+    fn depletion_ages_count_every_failed_run() {
+        let mut i = couple();
+        i.annual_spending = Money::from_dollars(150_000);
+        let r = run(&i, M, 200, 6);
+        let failed = r.trials.iter().filter(|t| !t.succeeded()).count();
+        assert!(failed > 0);
+        assert_eq!(
+            r.depletion_ages.iter().map(|b| b.count).sum::<usize>(),
+            failed
+        );
+        for w in r.depletion_ages.windows(2) {
+            assert_eq!(w[1].age, w[0].age + 1);
+        }
+        assert!(r.depletion_ages.first().unwrap().count > 0);
+        assert!(r.depletion_ages.last().unwrap().count > 0);
+        for t in r.trials.iter().filter(|t| !t.succeeded()) {
+            assert!(t.depleted_age.is_some());
+        }
+    }
+
+    #[test]
+    fn a_plan_that_never_fails_has_no_depletion_ages() {
+        let r = run(
+            &couple(),
+            ReturnModel {
+                mean: 0.04,
+                stdev: 0.0,
+            },
+            5,
+            1,
+        );
+        if r.success_rate == 1.0 {
+            assert!(r.depletion_ages.is_empty());
         }
     }
 
