@@ -114,6 +114,12 @@ describe("PlanExplore tax rates", () => {
     expect(calls[0]).toEqual({ filing: "single", years: [{ year: 2026, agiCents: 8_000_000 }, { year: 2027, agiCents: 8_000_000 }, { year: 2028, agiCents: 8_000_000 }] });
     expect(screen.getByTestId("tr-total").textContent).toBe("$18,000");
     expect(screen.getByTestId("tr-top").textContent).toBe("12%");
+    // Lifetime: $240,000 of income, $18,000 of tax, 3 years each reaching 10% and 12%.
+    expect(screen.getByTestId("tr-avg").textContent).toBe("7.5%");
+    const life = screen.getByTestId("tr-lifetime").textContent ?? "";
+    expect(life).toContain("$72,000");
+    expect(life).toContain("3 of 3");
+    expect(life).not.toContain("22%");
     expect(screen.queryByTestId("tr-assumed")).toBeNull();
     // The 22% row has no income in any year, so it is left out.
     expect(screen.queryByLabelText(/taxed at 22%/)).toBeNull();
