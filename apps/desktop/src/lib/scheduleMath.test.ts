@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeChange, describeSchedule, isFlat, parsePercent, PRESETS, scheduleAmounts } from "./changeOverTime";
+import { describeChange, describeSchedule, isFlat, parsePercent, PRESETS, scheduleAmounts } from "./scheduleMath";
 
 describe("scheduleAmounts", () => {
   it("matches the engine: growth from year two, a limit, then a step and a new rate", () => {

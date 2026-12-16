@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ChangeRow } from "./api";
-  import { describeChange, describeSchedule, isFlat, parsePercent, PRESETS, scheduleAmounts, type Schedule } from "./changeOverTime";
+  import { describeChange, describeSchedule, isFlat, parsePercent, PRESETS, scheduleAmounts, type Schedule } from "./scheduleMath";
   import { formatCents, parseDollars } from "./money";
 
   /**
