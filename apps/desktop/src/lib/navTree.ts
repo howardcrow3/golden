@@ -9,6 +9,7 @@ export const PAGES = [
   "Recurring",
   "Investments",
   "Loans",
+  "Reports",
   "Retirement",
   "What if",
   "Tax estimate",
@@ -43,6 +44,16 @@ export const NAV: NavEntry[] = [
       { label: "Recurring", page: "Recurring" },
       { label: "Investments", page: "Investments" },
       { label: "Loans", page: "Loans" },
+    ],
+  },
+  {
+    kind: "section",
+    key: "reports",
+    label: "Reports",
+    items: [
+      { label: "Spending", page: "Reports", tab: "spending" },
+      { label: "Income", page: "Reports", tab: "income" },
+      { label: "Cash flow map", page: "Reports", tab: "map" },
     ],
   },
   {
@@ -84,6 +95,16 @@ export function sectionOf(p: Page, nav: NavEntry[] = NAV): string | null {
 export function isCurrent(i: NavItem, p: Page, tab: string): boolean {
   if (i.page !== p) return false;
   return i.tab === undefined || i.tab === tab;
+}
+
+/** The tab a screen opens on when nothing names one: its first tabbed sidebar item, or none. */
+export function defaultTab(p: Page, nav: NavEntry[] = NAV): string {
+  for (const e of nav) {
+    const items = e.kind === "page" ? [e.item] : e.items;
+    const hit = items.find((i) => i.page === p && i.tab !== undefined);
+    if (hit) return hit.tab!;
+  }
+  return "";
 }
 
 const KEY = "golden.nav.closed";
