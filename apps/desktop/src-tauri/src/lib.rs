@@ -1942,6 +1942,17 @@ fn net_worth_history(
 }
 
 #[tauri::command]
+fn net_worth_series(
+    state: Shared,
+    grain: String,
+    periods: u32,
+    owner: Option<String>,
+    side: Option<String>,
+) -> Result<fin_app::net_worth::NetWorthSeries, String> {
+    lock(&state)?.net_worth_series_str(&grain, periods, owner, side)
+}
+
+#[tauri::command]
 fn withholding_check(
     state: Shared,
 ) -> Result<fin_app::withholding::WithholdingCheck, String> {
@@ -2209,6 +2220,7 @@ pub fn run() {
             balance_sheet,
             withholding_check,
             net_worth_history,
+            net_worth_series,
             start_progress,
             stop_progress,
             add_journal_entry,
