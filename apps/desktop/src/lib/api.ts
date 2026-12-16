@@ -184,6 +184,22 @@ async function resolve(invoke?: Invoke): Promise<Invoke> {
   if (!call) throw new Error("Your data lives in the Golden desktop app.");
   return call;
 }
+/** The invoke to use: the one given (tests), else Tauri's. */
+export const resolveInvoke = resolve;
+
+/** Running spending through this month next to last month, for the Overview chart. */
+export interface SpendingPace {
+  thisMonth: string;
+  lastMonth: string;
+  thisDays: number[];
+  lastDays: number[];
+  thisTotal: number;
+  lastSameDay: number;
+  lastTotal: number;
+}
+export async function spendingPace(today: string, invoke?: Invoke): Promise<SpendingPace> {
+  return (await (await resolve(invoke))("spending_pace", { today })) as SpendingPace;
+}
 
 export async function logFolder(invoke?: Invoke): Promise<string | null> {
   const f = await (await resolve(invoke))("log_folder");
@@ -495,7 +511,37 @@ export interface Household {
   spendingLimitCents?: number;
   /** Everyday spending stepping up or down in chosen years. */
   spendingChanges?: ChangeRow[];
+  /** Student loans and how they are repaid. */
+  studentLoans?: StudentLoanRow[];
 }
+/** A student loan in the plan (see fin_app::student_loans). */
+export interface StudentLoanRow {
+  id?: string;
+  name: string;
+  person: number;
+  balanceCents: number;
+  /** Hundredths of a percent; missing means the 2026-27 undergraduate rate (6.52%). */
+  rateBp?: number;
+  /** standard, tiered_standard, graduated, extended, ibr, ibr_old, paye, icr, rap or private. */
+  plan: string;
+  paymentCents?: number;
+  monthsLeft?: number;
+  repayFrom?: number;
+  pslf?: boolean;
+  pslfUntil?: number;
+  pslfDone?: number;
+  idrDone?: number;
+  extraCents?: number;
+  /** The household's spending figure already includes this payment. */
+  inSpending?: boolean;
+  /** The balance-sheet debt it came from, by name. */
+  account?: string;
+}
+export interface LoanYear { year: number; paidCents: number; interestCents: number; helpCents: number; endBalanceCents: number; forgivenCents: number; taxableForgivenCents: number; plan: string; monthlyCents: number }
+export interface LoanSchedule { years: LoanYear[]; paidOffYear: number | null; forgivenYear: number | null; forgivenBy: "pslf" | "idr" | null; forgivenCents: number; taxableForgivenCents: number; totalPaidCents: number; totalInterestCents: number; firstMonthlyCents: number }
+export interface LoanPlanOption { plan: string; firstMonthlyCents: number; totalPaidCents: number; paidOffYear: number | null; forgivenYear: number | null; forgivenBy: string | null; forgivenCents: number; taxableForgivenCents: number; costCents: number }
+export interface LoanView { id: string; name: string; plan: string; schedule: LoanSchedule; compare: LoanPlanOption[]; taxEstimateCents: number }
+export interface LoanCandidate { name: string; balanceCents: number; rateBp: number | null; paymentCents: number | null; monthsLeft: number | null }
 export interface HealthRow {
   pre65Cents: number;
   post65Cents: number;
@@ -559,6 +605,12 @@ export async function getHousehold(invoke?: Invoke): Promise<Household> {
 }
 export async function saveHousehold(household: Household, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("save_household", { household });
+}
+export async function studentLoansView(invoke?: Invoke): Promise<LoanView[]> {
+  return (await (await resolve(invoke))("student_loans_view")) as LoanView[];
+}
+export async function studentLoanCandidates(invoke?: Invoke): Promise<LoanCandidate[]> {
+  return (await (await resolve(invoke))("student_loan_candidates")) as LoanCandidate[];
 }
 export async function familyTimeline(invoke?: Invoke): Promise<LifeEvent[]> {
   return (await (await resolve(invoke))("family_timeline")) as LifeEvent[];
