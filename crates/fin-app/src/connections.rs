@@ -47,8 +47,19 @@ impl App {
         let backup_cloud = self.backups_to_cloud()?;
         let assistants_on = self.assistant_access_on()?;
         let notice_on = self.recap_notice()?.on;
+        let household = self.sync_household_status()?;
         let logos_on = self.company_logos_on()?;
         let items = vec![
+            Connection {
+                name: "Household sync".into(),
+                host: household
+                    .folder
+                    .clone()
+                    .unwrap_or_else(|| "A folder a cloud service syncs".into()),
+                sends: "What you share with your partner's Golden: shared accounts and their transactions, Balance only accounts' balances, shared settings, budgets and plans. Sealed with a key only your two computers hold, so the cloud service can't read them. Private accounts never go.".into(),
+                in_use: household.folder.is_some(),
+                when: "Off until you start or join a household in Settings, Household. Then every few minutes while Golden is open".into(),
+            },
             Connection {
                 name: "Backups in cloud storage".into(),
                 host: backup_cloud.unwrap_or("A folder a cloud service syncs").into(),
@@ -163,6 +174,8 @@ impl App {
                     .into(),
             );
         }
+        // Leave the household first, so erasing here doesn't erase your partner's copy too.
+        self.sync_leave_household()?;
         self.db
             .erase_personal_data(crate::licensing::KEEP_ON_ERASE)
             .map_err(|e| e.to_string())?;
