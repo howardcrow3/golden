@@ -362,3 +362,18 @@ fn compare_says_how_each_alternate_differs_from_base() {
         .unwrap();
     assert_eq!(reply.columns[1].descriptions, s.descriptions);
 }
+
+#[test]
+fn budget_plan_cells_can_differ_by_plan() {
+    use serde_json::json;
+    let a = app();
+    let p = a.new_plan("Lean year").unwrap();
+    // No budget plan saved yet: an alternate can still keep its own.
+    let mine = json!({"months": {"Dining": {"2027-01": 20000}}, "income": {}});
+    a.save_plan_setting(p.id, "budget.plan", &mine).unwrap();
+    assert_eq!(
+        a.plan_setting(Some(p.id), "budget.plan").unwrap(),
+        Some(mine)
+    );
+    assert_eq!(a.plan_setting(None, "budget.plan").unwrap(), None);
+}

@@ -217,6 +217,10 @@ impl CardsPrep {
 pub const SCOPED: &[(&str, &[&str])] = &[
     ("household", &["people", "streams", "events", "children"]),
     ("goals", &[""]),
+    // Planned budget amounts for future months (personal and business). No item lists: an
+    // alternate keeps a merge patch of the cells it changed.
+    ("budget.plan", &[]),
+    ("budget.plan.business", &[]),
 ];
 
 /// The plan being viewed: a saved scenario's id, or nothing for the Base plan.
@@ -225,6 +229,15 @@ const ACTIVE_KEY: &str = "plans.active";
 /// The list fields of a plan setting, or None when the setting isn't per plan.
 pub fn scoped_lists(key: &str) -> Option<&'static [&'static str]> {
     SCOPED.iter().find(|(k, _)| *k == key).map(|(_, l)| *l)
+}
+
+/// A setting that was never saved, as an alternate builds on it.
+fn empty_setting(lists: &[&str]) -> Value {
+    if lists.contains(&"") {
+        Value::Array(vec![])
+    } else {
+        Value::Object(Default::default())
+    }
 }
 
 pub(crate) fn resolve_household(base: &Household, s: &SavedScenario) -> Result<Household, String> {
@@ -432,18 +445,21 @@ impl App {
             return serde_json::to_value(h).map(Some).map_err(|e| e.to_string());
         }
         let raw = self.db.get_setting(key).map_err(|e| e.to_string())?;
-        let Some(raw) = raw.filter(|r| !r.is_empty()) else {
-            return Ok(None);
+        let base: Option<Value> = match raw.filter(|r| !r.is_empty()) {
+            Some(r) => Some(serde_json::from_str(&r).map_err(|e| e.to_string())?),
+            None => None,
         };
-        let base: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
         let (Some(id), Some(lists)) = (plan, scoped_lists(key)) else {
-            return Ok(Some(base));
+            return Ok(base);
         };
         let s = self.scenario(id)?;
-        Ok(Some(match s.diffs.get(key) {
-            Some(d) => overlay::resolve(&base, d, lists),
-            None => base,
-        }))
+        Ok(match (s.diffs.get(key), base) {
+            (Some(d), base) => {
+                let base = base.unwrap_or_else(|| empty_setting(lists));
+                Some(overlay::resolve(&base, d, lists))
+            }
+            (None, base) => base,
+        })
     }
 
     /// Save a plan setting as edited while viewing an alternate plan: only how it differs from
@@ -458,13 +474,7 @@ impl App {
                 Some(raw) if !raw.is_empty() => {
                     serde_json::from_str(&raw).map_err(|e| e.to_string())?
                 }
-                _ => {
-                    if lists.contains(&"") {
-                        Value::Array(vec![])
-                    } else {
-                        Value::Object(Default::default())
-                    }
-                }
+                _ => empty_setting(lists),
             },
         };
         let d = overlay::diff(&base, edited, lists, crate::household::new_item_id);
