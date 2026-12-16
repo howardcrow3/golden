@@ -219,3 +219,12 @@ export function shortMoney(cents: number): string {
   if (a >= 1e3) return `${sign}$${Math.round(a / 1e3)}k`;
   return `${sign}$${Math.round(a)}`;
 }
+
+/** The chart's figures as CSV (plain numbers in dollars or percent, so a spreadsheet can use them). */
+export function chartCsv(years: YearPoint[], keys: string[]): string {
+  const series = keys.map(seriesByKey).filter((x): x is Series => !!x);
+  const q = (t: string) => (/[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t);
+  const head = ["Year", "Age", ...series.map((x) => q(x.kind === "rate" ? `${x.label} (%)` : `${x.label} ($)`))].join(",");
+  const rows = years.map((y) => [y.year, y.age, ...series.map((x) => (x.kind === "rate" ? (x.get(y) * 100).toFixed(2) : (x.get(y) / 100).toFixed(2)))].join(","));
+  return [head, ...rows].join("\n");
+}

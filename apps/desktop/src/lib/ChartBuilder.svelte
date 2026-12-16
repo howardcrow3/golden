@@ -2,7 +2,7 @@
   // Chart builder: plot any of the plan's yearly figures, then keep the chart by name.
   import type { YearPoint } from "./api";
   import { formatCents, formatPercent } from "./money";
-  import { SERIES, STARTER_CHARTS, layout, loadCharts, removeChart, sameKind, saveCharts, seriesByKey, shortMoney, upsertChart, type ChartType, type SavedChart } from "./planCharts";
+  import { SERIES, STARTER_CHARTS, chartCsv, layout, loadCharts, removeChart, sameKind, saveCharts, seriesByKey, shortMoney, upsertChart, type ChartType, type SavedChart } from "./planCharts";
 
   let { years }: { years: YearPoint[] } = $props();
   const COLORS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--accent)", "var(--danger)", "var(--muted)"];
@@ -47,6 +47,14 @@
     saved = upsertChart(saved, { name: n, keys, type });
     saveCharts(saved);
     note = `Saved "${n}".`;
+  }
+  async function copyCsv() {
+    try {
+      await navigator.clipboard.writeText(chartCsv(years, keys));
+      note = "Copied the figures as CSV. Paste them into a spreadsheet.";
+    } catch {
+      note = "Could not reach the clipboard.";
+    }
   }
   function remove(n: string) {
     saved = removeChart(saved, n);
@@ -144,6 +152,7 @@
       <div class="save">
         <input placeholder="Chart name" aria-label="Chart name" bind:value={name} />
         <button type="button" onclick={save}>Save chart</button>
+        <button type="button" disabled={!keys.length} onclick={copyCsv}>Copy as CSV</button>
         {#if note}<span class="muted" role="status">{note}</span>{/if}
       </div>
     </div>
