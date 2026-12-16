@@ -344,6 +344,24 @@ fn restore_transaction(state: Shared, id: i64) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn dashboard_layout(state: Shared) -> Result<fin_app::dashboard::DashboardLayout, String> {
+    lock(&state)?.dashboard_layout()
+}
+
+#[tauri::command]
+fn save_dashboard_layout(
+    state: Shared,
+    layout: fin_app::dashboard::DashboardLayout,
+) -> Result<fin_app::dashboard::DashboardLayout, String> {
+    lock(&state)?.save_dashboard_layout(&layout)
+}
+
+#[tauri::command]
+fn spending_pace(state: Shared, today: String) -> Result<fin_app::dashboard::SpendingPace, String> {
+    lock(&state)?.spending_pace_str(&today)
+}
+
+#[tauri::command]
 fn saved_views(state: Shared) -> Result<Vec<fin_app::saved_views::SavedView>, String> {
     lock(&state)?.saved_views()
 }
@@ -2409,6 +2427,9 @@ pub fn run() {
             merge_merchants,
             dismiss_lookalike,
             saved_views,
+            dashboard_layout,
+            save_dashboard_layout,
+            spending_pace,
             save_view,
             delete_view,
             recap_notice::recap_notice,

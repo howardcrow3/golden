@@ -871,6 +871,28 @@ impl Db {
             .collect())
     }
 
+    /// Spending on each day in [from, to] that had any, counted as `totals` counts it
+    /// (transfers, hidden and netted lines left out, splits by their parts).
+    pub fn daily_spending(&self, from: NaiveDate, to: NaiveDate) -> Result<Vec<(String, i64)>> {
+        let sql = format!(
+            "SELECT k, coalesce(sum(CASE WHEN cents<0 OR refund=1 THEN cents END),0)
+             FROM (
+               SELECT t.day AS k, t.cents AS cents, t.refund AS refund FROM txn t
+                WHERE t.day BETWEEN ?1 AND ?2 AND {NOT_TRANSFER}
+                  AND NOT EXISTS (SELECT 1 FROM split s WHERE s.txn_id=t.id)
+               UNION ALL
+               SELECT t.day, s.cents, t.refund FROM split s JOIN txn t ON t.id=s.txn_id
+                JOIN category c ON c.id=s.category_id
+                WHERE t.day BETWEEN ?1 AND ?2 AND t.netted = 0 AND t.hidden = 0 AND c.name <> 'Transfer'
+             ) GROUP BY k ORDER BY k"
+        );
+        let mut st = self.conn.prepare(&sql)?;
+        let rows = st.query_map(params![from, to], |r| {
+            Ok((r.get::<_, String>(0)?, -r.get::<_, i64>(1)?))
+        })?;
+        Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+    }
+
     /// Totals by category for one period.
     pub fn category_totals(
         &self,
