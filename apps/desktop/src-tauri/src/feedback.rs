@@ -7,18 +7,18 @@ use fin_license::feedback::{body, key_from_hex, key_to_hex, new_key, sign, APP_I
 /// access refused, unavailable) is returned instead: making a new key then would replace the
 /// saved one, and the services would see a new install.
 pub(crate) fn install_key() -> Result<ed25519_dalek::SigningKey, String> {
-    let entry = keyring::Entry::new("studio.turtlebox.golden", "feedback-install-key")
-        .map_err(|e| format!("Couldn't open the keychain: {e}"))?;
-    let existing = match entry.get_password() {
-        Ok(hex) => key_from_hex(&hex),
-        Err(keyring::Error::NoEntry) => None,
+    use fin_app::keystore::NamedSecrets;
+    let store = crate::keychain::Service("studio.turtlebox.golden");
+    let existing = match store.read("feedback-install-key") {
+        Ok(Some(hex)) => key_from_hex(&hex),
+        Ok(None) => None,
         Err(e) => return Err(format!("Couldn't read this computer's key from the keychain: {e}")),
     };
     if let Some(k) = existing {
         return Ok(k);
     }
     let k = new_key();
-    if let Err(e) = entry.set_password(&key_to_hex(&k)) {
+    if let Err(e) = store.set("feedback-install-key", &key_to_hex(&k)) {
         log::warn!("could not save the feedback key to the keychain: {e}");
     }
     Ok(k)
