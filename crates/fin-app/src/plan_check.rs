@@ -65,7 +65,7 @@ fn dollars(cents: i64) -> String {
 impl App {
     pub fn plan_check(&self) -> Result<PlanCheck, String> {
         let today = (self.clock)();
-        let h = self.household()?;
+        let h = self.viewed_household()?;
         let saved = self.household_is_saved()?;
         let mut gaps = vec![];
         let mut good = vec![];

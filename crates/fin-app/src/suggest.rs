@@ -195,7 +195,7 @@ impl App {
     /// Suggestions from the model when one is set up and gives usable answers, else from plain
     /// rules. Nothing is saved; accepting one goes through `set_pick`.
     pub fn suggest_assumptions(&self) -> Result<Vec<AssumptionSuggestion>, String> {
-        let h = self.household()?;
+        let h = self.viewed_household()?;
         let year = (self.clock)().year();
         let a = Assumptions::defaults();
         if self.ai.is_some() {

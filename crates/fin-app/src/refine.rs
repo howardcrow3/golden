@@ -113,7 +113,7 @@ impl App {
     /// Every value the plan assumed, with what's been looked at. Assumed items come first.
     pub fn refine_plan(&self) -> Result<Refine, String> {
         let example = !self.household_is_saved()?;
-        let h: Household = self.household()?;
+        let h: Household = self.viewed_household()?;
         let kept = self.kept()?;
         let mut items = vec![];
         let mut push = |key: String,
