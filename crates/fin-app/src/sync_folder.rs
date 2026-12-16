@@ -217,22 +217,15 @@ impl App {
         Ok(())
     }
 
-    /// When more than `keep` own change files have built up, write a snapshot of everything
-    /// this computer knows and remove the own files every partner has already read.
-    pub fn sync_compact(
+    /// Seal everything this computer knows into its snapshot numbered `last`.
+    pub(crate) fn sync_write_snapshot(
         &self,
         folder: &Folder,
         keys: &SyncKeys,
-        keep: usize,
-    ) -> Result<usize, String> {
+        last: u64,
+    ) -> Result<(), String> {
         let me = self.sync_device_id()?;
-        let e = |e: fin_db::DbError| e.to_string();
-        let seqs = folder.seqs(&me).map_err(|e| e.to_string())?;
-        if seqs.len() <= keep {
-            return Ok(0);
-        }
-        let last = *seqs.last().expect("more than keep files");
-        let (fields, tombs) = self.db.sync_everything().map_err(e)?;
+        let (fields, tombs) = self.db.sync_everything().map_err(|e| e.to_string())?;
         let mut ops = Vec::with_capacity(fields.len() + tombs.len());
         for (t, g, f, at, v) in fields {
             if let Some(at) = hlc(&at) {
@@ -248,7 +241,25 @@ impl App {
         batch.read = self.sync_read_cursors(keys)?;
         folder
             .write_snapshot(&me, last, &seal(&batch, &keys.key, &keys.signer))
-            .map_err(|e| format!("Couldn't write a snapshot to the household folder: {e}"))?;
+            .map_err(|e| format!("Couldn't write a snapshot to the household folder: {e}"))
+    }
+
+    /// When more than `keep` own change files have built up, write a snapshot of everything
+    /// this computer knows and remove the own files every partner has already read.
+    pub fn sync_compact(
+        &self,
+        folder: &Folder,
+        keys: &SyncKeys,
+        keep: usize,
+    ) -> Result<usize, String> {
+        let me = self.sync_device_id()?;
+        let e = |e: fin_db::DbError| e.to_string();
+        let seqs = folder.seqs(&me).map_err(|e| e.to_string())?;
+        if seqs.len() <= keep {
+            return Ok(0);
+        }
+        let last = *seqs.last().expect("more than keep files");
+        self.sync_write_snapshot(folder, keys, last)?;
         let mut upto = last;
         for d in keys.partners.keys() {
             let read: u64 = self

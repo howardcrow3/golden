@@ -2886,6 +2886,8 @@ export interface HouseholdStatus {
   paired: boolean;
   folder: string | null;
   partners: string[];
+  /** Confirmed partner devices that left the household. */
+  partnersGone?: string[];
   phrase: string | null;
   last: LastSync | null;
 }
@@ -2930,6 +2932,12 @@ export async function householdPending(invoke?: Invoke): Promise<HouseholdPendin
 }
 export async function acceptHouseholdPartner(device: string, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("accept_household_partner", { device });
+}
+export async function leaveHousehold(invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("leave_household");
+}
+export async function removeHouseholdPartner(device: string, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("remove_household_partner", { device });
 }
 export async function householdSyncNow(invoke?: Invoke): Promise<unknown> {
   return await (await resolve(invoke))("household_sync_now");

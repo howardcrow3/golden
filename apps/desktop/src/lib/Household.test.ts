@@ -90,3 +90,25 @@ describe("Household", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("expired");
   });
 });
+
+describe("Household leaving", () => {
+  it("leaves after a second press, and removes a partner that left", async () => {
+    let left = false;
+    const invoke = vi.fn(async (cmd: string) => {
+      if (cmd === "household_status")
+        return left ? none : { paired: true, folder: "/f", partners: ["bb"], partnersGone: ["bb"], phrase: "a b c d e f", last: null };
+      if (cmd === "leave_household") left = true;
+      if (cmd === "household_pending" || cmd === "household_conflicts" || cmd === "accounts") return [];
+      return null;
+    });
+    render(Household, { invoke });
+    expect((await screen.findByTestId("hh-gone")).textContent).toContain("left the household");
+    await fireEvent.click(screen.getByRole("button", { name: "Remove it and change the key" }));
+    expect(invoke).toHaveBeenCalledWith("remove_household_partner", { device: "bb" });
+    expect((await screen.findByRole("status")).textContent).toContain("key changed");
+    await fireEvent.click(screen.getByRole("button", { name: "Leave the household…" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Leave the household" }));
+    expect(invoke).toHaveBeenCalledWith("leave_household");
+    expect(await screen.findByRole("button", { name: "Start a household" })).toBeTruthy();
+  });
+});

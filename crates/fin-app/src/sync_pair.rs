@@ -61,6 +61,8 @@ pub struct HouseholdStatus {
     pub paired: bool,
     pub folder: Option<String>,
     pub partners: Vec<String>,
+    /// Confirmed partner devices whose folder is gone (they left the household).
+    pub partners_gone: Vec<String>,
     /// The phrase to compare, once a partner is confirmed.
     pub phrase: Option<String>,
     pub last: Option<LastSync>,
@@ -374,6 +376,7 @@ impl App {
                 paired: false,
                 folder: None,
                 partners: vec![],
+                partners_gone: vec![],
                 phrase: None,
                 last: None,
             });
@@ -394,6 +397,12 @@ impl App {
             paired: !s.partners.is_empty(),
             folder: Some(s.folder.clone()),
             partners: s.partners.keys().cloned().collect(),
+            partners_gone: s
+                .partners
+                .keys()
+                .filter(|d| !Path::new(&s.folder).join("devices").join(d).is_dir())
+                .cloned()
+                .collect(),
             phrase: (!s.partners.is_empty()).then(|| safety_phrase(&s.household, &key, &refs)),
             last: self
                 .db
@@ -401,6 +410,76 @@ impl App {
                 .map_err(|e| e.to_string())?
                 .and_then(|j| serde_json::from_str(&j).ok()),
         })
+    }
+
+    /// Leave the household: this computer stops sharing, forgets the household's keys and
+    /// removes its own files from the shared folder. Everything here stays here, and what the
+    /// partner already has stays with them.
+    pub fn sync_leave_household(&self) -> Result<(), String> {
+        let secrets = self.secrets()?;
+        let me = self.sync_device_id()?;
+        self.db.sync_reset().map_err(|e| e.to_string())?;
+        if let Some(s) = secrets {
+            let mine = Path::new(&s.folder).join("devices").join(&me);
+            if fin_sync::folder::valid_device(&me) && mine.is_dir() {
+                std::fs::remove_dir_all(&mine)
+                    .map_err(|e| format!("Left the household, but couldn't remove this computer's files from the folder: {e}"))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Stop sharing with a partner device (one that left, or was lost) and change the household
+    /// key, so it can't read anything written from now on. This computer's older files are
+    /// replaced by one snapshot under the new key, ready for a new partner to join.
+    pub fn sync_remove_partner(&self, device: &str) -> Result<(), String> {
+        self.require_edit()?;
+        let mut s = self
+            .secrets()?
+            .ok_or("This computer isn't in a household.")?;
+        if s.partners.remove(device).is_none() {
+            return Err("That device isn't in this household.".into());
+        }
+        let key = HouseholdKey::random();
+        s.key = hex(&key.0);
+        self.save_secrets(&s)?;
+        let _ = std::fs::remove_file(Path::new(&s.folder).join(INVITE));
+        let (folder, keys) = self
+            .sync_keys()?
+            .ok_or("This computer isn't in a household.")?;
+        let me = self.sync_device_id()?;
+        // Their answer to the old invite no longer opens anything; take it away.
+        let gone = folder.root().join("devices").join(device);
+        if fin_sync::folder::valid_device(device) && gone.is_dir() {
+            let _ = std::fs::remove_dir_all(&gone);
+        }
+        self.db
+            .set_setting(&format!("sync.read_by.{device}"), "")
+            .map_err(|e| e.to_string())?;
+        self.sync_rekey_files(&folder, &keys, &me)
+    }
+
+    /// Rewrite this computer's share of the folder under the current key: one snapshot of
+    /// everything, and no older files.
+    fn sync_rekey_files(&self, folder: &Folder, keys: &SyncKeys, me: &str) -> Result<(), String> {
+        let on_disk = folder
+            .seqs(me)
+            .ok()
+            .and_then(|v| v.last().copied())
+            .unwrap_or(0);
+        let saved: u64 = self
+            .db
+            .get_setting("sync.seq")
+            .map_err(|e| e.to_string())?
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
+        let last = on_disk.max(saved).max(1);
+        self.db
+            .set_setting("sync.seq", &last.to_string())
+            .map_err(|e| e.to_string())?;
+        self.sync_write_snapshot(folder, keys, last)?;
+        folder.remove_upto(me, last).map_err(|e| e.to_string())?;
+        Ok(())
     }
 
     /// Sync now with the household folder (does nothing before a household exists).

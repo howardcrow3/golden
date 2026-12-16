@@ -166,6 +166,8 @@ impl App {
                     .into(),
             );
         }
+        // Leave the household first, so erasing here doesn't erase your partner's copy too.
+        self.sync_leave_household()?;
         self.db
             .erase_personal_data(crate::licensing::KEEP_ON_ERASE)
             .map_err(|e| e.to_string())?;

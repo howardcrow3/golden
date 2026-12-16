@@ -8,6 +8,8 @@
     householdStatus,
     householdSyncNow,
     joinHousehold,
+    leaveHousehold,
+    removeHouseholdPartner,
     newHouseholdInvite,
     setAccountVisibility,
     settleHouseholdConflict,
@@ -114,6 +116,28 @@
       await householdSyncNow(invoke);
       await load();
       note = "Up to date.";
+    });
+
+  let confirmLeave = $state(false);
+  const leave = () =>
+    act(async () => {
+      await leaveHousehold(invoke);
+      confirmLeave = false;
+      invite = null;
+      joinedPhrase = "";
+      mode = "";
+      pending = [];
+      conflicts = [];
+      accts = [];
+      await load();
+      note = "You left the household. Everything stays on this computer; your partner keeps their copy.";
+    });
+
+  const removePartner = (device: string) =>
+    act(async () => {
+      await removeHouseholdPartner(device, invoke);
+      await load();
+      note = "Removed, and the household key changed. You can invite a partner again.";
     });
 
   const settle = (id: number, useLost: boolean) =>
@@ -229,6 +253,13 @@
       </div>
     {/if}
 
+    {#each status.partnersGone ?? [] as d (d)}
+      <div class="card" data-testid="hh-gone">
+        <p>Your partner's computer left the household.</p>
+        <button type="button" disabled={busy} onclick={() => removePartner(d)}>Remove it and change the key</button>
+      </div>
+    {/each}
+
     {#if conflicts.length}
       <div class="card" data-testid="hh-conflicts">
         <h3>Changed on both computers</h3>
@@ -257,6 +288,15 @@
         {/each}
       </div>
     {/if}
+    <div class="leave">
+      {#if confirmLeave}
+        <p>Stop sharing? Everything stays on this computer, and your partner keeps what they already have.</p>
+        <button type="button" disabled={busy} onclick={leave}>Leave the household</button>
+        <button type="button" class="link" onclick={() => (confirmLeave = false)}>Cancel</button>
+      {:else}
+        <button type="button" class="link" onclick={() => (confirmLeave = true)}>Leave the household…</button>
+      {/if}
+    </div>
   {/if}
 
   {#if note}<p role="status">{note}</p>{/if}

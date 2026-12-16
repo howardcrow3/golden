@@ -134,3 +134,88 @@ fn walk(p: &std::path::Path) -> Vec<std::path::PathBuf> {
     }
     out
 }
+
+fn paired() -> (tempfile::TempDir, App, App) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = App::in_memory().unwrap();
+    let mut b = App::in_memory().unwrap();
+    a.import_statement(CSV, "Joint", "checking").unwrap();
+    let today = chrono::Local::now().date_naive();
+    let inv = a.sync_create_household(dir.path(), today).unwrap();
+    b.sync_join_household(dir.path(), &inv.code, today).unwrap();
+    let p = a.sync_pending_joins().unwrap();
+    a.sync_accept_join(&p[0].device).unwrap();
+    a.sync_now(1_000).unwrap();
+    b.sync_now(2_000).unwrap();
+    (dir, a, b)
+}
+
+#[test]
+fn leaving_keeps_both_copies_and_the_partner_can_take_back_the_key() {
+    let (dir, mut a, b) = paired();
+    let b_dev = b.sync_device_id().unwrap();
+    b.sync_leave_household().unwrap();
+    assert!(!b.sync_household_status().unwrap().paired);
+    assert!(b.sync_household_status().unwrap().folder.is_none());
+    assert_eq!(
+        b.transactions("2026-01-01", "2026-12-31", false)
+            .unwrap()
+            .len(),
+        1,
+        "B keeps its copy"
+    );
+    assert!(
+        !b.connections()
+            .unwrap()
+            .items
+            .iter()
+            .find(|i| i.name == "Household sync")
+            .unwrap()
+            .in_use
+    );
+    let st = a.sync_household_status().unwrap();
+    assert_eq!(st.partners_gone, vec![b_dev.clone()]);
+    let old_key = a.db().get_setting("sync.household").unwrap().unwrap();
+    a.sync_remove_partner(&b_dev).unwrap();
+    let new_key = a.db().get_setting("sync.household").unwrap().unwrap();
+    assert_ne!(old_key, new_key);
+    assert!(a.sync_household_status().unwrap().partners.is_empty());
+    assert_eq!(
+        a.transactions("2026-01-01", "2026-12-31", false)
+            .unwrap()
+            .len(),
+        1,
+        "A keeps everything"
+    );
+
+    // A new partner joins under the new key and catches up from the snapshot alone.
+    let mut c = App::in_memory().unwrap();
+    let today = chrono::Local::now().date_naive();
+    let inv = a.sync_new_invite(today).unwrap();
+    c.sync_join_household(dir.path(), &inv.code, today).unwrap();
+    let p = a.sync_pending_joins().unwrap();
+    a.sync_accept_join(&p[0].device).unwrap();
+    let r = c.sync_now(3_000).unwrap().unwrap();
+    assert!(r.problems.is_empty(), "{:?}", r.problems);
+    assert_eq!(
+        c.transactions("2026-01-01", "2026-12-31", false)
+            .unwrap()
+            .len(),
+        1
+    );
+    a.sync_now(4_000).unwrap();
+}
+
+#[test]
+fn erasing_this_computer_leaves_the_household_without_touching_the_partner() {
+    let (_dir, mut a, mut b) = paired();
+    b.erase_all_data("DELETE").unwrap();
+    assert!(b.sync_household_status().unwrap().folder.is_none());
+    a.sync_now(5_000).unwrap();
+    assert_eq!(
+        a.transactions("2026-01-01", "2026-12-31", false)
+            .unwrap()
+            .len(),
+        1
+    );
+}

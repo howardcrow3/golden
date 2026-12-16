@@ -488,6 +488,20 @@ impl Db {
         Ok((fields, tombs))
     }
 
+    /// Forget everything about the household: change capture off and every sync table
+    /// emptied. The accounts and lines themselves stay.
+    pub fn sync_reset(&self) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "UPDATE sync_state SET on_ = 0, applying = 0 WHERE k = 1;
+             DELETE FROM sync_outbox; DELETE FROM sync_field; DELETE FROM sync_tomb;
+             DELETE FROM sync_conflict; DELETE FROM sync_cursor; DELETE FROM sync_origin;
+             DELETE FROM setting WHERE key LIKE 'sync.%';",
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Lines whose split parts don't add up to the line's amount (should be none).
     pub fn unbalanced_splits(&self) -> Result<Vec<i64>> {
         let mut st = self.conn.prepare(

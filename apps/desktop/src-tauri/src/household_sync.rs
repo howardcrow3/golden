@@ -128,3 +128,13 @@ pub fn mine_yours_ours(app: AppHandle, from: String, to: String) -> Result<fin_a
 pub fn set_owner_budget(app: AppHandle, owner: String, category: String, monthly_cents: Option<i64>) -> Result<(), String> {
     core(&app).set_owner_budget(&owner, &category, monthly_cents)
 }
+
+#[tauri::command]
+pub fn leave_household(app: AppHandle) -> Result<(), String> {
+    core(&app).sync_leave_household()
+}
+
+#[tauri::command]
+pub fn remove_household_partner(app: AppHandle, device: String) -> Result<(), String> {
+    core(&app).sync_remove_partner(&device)
+}
