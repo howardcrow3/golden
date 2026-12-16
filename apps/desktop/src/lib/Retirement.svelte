@@ -82,6 +82,24 @@
       .catch((e) => (error = e instanceof Error ? e.message : String(e)));
   });
 
+  // Settings > Family saves the same household: take its people and children without losing
+  // other edits on this screen.
+  $effect(() => {
+    const onSaved = () => {
+      getHousehold(invoke)
+        .then((h: Household) => {
+          if (!f) return;
+          const fresh = toForm(h);
+          f.people = fresh.people;
+          f.children = fresh.children;
+          f.streams = fresh.streams;
+        })
+        .catch(() => {});
+    };
+    window.addEventListener("golden:household-saved", onSaved);
+    return () => window.removeEventListener("golden:household-saved", onSaved);
+  });
+
   /** After a plan file replaces the saved household, show the new one and clear the old result. */
   async function reloadHousehold() {
     try {
@@ -161,6 +179,7 @@
 <form onsubmit={(e) => { e.preventDefault(); run(); }}>
   <section class="tb-section" aria-label="People">
     <h2>People</h2>
+    <p class="hint">Birth dates and children are also in Settings, Family, with a timeline of what comes up when.</p>
     {#each f.people as p, i}
       <div class="controls">
         <label>Name <input bind:value={p.name} aria-label={`Name ${i + 1}`} /></label>

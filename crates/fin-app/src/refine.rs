@@ -286,7 +286,7 @@ impl App {
                 "income",
                 format!("{who}'s Social Security"),
                 format!("{} a year in today's dollars", dollars(p.ss_annual_cents)),
-                "Read your SSA statement on the Import page to use your real figure.",
+                "Read your SSA statement on the Documents page to use your real figure.",
                 !example,
                 None,
             );

@@ -401,6 +401,8 @@ export interface PersonRow {
   birthDate: string;
   retireAge: number;
   ssAnnualCents: number;
+  /** "self", "spouse" or "partner"; missing means self for the first person, spouse after. */
+  relationship?: string;
 }
 export interface StreamRow {
   /** Stable id the engine gives the item, so alternate plans can name it. */
@@ -483,6 +485,25 @@ export interface ChildRow {
   birthYear: number;
   childcareCents: number;
   collegeCents: number;
+  /** Full birth date (YYYY-MM-DD) when known; its year wins over birthYear. */
+  birthDate?: string;
+  /** "child", "grandchild" or "dependent"; missing means child. */
+  relationship?: string;
+  /** Age college starts; missing means 18. */
+  collegeAge?: number;
+  /** Years of college paid for; missing means 4. */
+  collegeYears?: number;
+}
+/** One dated step on the family timeline (see fin_app::family). */
+export interface LifeEvent {
+  key: string;
+  whoId: string;
+  who: string;
+  kind: "adult" | "child";
+  label: string;
+  year: number;
+  age: string;
+  date?: string;
 }
 export interface EventRow {
   /** Stable id the engine gives the item, so alternate plans can name it. */
@@ -511,6 +532,9 @@ export async function getHousehold(invoke?: Invoke): Promise<Household> {
 }
 export async function saveHousehold(household: Household, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("save_household", { household });
+}
+export async function familyTimeline(invoke?: Invoke): Promise<LifeEvent[]> {
+  return (await (await resolve(invoke))("family_timeline")) as LifeEvent[];
 }
 export async function setPick(key: string, label: string, invoke?: Invoke): Promise<Household> {
   return (await (await resolve(invoke))("set_pick", { key, label })) as Household;
@@ -1582,6 +1606,75 @@ export async function watchFolder(path: string, account: string, kind: string, i
 }
 export async function stopWatching(invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("stop_watching");
+}
+
+/** A folder Golden watches, such as Downloads. */
+export interface WatchedFolder {
+  path: string;
+  /** "copy" leaves the original where it is; "move" takes it out once it is filed. */
+  mode: "copy" | "move";
+  /** Only bills, statements, tax forms, paystubs and receipts. */
+  onlyFinancial: boolean;
+  paused: boolean;
+  /** Account for CSV files ("" leaves CSV files alone). */
+  account: string;
+  kind: string;
+  lastScan: string | null;
+  lastFiled: number;
+}
+export interface WatchScan {
+  path: string;
+  filed: FiledDoc[];
+  failed: [string, string][];
+  more: boolean;
+}
+export async function watchedFolders(invoke?: Invoke): Promise<WatchedFolder[]> {
+  const list = await (await resolve(invoke))("watched_folders");
+  return Array.isArray(list) ? (list as WatchedFolder[]) : [];
+}
+export async function addWatchedFolder(path: string, mode: "copy" | "move", onlyFinancial: boolean, invoke?: Invoke): Promise<WatchedFolder[]> {
+  return (await (await resolve(invoke))("add_watched_folder", { path, mode, onlyFinancial })) as WatchedFolder[];
+}
+export async function updateWatchedFolder(folder: WatchedFolder, invoke?: Invoke): Promise<WatchedFolder[]> {
+  return (await (await resolve(invoke))("update_watched_folder", { folder })) as WatchedFolder[];
+}
+export async function removeWatchedFolder(path: string, invoke?: Invoke): Promise<WatchedFolder[]> {
+  return (await (await resolve(invoke))("remove_watched_folder", { path })) as WatchedFolder[];
+}
+export async function scanWatchedFolders(invoke?: Invoke): Promise<WatchScan[]> {
+  return (await (await resolve(invoke))("scan_watched_folders")) as WatchScan[];
+}
+/** Ask for a folder with the system's folder picker: one to watch, or ("golden") the Golden folder. Null when cancelled. */
+export async function chooseFolder(purpose: "watch" | "golden", invoke?: Invoke): Promise<string | null> {
+  return (await (await resolve(invoke))("choose_watch_folder", { purpose })) as string | null;
+}
+/** The person's Downloads folder, to suggest watching it. */
+export async function downloadsFolder(invoke?: Invoke): Promise<string | null> {
+  return (await (await resolve(invoke))("downloads_folder")) as string | null;
+}
+
+/** One thing filed or imported lately, and where it came from. */
+export interface FilingEntry {
+  at: string;
+  /** "Inbox", a watched folder's name ("Downloads"), "Added", "Camera" or "Scanner". */
+  source: string;
+  original: string;
+  name: string;
+  kind: string;
+  filedAs: string | null;
+  account: string | null;
+  added: number;
+  already: number;
+  duplicate: boolean;
+  note: string | null;
+  error: string | null;
+}
+export async function filingLog(invoke?: Invoke): Promise<FilingEntry[]> {
+  const list = await (await resolve(invoke))("filing_log");
+  return Array.isArray(list) ? (list as FilingEntry[]) : [];
+}
+export async function clearFilingLog(invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("clear_filing_log");
 }
 
 export interface SavedScenario {

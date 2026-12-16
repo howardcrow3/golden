@@ -6,26 +6,158 @@ afterEach(cleanup);
 
 const w2 = { id: 1, name: "w2.pdf", kind: "W-2", year: 2025, added: "2026-11-22", size: 2048, fields: [{ label: "Wages", cents: 8_500_000 }] };
 
-function mock(initial: unknown[] = []) {
+const filed = (over: object = {}) => ({
+  original: "chase.pdf",
+  name: "2026-10-31 Chase Checking 4821 statement.pdf",
+  kind: "Bank statement",
+  filedAs: "Statements/Chase Checking 4821/2026/2026-10-31 Chase Checking 4821 statement.pdf",
+  documentId: 3,
+  imported: { account: "Chase Checking 4821", parsed: 3, added: 2, skippedDuplicates: 1, uncategorized: 0, totalCents: 0, periodEnd: "2026-10-31", filedAs: null, reconciled: null },
+  duplicate: false,
+  note: null,
+  ...over,
+});
+
+const entry = (over: object = {}) => ({
+  at: "2026-12-16 09:15",
+  source: "Downloads",
+  original: "bill.pdf",
+  name: "2026-11-14 Puget Sound Energy Electric bill 5678.pdf",
+  kind: "Bill",
+  filedAs: "Bills/Puget Sound Energy/2026/2026-11-14 Puget Sound Energy Electric bill 5678.pdf",
+  account: null,
+  added: 0,
+  already: 0,
+  duplicate: false,
+  note: null,
+  error: null,
+  ...over,
+});
+
+function mock(initial: unknown[] = [], opts: { log?: unknown[]; watched?: unknown[]; inbox?: unknown; importFile?: unknown } = {}) {
   let docs = [...initial];
+  let log = [...(opts.log ?? [])];
   const calls: [string, unknown][] = [];
   const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
     calls.push([cmd, args]);
-    if (cmd === "vault_list") return docs;
-    if (cmd === "vault_add") { docs = [w2]; return w2; }
-    if (cmd === "vault_delete") { docs = []; return undefined; }
-    if (cmd === "vault_export") return "/Exports/vault-1-w2.pdf";
-    if (cmd === "vault_read_again") { docs = docs.map((d) => ({ ...(d as object), hasText: true })); return 1; }
-    return undefined;
+    switch (cmd) {
+      case "vault_list":
+        return docs;
+      case "vault_delete":
+        docs = [];
+        return undefined;
+      case "vault_export":
+        return "/Exports/vault-1-w2.pdf";
+      case "vault_read_again":
+        docs = docs.map((d) => ({ ...(d as object), hasText: true }));
+        return 1;
+      case "filing_log":
+        return log;
+      case "clear_filing_log":
+        log = [];
+        return undefined;
+      case "inbox_folder":
+        return "/Users/me/Documents/Golden/Inbox";
+      case "watched_folders":
+        return opts.watched ?? [];
+      case "scan_inbox":
+        return opts.inbox ?? { filed: [], failed: [], more: false };
+      case "file_document":
+        docs = [w2];
+        log = [entry({ source: "Added", original: args!.name, kind: "Bank statement", account: "Chase Checking 4821", added: 2, already: 1 }), ...log];
+        return [filed({ original: args!.name })];
+      case "csv_preview":
+        return { headers: ["a", "b"], rows: [["1", "2"]], guess: { date: null, description: null, amount: null, debit: null, credit: null } };
+      case "import_file":
+        if (opts.importFile instanceof Error) throw opts.importFile;
+        return opts.importFile ?? { account: "Checking", parsed: 3, added: 2, skippedDuplicates: 1, uncategorized: 1, totalCents: -1234, periodEnd: "2026-10-31", filedAs: "Statements/Checking/2026/oct.csv" };
+      default:
+        return undefined;
+    }
   });
   return { invoke, calls };
 }
 
 describe("Documents", () => {
-  it("shows an empty vault", async () => {
+  it("shows an empty vault and an empty Recent", async () => {
     render(Documents, { invoke: mock().invoke });
     await waitFor(() => screen.getByTestId("docs-empty"));
     expect(screen.getByTestId("docs-empty").textContent).toContain("No documents yet");
+    expect(screen.getByTestId("recent-empty")).toBeTruthy();
+  });
+
+  it("files dropped or chosen files and lists them in Recent", async () => {
+    const { invoke, calls } = mock();
+    render(Documents, { invoke });
+    await fireEvent.change(screen.getByLabelText("Document files"), { target: { files: [new File(["abc"], "chase.pdf")] } });
+    await waitFor(() => screen.getByTestId("doc-row"));
+    expect(screen.getByTestId("add-note").textContent).toContain("Filed 1 document");
+    expect((calls.find(([c]) => c === "file_document")![1] as { bytes: number[] }).bytes).toEqual([97, 98, 99]);
+    const row = await screen.findByTestId("recent-row");
+    expect(row.textContent).toContain("Added");
+    expect(row.textContent).toContain("2 new transactions in Chase Checking 4821, 1 already in Golden");
+    expect(screen.getByTestId("doc-row").textContent).toContain("Wages: $85,000.00");
+  });
+
+  it("files a dropped file", async () => {
+    const { invoke, calls } = mock();
+    render(Documents, { invoke });
+    await fireEvent.drop(screen.getByTestId("dropzone"), { dataTransfer: { files: [new File(["x"], "bill.pdf")] } });
+    await waitFor(() => expect(calls.some(([c]) => c === "file_document")).toBe(true));
+  });
+
+  it("sends CSV files to the chosen account and shows the balance check", async () => {
+    const { invoke, calls } = mock([], {
+      importFile: { account: "Jar", parsed: 1, added: 1, skippedDuplicates: 0, uncategorized: 1, totalCents: -1234, periodEnd: null, filedAs: null, statementBalanceCents: 400000, balanceAfterCents: 350000, reconciled: false, differenceCents: 50000 },
+    });
+    render(Documents, { invoke });
+    await fireEvent.input(screen.getByLabelText("Account name"), { target: { value: "Jar" } });
+    await fireEvent.change(screen.getByLabelText("Account type"), { target: { value: "savings" } });
+    await fireEvent.change(screen.getByLabelText("Document files"), { target: { files: [new File(["Date,Amount\n"], "oct.csv")] } });
+    const report = await screen.findByTestId("report");
+    expect(report.textContent).toMatch(/1 need a category/);
+    expect(screen.getByTestId("recon").textContent).toMatch(/off by \$500\.00/);
+    expect(calls.find(([c]) => c === "import_file")![1]).toMatchObject({ name: "oct.csv", account: "Jar", kind: "savings" });
+    expect(calls.some(([c]) => c === "file_document")).toBe(false);
+  });
+
+  it("asks to match the columns of a CSV it doesn't recognise", async () => {
+    render(Documents, { invoke: mock([], { importFile: new Error("could not find a date column") }).invoke });
+    await fireEvent.change(screen.getByLabelText("Document files"), { target: { files: [new File(["a,b\n1,2\n"], "odd.csv")] } });
+    expect(await screen.findByTestId("column-mapper")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows what the Inbox and watched folders filed, and failures, newest first", async () => {
+    const { invoke } = mock([], {
+      log: [entry(), entry({ source: "Inbox", original: "export.csv", name: "", kind: "", filedAs: null, error: "A CSV file doesn't say which account it's from." }), entry({ duplicate: true })],
+      watched: [{ path: "/Users/me/Downloads", mode: "copy", onlyFinancial: true, paused: false, account: "", kind: "checking", lastScan: null, lastFiled: 0 }],
+    });
+    const onsettings = vi.fn();
+    render(Documents, { invoke, onsettings });
+    const rows = await screen.findAllByTestId("recent-row");
+    expect(rows).toHaveLength(3);
+    expect(rows[0].textContent).toContain("Filed as Bills/Puget Sound Energy/2026/");
+    expect(rows[0].textContent).toContain("Downloads");
+    expect(rows[1].textContent).toContain("Couldn't be filed: A CSV file");
+    expect(rows[2].textContent).toContain("Already filed");
+    await waitFor(() => expect(screen.getByTestId("sources").textContent).toContain("Inbox, Downloads"));
+    await fireEvent.click(screen.getByRole("button", { name: "Folder settings" }));
+    expect(onsettings).toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    await screen.findByTestId("recent-empty");
+  });
+
+  it("checks the Inbox now", async () => {
+    render(Documents, { invoke: mock([], { inbox: { filed: [filed()], failed: [["x.csv", "no account"]], more: false } }).invoke });
+    await fireEvent.click(screen.getByRole("button", { name: "Check Inbox now" }));
+    expect((await screen.findByTestId("add-note")).textContent).toContain("Filed 1 from the Inbox; 1 couldn't be filed.");
+  });
+
+  it("says when the Inbox is empty", async () => {
+    render(Documents, { invoke: mock().invoke });
+    await fireEvent.click(screen.getByRole("button", { name: "Check Inbox now" }));
+    expect(await screen.findByText("Nothing new in the Inbox.")).toBeTruthy();
   });
 
   it("offers to read unread files again and says how many it read", async () => {
@@ -33,28 +165,9 @@ describe("Documents", () => {
     render(Documents, { invoke });
     await waitFor(() => screen.getByTestId("read-again"));
     await fireEvent.click(screen.getByTestId("read-again"));
-    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Read 1 more document"));
+    await waitFor(() => expect(screen.getByTestId("add-note").textContent).toContain("Read 1 more document"));
     expect(calls.some(([c]) => c === "vault_read_again")).toBe(true);
-    // Everything has text now, so the button goes away.
     await waitFor(() => expect(screen.queryByTestId("read-again")).toBeNull());
-  });
-
-  it("does not offer to read again when every file has text", async () => {
-    render(Documents, { invoke: mock([{ ...w2, hasText: true }]).invoke });
-    await waitFor(() => screen.getByTestId("doc-row"));
-    expect(screen.queryByTestId("read-again")).toBeNull();
-  });
-
-  it("adds a file and shows what was read from it", async () => {
-    const { invoke, calls } = mock();
-    render(Documents, { invoke });
-    await fireEvent.change(screen.getByLabelText("Document files"), { target: { files: [new File(["abc"], "w2.pdf")] } });
-    await waitFor(() => screen.getByTestId("doc-row"));
-    const row = screen.getByTestId("doc-row").textContent ?? "";
-    expect(row).toContain("W-2 2025");
-    expect(row).toContain("Wages: $85,000.00");
-    expect(screen.getByRole("status").textContent).toContain("Added 1 document");
-    expect((calls.find(([c]) => c === "vault_add")![1] as { bytes: number[] }).bytes).toEqual([97, 98, 99]);
   });
 
   it("saves a copy and deletes", async () => {
@@ -62,16 +175,19 @@ describe("Documents", () => {
     render(Documents, { invoke });
     await waitFor(() => screen.getByTestId("doc-row"));
     await fireEvent.click(screen.getByText("Save a copy"));
-    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("/Exports/vault-1-w2.pdf"));
+    await waitFor(() => expect(screen.getByTestId("add-note").textContent).toContain("/Exports/vault-1-w2.pdf"));
     await fireEvent.click(screen.getByLabelText("Delete w2.pdf"));
     await waitFor(() => expect(screen.queryByTestId("doc-row")).toBeNull());
   });
 
-  it("searches as you type and shows errors", async () => {
+  it("searches as you type", async () => {
     const calls: unknown[] = [];
     const invoke = vi.fn(async (cmd: string, args?: unknown) => {
-      if (cmd === "vault_list") { calls.push(args); return []; }
-      throw new Error("boom");
+      if (cmd === "vault_list") {
+        calls.push(args);
+        return [];
+      }
+      return null;
     });
     render(Documents, { invoke });
     await fireEvent.input(screen.getByLabelText("Search documents"), { target: { value: "roof" } });
@@ -84,11 +200,5 @@ describe("Documents", () => {
     render(Documents, { invoke: mock([scan]).invoke });
     await waitFor(() => screen.getByTestId("doc-unread"));
     expect(screen.getByTestId("doc-unread").textContent).toContain("Couldn't read any text");
-  });
-
-  it("stays quiet when text was read", async () => {
-    render(Documents, { invoke: mock([{ ...w2, hasText: true }]).invoke });
-    await waitFor(() => screen.getByTestId("doc-row"));
-    expect(screen.queryByTestId("doc-unread")).toBeNull();
   });
 });

@@ -16,7 +16,6 @@ export const PAGES = [
   "Goals",
   "Suggestions",
   "Documents",
-  "Import",
   "Banks",
   "Ask",
 ] as const;
@@ -74,7 +73,6 @@ export const NAV: NavEntry[] = [
     label: "Files",
     items: [
       { label: "Documents", page: "Documents" },
-      { label: "Import", page: "Import" },
       { label: "Banks", page: "Banks" },
     ],
   },
