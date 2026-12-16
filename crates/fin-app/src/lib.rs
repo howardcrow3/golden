@@ -56,6 +56,7 @@ pub mod net_worth;
 pub mod offset;
 pub mod overlay;
 pub mod owners;
+pub mod past_balances;
 pub mod paystub;
 pub mod pdf_report;
 pub mod plan_check;

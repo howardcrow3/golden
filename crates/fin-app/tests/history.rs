@@ -94,3 +94,24 @@ fn an_empty_ledger_is_all_zeros() {
         .iter()
         .all(|p| p.1 == 0));
 }
+
+#[test]
+fn recorded_past_months_replace_the_rebuilt_figure_and_are_marked() {
+    let a = app();
+    let r = a
+        .import_past_balances("Month,Net worth\n2026-07,90000\n2026-08,95000\n2030-01,5\n")
+        .unwrap();
+    assert_eq!((r.added, r.replaced, r.problems.len()), (2, 0, 1));
+    let h = a.net_worth_history(5).unwrap();
+    assert_eq!(h[0].month, "2026-07");
+    assert_eq!((h[0].net_worth_cents, h[0].recorded), (9_000_000, true));
+    assert_eq!((h[1].net_worth_cents, h[1].recorded), (9_500_000, true));
+    assert_eq!((h[2].net_worth_cents, h[2].recorded), (350_000, false));
+    let again = a.import_past_balances("2026-08 96000").unwrap();
+    assert_eq!((again.added, again.replaced), (0, 1));
+    let left = a.remove_past_balance("2026-07").unwrap();
+    assert_eq!(left.len(), 1);
+    assert!(!a.net_worth_history(5).unwrap()[0].recorded);
+    // Kept in backups with the other settings.
+    assert!(a.backup_json().unwrap().contains("past_balances"));
+}
