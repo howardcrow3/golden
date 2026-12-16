@@ -988,25 +988,6 @@ pub(crate) fn new_item_id() -> String {
 }
 
 /// A new random person id: 12 hex digits.
-/// Give every item in a list a unique id (so an alternate plan can name it), keeping the ids it
-/// has. Returns whether any id was given.
-pub(crate) fn fill_item_ids<'a>(ids: impl Iterator<Item = &'a mut String>) -> bool {
-    let mut seen: Vec<String> = vec![];
-    let mut changed = false;
-    for id in ids {
-        if id.trim().is_empty() || seen.contains(id) {
-            *id = new_person_id();
-            changed = true;
-        }
-        seen.push(id.clone());
-    }
-    changed
-}
-
-pub(crate) fn new_item_id() -> String {
-    new_person_id()
-}
-
 fn new_person_id() -> String {
     let mut b = [0u8; 6];
     getrandom::getrandom(&mut b).expect("system randomness");
