@@ -1203,6 +1203,39 @@ export const HOLDING_KINDS = ["Vehicle", "Crypto", "Private stock", "Collectible
 export async function addHolding(name: string, kind: string, valueCents: number, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("add_holding", { name, kind, valueCents });
 }
+/** Hand-entered accounts that hold money, by the label they are added with. */
+export const ACCOUNT_KINDS = ["Checking", "Savings", "Cash", "Brokerage", "Retirement", "HSA", "529 college savings"] as const;
+/** Kinds of debt Add a debt offers. */
+export const DEBT_KINDS = ["Mortgage", "Auto loan", "Student loan", "Credit card", "Personal loan", "HELOC", "Medical debt", "Family loan", "Other debt"] as const;
+/** Add an account at its balance now; it counts on Net worth straight away. Returns its id. */
+export async function addManualAccount(name: string, kind: string, balanceCents: number, invoke?: Invoke): Promise<number> {
+  return (await (await resolve(invoke))("add_manual_account", { name, kind, balanceCents })) as number;
+}
+export interface NewDebt {
+  name: string;
+  kind: string;
+  owedCents: number;
+  /** Yearly rate in hundredths of a percent: 650 is 6.5%. */
+  aprBp: number;
+  /** Monthly payment; 0 with a term works it out. */
+  paymentCents: number;
+  termMonths: number | null;
+}
+/** Add a debt with its rate, payment and term; it shows on Net worth and Loans. Returns its id. */
+export async function addDebt(debt: NewDebt, invoke?: Invoke): Promise<number> {
+  return (await (await resolve(invoke))("add_debt", { debt })) as number;
+}
+export const ESTIMATE_KINDS = ["Property", "Vehicle", "Collectible", "Precious metals", "Other asset"] as const;
+export interface ValueEstimate {
+  lowCents: number;
+  likelyCents: number;
+  highCents: number;
+  basis: string;
+}
+/** A rough AI value from a short description; nothing is saved. */
+export async function estimateValue(kind: string, description: string, invoke?: Invoke): Promise<ValueEstimate> {
+  return (await (await resolve(invoke))("estimate_value", { kind, description })) as ValueEstimate;
+}
 export async function getBalanceSheet(invoke?: Invoke): Promise<BalanceSheet> {
   return (await (await resolve(invoke))("balance_sheet")) as BalanceSheet;
 }
@@ -1289,6 +1322,7 @@ export interface DebtRow {
   balanceCents: number;
   aprBp: number;
   minCents: number;
+  termMonths?: number | null;
   hasTerms: boolean;
 }
 export interface PaidOff {
@@ -1738,6 +1772,48 @@ export interface SavedScenario {
   name: string;
   changes: Change[];
   descriptions: string[];
+  /** When this alternate plan last changed (YYYY-MM-DD); missing for old scenarios. */
+  updated?: string;
+}
+
+/** One plan in the plans panel: the Base plan (id null) first, then each alternate. */
+export interface PlanCard {
+  id: number | null;
+  name: string;
+  updated: string;
+  successRate: number | null;
+  problem: string | null;
+  viewing: boolean;
+}
+export async function planCards(runs: number, invoke?: Invoke): Promise<PlanCard[]> {
+  return (await (await resolve(invoke))("plan_cards", { runs })) as PlanCard[];
+}
+/** Start an alternate plan (a copy of the Base plan) and view it. */
+export async function newPlan(name: string, invoke?: Invoke): Promise<SavedScenario> {
+  return (await (await resolve(invoke))("new_plan", { name })) as SavedScenario;
+}
+/** Whether one Base item is in one alternate plan. */
+export interface ItemInPlan {
+  plan: number;
+  name: string;
+  included: boolean;
+  changed: boolean;
+}
+/** `key` is the plan setting ("household", "goals"), `list` the list in it ("streams", "" for goals). */
+export async function itemPlans(key: string, list: string, id: string, invoke?: Invoke): Promise<ItemInPlan[]> {
+  return (await (await resolve(invoke))("item_plans", { key, list, id })) as ItemInPlan[];
+}
+export async function setItemPlans(key: string, list: string, id: string, include: number[], invoke?: Invoke): Promise<ItemInPlan[]> {
+  return (await (await resolve(invoke))("set_item_plans", { key, list, id, include })) as ItemInPlan[];
+}
+/** For the viewed alternate: item id to "changed" or "added". */
+export async function itemStates(plan: number, key: string, list: string, invoke?: Invoke): Promise<Record<string, "changed" | "added">> {
+  return (await (await resolve(invoke))("item_states", { plan, key, list })) as Record<string, "changed" | "added">;
+}
+
+/** View a plan: an alternate's id, or null for the Base plan. */
+export async function setActivePlan(plan: number | null, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_active_plan", { plan });
 }
 export interface CompareColumn {
   name: string;
@@ -2026,6 +2102,12 @@ export interface Holding {
   class: AssetClass;
   expenseBp: number;
   singleStock: boolean;
+  /** Set when entered as shares and a price. */
+  ticker?: string;
+  shares?: number;
+  priceCents?: number;
+  /** Day the price was typed (YYYY-MM-DD); Golden fetches no quotes. */
+  priceDay?: string;
 }
 export interface Checkup {
   totalCents: number;
@@ -2130,6 +2212,10 @@ export interface BankItem {
   lastSynced?: string;
   /** Why the last try failed; empty when it worked. */
   lastError?: string;
+  /** Plaid's logo for the bank as a data: address; empty when it has none. */
+  logo?: string;
+  /** Plaid's brand colour for the bank ("#rrggbb"); empty when it has none. */
+  color?: string;
 }
 export interface BankSyncReport {
   added: number;
@@ -2860,6 +2946,26 @@ export async function scannerChoice(invoke?: Invoke): Promise<{ scanner: Scanner
   }
 }
 
+/** Company logos (opt-in): pictures from each company's own site, kept on this computer. */
+export interface CompanyLogo {
+  key: string;
+  /** A data: address. */
+  image: string;
+}
+export async function companyLogosOn(invoke?: Invoke): Promise<boolean> {
+  return (await (await resolve(invoke))("company_logos_on")) as boolean;
+}
+/** Turning it off also deletes the pictures kept so far. */
+export async function setCompanyLogos(on: boolean, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_company_logos", { on });
+}
+export async function companyLogoImages(invoke?: Invoke): Promise<CompanyLogo[]> {
+  return (await (await resolve(invoke))("company_logo_images")) as CompanyLogo[];
+}
+/** Ask the sites of these brands (keys from brands.json) for their icons; returns those found. */
+export async function downloadCompanyLogos(keys: string[], invoke?: Invoke): Promise<CompanyLogo[]> {
+  return (await (await resolve(invoke))("download_company_logos", { keys })) as CompanyLogo[];
+}
 /** One category's money in a period of the budget grid. */
 export interface GridCell { actualCents: number; plannedCents: number; source: "" | "set" | "budget" | "recurring" | "mixed" }
 export interface GridRow { category: string; group: "income" | "fixed" | "flexible" | "nonMonthly"; dueDay: number | null; budgeted: boolean; cells: GridCell[] }

@@ -48,6 +48,7 @@ impl App {
         let assistants_on = self.assistant_access_on()?;
         let notice_on = self.recap_notice()?.on;
         let household = self.sync_household_status()?;
+        let logos_on = self.company_logos_on()?;
         let items = vec![
             Connection {
                 name: "Household sync".into(),
@@ -95,6 +96,13 @@ impl App {
                 when: "Off until you turn it on in Settings, Assistants. Then whenever a connected assistant asks".into(),
             },
             Connection {
+                name: "Company logos".into(),
+                host: "Each company's own website, such as chase.com or netflix.com".into(),
+                sends: "A request for the company's home page and icon, only for companies in your accounts, bills and transactions. It shows your internet address to that company's site. None of your financial data. The pictures are kept on this computer.".into(),
+                in_use: logos_on,
+                when: "Off until you turn on Company logos here. Then once for each company that shows up, and again after 30 days if its site had none".into(),
+            },
+            Connection {
                 name: "Buy or manage your licence".into(),
                 host: "turtlebox.studio".into(),
                 sends: "Nothing from Golden. Your browser opens the store page.".into(),
@@ -132,7 +140,7 @@ impl App {
             Connection {
                 name: "Bank connections (Plaid)".into(),
                 host: "Golden's bank sync service, then plaid.com".into(),
-                sends: "Your licence key and a bank sign-in token go to Golden's sync service, which asks Plaid for your transactions and passes them back to this computer. Plaid sees your bank sign-in; Golden never does. Needs the Plaid add-on.".into(),
+                sends: "Your licence key and a bank sign-in token go to Golden's sync service, which asks Plaid for your transactions and passes them back to this computer. Once per bank, the service also asks Plaid for the bank's name, logo and colour, for the account list. Plaid sees your bank sign-in; Golden never does. Needs the Plaid add-on.".into(),
                 in_use: banks_on,
                 when: "Off until you connect a bank. Then about once a day, or when you press Sync".into(),
             },

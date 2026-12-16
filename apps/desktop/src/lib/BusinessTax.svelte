@@ -232,7 +232,7 @@
   table { width: 100%; border-collapse: collapse; margin: 6px 0; }
   td { padding: 3px 6px; vertical-align: middle; }
   .num { text-align: right; font-variant-numeric: tabular-nums; }
-  .total td { font-weight: 600; border-top: 1px solid var(--tb-line, #e5e5e5); }
+  .total td { font-weight: 600; border-top: 1px solid var(--line); }
   .cat td { font-size: 0.92em; }
   .cat select { margin-left: 6px; }
   .basis { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }

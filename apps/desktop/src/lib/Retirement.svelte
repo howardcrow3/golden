@@ -42,8 +42,26 @@
   import PlanDelta from "./PlanDelta.svelte";
   import PlanCheck from "./PlanCheck.svelte";
   import Interview from "./Interview.svelte";
+  import PlanPanel from "./PlanPanel.svelte";
+  import PlanTag from "./PlanTag.svelte";
+  import { itemStates } from "./api";
 
-  let { invoke }: { invoke?: Invoke } = $props();
+  let { invoke, onnavigate }: { invoke?: Invoke; onnavigate?: (page: string) => void } = $props();
+  /** The plan being viewed: null for the Base plan. Edits saved here go to it only. */
+  let viewing = $state<{ id: number | null; name: string }>({ id: null, name: "Base plan" });
+  /** For an alternate: per list, which items it changed or has on its own. */
+  let states = $state<Record<string, Record<string, string>>>({});
+  $effect(() => {
+    const id = viewing.id;
+    saved;
+    if (id === null) {
+      states = {};
+      return;
+    }
+    Promise.all(["streams", "events", "children"].map((l) => itemStates(id, "household", l, invoke).then((r) => [l, r ?? {}] as const)))
+      .then((all) => (states = Object.fromEntries(all)))
+      .catch(() => (states = {}));
+  });
   let f = $state<Form | null>(null);
   let result = $state<QuickPlanResult | null>(null);
   let error = $state("");
@@ -137,6 +155,18 @@
 <h1>Retirement</h1>
 <p class="sub">Your household, saved on this computer. Change a number, then run the plan.</p>
 
+<div class="plan-layout">
+<PlanPanel
+  {invoke}
+  version={saved}
+  oncompare={() => onnavigate?.("What if")}
+  onswitch={async (c) => { viewing = { id: c.id, name: c.name }; await reloadHousehold(); }}
+/>
+<div class="plan-main">
+{#if viewing.id !== null}
+  <p class="viewing-note" role="status">Viewing <strong>{viewing.name}</strong>. Changes you save here change this plan only; your Base plan stays as it is.</p>
+{/if}
+
 {#if interviewing}
   <Interview {invoke} oncancel={() => (interviewing = false)} ondone={async () => { interviewing = false; saved += 1; await reloadHousehold(); }} />
 {:else}
@@ -196,6 +226,7 @@
         <label>Childcare per year <input bind:value={c.childcare} aria-label={`Child ${i + 1} childcare`} inputmode="numeric" /></label>
         <label>College per year <input bind:value={c.college} aria-label={`Child ${i + 1} college`} inputmode="numeric" /></label>
         <button type="button" onclick={() => f!.children.splice(i, 1)}>Remove</button>
+        <PlanTag {invoke} plan={viewing.id} states={states.children} list="children" id={c.id} label={c.name || `child ${i + 1}`} />
       </div>
     {/each}
     <button type="button" onclick={() => f!.children.push(newChild(new Date().getFullYear()))}>Add a child</button>
@@ -239,13 +270,14 @@
           <p class="hint limit" class:over={lh.over} data-testid="limit-hint">{lh.text}</p>
         {/if}
         <button type="button" onclick={() => f!.streams.splice(i, 1)} aria-label={`Remove income ${i + 1}`}>Remove</button>
+        <PlanTag {invoke} plan={viewing.id} states={states.streams} list="streams" id={s.id} label={s.label || `income ${i + 1}`} />
       </div>
     {/each}
     <button type="button" onclick={() => f!.streams.push(newStream(false, thisYear))}>Add income</button>
     <button type="button" onclick={() => f!.streams.push(newStream(true, thisYear))}>Add one-time income</button>
   </section>
 
-  <PlannedEvents bind:events={f.events} {thisYear} />
+  <PlannedEvents bind:events={f.events} {thisYear} {invoke} plan={viewing.id} states={states.events} />
 
   <section class="card controls" aria-label="Household">
     <label>State <input bind:value={f.state} maxlength="2" size="3" aria-label="State" /></label>
@@ -394,9 +426,15 @@
 <PlanFromBooks {invoke} onused={reloadHousehold} />
 <Progress {invoke} />
 
-<Assumptions {invoke} onchange={rerun} />
+{#key viewing.id}<Assumptions {invoke} onchange={rerun} />{/key}
+</div>
+</div>
 
 <style>
+  .plan-layout { display: grid; grid-template-columns: minmax(240px, 280px) minmax(0, 1fr); gap: 24px; align-items: start; }
+  .plan-layout > :global(nav.plans) { position: sticky; top: 12px; }
+  @media (max-width: 900px) { .plan-layout { grid-template-columns: 1fr; } .plan-layout > :global(nav.plans) { position: static; } }
+  .viewing-note { margin: 0 0 16px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--accent-soft); }
   .sub { color: var(--muted); margin: 0 0 20px; }
   .controls { display: flex; gap: 16px; flex-wrap: wrap; align-items: end; margin-bottom: 12px; }
   .hint { color: var(--muted); font-size: 13px; margin: 0 0 12px; }

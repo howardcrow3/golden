@@ -7,6 +7,8 @@
   import WhatIf from "./lib/WhatIf.svelte";
   import Banks from "./lib/Banks.svelte";
   import NetWorth from "./lib/NetWorth.svelte";
+  import AddPicker from "./lib/AddPicker.svelte";
+  import { announceAdded, closeAddPicker, picker } from "./lib/addPickerState.svelte";
   import CashFlowScreen from "./lib/CashFlowScreen.svelte";
   import BudgetScreen from "./lib/BudgetScreen.svelte";
   import RecurringScreen from "./lib/RecurringScreen.svelte";
@@ -205,6 +207,7 @@
     </div>
   </nav>
   <main>
+    {#if picker.open}<AddPicker kind={picker.open} onclose={closeAddPicker} onnavigate={goPage} onadded={announceAdded} />{/if}
     <UpdateBanner />
     <SuggestionBanner onreview={() => (settings = "Assistants")} />
     {#if paletteNote}<p class="palette-note" role="status">{paletteNote}</p>{/if}
@@ -224,7 +227,7 @@
     {:else if page === "Documents"}<Documents onsettings={() => (settings = "Folders")} />
     {:else if page === "Ask"}{#key askStart}<Ask start={askStart} onnavigate={goPage} />{/key}
     {:else if page === "What if"}<WhatIf />
-    {:else if page === "Retirement"}<Retirement />
+    {:else if page === "Retirement"}<Retirement onnavigate={goPage} />
     {:else}<TaxCalculator />{/if}
     {/key}
   </main>

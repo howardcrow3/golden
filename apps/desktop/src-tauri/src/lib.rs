@@ -15,6 +15,7 @@ mod bank;
 mod deep_link;
 mod feedback;
 mod household_sync;
+mod logos;
 mod keychain;
 mod recap_notice;
 mod turtle_ai;
@@ -1196,6 +1197,51 @@ fn undo_make_plan(state: Shared) -> Result<Household, String> {
     lock(&state)?.undo_make_plan()
 }
 
+/// The Base plan and every alternate plan, each with its success rate, for the plans panel.
+#[tauri::command]
+async fn plan_cards(app: tauri::AppHandle, runs: usize) -> Result<Vec<fin_app::plans::PlanCard>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<Core>>();
+        let prep = lock(&state)?.prepare_plan_cards(today())?;
+        Ok(prep.run(runs))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Start an alternate plan, the same as the Base plan until changed, and view it.
+#[tauri::command]
+fn new_plan(state: Shared, name: String) -> Result<fin_app::scenarios::SavedScenario, String> {
+    let app = lock(&state)?;
+    let p = app.new_plan(&name)?;
+    app.set_active_plan(Some(p.id))?;
+    Ok(p)
+}
+
+/// Which alternate plans have one Base item.
+#[tauri::command]
+fn item_plans(state: Shared, key: String, list: String, id: String) -> Result<Vec<fin_app::plans::ItemInPlan>, String> {
+    lock(&state)?.item_plans(&key, &list, &id)
+}
+
+/// Put one Base item in exactly these alternate plans.
+#[tauri::command]
+fn set_item_plans(state: Shared, key: String, list: String, id: String, include: Vec<u32>) -> Result<Vec<fin_app::plans::ItemInPlan>, String> {
+    lock(&state)?.set_item_plans(&key, &list, &id, &include)
+}
+
+/// Which items the viewed alternate changed or has on its own.
+#[tauri::command]
+fn item_states(state: Shared, plan: u32, key: String, list: String) -> Result<std::collections::BTreeMap<String, String>, String> {
+    lock(&state)?.item_states(plan, &key, &list)
+}
+
+/// View a plan: an alternate's id, or none for the Base plan.
+#[tauri::command]
+fn set_active_plan(state: Shared, plan: Option<u32>) -> Result<(), String> {
+    lock(&state)?.set_active_plan(plan)
+}
+
 /// Answer a plain-words question about spending, income, savings, net worth or balances.
 /// Off the main thread: the question may go to a model, local or Turtle AI cloud, which can
 /// take seconds, and the window must keep responding meanwhile.
@@ -1451,6 +1497,29 @@ fn set_cancel_mark(state: Shared, payee: String, on: bool) -> Result<Vec<String>
 #[tauri::command]
 fn add_holding(state: Shared, name: String, kind: String, value_cents: i64) -> Result<(), String> {
     lock(&state)?.add_holding(&name, &kind, value_cents)
+}
+
+#[tauri::command]
+fn add_manual_account(state: Shared, name: String, kind: String, balance_cents: i64) -> Result<i64, String> {
+    lock(&state)?.add_manual_account(&name, &kind, balance_cents)
+}
+
+#[tauri::command]
+fn add_debt(state: Shared, debt: fin_app::add_accounts::NewDebt) -> Result<i64, String> {
+    lock(&state)?.add_debt(&debt)
+}
+
+/// Rough AI value of something the person owns. Off the async runtime, since a model can take
+/// seconds; nothing is saved.
+#[tauri::command]
+async fn estimate_value(app: tauri::AppHandle, kind: String, description: String) -> Result<fin_app::estimate::ValueEstimate, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<Core>>();
+        let core = lock(&state)?;
+        core.estimate_value(&kind, &description)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -2164,6 +2233,10 @@ pub fn run() {
             turtle_ai::ai_notice,
             turtle_ai::ai_cloud_status,
             bank::bank_items,
+            logos::company_logos_on,
+            logos::set_company_logos,
+            logos::company_logo_images,
+            logos::download_company_logos,
             bank::bank_connect,
             bank::bank_relink,
             bank::bank_finish_link,
@@ -2239,6 +2312,12 @@ pub fn run() {
             make_plan,
             undoable_plan,
             undo_make_plan,
+            plan_cards,
+            new_plan,
+            set_active_plan,
+            item_plans,
+            set_item_plans,
+            item_states,
             clear_ai_activity,
             start_model_download,
             model_progress,
@@ -2345,6 +2424,9 @@ pub fn run() {
             watch_lists,
             save_watch_lists,
             add_holding,
+            add_manual_account,
+            add_debt,
+            estimate_value,
             cancel_marks,
             set_cancel_mark,
             set_budget_rollover,

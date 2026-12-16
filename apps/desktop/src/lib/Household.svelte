@@ -308,11 +308,11 @@
   .choices, .row, .acct, .conflict { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
   .row input { flex: 1; }
   .acct label { flex: 1; }
-  .card { border: 1px solid var(--tb-border, #ddd); border-radius: 8px; padding: 0.75rem 1rem; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem; }
   .card h3 { margin: 0 0 0.4rem; }
   .code { font-family: var(--tb-mono, monospace); font-size: 1.3rem; letter-spacing: 0.05em; user-select: all; }
   .phrase { font-weight: 600; }
-  .hint { color: var(--tb-muted, #666); font-size: 0.9rem; }
-  .err { color: var(--tb-danger, #b00020); }
+  .hint { color: var(--muted); font-size: 0.9rem; }
+  .err { color: var(--danger); }
   .link { background: none; border: none; text-decoration: underline; cursor: pointer; justify-self: start; }
 </style>

@@ -122,10 +122,10 @@
   .col h3 { margin: 0 0 4px; }
   .col ul { margin: 4px 0; padding-left: 18px; }
   .budget { display: flex; justify-content: space-between; align-items: center; }
-  .budget.over span { color: var(--tb-danger, #b00020); }
+  .budget.over span { color: var(--danger); }
   .add { display: flex; gap: 4px; flex-wrap: wrap; }
   .add input { width: 7rem; }
   .hint { color: var(--muted); font-size: 0.9rem; }
   .link { background: none; border: none; text-decoration: underline; cursor: pointer; padding: 0; }
-  .err { color: var(--tb-danger, #b00020); }
+  .err { color: var(--danger); }
 </style>

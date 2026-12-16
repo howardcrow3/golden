@@ -18,13 +18,209 @@ use crate::household::Household;
 use crate::overlay::{self, SettingDiff};
 use crate::scenarios::SavedScenario;
 use crate::App;
+use chrono::NaiveDate;
+use fin_plan::quickplan;
+use serde::Serialize;
 use serde_json::Value;
+
+/// What the plans panel shows for the Base plan.
+pub const BASE_NAME: &str = "Base plan";
+
+/// One plan in the plans panel: the Base plan first (id None), then each alternate.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanCard {
+    pub id: Option<u32>,
+    pub name: String,
+    /// When the alternate last changed (YYYY-MM-DD); empty for the Base plan and old scenarios.
+    pub updated: String,
+    /// Share of trials that last, 0 to 1; None when the plan can't run (see `problem`).
+    pub success_rate: Option<f64>,
+    pub problem: Option<String>,
+    /// The plan being viewed.
+    pub viewing: bool,
+}
+
+fn dollars(cents: i64) -> String {
+    let d = cents.abs() / 100;
+    let s = d.to_string();
+    let mut out = String::new();
+    for (i, ch) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    format!("{}${out}", if cents < 0 { "-" } else { "" })
+}
+
+/// How an alternate's household differs from the Base plan's, in short plain sentences, for
+/// the compare view and the plans sheet. Empty when they are the same.
+pub fn differences(base: &Household, alt: &Household) -> Vec<String> {
+    differences_inner(base, alt)
+}
+
+/// What a plan column says about an alternate: its what-if wording when it is only what-if
+/// changes, else how it differs from the Base plan.
+pub(crate) fn describe(base: &Household, alt: &Household, s: &SavedScenario) -> Vec<String> {
+    if s.diffs.is_empty() && !s.descriptions.is_empty() {
+        s.descriptions.clone()
+    } else {
+        differences(base, alt)
+    }
+}
+
+fn differences_inner(base: &Household, alt: &Household) -> Vec<String> {
+    let mut out = vec![];
+    for p in &alt.people {
+        let b = base
+            .people
+            .iter()
+            .find(|b| b.id == p.id && !p.id.is_empty());
+        match b {
+            Some(b) if b.retire_age != p.retire_age => out.push(format!(
+                "{}: retire at {} (Base {})",
+                p.name, p.retire_age, b.retire_age
+            )),
+            Some(b) if b.ss_annual_cents != p.ss_annual_cents => out.push(format!(
+                "{}: Social Security {} a year (Base {})",
+                p.name,
+                dollars(p.ss_annual_cents),
+                dollars(b.ss_annual_cents)
+            )),
+            _ => {}
+        }
+    }
+    if alt.spending_cents != base.spending_cents {
+        out.push(format!(
+            "Spending {} a year (Base {})",
+            dollars(alt.spending_cents),
+            dollars(base.spending_cents)
+        ));
+    }
+    if alt.state != base.state {
+        out.push(format!("Lives in {} (Base {})", alt.state, base.state));
+    }
+    if alt.move_to != base.move_to {
+        match &alt.move_to {
+            Some(m) => out.push(format!("Moves to {} in {}", m.state, m.year)),
+            None => out.push("No move".into()),
+        }
+    }
+    if alt.home != base.home {
+        match (&alt.home, &base.home) {
+            (Some(h), _)
+                if h.sell_year.is_some()
+                    && base.home.as_ref().and_then(|b| b.sell_year) != h.sell_year =>
+            {
+                out.push(format!(
+                    "Sells the home in {}",
+                    h.sell_year.unwrap_or_default()
+                ))
+            }
+            (None, Some(_)) => out.push("No home".into()),
+            _ => out.push("Home details differ".into()),
+        }
+    }
+    for (k, v) in &alt.picks {
+        if base.picks.get(k) != Some(v) {
+            out.push(format!("{}: {v}", k.replace('_', " ")));
+        }
+    }
+    for k in base.picks.keys() {
+        if !alt.picks.contains_key(k) {
+            out.push(format!("{}: the likeliest", k.replace('_', " ")));
+        }
+    }
+    if alt.spending_rule != base.spending_rule {
+        out.push(format!(
+            "Spending rule: {}",
+            alt.spending_rule.replace('_', " ")
+        ));
+    }
+    if alt.withdrawal_order != base.withdrawal_order {
+        out.push(format!(
+            "Withdrawal order: {}",
+            alt.withdrawal_order.replace('_', " ")
+        ));
+    }
+    macro_rules! items {
+        ($list:ident, $name:expr, $what:expr) => {
+            for a in &alt.$list {
+                match base.$list.iter().find(|b| !b.id.is_empty() && b.id == a.id) {
+                    None => out.push(format!("Adds {} {}", $what, $name(a))),
+                    Some(b) if b != a => out.push(format!("Changes {} {}", $what, $name(a))),
+                    _ => {}
+                }
+            }
+            for b in &base.$list {
+                if !alt.$list.iter().any(|a| !b.id.is_empty() && a.id == b.id) {
+                    out.push(format!("Leaves out {} {}", $what, $name(b)));
+                }
+            }
+        };
+    }
+    items!(
+        streams,
+        |s: &crate::household::StreamRow| s.label.clone(),
+        "income"
+    );
+    items!(
+        events,
+        |e: &crate::household::EventRow| format!("{} ({})", e.label, e.year),
+        "event"
+    );
+    items!(
+        children,
+        |c: &crate::household::ChildRow| c.name.clone(),
+        "child"
+    );
+    if out.is_empty() && alt != base {
+        out.push("Other details differ".into());
+    }
+    out
+}
+
+/// Whether one Base item is in one alternate plan, for the "In plans" control.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemInPlan {
+    pub plan: u32,
+    pub name: String,
+    pub included: bool,
+    /// The alternate changed some of this item's fields.
+    pub changed: bool,
+}
+
+/// Everything needed to score each plan without holding the app lock.
+pub struct CardsPrep {
+    cards: Vec<(PlanCard, Result<crate::scenarios::Plan, String>)>,
+}
+
+impl CardsPrep {
+    pub fn run(self, runs: usize) -> Vec<PlanCard> {
+        self.cards
+            .into_iter()
+            .map(|(mut card, plan)| {
+                match plan.and_then(|(p, picks)| quickplan::run_plan(&p, &picks, runs)) {
+                    Ok(r) => card.success_rate = Some(r.success_rate),
+                    Err(e) => card.problem = Some(e),
+                }
+                card
+            })
+            .collect()
+    }
+}
 
 /// Plan settings an alternate plan can differ in: the setting key, then the fields that hold
 /// lists of items with ids ("" when the setting is itself a list).
 pub const SCOPED: &[(&str, &[&str])] = &[
     ("household", &["people", "streams", "events", "children"]),
     ("goals", &[""]),
+    // Planned budget amounts for future months (personal and business). No item lists: an
+    // alternate keeps a merge patch of the cells it changed.
+    ("budget.plan", &[]),
+    ("budget.plan.business", &[]),
 ];
 
 /// The plan being viewed: a saved scenario's id, or nothing for the Base plan.
@@ -33,6 +229,15 @@ const ACTIVE_KEY: &str = "plans.active";
 /// The list fields of a plan setting, or None when the setting isn't per plan.
 pub fn scoped_lists(key: &str) -> Option<&'static [&'static str]> {
     SCOPED.iter().find(|(k, _)| *k == key).map(|(_, l)| *l)
+}
+
+/// A setting that was never saved, as an alternate builds on it.
+fn empty_setting(lists: &[&str]) -> Value {
+    if lists.contains(&"") {
+        Value::Array(vec![])
+    } else {
+        Value::Object(Default::default())
+    }
 }
 
 pub(crate) fn resolve_household(base: &Household, s: &SavedScenario) -> Result<Household, String> {
@@ -46,6 +251,142 @@ pub(crate) fn resolve_household(base: &Household, s: &SavedScenario) -> Result<H
 }
 
 impl App {
+    /// The Base plan and every alternate, ready to score for the plans panel.
+    pub fn prepare_plan_cards(&self, today: NaiveDate) -> Result<CardsPrep, String> {
+        let viewing = self.active_plan()?;
+        let base = self.household()?;
+        let plan_of = |h: &Household| -> Result<crate::scenarios::Plan, String> {
+            Ok((h.plan_input(today)?, h.picks.clone()))
+        };
+        let mut cards = vec![(
+            PlanCard {
+                id: None,
+                name: BASE_NAME.into(),
+                updated: String::new(),
+                success_rate: None,
+                problem: None,
+                viewing: viewing.is_none(),
+            },
+            plan_of(&base),
+        )];
+        for s in self.list_scenarios()? {
+            let plan = crate::scenarios::alt_household(&base, &s).and_then(|h| plan_of(&h));
+            cards.push((
+                PlanCard {
+                    id: Some(s.id),
+                    name: s.name.clone(),
+                    updated: s.updated.clone(),
+                    success_rate: None,
+                    problem: None,
+                    viewing: viewing == Some(s.id),
+                },
+                plan,
+            ));
+        }
+        Ok(CardsPrep { cards })
+    }
+
+    fn check_list(key: &str, list: &str) -> Result<(), String> {
+        match scoped_lists(key) {
+            Some(lists) if lists.contains(&list) => Ok(()),
+            _ => Err("Those items are the same in every plan.".into()),
+        }
+    }
+
+    /// Which alternate plans have one Base item (all of them unless left out).
+    pub fn item_plans(&self, key: &str, list: &str, id: &str) -> Result<Vec<ItemInPlan>, String> {
+        Self::check_list(key, list)?;
+        Ok(self
+            .list_scenarios()?
+            .into_iter()
+            .map(|s| {
+                let entry = s
+                    .diffs
+                    .get(key)
+                    .and_then(|d| d.lists.get(list))
+                    .and_then(|l| l.iter().find(|(i, _)| i == id).map(|(_, d)| d.clone()));
+                ItemInPlan {
+                    plan: s.id,
+                    name: s.name,
+                    included: !matches!(entry, Some(overlay::ItemDiff::Out)),
+                    changed: matches!(entry, Some(overlay::ItemDiff::Changed { .. })),
+                }
+            })
+            .collect())
+    }
+
+    /// Put one Base item in exactly the alternate plans listed and leave it out of the rest.
+    /// An alternate that changed the item keeps its changes while the item stays in.
+    pub fn set_item_plans(
+        &self,
+        key: &str,
+        list: &str,
+        id: &str,
+        include: &[u32],
+    ) -> Result<Vec<ItemInPlan>, String> {
+        self.require_edit()?;
+        Self::check_list(key, list)?;
+        let today = (self.clock)().to_string();
+        let mut all = self.list_scenarios()?;
+        for s in &mut all {
+            let want = include.contains(&s.id);
+            let d = s.diffs.entry(key.to_string()).or_default();
+            let l = d.lists.entry(list.to_string()).or_default();
+            let at = l.iter().position(|(i, _)| i == id);
+            let is_out = at.is_some_and(|k| matches!(l[k].1, overlay::ItemDiff::Out));
+            let mut changed = false;
+            if want && is_out {
+                l.remove(at.expect("found"));
+                changed = true;
+            } else if !want && !is_out {
+                match at {
+                    Some(k) => l[k].1 = overlay::ItemDiff::Out,
+                    None => l.push((id.to_string(), overlay::ItemDiff::Out)),
+                }
+                changed = true;
+            }
+            if l.is_empty() {
+                d.lists.remove(list);
+            }
+            if d.is_empty() {
+                s.diffs.remove(key);
+            }
+            if changed {
+                s.updated = today.clone();
+            }
+        }
+        let json = serde_json::to_string(&all).map_err(|e| e.to_string())?;
+        self.db
+            .set_setting("scenarios", &json)
+            .map_err(|e| e.to_string())?;
+        self.item_plans(key, list, id)
+    }
+
+    /// For the alternate being viewed: which of its items it changed ("changed") or has on its
+    /// own ("added"). Items missing here are the same as in the Base plan.
+    pub fn item_states(
+        &self,
+        plan: u32,
+        key: &str,
+        list: &str,
+    ) -> Result<std::collections::BTreeMap<String, String>, String> {
+        Self::check_list(key, list)?;
+        let s = self.scenario(plan)?;
+        Ok(s.diffs
+            .get(key)
+            .and_then(|d| d.lists.get(list))
+            .map(|l| {
+                l.iter()
+                    .filter_map(|(id, d)| match d {
+                        overlay::ItemDiff::Changed { .. } => Some((id.clone(), "changed".into())),
+                        overlay::ItemDiff::Added { .. } => Some((id.clone(), "added".into())),
+                        overlay::ItemDiff::Out => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
     fn scenario(&self, id: u32) -> Result<SavedScenario, String> {
         self.list_scenarios()?
             .into_iter()
@@ -104,18 +445,21 @@ impl App {
             return serde_json::to_value(h).map(Some).map_err(|e| e.to_string());
         }
         let raw = self.db.get_setting(key).map_err(|e| e.to_string())?;
-        let Some(raw) = raw.filter(|r| !r.is_empty()) else {
-            return Ok(None);
+        let base: Option<Value> = match raw.filter(|r| !r.is_empty()) {
+            Some(r) => Some(serde_json::from_str(&r).map_err(|e| e.to_string())?),
+            None => None,
         };
-        let base: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
         let (Some(id), Some(lists)) = (plan, scoped_lists(key)) else {
-            return Ok(Some(base));
+            return Ok(base);
         };
         let s = self.scenario(id)?;
-        Ok(Some(match s.diffs.get(key) {
-            Some(d) => overlay::resolve(&base, d, lists),
-            None => base,
-        }))
+        Ok(match (s.diffs.get(key), base) {
+            (Some(d), base) => {
+                let base = base.unwrap_or_else(|| empty_setting(lists));
+                Some(overlay::resolve(&base, d, lists))
+            }
+            (None, base) => base,
+        })
     }
 
     /// Save a plan setting as edited while viewing an alternate plan: only how it differs from
@@ -130,13 +474,7 @@ impl App {
                 Some(raw) if !raw.is_empty() => {
                     serde_json::from_str(&raw).map_err(|e| e.to_string())?
                 }
-                _ => {
-                    if lists.contains(&"") {
-                        Value::Array(vec![])
-                    } else {
-                        Value::Object(Default::default())
-                    }
-                }
+                _ => empty_setting(lists),
             },
         };
         let d = overlay::diff(&base, edited, lists, crate::household::new_item_id);

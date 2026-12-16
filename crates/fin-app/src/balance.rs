@@ -96,11 +96,11 @@ impl App {
         let mut debts = vec![];
         let labels = self.db.account_institutions().map_err(|e| e.to_string())?;
         for mut a in self.accounts()? {
-            // Hand-entered holdings keep the label they were added with, such as "Vehicle".
-            if let Some(l) = labels
-                .get(&a.id)
-                .filter(|l| HOLDING_KINDS.contains(&l.as_str()))
-            {
+            // Hand-entered holdings, accounts and debts keep the label they were added with, such as
+            // "Vehicle" or "Mortgage".
+            if let Some(l) = labels.get(&a.id).filter(|l| {
+                HOLDING_KINDS.contains(&l.as_str()) || crate::add_accounts::is_kind_label(l)
+            }) {
                 a.kind = l.clone();
             }
             if is_debt_kind(&a.kind) {

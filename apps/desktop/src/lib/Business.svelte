@@ -85,6 +85,6 @@
 <style>
   .switch { display: flex; gap: 0.5rem; align-items: center; font-weight: 600; }
   .list { list-style: none; padding: 0; margin: 0; }
-  .row { display: flex; justify-content: space-between; align-items: center; padding: 0.4rem 0; border-bottom: 1px solid var(--tb-line, #e5e5e5); }
-  .err { color: var(--tb-red, #b42318); }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
+  .err { color: var(--danger); }
 </style>

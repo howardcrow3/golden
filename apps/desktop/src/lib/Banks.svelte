@@ -1,5 +1,7 @@
 <script lang="ts">
+  import AddButtons from "./AddButtons.svelte";
   import Logo from "./Logo.svelte";
+  import { setBankLogos } from "./logoImages.svelte";
   import {
     bankConnect,
     bankRelink,
@@ -40,6 +42,7 @@
   async function load() {
     try {
       items = await bankItems(invoke);
+      setBankLogos(items);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
@@ -115,7 +118,7 @@
   });
 </script>
 
-<h1>Banks</h1>
+<div class="head"><h1>Banks</h1><AddButtons /></div>
 <p class="muted">Optional. Linked banks bring in transactions automatically, so you can skip downloading statements. Statement files keep working, and when one covers a month, it replaces the bank's lines for it. Private mode stays the default: no bank data is sent until you connect a bank.</p>
 
 {#if error}<p class="err" role="alert">{error}</p>{/if}
@@ -135,7 +138,7 @@
     <ul class="list">
       {#each items as i (i.itemId)}
         <li class="card" data-testid="bank-item">
-          <div class="head"><span class="who"><Logo name={i.institution} /><b>{i.institution}</b></span><span class="pill">{STATUS[i.status] ?? i.status}</span></div>
+          <div class="head"><span class="who"><Logo name={i.institution} src={i.logo || null} /><b>{i.institution}</b></span><span class="pill">{STATUS[i.status] ?? i.status}</span></div>
           <p class="health" class:err={bankHealth(i, today.toISOString().slice(0, 10)).level === "bad"} class:warn={bankHealth(i, today.toISOString().slice(0, 10)).level === "warn"} data-testid="bank-health">{bankHealth(i, today.toISOString().slice(0, 10)).text}</p>
           {#if i.status === "login_required"}
             <p>Sign in again in your browser: the connection, its history and its place in the sync all stay.
@@ -154,6 +157,8 @@
 {/if}
 
 <style>
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .head h1 { margin: 0 0 6px; }
   .who { display: inline-flex; align-items: center; gap: 10px; }
   .list { list-style: none; padding: 0; display: grid; gap: 12px; }
   .head { display: flex; justify-content: space-between; align-items: center; }

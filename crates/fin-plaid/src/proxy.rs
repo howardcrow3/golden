@@ -11,6 +11,8 @@ pub const PATH_LINK_TOKEN: &str = "/link/token";
 pub const PATH_EXCHANGE: &str = "/link/exchange";
 pub const PATH_SYNC: &str = "/transactions/sync";
 pub const PATH_REMOVE: &str = "/item/remove";
+/// The bank's name, logo and brand colour, for the account list.
+pub const PATH_INSTITUTION: &str = "/institution";
 
 pub fn link_token_body(licence: &str, client_user_id: &str) -> Value {
     json!({ "licence": licence, "client_user_id": client_user_id })
@@ -35,6 +37,23 @@ pub fn sync_body(licence: &str, access_token: &str, cursor: Option<&str>) -> Val
 
 pub fn remove_body(licence: &str, access_token: &str) -> Value {
     json!({ "licence": licence, "access_token": access_token })
+}
+
+pub fn institution_body(licence: &str, access_token: &str) -> Value {
+    json!({ "licence": licence, "access_token": access_token })
+}
+
+/// What the service says about a linked bank. Any part may be missing.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Institution {
+    #[serde(default)]
+    pub name: Option<String>,
+    /// A PNG, base64 encoded.
+    #[serde(default)]
+    pub logo: Option<String>,
+    /// "#rrggbb".
+    #[serde(default)]
+    pub primary_color: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

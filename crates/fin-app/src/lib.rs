@@ -3,6 +3,7 @@
 //! forwards calls here, so everything is testable without a window.
 pub mod account_groups;
 pub mod activity;
+pub mod add_accounts;
 pub mod ai;
 pub mod allocate;
 pub mod ask;
@@ -20,11 +21,13 @@ mod card_signs;
 pub mod categories;
 pub mod chat;
 pub mod close;
+pub mod company_logos;
 pub mod connections;
 pub mod csv_mapping;
 pub mod db_backup;
 pub mod debts;
 pub mod est_payments;
+pub mod estimate;
 pub mod explain;
 pub mod export;
 pub mod family;

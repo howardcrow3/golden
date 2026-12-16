@@ -1,9 +1,16 @@
 <script lang="ts">
-  import type { EventRow } from "./api";
+  import type { EventRow, Invoke } from "./api";
+  import PlanTag from "./PlanTag.svelte";
   import { formatCents, parseDollars } from "./money";
 
   /** The plan's one-off costs and windfalls; switch one off to see the plan without it. */
-  let { events = $bindable([]), thisYear }: { events: EventRow[]; thisYear: number } = $props();
+  let {
+    events = $bindable([]),
+    thisYear,
+    invoke,
+    plan = null,
+    states = {},
+  }: { events: EventRow[]; thisYear: number; invoke?: Invoke; plan?: number | null; states?: Record<string, string> } = $props();
   let label = $state("");
   let year = $state("");
   let amount = $state("");
@@ -35,6 +42,7 @@
           <label class="check"><input type="checkbox" checked={!e.off} onchange={(ev) => { events[i] = { ...e, off: !ev.currentTarget.checked || undefined }; }} aria-label={`Count ${e.label} in the plan`} /> {e.label}</label>
           <span>{e.year}</span>
           <span class="num">{e.cents < 0 ? "+" : ""}{formatCents(Math.abs(e.cents), { whole: true })}</span>
+          <span><PlanTag {invoke} {plan} {states} list="events" id={e.id} label={e.label} /></span>
           <button type="button" class="link" onclick={() => (events = events.filter((_, j) => j !== i))} aria-label={`Remove ${e.label}`}>Remove</button>
         </li>
       {/each}
@@ -53,7 +61,7 @@
 
 <style>
   ul { list-style: none; padding: 0; margin: 4px 0; }
-  li { display: grid; grid-template-columns: 1fr auto auto auto; gap: 12px; align-items: center; padding: 3px 0; }
+  li { display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 12px; align-items: center; padding: 3px 0; }
   li.off { color: var(--muted); text-decoration: line-through; }
   .add { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
   .hint { color: var(--muted); font-size: 13px; }
