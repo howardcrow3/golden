@@ -1201,6 +1201,24 @@ fn new_plan(state: Shared, name: String) -> Result<fin_app::scenarios::SavedScen
     Ok(p)
 }
 
+/// Which alternate plans have one Base item.
+#[tauri::command]
+fn item_plans(state: Shared, key: String, list: String, id: String) -> Result<Vec<fin_app::plans::ItemInPlan>, String> {
+    lock(&state)?.item_plans(&key, &list, &id)
+}
+
+/// Put one Base item in exactly these alternate plans.
+#[tauri::command]
+fn set_item_plans(state: Shared, key: String, list: String, id: String, include: Vec<u32>) -> Result<Vec<fin_app::plans::ItemInPlan>, String> {
+    lock(&state)?.set_item_plans(&key, &list, &id, &include)
+}
+
+/// Which items the viewed alternate changed or has on its own.
+#[tauri::command]
+fn item_states(state: Shared, plan: u32, key: String, list: String) -> Result<std::collections::BTreeMap<String, String>, String> {
+    lock(&state)?.item_states(plan, &key, &list)
+}
+
 /// View a plan: an alternate's id, or none for the Base plan.
 #[tauri::command]
 fn set_active_plan(state: Shared, plan: Option<u32>) -> Result<(), String> {
@@ -2210,6 +2228,9 @@ pub fn run() {
             plan_cards,
             new_plan,
             set_active_plan,
+            item_plans,
+            set_item_plans,
+            item_states,
             clear_ai_activity,
             start_model_download,
             model_progress,

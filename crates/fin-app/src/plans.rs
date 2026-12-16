@@ -41,6 +41,17 @@ pub struct PlanCard {
     pub viewing: bool,
 }
 
+/// Whether one Base item is in one alternate plan, for the "In plans" control.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemInPlan {
+    pub plan: u32,
+    pub name: String,
+    pub included: bool,
+    /// The alternate changed some of this item's fields.
+    pub changed: bool,
+}
+
 /// Everything needed to score each plan without holding the app lock.
 pub struct CardsPrep {
     cards: Vec<(PlanCard, Result<crate::scenarios::Plan, String>)>,
@@ -120,6 +131,107 @@ impl App {
             ));
         }
         Ok(CardsPrep { cards })
+    }
+
+    fn check_list(key: &str, list: &str) -> Result<(), String> {
+        match scoped_lists(key) {
+            Some(lists) if lists.contains(&list) => Ok(()),
+            _ => Err("Those items are the same in every plan.".into()),
+        }
+    }
+
+    /// Which alternate plans have one Base item (all of them unless left out).
+    pub fn item_plans(&self, key: &str, list: &str, id: &str) -> Result<Vec<ItemInPlan>, String> {
+        Self::check_list(key, list)?;
+        Ok(self
+            .list_scenarios()?
+            .into_iter()
+            .map(|s| {
+                let entry = s
+                    .diffs
+                    .get(key)
+                    .and_then(|d| d.lists.get(list))
+                    .and_then(|l| l.iter().find(|(i, _)| i == id).map(|(_, d)| d.clone()));
+                ItemInPlan {
+                    plan: s.id,
+                    name: s.name,
+                    included: !matches!(entry, Some(overlay::ItemDiff::Out)),
+                    changed: matches!(entry, Some(overlay::ItemDiff::Changed { .. })),
+                }
+            })
+            .collect())
+    }
+
+    /// Put one Base item in exactly the alternate plans listed and leave it out of the rest.
+    /// An alternate that changed the item keeps its changes while the item stays in.
+    pub fn set_item_plans(
+        &self,
+        key: &str,
+        list: &str,
+        id: &str,
+        include: &[u32],
+    ) -> Result<Vec<ItemInPlan>, String> {
+        self.require_edit()?;
+        Self::check_list(key, list)?;
+        let today = (self.clock)().to_string();
+        let mut all = self.list_scenarios()?;
+        for s in &mut all {
+            let want = include.contains(&s.id);
+            let d = s.diffs.entry(key.to_string()).or_default();
+            let l = d.lists.entry(list.to_string()).or_default();
+            let at = l.iter().position(|(i, _)| i == id);
+            let is_out = at.is_some_and(|k| matches!(l[k].1, overlay::ItemDiff::Out));
+            let mut changed = false;
+            if want && is_out {
+                l.remove(at.expect("found"));
+                changed = true;
+            } else if !want && !is_out {
+                match at {
+                    Some(k) => l[k].1 = overlay::ItemDiff::Out,
+                    None => l.push((id.to_string(), overlay::ItemDiff::Out)),
+                }
+                changed = true;
+            }
+            if l.is_empty() {
+                d.lists.remove(list);
+            }
+            if d.is_empty() {
+                s.diffs.remove(key);
+            }
+            if changed {
+                s.updated = today.clone();
+            }
+        }
+        let json = serde_json::to_string(&all).map_err(|e| e.to_string())?;
+        self.db
+            .set_setting("scenarios", &json)
+            .map_err(|e| e.to_string())?;
+        self.item_plans(key, list, id)
+    }
+
+    /// For the alternate being viewed: which of its items it changed ("changed") or has on its
+    /// own ("added"). Items missing here are the same as in the Base plan.
+    pub fn item_states(
+        &self,
+        plan: u32,
+        key: &str,
+        list: &str,
+    ) -> Result<std::collections::BTreeMap<String, String>, String> {
+        Self::check_list(key, list)?;
+        let s = self.scenario(plan)?;
+        Ok(s.diffs
+            .get(key)
+            .and_then(|d| d.lists.get(list))
+            .map(|l| {
+                l.iter()
+                    .filter_map(|(id, d)| match d {
+                        overlay::ItemDiff::Changed { .. } => Some((id.clone(), "changed".into())),
+                        overlay::ItemDiff::Added { .. } => Some((id.clone(), "added".into())),
+                        overlay::ItemDiff::Out => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default())
     }
 
     fn scenario(&self, id: u32) -> Result<SavedScenario, String> {

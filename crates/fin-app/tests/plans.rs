@@ -272,3 +272,55 @@ fn plan_cards_score_base_and_each_alternate() {
     assert!((0.0..=1.0).contains(&base));
     assert!(early <= base, "retiring ten years early can't do better");
 }
+
+#[test]
+fn choose_which_alternates_have_a_base_item() {
+    let a = app();
+    let p1 = a.new_plan("Stay").unwrap();
+    let p2 = a.new_plan("Move").unwrap();
+    let roof = a.household().unwrap().events[0].id.clone();
+    let all = a.item_plans("household", "events", &roof).unwrap();
+    assert!(all.iter().all(|x| x.included && !x.changed));
+    let after = a
+        .set_item_plans("household", "events", &roof, &[p1.id])
+        .unwrap();
+    assert!(after.iter().find(|x| x.plan == p1.id).unwrap().included);
+    assert!(!after.iter().find(|x| x.plan == p2.id).unwrap().included);
+    assert_eq!(a.household_for(Some(p1.id)).unwrap().events.len(), 1);
+    assert!(a.household_for(Some(p2.id)).unwrap().events.is_empty());
+    assert_eq!(a.household().unwrap().events.len(), 1, "Base keeps it");
+    // Back in every plan, with no leftovers.
+    a.set_item_plans("household", "events", &roof, &[p1.id, p2.id])
+        .unwrap();
+    let s = a.list_scenarios().unwrap();
+    assert!(s.iter().all(|x| x.diffs.is_empty()));
+    assert!(a.item_plans("budgets", "", "x").is_err());
+}
+
+#[test]
+fn the_viewed_alternate_says_which_items_are_its_own() {
+    let a = app();
+    let p = a.new_plan("Alt").unwrap();
+    let mut h = a.household_for(Some(p.id)).unwrap();
+    h.streams[0].annual_cents += 100;
+    h.events.push(EventRow {
+        id: String::new(),
+        label: "Boat".into(),
+        year: 2031,
+        cents: 100,
+        off: false,
+    });
+    a.save_household_in(Some(p.id), &h).unwrap();
+    let alt = a.household_for(Some(p.id)).unwrap();
+    let streams = a.item_states(p.id, "household", "streams").unwrap();
+    assert_eq!(
+        streams.get(&alt.streams[0].id).map(String::as_str),
+        Some("changed")
+    );
+    let events = a.item_states(p.id, "household", "events").unwrap();
+    assert_eq!(
+        events.get(&alt.events[1].id).map(String::as_str),
+        Some("added")
+    );
+    assert!(!events.contains_key(&alt.events[0].id));
+}

@@ -43,11 +43,25 @@
   import PlanCheck from "./PlanCheck.svelte";
   import Interview from "./Interview.svelte";
   import PlanPanel from "./PlanPanel.svelte";
-  import type { PlanCard } from "./api";
+  import PlanTag from "./PlanTag.svelte";
+  import { itemStates } from "./api";
 
   let { invoke, onnavigate }: { invoke?: Invoke; onnavigate?: (page: string) => void } = $props();
   /** The plan being viewed: null for the Base plan. Edits saved here go to it only. */
   let viewing = $state<{ id: number | null; name: string }>({ id: null, name: "Base plan" });
+  /** For an alternate: per list, which items it changed or has on its own. */
+  let states = $state<Record<string, Record<string, string>>>({});
+  $effect(() => {
+    const id = viewing.id;
+    saved;
+    if (id === null) {
+      states = {};
+      return;
+    }
+    Promise.all(["streams", "events", "children"].map((l) => itemStates(id, "household", l, invoke).then((r) => [l, r ?? {}] as const)))
+      .then((all) => (states = Object.fromEntries(all)))
+      .catch(() => (states = {}));
+  });
   let f = $state<Form | null>(null);
   let result = $state<QuickPlanResult | null>(null);
   let error = $state("");
@@ -193,6 +207,7 @@
         <label>Childcare per year <input bind:value={c.childcare} aria-label={`Child ${i + 1} childcare`} inputmode="numeric" /></label>
         <label>College per year <input bind:value={c.college} aria-label={`Child ${i + 1} college`} inputmode="numeric" /></label>
         <button type="button" onclick={() => f!.children.splice(i, 1)}>Remove</button>
+        <PlanTag {invoke} plan={viewing.id} states={states.children} list="children" id={c.id} label={c.name || `child ${i + 1}`} />
       </div>
     {/each}
     <button type="button" onclick={() => f!.children.push(newChild(new Date().getFullYear()))}>Add a child</button>
@@ -236,13 +251,14 @@
           <p class="hint limit" class:over={lh.over} data-testid="limit-hint">{lh.text}</p>
         {/if}
         <button type="button" onclick={() => f!.streams.splice(i, 1)} aria-label={`Remove income ${i + 1}`}>Remove</button>
+        <PlanTag {invoke} plan={viewing.id} states={states.streams} list="streams" id={s.id} label={s.label || `income ${i + 1}`} />
       </div>
     {/each}
     <button type="button" onclick={() => f!.streams.push(newStream(false, thisYear))}>Add income</button>
     <button type="button" onclick={() => f!.streams.push(newStream(true, thisYear))}>Add one-time income</button>
   </section>
 
-  <PlannedEvents bind:events={f.events} {thisYear} />
+  <PlannedEvents bind:events={f.events} {thisYear} {invoke} plan={viewing.id} states={states.events} />
 
   <section class="card controls" aria-label="Household">
     <label>State <input bind:value={f.state} maxlength="2" size="3" aria-label="State" /></label>
