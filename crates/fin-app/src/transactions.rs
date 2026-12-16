@@ -43,6 +43,9 @@ pub struct TxnRow {
     pub hidden: bool,
     /// Entered by hand, and no statement or bank copy has arrived for it yet.
     pub by_hand: bool,
+    /// Kept from a partner: with household sync they get the amount, not the details.
+    #[serde(default)]
+    pub private: bool,
 }
 
 #[derive(Debug, Serialize, serde::Deserialize, Clone, PartialEq, Eq)]
@@ -226,6 +229,12 @@ impl App {
             .into_iter()
             .collect();
         let hand_owners = self.db.txn_owners().map_err(|e| e.to_string())?;
+        let private: std::collections::HashSet<i64> = self
+            .db
+            .private_txn_ids()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .collect();
         let mut rows = self
             .db
             .txns_between(parse_day(from)?, parse_day(to)?)
@@ -245,6 +254,7 @@ impl App {
                     merchant: merchants.get(&t.id).cloned(),
                     hidden: hidden.contains(&t.id),
                     by_hand: manual.contains(&t.id),
+                    private: private.contains(&t.id),
                     owner: owners.line(t.id, t.account.0).as_str().to_string(),
                     owner_by_hand: hand_owners.contains_key(&t.id),
                     side: side.as_str().to_string(),

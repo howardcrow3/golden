@@ -262,6 +262,179 @@ const MIGRATIONS: &[&str] = &[
                 coalesce((SELECT who FROM history_actor WHERE k = 1), 'you'));
     END;
     "#,
+    // Household-wide ids (couples sync): a row's local integer id differs between two computers,
+    // so each synced row also carries a gid that is the same everywhere. Accounts, splits and
+    // documents get random ids. A transaction's id comes from what identifies the bank line:
+    // the bank's own id, else its account's gid plus the import key (day, amount, payee, memo,
+    // copy number), so the same statement imported on two computers gives the same ids once the
+    // account is shared. A gid is set when the row is made and never changes.
+    r#"
+    ALTER TABLE account ADD COLUMN gid TEXT;
+    ALTER TABLE txn ADD COLUMN gid TEXT;
+    ALTER TABLE split ADD COLUMN gid TEXT;
+    ALTER TABLE document ADD COLUMN gid TEXT;
+    UPDATE account SET gid = 'a:' || lower(hex(randomblob(16)));
+    UPDATE txn SET gid = CASE
+        WHEN external_id IS NOT NULL THEN 'x:' || external_id
+        WHEN dedupe_key IS NOT NULL AND instr(dedupe_key, '|') > 0
+            THEN 'd:' || (SELECT gid FROM account WHERE account.id = txn.account_id)
+                 || substr(dedupe_key, instr(dedupe_key, '|'))
+        ELSE 't:' || lower(hex(randomblob(16))) END;
+    UPDATE split SET gid = 's:' || lower(hex(randomblob(16)));
+    UPDATE document SET gid = 'f:' || lower(hex(randomblob(16)));
+    CREATE UNIQUE INDEX account_gid ON account(gid);
+    CREATE UNIQUE INDEX txn_gid ON txn(gid);
+    CREATE UNIQUE INDEX split_gid ON split(gid);
+    CREATE UNIQUE INDEX document_gid ON document(gid);
+    CREATE TRIGGER account_gid_new AFTER INSERT ON account WHEN NEW.gid IS NULL
+    BEGIN
+        UPDATE account SET gid = 'a:' || lower(hex(randomblob(16))) WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER txn_gid_new AFTER INSERT ON txn WHEN NEW.gid IS NULL
+    BEGIN
+        UPDATE txn SET gid = CASE
+            WHEN NEW.external_id IS NOT NULL THEN 'x:' || NEW.external_id
+            WHEN NEW.dedupe_key IS NOT NULL AND instr(NEW.dedupe_key, '|') > 0
+                THEN 'd:' || (SELECT gid FROM account WHERE account.id = NEW.account_id)
+                     || substr(NEW.dedupe_key, instr(NEW.dedupe_key, '|'))
+            ELSE 't:' || lower(hex(randomblob(16))) END
+        WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER split_gid_new AFTER INSERT ON split WHEN NEW.gid IS NULL
+    BEGIN
+        UPDATE split SET gid = 's:' || lower(hex(randomblob(16))) WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER document_gid_new AFTER INSERT ON document WHEN NEW.gid IS NULL
+    BEGIN
+        UPDATE document SET gid = 'f:' || lower(hex(randomblob(16))) WHERE id = NEW.id;
+    END;
+    "#,
+    // What a partner's copy of Golden ever receives from an account (couples sync):
+    // 'shared' (everything), 'balance' (name, kind and balance, no lines) or 'private'
+    // (nothing). A private line in a shared account sends its amount but not its details.
+    r#"
+    ALTER TABLE account ADD COLUMN visibility TEXT NOT NULL DEFAULT 'shared'
+        CHECK (visibility IN ('shared','balance','private'));
+    ALTER TABLE txn ADD COLUMN private INTEGER NOT NULL DEFAULT 0;
+    "#,
+    // Couples sync change capture: with sync on, every change to a synced row is noted in
+    // sync_outbox in the same transaction as the change, so no code path can skip it. Inserts
+    // note '*', updates note each changed field, deletes keep the row's gid. Split and receipt
+    // changes are noted on their transaction and document. Nothing is noted while sync is off
+    // or while a partner's changes are being applied.
+    r#"
+    CREATE TABLE sync_state (
+        k        INTEGER PRIMARY KEY CHECK (k = 1),
+        on_      INTEGER NOT NULL DEFAULT 0,
+        applying INTEGER NOT NULL DEFAULT 0
+    );
+    INSERT INTO sync_state(k) VALUES (1);
+    CREATE TABLE sync_outbox (
+        seq   INTEGER PRIMARY KEY AUTOINCREMENT,
+        tbl   TEXT NOT NULL,
+        rid   INTEGER,
+        gid   TEXT,
+        field TEXT NOT NULL,
+        del   INTEGER NOT NULL DEFAULT 0,
+        ms    INTEGER NOT NULL
+    );
+    CREATE TRIGGER sync_account_ins AFTER INSERT ON account WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1)
+    BEGIN
+        INSERT INTO sync_outbox(tbl, rid, field, ms) VALUES ('account', NEW.id, '*', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER sync_account_upd AFTER UPDATE OF name, kind, institution, last4, closed, opening_cents, amounts_reversed, side, owner, visibility ON account WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1)
+    BEGIN
+        INSERT INTO sync_outbox(tbl, rid, gid, field, ms)
+        SELECT 'account', NEW.id, NEW.gid, f, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) FROM (
+            SELECT 'name' AS f WHERE OLD.name IS NOT NEW.name
+            UNION ALL SELECT 'kind' WHERE OLD.kind IS NOT NEW.kind
+            UNION ALL SELECT 'institution' WHERE OLD.institution IS NOT NEW.institution
+            UNION ALL SELECT 'last4' WHERE OLD.last4 IS NOT NEW.last4
+            UNION ALL SELECT 'closed' WHERE OLD.closed IS NOT NEW.closed
+            UNION ALL SELECT 'opening_cents' WHERE OLD.opening_cents IS NOT NEW.opening_cents
+            UNION ALL SELECT 'amounts_reversed' WHERE OLD.amounts_reversed IS NOT NEW.amounts_reversed
+            UNION ALL SELECT 'side' WHERE OLD.side IS NOT NEW.side
+            UNION ALL SELECT 'owner' WHERE OLD.owner IS NOT NEW.owner
+            UNION ALL SELECT 'visibility' WHERE OLD.visibility IS NOT NEW.visibility);
+    END;
+    CREATE TRIGGER sync_account_del AFTER DELETE ON account WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1)
+    BEGIN
+        INSERT INTO sync_outbox(tbl, rid, gid, field, del, ms) VALUES ('account', OLD.id, OLD.gid, '', 1, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER sync_txn_ins AFTER INSERT ON txn WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1)
+    BEGIN
+        INSERT INTO sync_outbox(tbl, rid, field, ms) VALUES ('txn', NEW.id, '*', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER sync_txn_upd AFTER UPDATE OF account_id, day, cents, payee, memo, category_id, stream, pending, note, tags, side, owner, side_by, merchant, hidden, private, external_id ON txn WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1)
+    BEGIN
+        INSERT INTO sync_outbox(tbl, rid, gid, field, ms)
+        SELECT 'txn', NEW.id, NEW.gid, f, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) FROM (
+            SELECT 'account' AS f WHERE OLD.account_id IS NOT NEW.account_id
+            UNION ALL SELECT 'day' WHERE OLD.day IS NOT NEW.day
+            UNION ALL SELECT 'cents' WHERE OLD.cents IS NOT NEW.cents
+            UNION ALL SELECT 'payee' WHERE OLD.payee IS NOT NEW.payee
+            UNION ALL SELECT 'memo' WHERE OLD.memo IS NOT NEW.memo
+            UNION ALL SELECT 'category' WHERE OLD.category_id IS NOT NEW.category_id
+            UNION ALL SELECT 'stream' WHERE OLD.stream IS NOT NEW.stream
+            UNION ALL SELECT 'pending' WHERE OLD.pending IS NOT NEW.pending
+            UNION ALL SELECT 'note' WHERE OLD.note IS NOT NEW.note
+            UNION ALL SELECT 'tags' WHERE OLD.tags IS NOT NEW.tags
+            UNION ALL SELECT 'side' WHERE OLD.side IS NOT NEW.side
+            UNION ALL SELECT 'owner' WHERE OLD.owner IS NOT NEW.owner
+            UNION ALL SELECT 'side_by' WHERE OLD.side_by IS NOT NEW.side_by
+            UNION ALL SELECT 'merchant' WHERE OLD.merchant IS NOT NEW.merchant
+            UNION ALL SELECT 'hidden' WHERE OLD.hidden IS NOT NEW.hidden
+            UNION ALL SELECT 'private' WHERE OLD.private IS NOT NEW.private
+            UNION ALL SELECT 'external_id' WHERE OLD.external_id IS NOT NEW.external_id);
+    END;
+    CREATE TRIGGER sync_txn_del AFTER DELETE ON txn WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1)
+    BEGIN
+        INSERT INTO sync_outbox(tbl, rid, gid, field, del, ms) VALUES ('txn', OLD.id, OLD.gid, '', 1, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER sync_document_ins AFTER INSERT ON document WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1)
+    BEGIN
+        INSERT INTO sync_outbox(tbl, rid, field, ms) VALUES ('document', NEW.id, '*', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER sync_document_upd AFTER UPDATE OF name, kind, year, added, fields ON document WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1)
+    BEGIN
+        INSERT INTO sync_outbox(tbl, rid, gid, field, ms)
+        SELECT 'document', NEW.id, NEW.gid, f, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) FROM (
+            SELECT 'name' AS f WHERE OLD.name IS NOT NEW.name
+            UNION ALL SELECT 'kind' WHERE OLD.kind IS NOT NEW.kind
+            UNION ALL SELECT 'year' WHERE OLD.year IS NOT NEW.year
+            UNION ALL SELECT 'added' WHERE OLD.added IS NOT NEW.added
+            UNION ALL SELECT 'fields' WHERE OLD.fields IS NOT NEW.fields);
+    END;
+    CREATE TRIGGER sync_document_del AFTER DELETE ON document WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1)
+    BEGIN
+        INSERT INTO sync_outbox(tbl, rid, gid, field, del, ms) VALUES ('document', OLD.id, OLD.gid, '', 1, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER sync_split_insert AFTER INSERT ON split WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1)
+    BEGIN
+        INSERT INTO sync_outbox(tbl, rid, field, ms) VALUES ('txn', NEW.txn_id, 'splits', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER sync_split_delete AFTER DELETE ON split WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1)
+    BEGIN
+        INSERT INTO sync_outbox(tbl, rid, field, ms) VALUES ('txn', OLD.txn_id, 'splits', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER sync_split_update AFTER UPDATE ON split WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1)
+    BEGIN
+        INSERT INTO sync_outbox(tbl, rid, field, ms) VALUES ('txn', NEW.txn_id, 'splits', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER sync_receipt_insert AFTER INSERT ON receipt_link WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1)
+    BEGIN
+        INSERT INTO sync_outbox(tbl, rid, field, ms) VALUES ('document', NEW.document_id, 'txn', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER sync_receipt_delete AFTER DELETE ON receipt_link WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1)
+    BEGIN
+        INSERT INTO sync_outbox(tbl, rid, field, ms) VALUES ('document', OLD.document_id, 'txn', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER sync_receipt_update AFTER UPDATE ON receipt_link WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1)
+    BEGIN
+        INSERT INTO sync_outbox(tbl, rid, field, ms) VALUES ('document', NEW.document_id, 'txn', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> crate::Result<()> {
