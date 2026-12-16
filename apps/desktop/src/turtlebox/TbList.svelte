@@ -8,7 +8,7 @@
   import { tick, type Snippet } from 'svelte';
   import {
     ROW_HEIGHT, VIRTUAL_THRESHOLD, ariaSort, cellText, columnValue, countText, keyAction, listState, moveIndex, nextSort,
-    plural, pruneSelection, scrollToIndex, selectRange, selectedText, selectionState, toggleAll, toggleKey, viewRows, windowRange,
+    plural, pruneSelection, scrollToIndex, selectRange, sortRows, selectedText, selectionState, toggleAll, toggleKey, viewRows, windowRange,
     type Column, type Density, type Key, type Sort,
   } from './tb-list.js';
 
@@ -23,6 +23,7 @@
     query = $bindable(''),
     search = true,
     filter,
+    match,
     selectable = false,
     selected = $bindable(new Set<Key>()),
     open = $bindable(null),
@@ -59,6 +60,8 @@
     search?: boolean | string;
     /** The app's own filters (dates, chips, menus). Rows it rejects count as hidden, not missing. */
     filter?: (row: T) => boolean;
+    /** The app's own search, in place of the built-in one: true when a row matches the query. */
+    match?: (row: T, query: string) => boolean;
     selectable?: boolean;
     selected?: Set<Key>;
     open?: Key | null;
@@ -98,7 +101,7 @@
 
   const cols = $derived(columns.filter((c) => !c.hidden));
   const filtered = $derived(filter ? rows.filter(filter) : rows);
-  const shown = $derived(viewRows(filtered, columns, { query, sort }));
+  const shown = $derived(match && query.trim() ? sortRows(filtered.filter((r) => match(r, query)), columns, sort) : viewRows(filtered, columns, { query: match ? '' : query, sort }));
   const keys = $derived(shown.map(key));
   const phase = $derived(listState({ loading, error, total: rows.length, shown: shown.length }));
   const selState = $derived(selectionState(selected, keys));
@@ -121,6 +124,16 @@
     const kept = pruneSelection(selected, all);
     if (kept !== selected) selected = kept;
     if (open != null && !all.includes(open)) open = null;
+  });
+  // Track the scroll box height for the virtual window. Without ResizeObserver (old WebViews, tests) it is read on scroll.
+  $effect(() => {
+    const el = scroller;
+    if (!el) return;
+    viewport = el.clientHeight;
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => (viewport = el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
   });
   $effect(() => {
     if (headBox) headBox.indeterminate = selState === 'some';
@@ -294,7 +307,7 @@
   {/if}
 
   <div class="tb-list-split" data-detail={!!(detail && openRow)}>
-    <div class="tb-list-scroll" bind:this={scroller} bind:clientHeight={viewport} style:--tb-list-max={height} onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}>
+    <div class="tb-list-scroll" bind:this={scroller} style:--tb-list-max={height} onscroll={(e) => { scrollTop = e.currentTarget.scrollTop; viewport = e.currentTarget.clientHeight; }}>
       <table
         {id}
         class="tb-list-table"

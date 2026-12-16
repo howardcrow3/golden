@@ -4,8 +4,6 @@ import { createRawSnippet, type Component } from "svelte";
 import List from "../turtlebox/TbList.svelte";
 import type { Column } from "../turtlebox/tb-list";
 
-// jsdom has no ResizeObserver; the list uses it (through bind:clientHeight) to size the virtual window.
-globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
 afterEach(cleanup);
 // The component is generic over the row type; tests pass plain objects.
 const TbList = List as unknown as Component<Record<string, unknown>>;
@@ -184,6 +182,12 @@ describe("TbList", () => {
     await fireEvent.click(screen.getByRole("checkbox", { name: "Select Shell" }));
     await r.rerender({ ...base, selectable: true, rows: rows.slice(0, 2) });
     expect(screen.queryByRole("region", { name: "Selected transactions" })).toBeNull();
+  });
+
+  it("uses the app's own search when given match", () => {
+    render(TbList, { ...base, query: "pay", match: (r: Row, q: string) => r.cat === "Salary" && q === "pay" });
+    expect(names()).toEqual(["Payroll"]);
+    expect(screen.getByRole("status").textContent).toBe("1 of 3 transactions");
   });
 
   it("switches density", () => {
