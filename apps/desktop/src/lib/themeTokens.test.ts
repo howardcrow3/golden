@@ -10,19 +10,21 @@ const sources: Record<string, string> = Object.fromEntries(
   Object.entries(globbed).map(([p, text]) => [p, p.endsWith(".css") ? fs.readFileSync(new URL(p, import.meta.url), "utf8") : text]),
 );
 
-// Set from code at run time or by a warning tint with a sensible fallback.
-const ALLOWED = new Set(["--p", "--warn"]);
+// A warning tint that keeps its own amber fallback until the theme has a token.
+const ALLOWED = new Set(["--warn"]);
+// Layout knobs such as var(--tb-list-max, none) may stay undefined; a missing
+// colour may not, since its light fallback breaks dark mode.
+const COLOUR = /#|rgba?\(|hsla?\(|\b(white|black)\b/i;
 
 describe("theme tokens", () => {
   const all = Object.entries(sources).map(([p, text]) => ({ p, text }));
   const defined = new Set(all.flatMap(({ text }) => [...text.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1])));
 
-  it("uses only CSS variables the theme defines", () => {
+  it("uses only colour variables the theme defines", () => {
     const unknown = all.flatMap(({ p, text }) =>
-      [...text.matchAll(/var\((--[\w-]+)/g)]
-        .map((m) => m[1])
-        .filter((v) => !defined.has(v) && !ALLOWED.has(v))
-        .map((v) => `${p}: ${v}`),
+      [...text.matchAll(/var\((--[\w-]+)\s*(?:,([^;{}]*?))?\)/g)]
+        .filter(([, v, fallback]) => !defined.has(v) && !ALLOWED.has(v) && (fallback === undefined || COLOUR.test(fallback)))
+        .map(([, v]) => `${p}: ${v}`),
     );
     expect(unknown).toEqual([]);
   });
