@@ -144,6 +144,7 @@ fn a_second_person_and_their_income_help_the_plan() {
 
     h.people.push(second_person());
     h.streams.push(StreamRow {
+        id: String::new(),
         self_employed: false,
         kind: None,
         employer_match_cents: 0,
@@ -180,6 +181,7 @@ fn lumpy_income_is_a_one_time_stream_in_its_own_year() {
         run(&app)
     };
     h.streams.push(StreamRow {
+        id: String::new(),
         self_employed: false,
         kind: None,
         employer_match_cents: 0,
@@ -319,6 +321,7 @@ fn a_switched_off_event_stays_listed_but_leaves_the_plan() {
     let today = fin_core::NaiveDate::from_ymd_opt(2026, 11, 16).unwrap();
     let mut h = Household::sample();
     h.events.push(EventRow {
+        id: String::new(),
         label: "Boat".into(),
         year: 2030,
         cents: 5_000_000,

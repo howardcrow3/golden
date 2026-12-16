@@ -7,6 +7,7 @@ fn today() -> NaiveDate {
 
 fn kid(birth: i32, care: i64, college: i64) -> ChildRow {
     ChildRow {
+        id: String::new(),
         name: "Sam".into(),
         birth_year: birth,
         childcare_cents: care,
@@ -94,6 +95,7 @@ fn a_pension_starts_at_retirement_and_pays_no_payroll_tax() {
     use fin_app::household::StreamRow;
     let mut h = Household::sample();
     h.streams.push(StreamRow {
+        id: String::new(),
         label: "Pension".into(),
         person: 0,
         annual_cents: 2_400_000,
@@ -123,6 +125,7 @@ fn a_government_pension_is_a_pension_that_some_states_exempt() {
     let mut h = Household::sample();
     h.state = "NY".into();
     h.streams.push(StreamRow {
+        id: String::new(),
         label: "State pension".into(),
         person: 0,
         annual_cents: 4_000_000,
@@ -173,6 +176,7 @@ fn military_retired_pay_starts_now_and_some_states_leave_it_out() {
     let mut h = Household::sample();
     h.state = "MO".into();
     h.streams.push(StreamRow {
+        id: String::new(),
         label: "Military retired pay".into(),
         person: 0,
         annual_cents: 3_000_000,

@@ -5,7 +5,8 @@ import { formatCents, parseDollars } from "./money";
 export interface Form {
   /** `id` is the stable id the engine gave the person; empty for someone not saved yet. */
   people: { id: string; name: string; birthDate: string; retireAge: number; ss: string }[];
-  streams: { label: string; person: number; amount: string; start: string; end: string; contribution: string; selfEmployed: boolean; kind: string; match: string; hsa: string }[];
+  /** `id` is the stable id the engine gave the item, so alternate plans can name it. */
+  streams: { id?: string; label: string; person: number; amount: string; start: string; end: string; contribution: string; selfEmployed: boolean; kind: string; match: string; hsa: string }[];
   filing: Household["filing"];
   state: string;
   spending: string;
@@ -53,6 +54,7 @@ export interface HealthForm {
 export const DEFAULT_HEALTH: HealthForm = { pre65: "9,600", post65: "5,500", excessInflation: "1.5", ltcStartAge: "82", ltcYears: "3", ltcAnnual: "110,000", ltcChance: "50" };
 
 export interface ChildForm {
+  id?: string;
   name: string;
   birthYear: string;
   childcare: string;
@@ -99,6 +101,7 @@ export function toForm(h: Household): Form {
   return {
     people: h.people.map((p) => ({ id: p.id ?? "", name: p.name, birthDate: p.birthDate, retireAge: p.retireAge, ss: dollars(p.ssAnnualCents) })),
     streams: h.streams.map((s) => ({
+      ...(s.id ? { id: s.id } : {}),
       label: s.label,
       person: s.person,
       amount: dollars(s.annualCents),
@@ -157,6 +160,7 @@ export function toForm(h: Household): Form {
         }
       : { ...DEFAULT_HEALTH },
     children: (h.children ?? []).map((c) => ({
+      ...(c.id ? { id: c.id } : {}),
       name: c.name,
       birthYear: String(c.birthYear),
       childcare: dollars(c.childcareCents),
@@ -214,6 +218,7 @@ export function fromForm(f: Form): Household {
   const streams: StreamRow[] = f.streams.map((s) => {
     const label = s.label.trim() || "Income";
     return {
+      ...(s.id ? { id: s.id } : {}),
       label,
       person: s.person,
       annualCents: money(s.amount, `${label} amount`),
@@ -283,6 +288,7 @@ export function fromForm(f: Form): Household {
             const by = year(c.birthYear, `${name} birth year`);
             if (by === null) throw new Error(`${name} birth year: enter a four-digit year.`);
             return {
+              ...(c.id ? { id: c.id } : {}),
               name,
               birthYear: by,
               childcareCents: money(c.childcare, `${name} childcare`),

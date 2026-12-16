@@ -47,6 +47,7 @@ fn saving_the_household_a_budget_and_a_goal_tick_their_steps() {
     assert_eq!(done(&a), vec!["household"]);
     a.set_budget("Food", 40_000).unwrap();
     a.set_goal(Goal {
+        id: String::new(),
         name: "Trip".into(),
         target_cents: 100_000,
         saved_cents: 0,
@@ -69,6 +70,7 @@ fn doing_all_five_completes_it() {
     a.save_household(&a.household().unwrap()).unwrap();
     a.set_budget("Food", 40_000).unwrap();
     a.set_goal(Goal {
+        id: String::new(),
         name: "Trip".into(),
         target_cents: 100_000,
         saved_cents: 0,

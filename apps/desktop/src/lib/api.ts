@@ -403,6 +403,8 @@ export interface PersonRow {
   ssAnnualCents: number;
 }
 export interface StreamRow {
+  /** Stable id the engine gives the item, so alternate plans can name it. */
+  id?: string;
   label: string;
   person: number;
   annualCents: number;
@@ -475,12 +477,16 @@ export interface HealthRow {
   ltcChanceBp: number;
 }
 export interface ChildRow {
+  /** Stable id the engine gives the item, so alternate plans can name it. */
+  id?: string;
   name: string;
   birthYear: number;
   childcareCents: number;
   collegeCents: number;
 }
 export interface EventRow {
+  /** Stable id the engine gives the item, so alternate plans can name it. */
+  id?: string;
   label: string;
   year: number;
   cents: number;
@@ -1321,6 +1327,8 @@ export interface GoalLink {
   cents?: number;
 }
 export interface Goal {
+  /** Stable id the engine gives the item, so alternate plans can name it. */
+  id?: string;
   name: string;
   targetCents: number;
   savedCents: number;
