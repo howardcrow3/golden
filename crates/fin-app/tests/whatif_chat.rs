@@ -127,6 +127,7 @@ fn several_changes_in_one_sentence_and_named_people() {
         birth_date: "1983-02-10".into(),
         retire_age: 60,
         ss_annual_cents: 0,
+        ..Default::default()
     });
     let got = RuleInterpreter
         .interpret(

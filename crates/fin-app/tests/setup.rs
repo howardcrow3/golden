@@ -88,7 +88,7 @@ fn every_step_names_a_real_sidebar_page() {
     let pages = [
         "Overview",
         "Transactions",
-        "Import",
+        "Documents",
         "Retirement",
         "What if",
         "Tax estimate",
