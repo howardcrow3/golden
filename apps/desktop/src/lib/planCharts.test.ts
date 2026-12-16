@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { YearPoint } from "./api";
-import { layout, loadCharts, removeChart, sameKind, saveCharts, SERIES, shortMoney, STARTER_CHARTS, upsertChart, yearDetail } from "./planCharts";
+import { chartCsv, layout, loadCharts, removeChart, sameKind, saveCharts, SERIES, shortMoney, STARTER_CHARTS, upsertChart, yearDetail } from "./planCharts";
 import { setHideAmounts } from "./money";
 
 const yp = (year: number, age: number, balance: number, extra: Partial<YearPoint> = {}): YearPoint => ({
@@ -73,6 +73,13 @@ describe("planCharts", () => {
     expect(d.effectiveRate).toBeCloseTo(0.1);
     expect(yearDetail(years, 0)!.withdrawalRate).toBeNull();
     expect(yearDetail(years, 9)).toBeNull();
+  });
+
+  it("copies the chart as CSV in dollars and percent", () => {
+    const csv = chartCsv(years.slice(0, 2), ["balance", "marginal"]).split("\n");
+    expect(csv[0]).toBe("Year,Age,Savings and investments ($),Tax rate on the next dollar (%)");
+    expect(csv[1]).toBe("2026,60,1000000.00,22.00");
+    expect(csv).toHaveLength(3);
   });
 
   it("writes short axis labels and hides them when amounts are hidden", () => {
