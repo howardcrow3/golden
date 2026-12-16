@@ -53,6 +53,7 @@ export const NAV: NavEntry[] = [
       { label: "Spending", page: "Reports", tab: "spending" },
       { label: "Income", page: "Reports", tab: "income" },
       { label: "Cash flow map", page: "Reports", tab: "map" },
+      { label: "Estate", page: "Reports", tab: "estate" },
     ],
   },
   {
