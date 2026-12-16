@@ -182,6 +182,22 @@ async function resolve(invoke?: Invoke): Promise<Invoke> {
   if (!call) throw new Error("Your data lives in the Golden desktop app.");
   return call;
 }
+/** The invoke to use: the one given (tests), else Tauri's. */
+export const resolveInvoke = resolve;
+
+/** Running spending through this month next to last month, for the Overview chart. */
+export interface SpendingPace {
+  thisMonth: string;
+  lastMonth: string;
+  thisDays: number[];
+  lastDays: number[];
+  thisTotal: number;
+  lastSameDay: number;
+  lastTotal: number;
+}
+export async function spendingPace(today: string, invoke?: Invoke): Promise<SpendingPace> {
+  return (await (await resolve(invoke))("spending_pace", { today })) as SpendingPace;
+}
 
 export async function logFolder(invoke?: Invoke): Promise<string | null> {
   const f = await (await resolve(invoke))("log_folder");
