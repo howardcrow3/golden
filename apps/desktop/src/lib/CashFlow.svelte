@@ -78,7 +78,7 @@
   section { margin-top: 16px; }
   .chart { margin-bottom: 12px; }
   .rate { margin: 0 0 10px; color: var(--muted); }
-  .rate b { color: var(--fg, inherit); }
+  .rate b { color: var(--ink); }
   table { width: 100%; border-collapse: collapse; }
   th, td { padding: 6px 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: normal; }
   th { color: var(--muted); font-size: 12px; }

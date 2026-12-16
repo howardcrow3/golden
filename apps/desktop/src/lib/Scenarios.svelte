@@ -114,8 +114,8 @@
   }
 </script>
 
-<section class="card scen" aria-label="Saved scenarios">
-  <b>Saved scenarios</b>
+<section class="card scen" aria-label="Alternate plans">
+  <b>Alternate plans</b>
   {#if error}<p class="err" role="alert">{error}</p>{/if}
   {#if note}<p role="status" data-testid="scenario-note">{note}</p>{/if}
   {#if undo}
@@ -126,7 +126,7 @@
     </p>
   {/if}
   {#if list.length === 0}
-    <p class="muted">Nothing saved yet. Ask a what-if, then choose "Save as scenario" under its answer.</p>
+    <p class="muted">No alternate plans yet. Start one with New plan on Retirement, or ask a what-if and choose "Save as alternate plan" under its answer.</p>
   {:else}
     <ul>
       {#each list as s}
@@ -149,12 +149,12 @@
             <button type="button" onclick={() => act(() => moveScenario(s.id, 1, invoke))} aria-label={`Move ${s.name} down`}>↓</button>
           {/if}
           <span class="muted">{s.descriptions.join("; ")}</span>
-          <button type="button" onclick={() => adopt(s)}>Make this my plan</button>
+          <button type="button" onclick={() => adopt(s)}>Make this my Base plan</button>
           <button type="button" onclick={() => remove(s)} aria-label={`Delete ${s.name}`}>Delete</button>
         </li>
       {/each}
     </ul>
-    <button type="button" onclick={compare} disabled={busy || chosen.length === 0}>{busy ? "Comparing…" : "Compare with my current plan"}</button>
+    <button type="button" onclick={compare} disabled={busy || chosen.length === 0}>{busy ? "Comparing…" : "Compare with my Base plan"}</button>
     <span class="muted">Pick up to three.</span>
   {/if}
   {#if columns}

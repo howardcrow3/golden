@@ -73,7 +73,7 @@
   th { font-size: 12px; color: var(--muted); text-align: left; padding: 4px; }
   td { height: 52px; vertical-align: top; border: 1px solid var(--line); padding: 0; }
   td.today { outline: 2px solid var(--accent, currentColor); outline-offset: -2px; }
-  td.has { background: var(--surface-2, transparent); }
+  td.has { background: var(--hover); }
   .cell { all: unset; display: flex; flex-direction: column; gap: 2px; width: 100%; height: 100%; box-sizing: border-box; padding: 4px; cursor: pointer; }
   .n { font-size: 12px; color: var(--muted); }
   .net { font-size: 12px; }

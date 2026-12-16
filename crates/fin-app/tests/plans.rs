@@ -250,3 +250,130 @@ fn projections_picks_and_kept_what_ifs_follow_the_viewed_plan() {
     a.set_active_plan(None).unwrap();
     assert_eq!(format!("{:?}", a.plan(today()).unwrap().0), base_plan);
 }
+
+#[test]
+fn plan_cards_score_base_and_each_alternate() {
+    let a = app();
+    let p = a.new_plan("Retire at 55").unwrap();
+    let mut h = a.household_for(Some(p.id)).unwrap();
+    h.people[0].retire_age = 55;
+    a.save_household_in(Some(p.id), &h).unwrap();
+    a.set_active_plan(Some(p.id)).unwrap();
+    let cards = a.prepare_plan_cards(today()).unwrap().run(200);
+    assert_eq!(cards.len(), 2);
+    assert_eq!(cards[0].id, None);
+    assert_eq!(cards[0].name, "Base plan");
+    assert!(!cards[0].viewing);
+    assert_eq!(cards[1].id, Some(p.id));
+    assert!(cards[1].viewing);
+    assert_eq!(cards[1].updated, "2026-11-16");
+    let base = cards[0].success_rate.unwrap();
+    let early = cards[1].success_rate.unwrap();
+    assert!((0.0..=1.0).contains(&base));
+    assert!(early <= base, "retiring ten years early can't do better");
+}
+
+#[test]
+fn choose_which_alternates_have_a_base_item() {
+    let a = app();
+    let p1 = a.new_plan("Stay").unwrap();
+    let p2 = a.new_plan("Move").unwrap();
+    let roof = a.household().unwrap().events[0].id.clone();
+    let all = a.item_plans("household", "events", &roof).unwrap();
+    assert!(all.iter().all(|x| x.included && !x.changed));
+    let after = a
+        .set_item_plans("household", "events", &roof, &[p1.id])
+        .unwrap();
+    assert!(after.iter().find(|x| x.plan == p1.id).unwrap().included);
+    assert!(!after.iter().find(|x| x.plan == p2.id).unwrap().included);
+    assert_eq!(a.household_for(Some(p1.id)).unwrap().events.len(), 1);
+    assert!(a.household_for(Some(p2.id)).unwrap().events.is_empty());
+    assert_eq!(a.household().unwrap().events.len(), 1, "Base keeps it");
+    // Back in every plan, with no leftovers.
+    a.set_item_plans("household", "events", &roof, &[p1.id, p2.id])
+        .unwrap();
+    let s = a.list_scenarios().unwrap();
+    assert!(s.iter().all(|x| x.diffs.is_empty()));
+    assert!(a.item_plans("budgets", "", "x").is_err());
+}
+
+#[test]
+fn the_viewed_alternate_says_which_items_are_its_own() {
+    let a = app();
+    let p = a.new_plan("Alt").unwrap();
+    let mut h = a.household_for(Some(p.id)).unwrap();
+    h.streams[0].annual_cents += 100;
+    h.events.push(EventRow {
+        id: String::new(),
+        label: "Boat".into(),
+        year: 2031,
+        cents: 100,
+        off: false,
+    });
+    a.save_household_in(Some(p.id), &h).unwrap();
+    let alt = a.household_for(Some(p.id)).unwrap();
+    let streams = a.item_states(p.id, "household", "streams").unwrap();
+    assert_eq!(
+        streams.get(&alt.streams[0].id).map(String::as_str),
+        Some("changed")
+    );
+    let events = a.item_states(p.id, "household", "events").unwrap();
+    assert_eq!(
+        events.get(&alt.events[1].id).map(String::as_str),
+        Some("added")
+    );
+    assert!(!events.contains_key(&alt.events[0].id));
+}
+
+#[test]
+fn compare_says_how_each_alternate_differs_from_base() {
+    let a = app();
+    let p = a.new_plan("Retire at 60").unwrap();
+    let mut h = a.household_for(Some(p.id)).unwrap();
+    h.people[0].retire_age = 60;
+    h.events.clear();
+    h.spending_cents += 1_000_000;
+    a.save_household_in(Some(p.id), &h).unwrap();
+    let reply = a
+        .prepare_compare(&[p.id], today())
+        .unwrap()
+        .run(100)
+        .unwrap();
+    assert_eq!(reply.columns[0].name, "Base plan");
+    let words = reply.columns[1].descriptions.join(" | ");
+    assert!(words.contains("retire at 60"), "{words}");
+    assert!(words.contains("Spending"), "{words}");
+    assert!(
+        words.contains("Leaves out event New roof (2030)"),
+        "{words}"
+    );
+    // A plain saved what-if keeps its own wording.
+    let s = a
+        .save_scenario(
+            "Retire at 62",
+            &[Change::RetireAt { person: 0, age: 62 }],
+            today(),
+        )
+        .unwrap();
+    let reply = a
+        .prepare_compare(&[s.id], today())
+        .unwrap()
+        .run(100)
+        .unwrap();
+    assert_eq!(reply.columns[1].descriptions, s.descriptions);
+}
+
+#[test]
+fn budget_plan_cells_can_differ_by_plan() {
+    use serde_json::json;
+    let a = app();
+    let p = a.new_plan("Lean year").unwrap();
+    // No budget plan saved yet: an alternate can still keep its own.
+    let mine = json!({"months": {"Dining": {"2027-01": 20000}}, "income": {}});
+    a.save_plan_setting(p.id, "budget.plan", &mine).unwrap();
+    assert_eq!(
+        a.plan_setting(Some(p.id), "budget.plan").unwrap(),
+        Some(mine)
+    );
+    assert_eq!(a.plan_setting(None, "budget.plan").unwrap(), None);
+}

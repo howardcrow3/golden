@@ -19,6 +19,8 @@
   import NetWorthAccounts from "./NetWorthAccounts.svelte";
   import SideSwitch from "./SideSwitch.svelte";
   import BalanceSheet from "./BalanceSheet.svelte";
+  import AddButtons from "./AddButtons.svelte";
+  import { onAdded } from "./addPickerState.svelte";
   import {
     ASSET_COLORS,
     DEBT_COLORS,
@@ -72,6 +74,9 @@
       })
       .finally(() => (loading = false));
   });
+
+  // The Add pickers add accounts and debts: read the series again.
+  $effect(() => onAdded(() => (version += 1)));
 
   let planAsked = $state(false);
   // Settings > Family (and the plan) change ages and milestones: read everything again.
@@ -167,6 +172,7 @@
   <div class="top">
     <div>
       <h1>Net worth</h1>
+      <div class="add"><AddButtons /></div>
       {#if row}
         <p class="fig" aria-live="polite">
           <b class="num" data-testid="nw-figure">{amountsHidden() ? formatCents(0) : formatCents(Math.round(shown), { whole: true })}</b>
@@ -284,6 +290,7 @@
 </div>
 
 <style>
+  .add { margin: 2px 0 8px; }
   .nwp { display: grid; gap: 14px; }
   .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
   h1 { margin: 0 0 2px; font-size: 13px; color: var(--muted); font-weight: 500; letter-spacing: 0.02em; text-transform: uppercase; }

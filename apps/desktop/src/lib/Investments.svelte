@@ -2,9 +2,12 @@
   import { QUESTIONS, profileFrom } from "./riskSurvey";
   import { getHoldings, investmentCheckup, parseHoldings, saveHoldings, type AssetClass, type Checkup, type Holding, type Invoke, type RiskProfile } from "./api";
   import { formatCents, formatPercent, parseDollars } from "./money";
+  import { onAdded } from "./addPickerState.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
-  type Row = { name: string; value: string; class: AssetClass; fee: string; single: boolean };
+  /** Shares and price, kept for a holding added by ticker until its value is changed by hand. */
+  type Lot = Pick<Holding, "ticker" | "shares" | "priceCents" | "priceDay"> & { valueCents: number };
+  type Row = { name: string; value: string; class: AssetClass; fee: string; single: boolean; lot?: Lot };
   let rows = $state<Row[]>([]);
   let risk = $state<RiskProfile>("moderate");
   let surveying = $state(false);
@@ -16,7 +19,7 @@
   let edited = false;
   let imported = $state("");
 
-  $effect(() => {
+  function load() {
     getHoldings(invoke)
       .then((h) => {
         if (edited) return;
@@ -26,10 +29,15 @@
           class: x.class,
           fee: String(x.expenseBp / 100),
           single: x.singleStock,
+          lot: x.shares != null ? { ticker: x.ticker, shares: x.shares, priceCents: x.priceCents, priceDay: x.priceDay, valueCents: x.valueCents } : undefined,
         }));
       })
       .catch(() => {});
+  }
+  $effect(() => {
+    load();
   });
+  $effect(() => onAdded(load));
 
   function toHoldings(): Holding[] {
     return rows.map((r, i) => {
@@ -38,7 +46,12 @@
       if (v === null) throw new Error(`${label}: enter a dollar value.`);
       const fee = Number(r.fee.trim() || "0");
       if (!Number.isFinite(fee) || fee < 0) throw new Error(`${label}: enter the yearly fee as a percentage.`);
-      return { name: label, valueCents: v, class: r.class, expenseBp: Math.round(fee * 100), singleStock: r.single };
+      const h: Holding = { name: label, valueCents: v, class: r.class, expenseBp: Math.round(fee * 100), singleStock: r.single };
+      // Shares and price stay while the value matches them (whole dollars as shown).
+      if (r.lot && Math.abs(r.lot.valueCents - v) < 100) {
+        Object.assign(h, { ticker: r.lot.ticker, shares: r.lot.shares, priceCents: r.lot.priceCents, priceDay: r.lot.priceDay, valueCents: r.lot.valueCents });
+      } else if (r.lot?.ticker) h.ticker = r.lot.ticker;
+      return h;
     });
   }
 
@@ -106,6 +119,7 @@
       <label>Fee % a year <input bind:value={r.fee} aria-label={`Holding ${i + 1} fee`} size="4" /></label>
       <label class="check"><input type="checkbox" bind:checked={r.single} aria-label={`Holding ${i + 1} is one company`} /> One company</label>
       <button type="button" onclick={() => { edited = true; rows.splice(i, 1); }}>Remove</button>
+      {#if r.lot?.shares != null && r.lot.priceCents != null}<span class="lot" data-testid="holding-lot">{r.lot.shares} at {formatCents(r.lot.priceCents)}{r.lot.priceDay ? ` on ${r.lot.priceDay}` : ""}</span>{/if}
     </div>
   {/each}
   <label class="file">Import a positions file (CSV) <input type="file" accept=".csv,text/csv" onchange={importFile} data-testid="inv-import" /></label>
@@ -170,6 +184,7 @@
   h3 { margin: 0 0 4px; font-size: 15px; }
   .hint { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; margin-bottom: 6px; }
+  .lot { flex-basis: 100%; font-size: 12px; color: var(--muted); margin-top: -2px; }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   .check { flex-direction: row; align-items: center; }
   .risk { margin: 8px 0; max-width: 200px; }
