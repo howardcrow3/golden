@@ -978,3 +978,22 @@ pub struct ImportSummary {
     pub added: usize,
     pub skipped: usize,
 }
+
+/// The four period keys stored on every transaction row.
+pub(crate) struct PeriodKeys {
+    pub week: String,
+    pub month: String,
+    pub quarter: String,
+    pub year: String,
+}
+
+impl PeriodKeys {
+    pub(crate) fn of(day: NaiveDate) -> Self {
+        PeriodKeys {
+            week: PeriodKey::containing(Grain::Week, day).to_string(),
+            month: PeriodKey::containing(Grain::Month, day).to_string(),
+            quarter: PeriodKey::containing(Grain::Quarter, day).to_string(),
+            year: PeriodKey::containing(Grain::Year, day).to_string(),
+        }
+    }
+}
