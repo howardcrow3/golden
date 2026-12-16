@@ -8,6 +8,7 @@ pub mod history;
 pub mod ledger;
 pub mod manual;
 pub mod migrations;
+pub mod outbox;
 pub mod owners;
 pub mod settings;
 pub mod sides;
