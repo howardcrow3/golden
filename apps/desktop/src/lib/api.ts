@@ -3174,6 +3174,135 @@ export async function setOwnerBudget(owner: string, category: string, monthlyCen
   await (await resolve(invoke))("set_owner_budget", { owner, category, monthlyCents });
 }
 
+// ---- Simulated futures (every Monte Carlo run of the plan being viewed) ----
+
+export interface FutureSummary {
+  /** Run number from 1; stable for the same runs and seed. */
+  trial: number;
+  /** 0 is the worst future, 100 the best. */
+  percentile: number;
+  finalCents: number;
+  depletedYear: number | null;
+  depletedAge: number | null;
+  /** Savings at the end of each plan year. */
+  balances: number[];
+  averageReturn: number;
+  earlyReturn: number;
+  worstReturn: number;
+  worstYear: number;
+}
+
+export interface FutureGroup {
+  label: string;
+  ranOut: boolean;
+  fromCents: number;
+  toCents: number;
+  /** Positions in `SimulatedFutures.futures`. */
+  members: number[];
+}
+
+export interface SimulatedFutures {
+  example: boolean;
+  defaultRuns: number;
+  defaultSeed: number;
+  runs: number;
+  seed: number;
+  successRate: number;
+  realReturn: number;
+  volatility: number;
+  horizonAge: number;
+  startYear: number;
+  startAge: number;
+  groups: FutureGroup[];
+  /** Worst first. */
+  futures: FutureSummary[];
+  best: number;
+  median: number;
+  worst: number;
+  depletionAges: { age: number; count: number }[];
+  medianDepletionAge: number | null;
+  typicalEarlyReturn: number;
+}
+
+export interface FutureYear {
+  year: number;
+  age: number;
+  marketReturn: number;
+  startCents: number;
+  incomeCents: number;
+  spendingCents: number;
+  taxesCents: number;
+  withdrawalsCents: number;
+  endCents: number;
+  short: boolean;
+}
+
+export interface FutureDetail {
+  summary: FutureSummary;
+  rows: FutureYear[];
+  story: string[];
+}
+
+export async function simulatedFutures(runs: number | null, seed: number | null, invoke?: Invoke): Promise<SimulatedFutures> {
+  return (await (await resolve(invoke))("simulated_futures", { runs, seed })) as SimulatedFutures;
+}
+
+export async function simulatedFuture(runs: number | null, seed: number | null, trial: number, invoke?: Invoke): Promise<FutureDetail> {
+  return (await (await resolve(invoke))("simulated_future", { runs, seed, trial })) as FutureDetail;
+}
+
+// ---- Plan vs actual ----
+
+export interface PlanVsActualSettings {
+  /** yyyy-mm-dd, or null for the default. */
+  start: string | null;
+  /** Yearly inflation, or null for the default. */
+  inflation: number | null;
+}
+
+export interface PlanMonthPoint {
+  month: string;
+  end: string;
+  actualCents: number;
+  netWorthCents: number;
+  planCents: number;
+  lowCents: number;
+  highCents: number;
+}
+
+export interface PlanPathPoint {
+  date: string;
+  age: number;
+  planCents: number;
+  lowCents: number;
+  highCents: number;
+}
+
+export interface PlanVsActual {
+  example: boolean;
+  start: string;
+  defaultStart: string;
+  startSource: "chosen" | "tracking" | "statements" | "today";
+  inflation: number;
+  defaultInflation: number;
+  startSavingsCents: number;
+  months: PlanMonthPoint[];
+  aheadPath: PlanPathPoint[];
+  aheadCents: number;
+  aheadShare: number;
+  status: "ahead" | "behind" | "on track" | "no data";
+  withinRange: boolean;
+  checkIns: { date: string; note: string; savingsCents: number; planCents: number }[];
+}
+
+export async function getPlanVsActual(invoke?: Invoke): Promise<PlanVsActual> {
+  return (await (await resolve(invoke))("plan_vs_actual")) as PlanVsActual;
+}
+
+export async function savePlanVsActual(settings: PlanVsActualSettings, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("save_plan_vs_actual", { settings });
+}
+
 export interface RateSlice {
   /** 0 for the part the standard deduction covers. */
   rate: number;
