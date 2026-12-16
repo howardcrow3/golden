@@ -45,7 +45,7 @@
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
   .dot.local { background: var(--ok); }
   .menu { position: absolute; bottom: 34px; left: 0; width: 260px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-pop); padding: 6px; display: grid; gap: 2px; z-index: 5; }
-  .menu button { display: grid; gap: 1px; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: var(--r-sm); height: auto; }
+  .menu button { display: grid; gap: 1px; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: var(--r-sm); height: auto; white-space: normal; }
   .menu button[aria-checked="true"], .menu button:hover { background: var(--hover); }
   .menu b { font-weight: 500; font-size: 13px; }
   .menu small { color: var(--muted); font-size: 12px; }
