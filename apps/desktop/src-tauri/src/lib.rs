@@ -1523,6 +1523,21 @@ fn budget_groups(state: Shared, day: String, side: Option<String>) -> Result<Vec
 }
 
 #[tauri::command]
+fn budget_grid(state: Shared, from: String, grain: String, count: usize, side: Option<String>) -> Result<fin_app::budget_plan::BudgetGrid, String> {
+    lock(&state)?.budget_grid(&from, &grain, count, side.as_deref())
+}
+
+#[tauri::command]
+fn set_budget_months(state: Shared, category: String, months: Vec<String>, cents: Option<i64>, side: Option<String>) -> Result<(), String> {
+    lock(&state)?.set_budget_months(&category, &months, cents, side.as_deref())
+}
+
+#[tauri::command]
+fn set_planned_income(state: Shared, category: String, monthly_cents: i64, side: Option<String>) -> Result<(), String> {
+    lock(&state)?.set_planned_income(&category, monthly_cents, side.as_deref())
+}
+
+#[tauri::command]
 fn set_budget_kind(state: Shared, category: String, kind: String) -> Result<(), String> {
     lock(&state)?.set_budget_kind(&category, &kind)
 }
@@ -2313,6 +2328,9 @@ pub fn run() {
             keep_all_assumptions,
             apply_budget_fill,
             budget_groups,
+            budget_grid,
+            set_budget_months,
+            set_planned_income,
             set_budget_kind,
             category_list,
             weekly_recap,

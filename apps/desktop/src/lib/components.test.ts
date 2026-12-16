@@ -517,8 +517,8 @@ describe("Transactions", () => {
     render(Transactions, { invoke: fake(log) });
     await screen.findByText("ACME PAYROLL");
     expect(screen.queryByTestId("bulk-bar")).toBeNull();
-    await fireEvent.click(screen.getByLabelText("Select all shown"));
-    expect(screen.getByTestId("bulk-bar").textContent).toMatch(/2 selected/);
+    await fireEvent.click(screen.getByLabelText("Select all shown lines"));
+    expect(screen.getByRole("region", { name: "Selected lines" }).textContent).toMatch(/2 selected/);
     await fireEvent.input(screen.getByLabelText("Category for selected"), { target: { value: "Hobbies" } });
     await fireEvent.click(screen.getByRole("button", { name: "File under this" }));
     expect((await screen.findByRole("status")).textContent).toMatch(/Filed 2 lines under Hobbies/);
@@ -532,8 +532,8 @@ describe("Transactions", () => {
     await screen.findByText("ACME PAYROLL");
     await fireEvent.click(screen.getByLabelText("Select MYSTERY VENDOR 22 on 2026-10-09"));
     await fireEvent.click(screen.getByLabelText("Select ACME PAYROLL on 2026-10-01"), { shiftKey: true });
-    expect(screen.getByTestId("bulk-bar").textContent).toMatch(/2 selected/);
-    await fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.getByRole("region", { name: "Selected lines" }).textContent).toMatch(/2 selected/);
+    await fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
     expect(screen.queryByTestId("bulk-bar")).toBeNull();
   });
   it("narrows the list as you search and says how much is shown", async () => {
@@ -544,7 +544,11 @@ describe("Transactions", () => {
     expect(screen.queryByText("ACME PAYROLL")).toBeNull();
     expect(screen.getByTestId("shown").textContent).toBe("1 of 2 lines · in $0.00 · out $10.00");
     await fireEvent.input(screen.getByLabelText("Search transactions"), { target: { value: "zzz" } });
-    expect(screen.getByText("Nothing matches that search.")).toBeTruthy();
+    expect(screen.getByText("Nothing matches")).toBeTruthy();
+    expect(screen.getByText("No lines match “zzz”.")).toBeTruthy();
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent?.trim())).toContain("Payee");
+    await fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(screen.getByText("ACME PAYROLL")).toBeTruthy();
   });
   it("does nothing when the category is unchanged or empty", async () => {
     const log: [string, Record<string, unknown> | undefined][] = [];

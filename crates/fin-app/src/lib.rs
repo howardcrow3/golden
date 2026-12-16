@@ -14,6 +14,7 @@ pub mod bills;
 pub mod budget;
 pub mod budget_fill;
 pub mod budget_groups;
+pub mod budget_plan;
 pub mod business;
 mod card_signs;
 pub mod categories;

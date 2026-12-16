@@ -6,7 +6,7 @@
   import Transactions from "./lib/Transactions.svelte";
   import WhatIf from "./lib/WhatIf.svelte";
   import Banks from "./lib/Banks.svelte";
-  import BalanceSheet from "./lib/BalanceSheet.svelte";
+  import NetWorth from "./lib/NetWorth.svelte";
   import CashFlowScreen from "./lib/CashFlowScreen.svelte";
   import BudgetScreen from "./lib/BudgetScreen.svelte";
   import RecurringScreen from "./lib/RecurringScreen.svelte";
@@ -191,7 +191,7 @@
 
 <div class="shell" class:hide inert={gate !== null || aiSetup}>
   <nav class="side" aria-label="Main">
-    <div class="wm"><i>G</i>Golden</div>
+    <div class="wm"><svg class="wm-icon" viewBox="103 103 818 818" aria-hidden="true" data-testid="app-icon"><rect x="103" y="103" width="818" height="818" rx="182" fill="#D4A853"/><path d="M252 660H772" fill="none" stroke="#1C1C1C" stroke-width="64" stroke-linecap="round"/><path d="M312 560A200 200 0 0 1 712 560" fill="none" stroke="#1C1C1C" stroke-width="64" stroke-linecap="round"/><circle cx="512" cy="516" r="46" fill="#F0E8D8"/></svg>Golden</div>
     <div class="scroll">
     <SideNav {page} {tab} ongo={go} />
     <div class="grow"></div>
@@ -201,7 +201,7 @@
     </div>
     <div class="acct-foot">
       <PrivacyBadge onclick={() => (settings = "Privacy")} />
-      <AccountMenu {lic} {canFeedback} onsettings={(t) => (settings = t)} />
+      <AccountMenu {lic} {canFeedback} tabs={SETTINGS_TABS} onsettings={(t) => (settings = t)} />
     </div>
   </nav>
   <main>
@@ -210,7 +210,7 @@
     {#if paletteNote}<p class="palette-note" role="status">{paletteNote}</p>{/if}
     {#key hide}
     {#if page === "Overview"}<Overview onnavigate={goPage} />
-    {:else if page === "Net worth"}<h1>Net worth</h1><BalanceSheet />
+    {:else if page === "Net worth"}<NetWorth onnavigate={goPage} />
     {:else if page === "Transactions"}{#key `${txnSearch}|${txnView}`}<Transactions search={txnSearch} openView={txnView} />{/key}
     {:else if page === "Cash flow"}<CashFlowScreen />
     {:else if page === "Budget"}<BudgetScreen />
