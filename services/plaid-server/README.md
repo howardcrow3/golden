@@ -11,6 +11,7 @@ nothing and never logs bodies.
 | `POST /link/exchange` | `/item/public_token/exchange` |
 | `POST /transactions/sync` | `/transactions/sync` |
 | `POST /item/remove` | `/item/remove` |
+| `POST /institution` | `/item/get`, then `/institutions/get_by_id`; answers only the bank's name, logo and colour |
 
 ## Deploy
 
