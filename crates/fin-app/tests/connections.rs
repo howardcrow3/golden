@@ -81,3 +81,19 @@ fn the_update_check_can_be_turned_off_and_never_ends_private_mode() {
     let (u, private) = find(&app);
     assert!(!u.in_use && private);
 }
+
+#[test]
+fn household_sync_is_listed_and_ends_private_mode_while_on() {
+    let app = fin_app::App::in_memory().unwrap();
+    let c = app.connections().unwrap();
+    let hh = c.items.iter().find(|i| i.name == "Household sync").unwrap();
+    assert!(!hh.in_use);
+    let dir = tempfile::tempdir().unwrap();
+    app.sync_create_household(dir.path(), chrono::Local::now().date_naive())
+        .unwrap();
+    let c = app.connections().unwrap();
+    let hh = c.items.iter().find(|i| i.name == "Household sync").unwrap();
+    assert!(hh.in_use);
+    assert!(hh.host.contains("Golden Household"));
+    assert!(!c.private);
+}

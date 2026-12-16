@@ -245,6 +245,9 @@ pub struct Household {
     /// Everyday spending stepping up or down in chosen years (kids leave home, travel slows).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spending_changes: Vec<ChangeRow>,
+    /// Student loans and how they are repaid.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub student_loans: Vec<crate::student_loans::StudentLoanRow>,
     /// Stocks falling with age. None (or off) keeps the plan's fixed 60/40 assumption.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub glide: Option<GlideRow>,
@@ -589,6 +592,7 @@ impl From<LegacyHousehold> for Household {
             spending_growth_bp: None,
             spending_limit_cents: None,
             spending_changes: vec![],
+            student_loans: vec![],
             glide: None,
             tax_law: None,
         }
@@ -730,6 +734,12 @@ impl Household {
         }
         for c in &self.spending_changes {
             c.check("Spending", today)?;
+        }
+        if self.student_loans.len() > 20 {
+            return Err("That is more student loans than Golden can plan with (20).".into());
+        }
+        for l in &self.student_loans {
+            l.check(self.people.len(), today)?;
         }
         if self.state.len() != 2 || !self.state.chars().all(|c| c.is_ascii_alphabetic()) {
             return Err("State should be a two-letter code like TX.".into());
@@ -1015,6 +1025,11 @@ impl Household {
                 }
             };
         let last_year = year + 95 - people.first().map_or(40, |p| age_in(p, today));
+        // Student loan payments are costs; forgiveness at the end of an income-driven plan is
+        // taxed as income (added after the pre-tax split, which follows pay).
+        let (loan_costs, loan_income) =
+            crate::student_loans::plan_flows(self, &streams, year, last_year);
+        streams.extend(loan_income);
         Ok(PlanInput {
             start_year: year,
             people,
@@ -1041,6 +1056,7 @@ impl Household {
                     })
                     .collect();
                 costs.extend(spending_steps(self, year, last_year));
+                costs.extend(loan_costs);
                 costs.extend(health_costs);
                 costs.extend(home_costs);
                 costs.extend(family_costs);
@@ -1326,6 +1342,7 @@ fn give_ids(h: &mut Household, before: Option<&Household>) -> bool {
     let mut changed = fill_item_ids(h.streams.iter_mut().map(|s| &mut s.id));
     changed |= fill_item_ids(h.events.iter_mut().map(|e| &mut e.id));
     changed |= fill_item_ids(h.children.iter_mut().map(|c| &mut c.id));
+    changed |= fill_item_ids(h.student_loans.iter_mut().map(|l| &mut l.id));
     let before = before.filter(|b| b.people.len() == h.people.len());
     let mut seen: Vec<String> = vec![];
     for i in 0..h.people.len() {

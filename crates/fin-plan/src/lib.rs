@@ -31,5 +31,6 @@ pub mod schedule;
 pub mod sepp;
 pub mod ss;
 pub mod stress;
+pub mod student_loan;
 pub mod tax;
 pub mod taxlaw;

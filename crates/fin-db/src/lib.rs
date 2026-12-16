@@ -12,6 +12,7 @@ pub mod outbox;
 pub mod owners;
 pub mod settings;
 pub mod sides;
+pub mod sync_apply;
 pub mod trash;
 pub mod visibility;
 
