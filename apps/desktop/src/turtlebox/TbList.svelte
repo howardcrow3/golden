@@ -92,7 +92,7 @@
   const many = (n: Noun) => (typeof n === 'string' ? `${n}s` : n.many);
 
   let scroller = $state<HTMLDivElement>();
-  let body = $state<HTMLTableSectionElement>();
+  let body = $state<HTMLElement>();
   let headBox = $state<HTMLInputElement>();
   let scrollTop = $state(0);
   let viewport = $state(0);
@@ -130,8 +130,8 @@
     const el = scroller;
     if (!el) return;
     viewport = el.clientHeight;
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => (viewport = el.clientHeight));
+    if (typeof globalThis.ResizeObserver === 'undefined') return;
+    const ro = new globalThis.ResizeObserver(() => (viewport = el.clientHeight));
     ro.observe(el);
     return () => ro.disconnect();
   });
@@ -142,7 +142,7 @@
   const str = (k: Key) => String(k);
   function rowEl(k: Key) {
     const want = str(k);
-    for (const el of body?.querySelectorAll<HTMLTableRowElement>('tr[data-key]') ?? []) if (el.dataset.key === want) return el;
+    for (const el of body?.querySelectorAll<HTMLElement>('tr[data-key]') ?? []) if (el.dataset.key === want) return el;
     return null;
   }
 
@@ -252,7 +252,7 @@
     return v == null ? '' : String(v);
   }
   function commit(e: Event, row: T, col: Column<T>) {
-    const el = e.currentTarget as HTMLInputElement | HTMLSelectElement;
+    const el = e.currentTarget as HTMLInputElement;
     if (el.value !== editValue(col, row)) onedit?.(row, col, el.value);
   }
   function editKey(e: KeyboardEvent, row: T, col: Column<T>) {
@@ -321,7 +321,7 @@
           <tr aria-rowindex={1}>
             {#if selectable}
               <th class="tb-list-pick" scope="col">
-                <input type="checkbox" bind:this={headBox} aria-label={`Select all shown ${many(noun)}`} checked={selState === 'all'} disabled={keys.length === 0} onchange={(e) => (selected = toggleAll(selected, keys, e.currentTarget.checked))} />
+                <input type="checkbox" bind:this={headBox} aria-label={`Select all shown ${many(noun)}`} checked={selState === 'all'} disabled={keys.length === 0} title={keys.length === 0 ? `No ${many(noun)} to select` : undefined} onchange={(e) => (selected = toggleAll(selected, keys, e.currentTarget.checked))} />
               </th>
             {/if}
             {#each cols as col (col.id)}
@@ -337,7 +337,7 @@
         <tbody bind:this={body} onkeydown={onKey}>
           {#if phase === 'loading'}
             {#each [0, 1, 2, 3, 4, 5] as n (n)}
-              <tr class="tb-list-skel" aria-hidden="true">{#each { length: span } as _, c (c)}<td><i></i></td>{/each}</tr>
+              <tr class="tb-list-skel" aria-hidden="true">{#each Array.from({ length: span }, (_, i) => i) as c (c)}<td><i></i></td>{/each}</tr>
             {/each}
           {:else if phase !== 'ready'}
             <tr class="tb-list-state" data-state={phase}>
