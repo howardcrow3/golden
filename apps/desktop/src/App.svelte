@@ -199,7 +199,7 @@
     </div>
     <div class="acct-foot">
       <PrivacyBadge onclick={() => (settings = "Privacy")} />
-      <AccountMenu {lic} {canFeedback} onsettings={(t) => (settings = t)} />
+      <AccountMenu {lic} {canFeedback} tabs={SETTINGS_TABS} onsettings={(t) => (settings = t)} />
     </div>
   </nav>
   <main>
