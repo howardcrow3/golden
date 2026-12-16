@@ -139,7 +139,7 @@ impl App {
         Ok((out, report))
     }
 
-    fn sync_apply(&self, incoming: &[Op], wall_ms: u64) -> Result<SyncReport, String> {
+    pub(crate) fn sync_apply(&self, incoming: &[Op], wall_ms: u64) -> Result<SyncReport, String> {
         let db = &self.db;
         let mut clock = self.sync_clock()?;
         let mut report = SyncReport::default();
