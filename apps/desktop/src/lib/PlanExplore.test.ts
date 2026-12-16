@@ -64,3 +64,32 @@ describe("PlanExplore", () => {
     expect(screen.getByRole("alert").textContent).toContain("No plan");
   });
 });
+
+describe("PlanExplore life map", () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(cleanup);
+  const household = { people: [{ name: "Sam", birthDate: "1966-01-01", retireAge: 61, ssAnnualCents: 0 }, { name: "Alex", birthDate: "", retireAge: 65, ssAnnualCents: 0 }] };
+  const inv = async (cmd: string) => (cmd === "run_plan" ? plan : cmd === "household_is_saved" ? true : cmd === "household" ? household : null);
+
+  it("maps a life by chapter with the plan's milestones, and edits chapters", async () => {
+    render(PlanExplore, { invoke: inv, tab: "life" });
+    await waitFor(() => screen.getByTestId("life-map"));
+    await waitFor(() => expect(screen.getByTestId("lm-legend").textContent).toContain("Retirement (61–95"));
+    expect(screen.getByTestId("lm-milestones").textContent).toContain("You retire");
+    expect(screen.queryByTestId("lm-assumed")).toBeNull();
+    await fireEvent.click(screen.getByText("Edit chapters"));
+    await fireEvent.click(screen.getByText("Add a chapter"));
+    await fireEvent.input(screen.getByLabelText("Chapter 4 name"), { target: { value: "Sailing" } });
+    await fireEvent.input(screen.getByLabelText("Chapter 4 starts at age"), { target: { value: "70" } });
+    await fireEvent.click(screen.getByText("Save chapters"));
+    expect(screen.getByTestId("lm-legend").textContent).toContain("Sailing (70–95, 26 yrs)");
+    expect(JSON.parse(localStorage.getItem("golden.lifeChapters")!)).toHaveLength(4);
+  });
+
+  it("assumes an age for someone with no birth date", async () => {
+    render(PlanExplore, { invoke: inv, tab: "life" });
+    await waitFor(() => screen.getByLabelText("Whose life"));
+    await fireEvent.change(screen.getByLabelText("Whose life"), { target: { value: "1" } });
+    expect(screen.getByTestId("lm-assumed").textContent).toContain("Alex is 40");
+  });
+});

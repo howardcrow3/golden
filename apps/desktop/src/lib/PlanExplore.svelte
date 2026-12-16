@@ -1,18 +1,20 @@
 <script lang="ts">
-  // Explore the plan: build charts from any figure, or look at one year in detail.
+  // Explore the plan: build charts from any figure, look at one year in detail, or see a whole life mapped out.
   // Works before anything is entered: the example household stands in, and says so.
-  import { householdIsSaved, runPlan, type Invoke, type QuickPlanResult } from "./api";
+  import { getHousehold, householdIsSaved, runPlan, type Invoke, type PersonRow, type QuickPlanResult } from "./api";
   import ChartBuilder from "./ChartBuilder.svelte";
   import YearExplorer from "./YearExplorer.svelte";
+  import LifeMap from "./LifeMap.svelte";
 
-  export type ExploreTab = "charts" | "year";
-  const TABS: [ExploreTab, string][] = [["charts", "Charts"], ["year", "A year"]];
+  export type ExploreTab = "charts" | "year" | "life";
+  const TABS: [ExploreTab, string][] = [["charts", "Charts"], ["year", "A year"], ["life", "Life map"]];
   const RUNS = 300;
 
   let { tab = "charts", ontab, onnavigate, invoke }: { tab?: string; ontab?: (t: ExploreTab) => void; onnavigate?: (page: string) => void; invoke?: Invoke } = $props();
   let shown = $derived<ExploreTab>(TABS.some(([t]) => t === tab) ? (tab as ExploreTab) : "charts");
   let plan = $state<QuickPlanResult | null>(null);
   let example = $state(false);
+  let people = $state<PersonRow[]>([]);
   let error = $state("");
 
   $effect(() => {
@@ -21,6 +23,7 @@
         const [r, saved] = await Promise.all([runPlan(RUNS, invoke), householdIsSaved(invoke).catch(() => true)]);
         plan = r;
         example = !saved;
+        people = (await getHousehold(invoke).catch(() => null))?.people ?? [];
       } catch (e) {
         error = e instanceof Error ? e.message : String(e);
       }
@@ -50,6 +53,8 @@
   <ChartBuilder years={plan.years} />
 {:else if shown === "year"}
   <YearExplorer years={plan.years} milestones={plan.milestones ?? []} />
+{:else if shown === "life"}
+  <LifeMap {people} milestones={plan.milestones ?? []} horizonAge={plan.horizonAge} />
 {/if}
 
 <style>
