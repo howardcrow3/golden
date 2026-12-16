@@ -82,6 +82,7 @@ pub mod smart_rules;
 pub mod split_rules;
 pub mod ssa;
 pub mod stock_options;
+pub mod student_loans;
 pub mod subscriptions;
 pub mod suggest;
 pub mod terms;

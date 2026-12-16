@@ -610,6 +610,20 @@ fn save_household(state: Shared, household: Household) -> Result<(), String> {
     lock(&state)?.save_viewed_household(&household)
 }
 
+/// The student loans in the plan being viewed, each with its schedule and every plan side by side.
+#[tauri::command]
+fn student_loans_view(state: Shared) -> Result<Vec<fin_app::student_loans::LoanView>, String> {
+    lock(&state)?.student_loans_view()
+}
+
+/// Student loans on the balance sheet that the plan doesn't have yet.
+#[tauri::command]
+fn student_loan_candidates(
+    state: Shared,
+) -> Result<Vec<fin_app::student_loans::LoanCandidate>, String> {
+    lock(&state)?.student_loan_candidates()
+}
+
 /// The family timeline: when each person reaches retirement, Social Security, Medicare and
 /// required withdrawals, and when each child reaches school and college.
 #[tauri::command]
@@ -2443,6 +2457,8 @@ pub fn run() {
             household,
             save_household,
             family_timeline,
+            student_loans_view,
+            student_loan_candidates,
             set_pick,
             assumptions,
             run_plan,
