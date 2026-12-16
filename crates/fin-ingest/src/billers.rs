@@ -315,11 +315,106 @@ fn whole_word(hay: &str, needle: &str) -> Option<usize> {
     None
 }
 
+/// Words that mark a line as money going to or coming from somewhere else ("Wire Tfr To Bank",
+/// "ACH deposit from", "Payment to"), so a company named there is the other side, not the issuer.
+const MOVEMENT: &[&str] = &[
+    "wire",
+    "tfr",
+    "transfer",
+    "transferred",
+    "ach",
+    "zelle",
+    "payee",
+    "paid to",
+    "payment to",
+    "payment from",
+    "deposit from",
+    "to bank",
+    "from bank",
+    "check #",
+    "bill pay",
+];
+
+/// A masked account number ("******2103", "xxxx1234", "...5678"): always someone's account
+/// being paid or paid from, written inside a transaction.
+fn has_masked_number(l: &str) -> bool {
+    let b = l.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if matches!(b[i], b'*' | b'x' | b'X' | b'.') {
+            let start = i;
+            while i < b.len() && b[i] == b[start] {
+                i += 1;
+            }
+            let run = i - start;
+            let digits = b[i..].iter().take_while(|c| c.is_ascii_digit()).count();
+            let word_start = start == 0 || !b[start - 1].is_ascii_alphanumeric();
+            if run >= 3 && digits >= 3 && word_start {
+                return true;
+            }
+        } else {
+            i += 1;
+        }
+    }
+    false
+}
+
+/// Which lines of `text` describe a transfer or payment to or from another company: a line with
+/// a movement word or a masked account number, and the lines that carry its description on
+/// (up to three, until a blank line, a new dated line or a total).
+fn counterparty_lines(text: &str) -> Vec<bool> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut out = vec![false; lines.len()];
+    let starts_dated = |l: &str| {
+        let t = l.trim_start();
+        t.len() >= 5
+            && t.as_bytes()[..2].iter().all(|c| c.is_ascii_digit())
+            && t.as_bytes()[2] == b'/'
+    };
+    let mut carry = 0;
+    for (i, l) in lines.iter().enumerate() {
+        let low = l.to_lowercase();
+        let blank = l.trim().is_empty();
+        if blank || starts_dated(l) || low.trim_start().starts_with("total") {
+            carry = 0;
+        }
+        let moving = MOVEMENT.iter().any(|m| whole_word(&low, m).is_some()) || has_masked_number(l);
+        if moving {
+            out[i] = true;
+            carry = 3;
+            // A masked number can end a description that began on a dated line a line or two
+            // above.
+            if has_masked_number(l) {
+                let from = i.saturating_sub(2);
+                let blank_between = (from..i).any(|j| lines[j].trim().is_empty());
+                if let Some(d) = (from..i).rev().find(|j| starts_dated(lines[*j])) {
+                    if !blank_between {
+                        out[d..i].iter_mut().for_each(|x| *x = true);
+                    }
+                }
+            }
+        } else if carry > 0 && !blank {
+            out[i] = true;
+            carry -= 1;
+        }
+    }
+    out
+}
+
 /// The company a document is from, when the directory knows it. The company named nearest the
 /// top wins (a bill from Puget Sound Energy that mentions paying "with your Chase card" is
-/// still Puget Sound Energy); on a tie the longer phrase wins.
+/// still Puget Sound Energy); on a tie the longer phrase wins. Companies named only as the
+/// other side of a transfer or payment ("Wire Tfr To Bank ... WELLS FARGO BANK, NA ******2103"
+/// on a Fidelity statement) never count: they are where money went, not who sent the document.
 pub fn find(text: &str) -> Option<&'static Biller> {
-    let t = text.to_lowercase();
+    let skip = counterparty_lines(text);
+    let kept: String = text
+        .lines()
+        .zip(skip.iter().chain(std::iter::repeat(&false)))
+        .map(|(l, s)| if *s { "" } else { l })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let t = kept.to_lowercase();
     let mut best: Option<(usize, usize, &'static Biller)> = None;
     for b in BILLERS {
         for a in b.aliases {
@@ -364,6 +459,32 @@ mod tests {
     fn short_names_match_only_as_whole_words() {
         assert!(find("abcbs xusaay").is_none());
         assert_eq!(find("USAA Federal Savings Bank").unwrap().name, "USAA");
+    }
+
+    #[test]
+    fn a_bank_named_only_as_where_money_went_is_not_the_issuer() {
+        // A Fidelity statement whose only bank name is a wire's destination (made-up numbers).
+        let t = "INVESTMENT REPORT\nJanuary 1, 2026 - January 31, 2026\n\n Account # X00-001234\nSAM SAMPLE - JOINT WROS\nBeginning Account Value $1,000.00\n\nWithdrawals\n\nDate Reference Description Amount\n01/12  Wire Tfr To Bank  WD00000001\nBANC OF CALIFORNIA\nWELLS FARGO BANK, NA ******9999 \n -$500.00\n\nTotal Withdrawals -$500.00\n\nPlease refer to Help/Glossary on\nFidelity.com for additional information.";
+        assert_eq!(find(t).unwrap().name.split(' ').next(), Some("Fidelity"));
+        // With no other name, no issuer rather than the wrong one.
+        let only_wire = t.replace("Fidelity.com", "our website");
+        assert!(find(&only_wire).is_none());
+    }
+
+    #[test]
+    fn transfers_and_payments_name_the_other_side() {
+        assert!(find("01/05 ACH transfer from Chase Bank 1,000.00").is_none());
+        assert!(find("Payment to American Express").is_none());
+        assert_eq!(
+            find("JPMorgan Chase Bank, N.A.\nPayment from Wells Fargo xxxx1234")
+                .unwrap()
+                .name,
+            "Chase"
+        );
+        assert!(has_masked_number("WELLS FARGO BANK, NA ******2103"));
+        assert!(has_masked_number("acct ...5678"));
+        assert!(!has_masked_number("Total ... 12"));
+        assert!(!has_masked_number("Exxx 1234"));
     }
 
     #[test]

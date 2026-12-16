@@ -149,3 +149,44 @@ fn an_investment_report_is_classed_as_a_brokerage_statement() {
         crate::docclass::Kind::BrokerageStatement
     );
 }
+
+/// Laid out like a real Fidelity page's text (made-up person and figures): headings run onto
+/// the registration line, entries spread over several lines, a name on one line and its
+/// figures on the next, prices without a dollar sign, and the only bank named is where a wire
+/// went.
+const GLUED: &str = include_str!("../../testdata/fidelity_glued_layout.txt");
+
+#[test]
+fn a_statement_laid_out_like_fidelitys_real_text_reads_fully() {
+    let s = parse(GLUED).unwrap();
+    assert_eq!(s.institution, crate::billers::find(GLUED).unwrap().name);
+    assert!(s.institution.starts_with("Fidelity"));
+    let a = &s.accounts[0];
+    assert_eq!(a.last4, "1234");
+    assert_eq!(a.kind, AccountType::Joint);
+    assert_eq!(a.registration, "SAM Q SAMPLE III - JOINT WROS");
+    assert_eq!(a.owners, ["Sam Q Sample III"]);
+    assert_eq!(a.ending, Some(Money::from_cents(201_320)));
+    let h: Vec<(&str, i64)> = a
+        .holdings
+        .iter()
+        .map(|h| (h.name.as_str(), h.value.cents()))
+        .collect();
+    assert_eq!(
+        h,
+        [
+            ("Cash", 1_320),
+            ("Fidelity Money Market", 100_000),
+            ("Spdr Gold Tr Gold Shs", 40_000),
+            ("Example Foods Inc Com New", 60_000)
+        ]
+    );
+    // The holdings add up to the ending value.
+    assert_eq!(
+        a.holdings.iter().map(|h| h.value.cents()).sum::<i64>(),
+        201_320
+    );
+    assert_eq!(cents(&a.activity), [55_000, -55_000, 1_320, -50_000]);
+    assert_eq!(a.activity[1].day, d(2026, 1, 27));
+    assert!(a.activity[3].payee.starts_with("Wire Tfr To Bank"));
+}

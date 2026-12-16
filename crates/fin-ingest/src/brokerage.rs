@@ -164,7 +164,9 @@ fn first_money(line: &str) -> Option<i64> {
 pub fn title_case(name: &str) -> String {
     name.split_whitespace()
         .map(|w| {
-            if w.chars().any(|c| c.is_lowercase()) {
+            if w.chars().any(|c| c.is_lowercase())
+                || matches!(w, "II" | "III" | "IV" | "LLC" | "ETF" | "USA" | "US")
+            {
                 return w.to_string();
             }
             let lower = w.to_lowercase();
@@ -468,6 +470,20 @@ fn is_total(l: &str) -> bool {
     l.starts_with("total") || l.starts_with("subtotal") || l.starts_with("net ")
 }
 
+/// A line that is only a security's name: capital letters and no figures ("M CAL MAINE FOODS
+/// INC COM NEW", "FIDELITY MONEY MARKET (SPRXX)").
+fn looks_like_name(l: &str) -> bool {
+    let letters = l.chars().filter(|c| c.is_alphabetic()).count();
+    letters >= 4
+        && l.chars()
+            .filter(|c| c.is_alphabetic())
+            .all(|c| c.is_uppercase())
+        && !l
+            .split_whitespace()
+            .any(|t| number(t).is_some_and(|(_, d, n)| d || n > 0))
+        && !is_total(l)
+}
+
 /// A holdings line: a name, then figures where one value is about quantity times price.
 fn holding_line(line: &str, kind: AssetKind, single: bool) -> Option<StatementHolding> {
     if is_total(line) {
@@ -479,7 +495,22 @@ fn holding_line(line: &str, kind: AssetKind, single: bool) -> Option<StatementHo
     let first_num = toks
         .iter()
         .position(|t| figure(t) || *t == "-" || *t == "--")?;
-    let name_raw = toks[..first_num].join(" ");
+    // Markers that aren't part of the name: "M" (held on margin) before it, "TF" (in
+    // transfer) and "unavailable" (no starting value) after it.
+    let mut words: Vec<&str> = toks[..first_num]
+        .iter()
+        .copied()
+        .filter(|w| {
+            !matches!(
+                w.to_ascii_lowercase().as_str(),
+                "unavailable" | "tf" | "n/a"
+            )
+        })
+        .collect();
+    if words.len() > 2 && words[0] == "M" {
+        words.remove(0);
+    }
+    let name_raw = words.join(" ");
     if name_raw.chars().filter(|c| c.is_alphabetic()).count() < 3 {
         return None;
     }
@@ -504,7 +535,14 @@ fn holding_line(line: &str, kind: AssetKind, single: bool) -> Option<StatementHo
     }
     // Quantity: a plain number (no $) with 3 or more decimals, or any plain number before a price.
     let qty_i = nums.iter().position(|(_, dollar, d)| !dollar && *d >= 3);
-    let price_i = nums.iter().position(|(_, dollar, d)| *dollar && *d >= 3);
+    // The price follows the quantity; some lines print it without a dollar sign.
+    let price_i = qty_i.and_then(|q| {
+        nums.iter()
+            .enumerate()
+            .skip(q + 1)
+            .find(|(_, (_, _, d))| *d >= 3)
+            .map(|(i, _)| i)
+    });
     let value = match (qty_i, price_i) {
         (Some(q), Some(p)) => {
             let want = nums[q].0 * nums[p].0;
@@ -666,6 +704,89 @@ fn institution(text: &str) -> String {
     String::new()
 }
 
+/// Headings a PDF's text often runs straight onto the line before ("... - JOINT WROSHoldings").
+const GLUED: &[&str] = &[
+    "Account Summary",
+    "Holdings",
+    "Activity",
+    "Estimated Cash Flow",
+    "Income Summary",
+];
+
+/// Cut a heading run onto the end of a capitalised line back onto its own line.
+fn unglue(line: &str) -> Vec<String> {
+    for g in GLUED {
+        if let Some(head) = line.trim_end().strip_suffix(g).or_else(|| {
+            line.find(g)
+                .filter(|i| *i > 0)
+                .map(|i| &line[..i])
+                .filter(|h| line[h.len()..].trim_start().len() <= g.len() + 2)
+        }) {
+            if head.chars().last().is_some_and(|c| c.is_ascii_uppercase())
+                && head
+                    .chars()
+                    .filter(|c| c.is_alphabetic())
+                    .all(|c| c.is_uppercase())
+            {
+                return vec![head.to_string(), line[head.len()..].trim().to_string()];
+            }
+        }
+    }
+    vec![line.to_string()]
+}
+
+/// A line that ends in a money amount.
+fn ends_in_money(l: &str) -> bool {
+    l.split_whitespace().last().and_then(money).is_some()
+}
+
+/// The statement's lines, tidied: headings cut off the line they ran onto, and an activity
+/// entry printed over several lines ("01/12 FIDELITY MONEY MARKET" / "REDEEMED TO COVER..." /
+/// "31617H201 You Sold -10,062.290 - - $10,062.29") put back on one.
+fn tidy_lines(text: &str) -> Vec<String> {
+    let raw: Vec<String> = text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .flat_map(unglue)
+        .collect();
+    let mut out: Vec<String> = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() {
+        let l = &raw[i];
+        let dated = leading_day(l, NaiveDate::from_ymd_opt(2000, 12, 31)).is_some();
+        if dated && !ends_in_money(l) {
+            let mut joined = l.clone();
+            let mut j = i + 1;
+            while j < raw.len() && j <= i + 4 {
+                let n = &raw[j];
+                // A new entry starts with a day like the first ("01/27"); a full date
+                // ("01/28/26 PAYABLE DTE") inside the description carries it on.
+                let new_entry = leading_day(n, NaiveDate::from_ymd_opt(2000, 12, 31)).is_some()
+                    && n.split_whitespace().next().map(|t| t.matches('/').count())
+                        == l.split_whitespace().next().map(|t| t.matches('/').count());
+                if new_entry || is_total(n) || section_of(n).is_some() {
+                    break;
+                }
+                joined.push(' ');
+                joined.push_str(n);
+                j += 1;
+                if ends_in_money(n) {
+                    break;
+                }
+            }
+            if ends_in_money(&joined) {
+                out.push(joined);
+                i = j;
+                continue;
+            }
+        }
+        out.push(l.clone());
+        i += 1;
+    }
+    out
+}
+
 /// Read an investment statement. `None` when the text isn't one or names no account.
 pub fn parse(text: &str) -> Option<InvestmentStatement> {
     if !looks_like(text) {
@@ -678,11 +799,10 @@ pub fn parse(text: &str) -> Option<InvestmentStatement> {
     let mut section = Section::Unknown;
     let mut class = (AssetKind::Other, false);
     let mut pending_beneficiary = false;
-    for line in text.lines() {
-        let l = line.trim();
-        if l.is_empty() {
-            continue;
-        }
+    // A holding's name printed on a line of its own, its figures on the next.
+    let mut pending_name: Option<String> = None;
+    for line in tidy_lines(text) {
+        let l = line.as_str();
         let low = l.to_ascii_lowercase();
         if let Some((number, last4)) = account_number(l) {
             let i = match accounts
@@ -810,13 +930,31 @@ pub fn parse(text: &str) -> Option<InvestmentStatement> {
         match region {
             Region::Holdings => {
                 if let Some(c) = holding_class(l) {
-                    if number(l.split_whitespace().last().unwrap_or("")).is_none() {
+                    // A heading has no figures ("Core Account"); "CASH TF $44,937.71 ..." is a
+                    // holding.
+                    if !l
+                        .split_whitespace()
+                        .any(|t| number(t).is_some_and(|(_, d, n)| d || n > 0))
+                    {
                         class = c;
                         continue;
                     }
                 }
-                if let Some(h) = holding_line(l, class.0, class.1) {
+                // The figures of a name printed on the line before start with its symbol or
+                // a dash ("(CALM) unavailable 100.000 ...", "-- 7-day yield: ...").
+                let carries_on = l.starts_with('(') || l.starts_with("--");
+                let joined = pending_name
+                    .take()
+                    .filter(|_| carries_on)
+                    .map(|n| format!("{n} {l}"));
+                if let Some(h) = joined
+                    .as_deref()
+                    .and_then(|j| holding_line(j, class.0, class.1))
+                    .or_else(|| holding_line(l, class.0, class.1))
+                {
                     a.holdings.push(h);
+                } else if looks_like_name(l) && account_type(l).is_none() {
+                    pending_name = Some(l.to_string());
                 }
             }
             Region::Activity => {
