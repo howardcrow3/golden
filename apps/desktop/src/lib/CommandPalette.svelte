@@ -98,7 +98,7 @@
   .palette { position: fixed; top: 12vh; left: 50%; transform: translateX(-50%); width: min(560px, 92vw); z-index: 51; background: var(--card, #fff); border: 1px solid var(--line, #ddd); border-radius: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2); padding: 10px; }
   .palette input { width: 100%; font-size: 15px; padding: 8px 10px; box-sizing: border-box; }
   ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 50vh; overflow: auto; }
-  li button { width: 100%; text-align: left; border: 0; background: transparent; padding: 7px 8px; border-radius: 6px; font-size: 13.5px; height: auto; display: flex; gap: 8px; align-items: baseline; }
+  li button { width: 100%; text-align: left; border: 0; background: transparent; padding: 7px 8px; border-radius: 6px; font-size: 13.5px; height: auto; white-space: normal; display: flex; gap: 8px; align-items: baseline; }
   li button.active { background: var(--hover, rgba(0, 0, 0, 0.06)); }
   .kind { font-size: 11px; color: var(--muted); width: 52px; flex: none; }
   .detail { margin-left: auto; font-size: 12px; color: var(--muted); }
