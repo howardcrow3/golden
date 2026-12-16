@@ -109,4 +109,18 @@ describe("net worth view", () => {
     expect(t[t.length - 1]).toBeGreaterThanOrEqual(400_000);
     expect(t).toContain(0);
   });
+
+  it("takes people's ages from the family timeline when there is one", () => {
+    const h = { children: [{ name: "Ada", birthYear: 2010, childcareCents: 0, collegeCents: 1 }], events: [] } as never;
+    const timeline = [
+      { key: "retire", whoId: "a", who: "Ana", kind: "adult", label: "Ana retires", year: 2031, age: "55" },
+      { key: "ss_claim", whoId: "a", who: "Ana", kind: "adult", label: "Social Security claim", year: 2043, age: "67" },
+      { key: "qcd", whoId: "a", who: "Ana", kind: "adult", label: "QCDs allowed", year: 2046, age: "70½" },
+      { key: "college_start", whoId: "c", who: "Ada", kind: "child", label: "Ada starts college", year: 2028, age: "18" },
+    ] as never;
+    const ms = markers(plan, h, timeline);
+    expect(ms.map((m) => m.label)).toEqual(["Ada starts college (age 18)", "Ana retires (age 55)", "Ana: Social Security claim (age 67)"]);
+    // Without a timeline the plan's own milestone stays.
+    expect(markers(plan, null, []).map((m) => m.key)).toEqual(["retire"]);
+  });
 });
