@@ -194,7 +194,7 @@ pub fn command_feature(command: &str) -> Option<(&'static str, Signal)> {
         "close_month" => ("golden.month.close", Used),
         "reopen_month" => ("golden.month.close", Abandoned),
         "debt_plan" => ("golden.debts.view", Opened),
-        "set_debt_terms" => ("golden.debts.edit", Used),
+        "set_debt_terms" | "add_debt" => ("golden.debts.edit", Used),
         "household" => ("golden.household.view", Opened),
         "save_household" | "set_pick" => ("golden.household.edit", Used),
         "assumptions" => ("golden.plan.view", Opened),
@@ -224,7 +224,8 @@ pub fn command_feature(command: &str) -> Option<(&'static str, Signal)> {
         "estimate_tax" => ("golden.tax.estimate", Used),
         "set_prior_year_tax" => ("golden.tax.prior_year", Used),
         "holdings" => ("golden.investments.view", Opened),
-        "add_holding" | "save_holdings" | "parse_holdings" => ("golden.investments.edit", Used),
+        "add_holding" | "save_holdings" | "parse_holdings" | "add_manual_account"
+        | "estimate_value" => ("golden.investments.edit", Used),
         "investment_checkup" => ("golden.investments.checkup", Used),
         "suggest_allocation" => ("golden.investments.allocate", Used),
         "harvest_plan" => ("golden.investments.harvest", Used),

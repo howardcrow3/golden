@@ -9,6 +9,10 @@ fn holding() -> Holding {
         class: Class::Stock,
         expense_bp: 3,
         single_stock: false,
+        ticker: None,
+        shares: None,
+        price_cents: None,
+        price_day: None,
     }
 }
 
