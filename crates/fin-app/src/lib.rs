@@ -89,6 +89,7 @@ pub mod stock_options;
 pub mod student_loans;
 pub mod subscriptions;
 pub mod suggest;
+pub mod survivor;
 pub mod sync;
 pub mod sync_folder;
 pub mod sync_pair;

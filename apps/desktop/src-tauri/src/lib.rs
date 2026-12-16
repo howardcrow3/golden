@@ -647,8 +647,24 @@ fn student_loan_candidates(
 /// required withdrawals, and when each child reaches school and college.
 #[tauri::command]
 fn family_timeline(state: Shared) -> Result<Vec<fin_app::family::LifeEvent>, String> {
-    let h = lock(&state)?.household()?;
+    // The plan being viewed: an alternate can retire earlier or count a partner's death.
+    let h = lock(&state)?.viewed_household()?;
     Ok(fin_app::family::timeline(&h, today()))
+}
+
+/// The Surviving partner view: the plan with both partners and with each one dying.
+#[tauri::command]
+fn survivor_outlook(state: Shared) -> Result<fin_app::survivor::SurvivorOutlook, String> {
+    lock(&state)?.survivor_outlook()
+}
+
+/// Save the surviving-partner settings in the plan being viewed (None goes back to defaults).
+#[tauri::command]
+fn save_survivor(
+    state: Shared,
+    row: Option<fin_app::household::SurvivorRow>,
+) -> Result<fin_app::survivor::SurvivorOutlook, String> {
+    lock(&state)?.save_survivor(row)
 }
 
 #[tauri::command]
@@ -2549,6 +2565,8 @@ pub fn run() {
             household,
             save_household,
             family_timeline,
+            survivor_outlook,
+            save_survivor,
             student_loans_view,
             student_loan_candidates,
             set_pick,
