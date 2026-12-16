@@ -67,6 +67,18 @@ pub struct EstateView {
     pub has_home: bool,
     /// Two people in the plan: the report assumes the surviving spouse has also died.
     pub couple: bool,
+    /// When the plan counts one partner's death (surviving partner), who dies and when; the
+    /// report is then the survivor's estate.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_death: Option<FirstDeath>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FirstDeath {
+    pub who: String,
+    pub year: i32,
+    pub survivor: String,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -240,6 +252,15 @@ impl App {
                 .collect(),
             has_home: real > Money::ZERO,
             couple: h.people.len() > 1,
+            first_death: plan.survivor.as_ref().and_then(|sv| {
+                let name = |i: usize| h.people.get(i).map(|p| p.name.trim().to_string());
+                let survivor = (0..h.people.len()).find(|&i| i != sv.deceased)?;
+                Some(FirstDeath {
+                    who: name(sv.deceased)?,
+                    year: sv.death_year,
+                    survivor: name(survivor)?,
+                })
+            }),
         })
     }
 

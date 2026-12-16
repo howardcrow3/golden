@@ -62,6 +62,19 @@ describe("estate report", () => {
     await waitFor(() => expect(calls.some(([c, a]) => c === "estate_report" && a?.year === 2050)).toBe(true));
   });
 
+  it("says whose estate it is when the plan counts a partner's death", async () => {
+    const invoke = async (cmd: string) => {
+      if (cmd === "estate_report") return { ...sampleEstate(), firstDeath: { who: "You", year: 2061, survivor: "Sam" } };
+      return [];
+    };
+    render(Estate, { invoke });
+    await screen.findByTestId("estate-tiles");
+    const notes = screen.getByTestId("estate-notes").textContent ?? "";
+    expect(notes).toContain("counts your death in 2061");
+    expect(notes).toContain("this is Sam's estate");
+    expect(notes).not.toContain("both of you have died");
+  });
+
   it("is a tab of Reports", async () => {
     const { invoke } = fake();
     render(Reports, { tab: "estate", invoke });

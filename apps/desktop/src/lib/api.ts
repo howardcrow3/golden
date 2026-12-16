@@ -3213,6 +3213,8 @@ export interface EstateView {
   children: { id: string; name: string; relation: string }[];
   hasHome: boolean;
   couple: boolean;
+  /** The plan counts one partner's death: the report is the survivor's estate. */
+  firstDeath?: { who: string; year: number; survivor: string };
 }
 
 /** The estate report for the plan being viewed, in a year (the plan's last year by default). */
