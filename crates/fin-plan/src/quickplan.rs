@@ -560,7 +560,8 @@ pub fn bootstrap(
     })
 }
 
-const SEED: u64 = 20_260_101;
+/// The seed every plan run uses unless the person picks another.
+pub const SEED: u64 = 20_260_101;
 
 /// Run any household plan (any number of people and income streams) with what-if picks.
 pub fn run_plan(plan: &PlanInput, picks: &Picks, runs: usize) -> Result<QuickPlanResult, String> {

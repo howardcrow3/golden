@@ -33,6 +33,7 @@ pub mod family;
 pub mod filing_log;
 pub mod folder;
 pub mod forecast;
+pub mod futures;
 pub mod goals;
 pub mod history;
 pub mod household;

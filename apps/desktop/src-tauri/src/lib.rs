@@ -636,6 +636,35 @@ async fn run_plan(state: Shared<'_>, runs: usize) -> Result<QuickPlanResult, Str
         .map_err(|e| e.to_string())?
 }
 
+/// Every simulated future of the plan being viewed, for the Simulated futures screen.
+#[tauri::command]
+async fn simulated_futures(
+    state: Shared<'_>,
+    runs: Option<usize>,
+    seed: Option<u64>,
+) -> Result<fin_app::futures::SimulatedFutures, String> {
+    let input = lock(&state)?.futures_input(today())?;
+    tauri::async_runtime::spawn_blocking(move || fin_app::futures::explore(&input, runs, seed))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// One simulated future (by run number), year by year, with why it went the way it did.
+#[tauri::command]
+async fn simulated_future(
+    state: Shared<'_>,
+    runs: Option<usize>,
+    seed: Option<u64>,
+    trial: usize,
+) -> Result<fin_plan::futures::FutureDetail, String> {
+    let input = lock(&state)?.futures_input(today())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        fin_app::futures::detail(&input, runs, seed, trial)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// The saved plan in one sentence, for the top of Overview.
 #[tauri::command]
 async fn plan_summary(state: Shared<'_>) -> Result<fin_app::plan_summary::PlanSummary, String> {
@@ -2427,6 +2456,8 @@ pub fn run() {
             set_pick,
             assumptions,
             run_plan,
+            simulated_futures,
+            simulated_future,
             plan_summary,
             interview_prefill,
             household_is_saved,
