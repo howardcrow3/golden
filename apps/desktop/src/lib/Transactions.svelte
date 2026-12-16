@@ -8,6 +8,7 @@
   import RecentlyDeleted from "./RecentlyDeleted.svelte";
   import AddTransaction from "./AddTransaction.svelte";
   import TxnHistory from "./TxnHistory.svelte";
+  import Logo from "./Logo.svelte";
   import MerchantMerge from "./MerchantMerge.svelte";
   import SideSuggest from "./SideSuggest.svelte";
   import SideSwitch from "./SideSwitch.svelte";
@@ -396,7 +397,7 @@
 </script>
 
 {#snippet payeeCell(r: TxnRow)}
-  <span class="payee"><span title={r.merchant ? `Bank text: ${r.payee}` : undefined}>{r.merchant ?? r.payee}</span>{#if r.byHand} <span class="badge" data-testid="by-hand-tag" title="Entered by hand. When the statement or bank line arrives it takes this one over, keeping your category and note.">Entered by hand</span>{/if}{#if r.hidden} <span class="badge" data-testid="hidden-tag" title="Left out of spending, income and budgets. Still in the balance.">Hidden</span>{/if}{#if r.refunded} <span class="badge" title="This purchase and its refund cancel out, so neither counts in spending or income.">Refunded</span>{/if}{#if r.partialRefund} <span class="badge" title="Money back for part of an earlier purchase from this shop. It lowers spending instead of counting as income.">Part refund</span>{/if}{#if business && r.side === "business"} <span class="badge biz" data-testid="business-tag">Business</span>{/if}</span>
+  <span class="payee"><Logo name={r.merchant ?? r.payee} size={22} /> <span title={r.merchant ? `Bank text: ${r.payee}` : undefined}>{r.merchant ?? r.payee}</span>{#if r.byHand} <span class="badge" data-testid="by-hand-tag" title="Entered by hand. When the statement or bank line arrives it takes this one over, keeping your category and note.">Entered by hand</span>{/if}{#if r.hidden} <span class="badge" data-testid="hidden-tag" title="Left out of spending, income and budgets. Still in the balance.">Hidden</span>{/if}{#if r.refunded} <span class="badge" title="This purchase and its refund cancel out, so neither counts in spending or income.">Refunded</span>{/if}{#if r.partialRefund} <span class="badge" title="Money back for part of an earlier purchase from this shop. It lowers spending instead of counting as income.">Part refund</span>{/if}{#if business && r.side === "business"} <span class="badge biz" data-testid="business-tag">Business</span>{/if}</span>
 {/snippet}
 {#snippet amountCell(r: TxnRow)}<span class="num" class:neg={r.amountCents < 0}>{formatCents(r.amountCents)}</span>{/snippet}
 {#snippet categoryCell(r: TxnRow)}
@@ -623,6 +624,7 @@
   .cat { min-width: 140px; }
   .extras { display: flex; gap: 4px; min-width: 220px; }
   .extras input { min-width: 0; }
+  .payee :global(.tb-logo) { vertical-align: middle; margin-right: 4px; }
   .payee { display: block; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .num { white-space: nowrap; }
   .rowacts { display: inline-flex; gap: 10px; }
