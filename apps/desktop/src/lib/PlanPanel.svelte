@@ -118,7 +118,7 @@
 <style>
   .plans { display: grid; gap: 4px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); padding: 8px 0; min-width: 240px; }
   .head { display: flex; justify-content: space-between; padding: 6px 14px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-  .plan { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 14px; border: 0; border-radius: 0; background: transparent; text-align: left; color: inherit; cursor: pointer; white-space: normal; }
+  .plan { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; height: auto; min-height: 60px; justify-self: stretch; padding: 10px 14px; border: 0; border-radius: 0; background: transparent; text-align: left; color: inherit; cursor: pointer; white-space: normal; }
   .plan:hover { background: var(--hover); }
   .plan.viewing { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
   .plan.viewing .badge { color: var(--accent); }

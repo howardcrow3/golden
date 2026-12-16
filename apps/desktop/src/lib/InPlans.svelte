@@ -58,7 +58,7 @@
 <style>
   .inplans { position: relative; display: inline-flex; flex-direction: column; gap: 4px; }
   .chip { font-size: 12px; padding: 2px 10px; border-radius: var(--r-pill); }
-  .menu { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: 13px; }
+  .menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; min-width: 200px; box-shadow: 0 4px 16px rgba(0,0,0,.08); display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: 13px; }
   .row { display: flex; flex-direction: row; align-items: center; gap: 6px; color: var(--ink); font-size: 13px; }
   small { color: var(--muted); }
 </style>
