@@ -52,6 +52,10 @@ pub struct Holding {
     /// Day the price was entered (YYYY-MM-DD).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub price_day: Option<String>,
+    /// The Golden account it is held in, when a statement brought it in; a statement for that
+    /// account replaces these holdings with its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -203,6 +207,7 @@ mod tests {
             shares: None,
             price_cents: None,
             price_day: None,
+            account_id: None,
         }
     }
 

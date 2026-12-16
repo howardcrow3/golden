@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import Documents from "./Documents.svelte";
+import { takeFamilyPeople } from "./familyPrefill";
 
 afterEach(cleanup);
 
@@ -57,6 +58,23 @@ function mock(initial: unknown[] = [], opts: { log?: unknown[]; watched?: unknow
       case "clear_filing_log":
         log = [];
         return undefined;
+      case "undo_statement_import":
+        log = log.map((e) => {
+          const c = (e as { changes?: { id: string } }).changes;
+          return c && c.id === args!.id ? { ...(e as object), changes: { ...c, undone: true } } : e;
+        });
+        return true;
+      case "fix_filed_document": {
+        const fix = args!.fix as { company?: string };
+        if (!fix.company && !(args!.fix as { date?: string }).date) throw new Error("Enter what to change.");
+        log = log.map((e) => {
+          const x = e as { filedAs: string; name: string };
+          if (x.filedAs !== args!.filedAs) return e;
+          const name = `2026 January 31 ${fix.company} Brokerage 2300.pdf`;
+          return { ...x, name, filedAs: `Statements/${fix.company}/${name}`, note: `Fixed by you. Golden will file this account's statements as ${fix.company} from now on.` };
+        });
+        return log[0];
+      }
       case "inbox_folder":
         return "/Users/me/Documents/Golden/Inbox";
       case "watched_folders":
@@ -207,6 +225,49 @@ describe("Documents", () => {
     await fireEvent.change(screen.getByLabelText("Document files"), { target: { files: [new File(["%PDF"], "chase2.pdf")] } });
     await screen.findByTestId("add-note");
     expect(screen.queryByTestId("watch-tip")).toBeNull();
+  });
+
+  it("says what an investment statement created and added, and undoes it", async () => {
+    const changes = {
+      id: "abc",
+      institution: "Fidelity",
+      periodEnd: "2026-01-31",
+      accounts: [
+        { accountId: 1, name: "Fidelity Joint brokerage 2300", kind: "Joint brokerage", last4: "2300", created: true, owner: "Joint", valueCents: 24_980_159, valueDay: "2026-01-31", holdings: 5, read: 13, added: 11, duplicates: 2, problem: null },
+      ],
+      people: [{ name: "Jordan Sample", role: "beneficiary", accounts: ["Fidelity Joint brokerage 2300"] }],
+    };
+    const { invoke, calls } = mock([], { log: [entry({ kind: "Brokerage statement", name: "2026 January 31 Fidelity Joint brokerage 2300.pdf", changes })] });
+    const onfamily = vi.fn();
+    render(Documents, { invoke, onfamily });
+    const row = await screen.findByTestId("account-change");
+    expect(row.textContent).toContain("New account: Fidelity Joint brokerage 2300 (Joint)");
+    expect(row.textContent).toContain("value $249,801.59 on January 31, 2026");
+    expect(row.textContent).toContain("13 transactions read: 11 new, 2 already in Golden, not counted again");
+    expect(screen.getByTestId("person-suggestion").textContent).toContain("Jordan Sample is named as beneficiary");
+    await fireEvent.click(screen.getByTestId("add-to-family"));
+    expect(onfamily).toHaveBeenCalled();
+    expect(takeFamilyPeople().map((p) => p.name)).toEqual(["Jordan Sample"]);
+    await fireEvent.click(screen.getByTestId("undo-import"));
+    await fireEvent.click(await screen.findByTestId("undo-confirm"));
+    await screen.findByTestId("changes-undone");
+    expect(calls).toContainEqual(["undo_statement_import", { id: "abc" }]);
+  });
+
+  it("fixes a wrongly named statement and files it again", async () => {
+    const wrong = entry({ kind: "Brokerage statement", name: "2026 January 31 Wells Fargo Brokerage 2300.pdf", filedAs: "Statements/Wells Fargo/2026 January 31 Wells Fargo Brokerage 2300.pdf" });
+    const { invoke, calls } = mock([], { log: [wrong] });
+    render(Documents, { invoke });
+    await fireEvent.click(await screen.findByTestId("fix-details"));
+    // Nothing entered: says so, files nothing.
+    await fireEvent.click(screen.getByTestId("fix-save"));
+    expect((await screen.findByRole("alert")).textContent).toContain("Enter what to change.");
+    await fireEvent.input(screen.getByLabelText("Company"), { target: { value: "Fidelity" } });
+    await fireEvent.click(screen.getByTestId("fix-save"));
+    await waitFor(() => expect(screen.queryByTestId("fix-form")).toBeNull());
+    expect(calls).toContainEqual(["fix_filed_document", { filedAs: wrong.filedAs, fix: { company: "Fidelity", last4: "", date: "" } }]);
+    expect(await screen.findByText(/file this account's statements as Fidelity/)).toBeTruthy();
+    expect(screen.getByTestId("open-doc").textContent).toContain("Fidelity Brokerage 2300");
   });
 
   it("checks the Inbox now", async () => {

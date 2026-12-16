@@ -1,0 +1,551 @@
+//! What an investment statement changes in Golden. A brokerage, IRA, HSA or 529 statement names
+//! its accounts, what each was worth, what it held and what happened in it; adding one:
+//!
+//! - matches each account to one already in Golden (same institution and last four digits, or a
+//!   name with those digits) or creates it, with its owner when the registration names someone
+//!   in the household;
+//! - imports its activity through the same import as any statement, so the shared duplicate
+//!   checks apply (a line already brought in by Plaid, another statement or by hand is skipped);
+//! - sets its value to the statement's ending value and its holdings to the statement's, when
+//!   this is the newest statement seen for the account;
+//! - lists people it names (owners, beneficiaries, a custodial account's child) who are not in
+//!   Settings > Family yet, for the person to add.
+//!
+//! Every change is recorded, so it can be shown and undone in one step.
+use crate::App;
+use fin_db::ledger::AccountId;
+use fin_ingest::brokerage::{AccountType, InvestmentAccount, InvestmentStatement};
+use fin_ingest::holdings::AssetKind;
+use fin_plan::investments::{Class, Holding};
+use serde::{Deserialize, Serialize};
+
+/// Each statement import's record lives in the setting `statement_import:<id>`.
+const PREFIX: &str = "statement_import:";
+/// The newest statement's day and value per account: `statement_day:<account id>`.
+const DAY_PREFIX: &str = "statement_day:";
+
+/// What one statement did to one account.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountChange {
+    pub account_id: i64,
+    pub name: String,
+    /// "Roth IRA", "Brokerage"...
+    pub kind: String,
+    pub last4: String,
+    /// Golden made this account for the statement.
+    pub created: bool,
+    /// Who it belongs to, when the statement says and they are in the household.
+    pub owner: Option<String>,
+    /// The ending value the account now shows, and the day it is for (YYYY-MM-DD). None when
+    /// a newer statement already set it.
+    pub value_cents: Option<i64>,
+    pub value_day: Option<String>,
+    /// Holdings now listed for this account.
+    pub holdings: usize,
+    /// Activity lines read, added, and skipped because they were already in Golden.
+    pub read: usize,
+    pub added: usize,
+    pub duplicates: usize,
+    /// Activity that couldn't be imported (a closed month), in plain words.
+    pub problem: Option<String>,
+}
+
+/// Someone a statement names who isn't in Settings > Family.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonSuggestion {
+    pub name: String,
+    /// "owner", "joint owner", "beneficiary" or "child".
+    pub role: String,
+    /// The accounts that name them.
+    pub accounts: Vec<String>,
+}
+
+/// Everything one statement changed.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StatementChanges {
+    /// Id to undo it with.
+    pub id: String,
+    pub institution: String,
+    pub period_end: Option<String>,
+    pub accounts: Vec<AccountChange>,
+    pub people: Vec<PersonSuggestion>,
+    /// Taken back out with Undo.
+    #[serde(default)]
+    pub undone: bool,
+}
+
+impl StatementChanges {
+    /// The part of these changes for one piece of the statement: the accounts whose numbers
+    /// it shows, and the people named on them. The undo id stays the whole statement's.
+    pub fn for_text(&self, text: &str) -> StatementChanges {
+        let shown: Vec<String> = fin_ingest::brokerage::parse(text)
+            .map(|s| s.accounts.into_iter().map(|a| a.last4).collect())
+            .unwrap_or_default();
+        let accounts: Vec<AccountChange> = self
+            .accounts
+            .iter()
+            .filter(|a| shown.contains(&a.last4))
+            .cloned()
+            .collect();
+        let people = self
+            .people
+            .iter()
+            .filter(|p| {
+                p.accounts
+                    .iter()
+                    .any(|l| accounts.iter().any(|a| l.ends_with(&a.last4)))
+            })
+            .cloned()
+            .collect();
+        StatementChanges {
+            id: self.id.clone(),
+            institution: self.institution.clone(),
+            period_end: self.period_end.clone(),
+            accounts,
+            people,
+            undone: self.undone,
+        }
+    }
+}
+
+/// What undoing needs: what was made, added, and what was there before.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct UndoRecord {
+    created_accounts: Vec<i64>,
+    added_txns: Vec<i64>,
+    /// (account id, opening before).
+    openings: Vec<(i64, i64)>,
+    /// (account id, statement day before).
+    days: Vec<(i64, Option<String>)>,
+    /// Holdings before, when any were replaced.
+    holdings: Option<Vec<Holding>>,
+}
+
+/// "Fidelity Investments" -> "Fidelity"; a name with no extra words stays as it is.
+pub(crate) fn short_institution(name: &str) -> String {
+    let words: Vec<&str> = name
+        .split_whitespace()
+        .filter(|w| {
+            !matches!(
+                w.to_ascii_lowercase().as_str(),
+                "investments" | "investment" | "brokerage" | "services" | "llc" | "inc" | "inc."
+            )
+        })
+        .collect();
+    if words.is_empty() {
+        name.to_string()
+    } else {
+        words.join(" ")
+    }
+}
+
+fn db_kind(t: AccountType) -> &'static str {
+    if t.is_retirement() {
+        "retirement"
+    } else {
+        "investment"
+    }
+}
+
+fn class_of(k: AssetKind) -> Class {
+    match k {
+        AssetKind::Stock => Class::Stock,
+        AssetKind::Bond => Class::Bond,
+        AssetKind::Cash => Class::Cash,
+        AssetKind::Other => Class::Other,
+    }
+}
+
+fn same_name(a: &str, b: &str) -> bool {
+    let words = |s: &str| -> Vec<String> {
+        s.split_whitespace()
+            .map(|w| w.trim_matches('.').to_lowercase())
+            .filter(|w| w.len() > 1)
+            .collect()
+    };
+    let (a, b) = (words(a), words(b));
+    match (a.first(), a.last(), b.first(), b.last()) {
+        (Some(af), Some(al), Some(bf), Some(bl)) => {
+            af == bf && (al == bl || a.len() == 1 || b.len() == 1)
+        }
+        _ => false,
+    }
+}
+
+/// "2026-01-31|5123456" -> (day, cents).
+fn parse_anchor(s: &str) -> Option<(fin_core::NaiveDate, i64)> {
+    let (d, c) = s.split_once('|')?;
+    Some((crate::parse_day(d).ok()?, c.parse().ok()?))
+}
+
+fn random_id() -> String {
+    let mut b = [0u8; 8];
+    getrandom::getrandom(&mut b).expect("system randomness");
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+impl App {
+    /// The Golden account a statement's account is: same institution and last four, else the
+    /// only investment account whose name has those digits.
+    fn find_statement_account(
+        &self,
+        institution: &str,
+        last4: &str,
+    ) -> Result<Option<i64>, String> {
+        let ids = self.db.account_identities().map_err(|e| e.to_string())?;
+        let short = short_institution(institution).to_lowercase();
+        let by_number: Vec<i64> = ids
+            .iter()
+            .filter(|(_, inst, l4)| {
+                l4.as_deref() == Some(last4)
+                    && (short.is_empty()
+                        || inst
+                            .as_deref()
+                            .is_none_or(|i| i.is_empty() || i.to_lowercase().contains(&short)))
+            })
+            .map(|(id, _, _)| id.0)
+            .collect();
+        if let [only] = by_number.as_slice() {
+            return Ok(Some(*only));
+        }
+        let accounts = self.accounts()?;
+        let named: Vec<i64> = accounts
+            .iter()
+            .filter(|a| crate::is_investment_kind(&a.kind) && a.name.contains(last4))
+            .map(|a| a.id)
+            .collect();
+        Ok(match named.as_slice() {
+            [only] => Some(*only),
+            _ => None,
+        })
+    }
+
+    /// Bring everything an investment statement says into Golden. See the module notes.
+    pub fn import_investment_statement(
+        &mut self,
+        st: &InvestmentStatement,
+    ) -> Result<StatementChanges, String> {
+        self.require_edit()?;
+        // A name the person corrected before for one of these accounts wins over what was read.
+        let institution = self
+            .corrected_company(st.accounts.iter().map(|a| a.last4.as_str()))
+            .unwrap_or_else(|| st.institution.clone());
+        let short = short_institution(&institution);
+        let saved_household = self.household_is_saved()?;
+        let household = if saved_household {
+            Some(self.household()?)
+        } else {
+            None
+        };
+        let mut undo = UndoRecord::default();
+        let mut changes = StatementChanges {
+            id: random_id(),
+            institution: institution.clone(),
+            period_end: st.period_end.map(|d| d.format("%Y-%m-%d").to_string()),
+            ..Default::default()
+        };
+        let mut holdings = self.holdings()?;
+        let mut holdings_changed = false;
+        for a in &st.accounts {
+            let (id, created) = match self.find_statement_account(&institution, &a.last4)? {
+                Some(id) => (id, false),
+                None => {
+                    let base = if short.is_empty() {
+                        "Investment".to_string()
+                    } else {
+                        short.clone()
+                    };
+                    let mut name = format!("{base} {} {}", a.kind.label(), a.last4);
+                    let taken = self.accounts()?;
+                    let mut n = 2;
+                    while taken.iter().any(|t| t.name.eq_ignore_ascii_case(&name)) {
+                        name = format!("{base} {} {} ({n})", a.kind.label(), a.last4);
+                        n += 1;
+                    }
+                    let id = self
+                        .db
+                        .add_account(
+                            &name,
+                            db_kind(a.kind),
+                            (!institution.is_empty()).then_some(institution.as_str()),
+                            Some(&a.last4),
+                        )
+                        .map_err(|e| e.to_string())?;
+                    undo.created_accounts.push(id.0);
+                    (id.0, true)
+                }
+            };
+            self.db
+                .fill_account_identity(
+                    AccountId(id),
+                    (!institution.is_empty()).then_some(institution.as_str()),
+                    Some(&a.last4),
+                )
+                .map_err(|e| e.to_string())?;
+            let name = self
+                .accounts()?
+                .into_iter()
+                .find(|x| x.id == id)
+                .map(|x| x.name)
+                .unwrap_or_default();
+            let owner = self.statement_owner(id, a, created, household.as_ref())?;
+            let mut change = AccountChange {
+                account_id: id,
+                name: name.clone(),
+                kind: a.kind.label().to_string(),
+                last4: a.last4.clone(),
+                created,
+                owner,
+                value_cents: None,
+                value_day: None,
+                holdings: 0,
+                read: a.activity.len(),
+                added: 0,
+                duplicates: 0,
+                problem: None,
+            };
+            // Activity: the statement import, with its duplicate checks and Plaid hand-over.
+            if !a.activity.is_empty() {
+                let before = self.db.max_txn_id().map_err(|e| e.to_string())?;
+                let kind = self
+                    .accounts()?
+                    .into_iter()
+                    .find(|x| x.id == id)
+                    .map(|x| x.kind)
+                    .unwrap_or_else(|| db_kind(a.kind).to_string());
+                match self.import_rows(a.activity.clone(), None, None, &name, &kind) {
+                    Ok(r) => {
+                        change.added = r.added;
+                        change.duplicates = r.skipped_duplicates;
+                        undo.added_txns.extend(
+                            self.db
+                                .txn_ids_after(AccountId(id), before)
+                                .map_err(|e| e.to_string())?,
+                        );
+                    }
+                    Err(e) => change.problem = Some(e),
+                }
+            }
+            // Value and holdings: only from the newest statement for the account. The value is
+            // kept as an anchor ("day|cents"), so lines added later for days up to it (an older
+            // statement, a late bank line) don't move the value the statement printed.
+            let day_key = format!("{DAY_PREFIX}{id}");
+            let last = self.db.get_setting(&day_key).map_err(|e| e.to_string())?;
+            let anchor = last.as_deref().and_then(parse_anchor);
+            let end = st.period_end;
+            let newest = match (end, anchor) {
+                (Some(e), Some((l, _))) => e >= l,
+                _ => true,
+            };
+            let value = if newest {
+                a.ending.map(|v| (end, v.cents()))
+            } else {
+                anchor.map(|(d, c)| (Some(d), c))
+            };
+            if let Some((day, cents)) = value {
+                let through = self
+                    .db
+                    .account_sum_through(
+                        AccountId(id),
+                        day.unwrap_or(fin_core::NaiveDate::from_ymd_opt(9999, 12, 31).unwrap()),
+                    )
+                    .map_err(|e| e.to_string())?;
+                let before = self
+                    .db
+                    .opening_of(AccountId(id))
+                    .map_err(|e| e.to_string())?;
+                undo.openings.push((id, before));
+                self.db
+                    .set_opening(AccountId(id), cents - through)
+                    .map_err(|e| e.to_string())?;
+                if newest {
+                    change.value_cents = Some(cents);
+                    change.value_day = changes.period_end.clone();
+                    if let Some(e) = &changes.period_end {
+                        undo.days.push((id, last.clone()));
+                        self.db
+                            .set_setting(&day_key, &format!("{e}|{cents}"))
+                            .map_err(|e| e.to_string())?;
+                    }
+                }
+            }
+            if newest && !a.holdings.is_empty() {
+                if !holdings_changed {
+                    undo.holdings = Some(holdings.clone());
+                }
+                holdings_changed = true;
+                holdings.retain(|h| h.account_id != Some(id));
+                for h in &a.holdings {
+                    holdings.push(Holding {
+                        name: match &h.symbol {
+                            Some(s) => format!("{} ({s})", h.name),
+                            None => h.name.clone(),
+                        },
+                        value_cents: h.value.cents(),
+                        class: class_of(h.kind),
+                        expense_bp: 0,
+                        single_stock: h.single_stock,
+                        ticker: h.symbol.clone(),
+                        shares: h.quantity,
+                        price_cents: h.price_cents,
+                        price_day: changes.period_end.clone(),
+                        account_id: Some(id),
+                    });
+                }
+                change.holdings = a.holdings.len();
+            }
+            changes.accounts.push(change);
+        }
+        if holdings_changed {
+            // A statement's holdings can pass the hand-entered limit; keep the newest 200.
+            let keep = holdings.len().saturating_sub(200);
+            holdings.drain(..keep);
+            self.save_holdings(&holdings)?;
+        }
+        changes.people = self.statement_people(st, household.as_ref());
+        self.db
+            .set_setting(
+                &format!("{PREFIX}{}", changes.id),
+                &serde_json::to_string(&undo).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(changes)
+    }
+
+    /// Set the owner of a new account from its registration: one household person, or joint.
+    fn statement_owner(
+        &self,
+        id: i64,
+        a: &InvestmentAccount,
+        created: bool,
+        household: Option<&crate::household::Household>,
+    ) -> Result<Option<String>, String> {
+        let Some(h) = household else { return Ok(None) };
+        let matched: Vec<&crate::household::PersonRow> = a
+            .owners
+            .iter()
+            .filter_map(|o| h.people.iter().find(|p| same_name(&p.name, o)))
+            .collect();
+        let (owner, label) = match (a.kind, matched.as_slice()) {
+            (AccountType::Joint, _) => ("joint".to_string(), "Joint".to_string()),
+            (_, [p]) if a.owners.len() == 1 => (p.id.clone(), p.name.clone()),
+            _ => return Ok(None),
+        };
+        if created {
+            self.set_account_owner(id, &owner)?;
+        }
+        Ok(Some(label))
+    }
+
+    /// People a statement names who aren't in the household yet.
+    fn statement_people(
+        &self,
+        st: &InvestmentStatement,
+        household: Option<&crate::household::Household>,
+    ) -> Vec<PersonSuggestion> {
+        let known = |n: &str| {
+            household.is_some_and(|h| {
+                h.people.iter().any(|p| same_name(&p.name, n))
+                    || h.children.iter().any(|c| same_name(&c.name, n))
+            })
+        };
+        let mut out: Vec<PersonSuggestion> = vec![];
+        let short = short_institution(&st.institution);
+        for a in &st.accounts {
+            let label = format!("{} {} {}", short, a.kind.label(), a.last4)
+                .trim()
+                .to_string();
+            let joint = a.owners.len() > 1;
+            let named = a
+                .owners
+                .iter()
+                .map(|n| (n, if joint { "joint owner" } else { "owner" }))
+                .chain(a.beneficiaries.iter().map(|n| (n, "beneficiary")))
+                .chain(a.minor.iter().map(|n| (n, "child")));
+            for (n, role) in named {
+                if known(n) {
+                    continue;
+                }
+                match out.iter_mut().find(|p| same_name(&p.name, n)) {
+                    Some(p) => {
+                        if !p.accounts.contains(&label) {
+                            p.accounts.push(label.clone());
+                        }
+                    }
+                    None => out.push(PersonSuggestion {
+                        name: n.clone(),
+                        role: role.to_string(),
+                        accounts: vec![label.clone()],
+                    }),
+                }
+            }
+        }
+        out
+    }
+
+    /// Undo everything one statement import did: the lines it added go, the accounts it made
+    /// go (with anything since added to them), and values and holdings go back to what they
+    /// were. Returns false when there is nothing to undo (done already, or unknown).
+    pub fn undo_statement_import(&mut self, id: &str) -> Result<bool, String> {
+        self.require_edit()?;
+        let key = format!("{PREFIX}{id}");
+        let Some(raw) = self.db.get_setting(&key).map_err(|e| e.to_string())? else {
+            return Ok(false);
+        };
+        let undo: UndoRecord = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+        // Nothing in a closed month changes, here as anywhere.
+        for id in &undo.added_txns {
+            if let Ok(t) = self.db.get_txn(*id) {
+                self.ensure_open(t.day)?;
+            }
+        }
+        self.db
+            .remove_txns(&undo.added_txns)
+            .map_err(|e| e.to_string())?;
+        for (acct, cents) in &undo.openings {
+            let _ = self.db.set_opening(AccountId(*acct), *cents);
+        }
+        for (acct, day) in &undo.days {
+            let k = format!("{DAY_PREFIX}{acct}");
+            match day {
+                Some(d) => self.db.set_setting(&k, d),
+                None => self.db.delete_setting(&k),
+            }
+            .map_err(|e| e.to_string())?;
+        }
+        if let Some(h) = &undo.holdings {
+            self.save_holdings(h)?;
+        }
+        for acct in &undo.created_accounts {
+            self.db
+                .delete_account_and_lines(AccountId(*acct))
+                .map_err(|e| e.to_string())?;
+        }
+        self.db.delete_setting(&key).map_err(|e| e.to_string())?;
+        self.mark_statement_undone(id);
+        Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn institution_names_shorten() {
+        assert_eq!(short_institution("Fidelity Investments"), "Fidelity");
+        assert_eq!(short_institution("Charles Schwab"), "Charles Schwab");
+        assert_eq!(short_institution("Vanguard"), "Vanguard");
+    }
+
+    #[test]
+    fn names_match_on_first_and_last() {
+        assert!(same_name("Alex Sample", "Alex Q Sample"));
+        assert!(same_name("alex sample", "ALEX SAMPLE"));
+        assert!(!same_name("Alex Sample", "Jordan Sample"));
+        assert!(same_name("Alex", "Alex Sample"));
+    }
+}

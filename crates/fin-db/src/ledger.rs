@@ -107,6 +107,96 @@ impl Db {
         self.add_account(name, kind, None, None)
     }
 
+    /// Each open account's institution and last four digits, where known.
+    #[allow(clippy::type_complexity)]
+    pub fn account_identities(&self) -> Result<Vec<(AccountId, Option<String>, Option<String>)>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT id, institution, last4 FROM account WHERE closed=0 ORDER BY id")?;
+        let rows = st.query_map([], |r| Ok((AccountId(r.get(0)?), r.get(1)?, r.get(2)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Rename an account and say which institution it's at (a statement named it wrongly).
+    pub fn rename_account_at(&self, id: AccountId, name: &str, institution: &str) -> Result<bool> {
+        Ok(self.conn.execute(
+            "UPDATE account SET name=?1, institution=?2 WHERE id=?3",
+            params![name, institution, id.0],
+        )? > 0)
+    }
+
+    /// Record which institution an account is at and its last four digits (only fills blanks).
+    pub fn fill_account_identity(
+        &self,
+        id: AccountId,
+        institution: Option<&str>,
+        last4: Option<&str>,
+    ) -> Result<()> {
+        self.conn.execute(
+            "UPDATE account SET institution=coalesce(nullif(institution,''), ?1),
+                                last4=coalesce(nullif(last4,''), ?2) WHERE id=?3",
+            params![institution, last4, id.0],
+        )?;
+        Ok(())
+    }
+
+    /// The sum of an account's lines up to and including `day` (its opening amount not included).
+    pub fn account_sum_through(&self, id: AccountId, day: NaiveDate) -> Result<i64> {
+        Ok(self.conn.query_row(
+            "SELECT coalesce(sum(cents),0) FROM txn WHERE account_id=?1 AND day<=?2",
+            params![id.0, day.format("%Y-%m-%d").to_string()],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// What an account held before its first imported statement (0 when unset).
+    pub fn opening_of(&self, id: AccountId) -> Result<i64> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT opening_cents FROM account WHERE id=?1",
+                [id.0],
+                |r| r.get(0),
+            )
+            .optional()?
+            .unwrap_or(0))
+    }
+
+    /// The highest transaction id so far (0 with none).
+    pub fn max_txn_id(&self) -> Result<i64> {
+        Ok(self
+            .conn
+            .query_row("SELECT coalesce(max(id),0) FROM txn", [], |r| r.get(0))?)
+    }
+
+    /// An account's transactions added after `after` (an id from [`Db::max_txn_id`]).
+    pub fn txn_ids_after(&self, account: AccountId, after: i64) -> Result<Vec<i64>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT id FROM txn WHERE account_id=?1 AND id>?2 ORDER BY id")?;
+        let rows = st.query_map(params![account.0, after], |r| r.get(0))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Remove transactions for good (with their splits and links), not to Recently deleted, so
+    /// the same lines can come in again later.
+    pub fn remove_txns(&self, ids: &[i64]) -> Result<usize> {
+        let mut n = 0;
+        for id in ids {
+            n += self.conn.execute("DELETE FROM txn WHERE id=?1", [id])?;
+        }
+        Ok(n)
+    }
+
+    /// Remove an account and everything recorded in it.
+    pub fn delete_account_and_lines(&self, id: AccountId) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM txn WHERE account_id=?1", [id.0])?;
+        self.conn
+            .execute("DELETE FROM account WHERE id=?1", [id.0])?;
+        Ok(())
+    }
+
     /// Set what an account held before its first imported statement.
     pub fn set_opening(&self, id: AccountId, cents: i64) -> Result<()> {
         let n = self.conn.execute(

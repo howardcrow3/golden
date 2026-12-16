@@ -377,6 +377,7 @@ impl App {
                                 pages: None,
                                 split_from: None,
                                 split_count: None,
+                                changes: None,
                             }])
                         })
                 }

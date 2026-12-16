@@ -4,6 +4,8 @@
   // what happened to each lately, and find everything already filed.
   import {
     fileDocument,
+    fixFiledDocument,
+    type DocFix,
     filingLog,
     clearFilingLog,
     importFile,
@@ -18,6 +20,7 @@
     openFiledDocument,
     watchTipDue,
     watchTipShown,
+    undoStatementImport,
     type FiledDoc,
     type FilingEntry,
     type ImportReport,
@@ -27,6 +30,8 @@
   } from "./api";
   import { formatCents } from "./money";
   import { addedNote, groupFilings, splitSummary } from "./filingGroups";
+  import { accountDetail, accountHeading, personLine } from "./statementChanges";
+  import { queueFamilyPerson } from "./familyPrefill";
   import CameraScan from "./CameraScan.svelte";
   import Logo from "./Logo.svelte";
   import ScannerScan from "./ScannerScan.svelte";
@@ -38,7 +43,7 @@
   import SsaStatement from "./SsaStatement.svelte";
   import Withholding from "./Withholding.svelte";
 
-  let { invoke, onsettings }: { invoke?: Invoke; onsettings?: () => void } = $props();
+  let { invoke, onsettings, onfamily }: { invoke?: Invoke; onsettings?: () => void; onfamily?: () => void } = $props();
 
   // --- Adding ---
   let busy = $state(false);
@@ -226,6 +231,48 @@
     }
     return parts.filter(Boolean).join(" · ");
   }
+  let undoing = $state("");
+  let undoError = $state("");
+  /** The import waiting for "Yes, undo". */
+  let askUndo = $state("");
+  /** Take an investment statement's import back out. */
+  async function undoImport(id: string) {
+    askUndo = "";
+    undoing = id;
+    undoError = "";
+    try {
+      await undoStatementImport(id, invoke);
+      await loadRecent();
+    } catch (e) {
+      undoError = e instanceof Error ? e.message : String(e);
+    } finally {
+      undoing = "";
+    }
+  }
+  /** The document whose "Fix details" form is open (its filed path), and what's typed. */
+  let fixing = $state("");
+  let fixForm = $state<DocFix>({ company: "", last4: "", date: "" });
+  let fixError = $state("");
+  let fixBusy = $state(false);
+  function startFix(e: FilingEntry) {
+    fixing = e.filedAs ?? "";
+    fixError = "";
+    fixForm = { company: "", last4: "", date: "" };
+  }
+  /** File it again under what the person entered. */
+  async function saveFix() {
+    fixBusy = true;
+    fixError = "";
+    try {
+      await fixFiledDocument(fixing, $state.snapshot(fixForm), invoke);
+      fixing = "";
+      await loadRecent();
+    } catch (e) {
+      fixError = e instanceof Error ? e.message : String(e);
+    } finally {
+      fixBusy = false;
+    }
+  }
   let groups = $derived(groupFilings(recent));
   let shownGroups = $derived(showAllRecent ? groups : groups.slice(0, 6));
 
@@ -338,6 +385,55 @@
   {#if e.path || e.filedAs}<p class="path" data-testid="doc-path">{e.path ?? e.filedAs}</p>{/if}
   {#if result(e)}<p class="meta">{result(e)}</p>{/if}
   {#if e.note}<p class="meta">{e.note}</p>{/if}
+  {#if e.changes && e.changes.accounts.length}
+    <div class="changes" data-testid="statement-changes">
+      {#if e.changes.undone}
+        <p class="meta" data-testid="changes-undone">Undone: what this statement brought in was taken back out.</p>
+      {:else}
+        <ul>
+          {#each e.changes.accounts as c}
+            <li data-testid="account-change"><strong>{accountHeading(c)}</strong><span class="meta">{accountDetail(c)}</span></li>
+          {/each}
+        </ul>
+        {#each e.changes.people as p}
+          <p class="meta" data-testid="person-suggestion">
+            {personLine(p)}
+            {#if onfamily}<button type="button" class="link" data-testid="add-to-family" onclick={() => { queueFamilyPerson(p); onfamily?.(); }}>Add to Family</button>{/if}
+          </p>
+        {/each}
+        {#if askUndo === e.changes.id}
+          <p class="meta">Take back out the accounts it made, the transactions it added and the values and holdings it set? The file stays filed.</p>
+          <div class="row">
+            <button type="button" disabled={undoing === e.changes.id} onclick={() => undoImport(e.changes!.id)} data-testid="undo-confirm">Yes, undo</button>
+            <button type="button" class="link" onclick={() => (askUndo = "")}>Keep it</button>
+          </div>
+        {:else}
+          <button type="button" class="link" onclick={() => (askUndo = e.changes!.id)} data-testid="undo-import">Undo this import</button>
+        {/if}
+        {#if undoError && undoing === ""}<p class="error">{undoError}</p>{/if}
+      {/if}
+    </div>
+  {/if}
+  {#if e.filedAs && !e.error && !e.duplicate}
+    {#if fixing === e.filedAs}
+      <form class="fix" data-testid="fix-form" onsubmit={(ev) => { ev.preventDefault(); saveFix(); }}>
+        <p class="meta">Wrong company, account or date? Enter what's right and Golden files it again under that name. Leave a box empty to keep what Golden read. Nothing is imported twice.</p>
+        <div class="row">
+          <label>Company <input bind:value={fixForm.company} placeholder="Fidelity" aria-label="Company" /></label>
+          <label>Account's last 4 <input bind:value={fixForm.last4} inputmode="numeric" maxlength="4" size="5" aria-label="Account's last 4" /></label>
+          <label>Statement date <input type="date" bind:value={fixForm.date} aria-label="Statement date" /></label>
+        </div>
+        <p class="meta">A corrected company is remembered for this account number, so its next statement is filed right.</p>
+        <div class="row">
+          <button type="submit" class="primary" disabled={fixBusy} data-testid="fix-save">File it again</button>
+          <button type="button" class="link" onclick={() => (fixing = "")}>Cancel</button>
+        </div>
+        {#if fixError}<p class="error" role="alert">{fixError}</p>{/if}
+      </form>
+    {:else}
+      <button type="button" class="link small" onclick={() => startFix(e)} data-testid="fix-details">Fix details</button>
+    {/if}
+  {/if}
 {/snippet}
 
 <section class="block" aria-label="Just added">
@@ -465,6 +561,13 @@
   li.failed strong { color: var(--danger); }
   .sub2 { margin: 0 0 8px; }
   .doclink { background: none; border: 0; padding: 0; margin: 0; font: inherit; font-weight: 600; color: var(--accent-ink, var(--ink)); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; text-align: left; }
+  .changes { margin: 6px 0 0; padding: 8px 10px; border-left: 2px solid var(--accent, var(--control)); background: var(--surface-2, transparent); border-radius: var(--r-sm, 4px); }
+  .changes ul { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 4px; }
+  .changes li { display: grid; gap: 1px; }
+  .changes .meta { margin: 0; }
+  .fix { margin: 6px 0 0; padding: 8px 10px; border: 1px solid var(--border, var(--control)); border-radius: var(--r-sm, 4px); display: grid; gap: 6px; }
+  .fix .meta { margin: 0; }
+  .fix label { display: grid; gap: 2px; font-size: 0.85em; }
   .path { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px; color: var(--muted); margin: 2px 0 0; overflow-wrap: anywhere; user-select: text; }
   .group .parts { list-style: none; margin: 6px 0 0 14px; padding: 0 0 0 12px; border-left: 2px solid var(--line); }
   .group .parts li { padding: 6px 0; border-bottom: 1px dashed var(--line); }

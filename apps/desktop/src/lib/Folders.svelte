@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StatementCorrections from "./StatementCorrections.svelte";
   // Settings, Folders: where Golden files documents (the Golden folder and its Inbox), and the
   // folders it watches, such as Downloads. Each watched folder can copy or move what it files,
   // pick up only statements and bills or everything, and be paused.
@@ -211,6 +212,8 @@
     <div class="actions"><button type="button" onclick={() => run(() => openGoldenFolder("inbox", invoke))}>Show Inbox</button></div>
   {/if}
 </section>
+
+<StatementCorrections {invoke} />
 
 <style>
   section { margin-bottom: 16px; }

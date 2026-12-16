@@ -12,6 +12,7 @@ fn holding(name: &str, dollars: i64, class: Class, bp: i64) -> Holding {
         shares: None,
         price_cents: None,
         price_day: None,
+        account_id: None,
     }
 }
 

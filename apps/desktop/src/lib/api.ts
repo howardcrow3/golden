@@ -1925,6 +1925,67 @@ export interface FilingEntry {
   splitCount?: number | null;
   /** "pages 15-21 of 54". */
   pages?: string | null;
+  /** What an investment statement changed. */
+  changes?: StatementChanges | null;
+}
+/** What one investment statement did to one account. */
+export interface AccountChange {
+  accountId: number;
+  name: string;
+  /** "Roth IRA", "Brokerage"... */
+  kind: string;
+  last4: string;
+  created: boolean;
+  owner: string | null;
+  valueCents: number | null;
+  valueDay: string | null;
+  holdings: number;
+  read: number;
+  added: number;
+  duplicates: number;
+  problem: string | null;
+}
+/** Someone a statement names who isn't in Settings > Family yet. */
+export interface PersonSuggestion {
+  name: string;
+  /** "owner", "joint owner", "beneficiary" or "child". */
+  role: string;
+  accounts: string[];
+}
+/** Everything one investment statement changed, with the id to undo it. */
+export interface StatementChanges {
+  id: string;
+  institution: string;
+  periodEnd: string | null;
+  accounts: AccountChange[];
+  people: PersonSuggestion[];
+  undone?: boolean;
+}
+/** Undo an investment statement's import. False when there was nothing left to undo. */
+export async function undoStatementImport(id: string, invoke?: Invoke): Promise<boolean> {
+  return (await (await resolve(invoke))("undo_statement_import", { id })) as boolean;
+}
+/** What the person entered on "Fix details"; empty keeps what was read. */
+export interface DocFix {
+  company?: string;
+  last4?: string;
+  /** YYYY-MM-DD. */
+  date?: string;
+}
+/** File a document again under corrected details. Returns its updated Recent filing entry. */
+export async function fixFiledDocument(filedAs: string, fix: DocFix, invoke?: Invoke): Promise<FilingEntry> {
+  return (await (await resolve(invoke))("fix_filed_document", { filedAs, fix })) as FilingEntry;
+}
+/** "Statements for the account ending 2300 are Northwind's", remembered from a fix. */
+export interface StatementCorrection {
+  last4: string;
+  company: string;
+}
+export async function statementCorrections(invoke?: Invoke): Promise<StatementCorrection[]> {
+  return (await (await resolve(invoke))("statement_corrections")) as StatementCorrection[];
+}
+export async function forgetStatementCorrection(last4: string, invoke?: Invoke): Promise<boolean> {
+  return (await (await resolve(invoke))("forget_statement_correction", { last4 })) as boolean;
 }
 export async function filingLog(invoke?: Invoke): Promise<FilingEntry[]> {
   const list = await (await resolve(invoke))("filing_log");
@@ -3098,6 +3159,8 @@ export interface FiledDoc {
   /** For one document cut out of a longer file: that file's name and how many it made. */
   splitFrom?: string | null;
   splitCount?: number | null;
+  /** What an investment statement changed. */
+  changes?: StatementChanges | null;
 }
 export interface InboxReport {
   filed: FiledDoc[];

@@ -59,6 +59,7 @@ impl App {
                 shares: None,
                 price_cents: None,
                 price_day: None,
+                account_id: None,
             })
             .collect())
     }

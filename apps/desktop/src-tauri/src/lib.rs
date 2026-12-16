@@ -215,6 +215,29 @@ fn filing_log(state: Shared) -> Result<Vec<fin_app::filing_log::FilingEntry>, St
     lock(&state)?.filing_log()
 }
 
+/// Take an investment statement's import back out: the accounts it made, the lines it added,
+/// and the values and holdings it set.
+#[tauri::command]
+fn undo_statement_import(state: Shared, id: String) -> Result<bool, String> {
+    lock(&state)?.undo_statement_import(&id)
+}
+
+/// File a document again under the company, account number and date the person entered.
+#[tauri::command]
+fn fix_filed_document(state: Shared, filed_as: String, fix: fin_app::corrections::DocFix) -> Result<fin_app::filing_log::FilingEntry, String> {
+    lock(&state)?.fix_filed_document(&filed_as, &fix)
+}
+
+#[tauri::command]
+fn statement_corrections(state: Shared) -> Result<Vec<fin_app::corrections::Correction>, String> {
+    Ok(lock(&state)?.statement_corrections())
+}
+
+#[tauri::command]
+fn forget_statement_correction(state: Shared, last4: String) -> Result<bool, String> {
+    lock(&state)?.forget_statement_correction(&last4)
+}
+
 #[tauri::command]
 fn clear_filing_log(state: Shared) -> Result<(), String> {
     lock(&state)?.clear_filing_log()
@@ -2527,6 +2550,10 @@ pub fn run() {
             downloads_folder,
             filing_log,
             clear_filing_log,
+            undo_statement_import,
+            fix_filed_document,
+            statement_corrections,
+            forget_statement_correction,
             open_filed_document,
             watch_tip_due,
             watch_tip_shown,

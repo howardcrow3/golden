@@ -248,6 +248,7 @@ fn backup_carries_every_setting_the_person_made() {
         shares: None,
         price_cents: None,
         price_day: None,
+        account_id: None,
     }])
     .unwrap();
     src.close_month("2026-10").unwrap();

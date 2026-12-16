@@ -231,7 +231,7 @@
     {:else if page === "Goals"}<GoalsScreen />
     {:else if page === "Suggestions"}<SuggestionsScreen onnavigate={goPage} />
     {:else if page === "Banks"}<Banks />
-    {:else if page === "Documents"}<Documents onsettings={() => (settings = "Folders")} />
+    {:else if page === "Documents"}<Documents onsettings={() => (settings = "Folders")} onfamily={() => (settings = "Family")} />
     {:else if page === "Ask"}{#key askStart}<Ask start={askStart} onnavigate={goPage} />{/key}
     {:else if page === "What if"}<WhatIf />
     {:else if page === "Surviving partner"}<Survivor onfamily={() => (settings = "Family")} />

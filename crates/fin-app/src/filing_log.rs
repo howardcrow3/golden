@@ -53,6 +53,9 @@ pub struct FilingEntry {
     pub split_count: Option<usize>,
     #[serde(default)]
     pub pages: Option<String>,
+    /// What an investment statement changed (accounts, values, holdings, activity, people).
+    #[serde(default)]
+    pub changes: Option<crate::statement_data::StatementChanges>,
 }
 
 fn now() -> String {
@@ -95,6 +98,7 @@ impl App {
                 split_from: d.split_from.clone(),
                 split_count: d.split_count,
                 pages: d.pages.clone(),
+                changes: d.changes.clone(),
             });
         }
         for (name, why) in failed {
@@ -176,6 +180,43 @@ impl App {
         if let Ok(j) = serde_json::to_string(&list) {
             let _ = self.db.set_setting(KEY, &j);
         }
+    }
+
+    /// Mark the entries of an undone statement import, so the list says it was taken back out.
+    pub(crate) fn mark_statement_undone(&self, id: &str) {
+        let Some(mut list) = self
+            .db
+            .get_setting(KEY)
+            .ok()
+            .flatten()
+            .and_then(|j| serde_json::from_str::<Vec<FilingEntry>>(&j).ok())
+        else {
+            return;
+        };
+        for e in &mut list {
+            if let Some(c) = e.changes.as_mut().filter(|c| c.id == id) {
+                c.undone = true;
+            }
+        }
+        if let Ok(j) = serde_json::to_string(&list) {
+            let _ = self.db.set_setting(KEY, &j);
+        }
+    }
+
+    /// Change the stored entries (oldest first) in place.
+    pub(crate) fn edit_filing_log(
+        &self,
+        f: impl FnOnce(&mut Vec<FilingEntry>),
+    ) -> Result<(), String> {
+        let mut list: Vec<FilingEntry> = self
+            .db
+            .get_setting(KEY)
+            .map_err(|e| e.to_string())?
+            .and_then(|j| serde_json::from_str(&j).ok())
+            .unwrap_or_default();
+        f(&mut list);
+        let j = serde_json::to_string(&list).map_err(|e| e.to_string())?;
+        self.db.set_setting(KEY, &j).map_err(|e| e.to_string())
     }
 
     pub fn clear_filing_log(&self) -> Result<(), String> {
