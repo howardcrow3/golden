@@ -134,6 +134,102 @@ pub struct Household {
     /// Purchases that come back every few years: a car, a roof, appliances.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub replacements: Vec<ReplacementRow>,
+    /// What happens if one partner dies: the settings, and whether this plan includes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub survivor: Option<SurvivorRow>,
+}
+
+/// A partner's death at a chosen age. Every field but `person` may be left out, which means
+/// the default assumption (see `fin_plan::survivor`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SurvivorRow {
+    /// Count the death in this plan. Off, the settings are kept for the Surviving partner view
+    /// only. Make an alternate plan with it on to compare.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub on: bool,
+    /// Index into `people` of the partner who dies.
+    #[serde(default)]
+    pub person: usize,
+    /// Their age at death; missing means 85.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub death_age: Option<i32>,
+    /// Share of the couple's spending the survivor keeps, basis points; missing means 70%.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spending_bp: Option<i32>,
+    /// Share of the partner's pensions the survivor keeps, basis points; missing means 50%.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pension_bp: Option<i32>,
+    /// Funeral and estate costs; missing means $15,000.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub final_cents: Option<i64>,
+    /// Life insurance paid to the survivor (tax free).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub insurance_cents: i64,
+}
+
+fn is_zero(v: &i64) -> bool {
+    *v == 0
+}
+
+impl SurvivorRow {
+    pub fn death_age_or_default(&self) -> i32 {
+        self.death_age
+            .unwrap_or(fin_plan::survivor::DEFAULT_DEATH_AGE)
+    }
+
+    fn check(&self, people: usize) -> Result<(), String> {
+        if self.person >= people.max(2) {
+            return Err("Choose which partner dies.".into());
+        }
+        if !(18..=120).contains(&self.death_age_or_default()) {
+            return Err("Enter an age at death between 18 and 120.".into());
+        }
+        for bp in [self.spending_bp, self.pension_bp].into_iter().flatten() {
+            if !(0..=15_000).contains(&bp) {
+                return Err("Shares should be between 0% and 150%.".into());
+            }
+        }
+        if self.final_cents.unwrap_or(0) < 0 || self.insurance_cents < 0 {
+            return Err("Final expenses and life insurance cannot be negative.".into());
+        }
+        Ok(())
+    }
+
+    /// The engine's settings for the household's `people` (children set the filing status).
+    pub fn to_engine(
+        &self,
+        people: &[Person],
+        children: &[ChildRow],
+    ) -> Option<fin_plan::survivor::Survivor> {
+        let who = people.get(self.person)?;
+        let death_year = who.birth_date.year() + self.death_age_or_default();
+        // The last year a child (not a grandchild or other dependent) is under 19.
+        let dependent_until = children
+            .iter()
+            .filter(|c| c.relation() == "child")
+            .map(|c| c.year_born() + 18)
+            .max();
+        Some(fin_plan::survivor::Survivor {
+            deceased: self.person,
+            death_year,
+            spending_share: self
+                .spending_bp
+                .map_or(fin_plan::survivor::DEFAULT_SPENDING_SHARE, |b| {
+                    b as f64 / 10_000.0
+                }),
+            pension_share: self
+                .pension_bp
+                .map_or(fin_plan::survivor::DEFAULT_PENSION_SHARE, |b| {
+                    b as f64 / 10_000.0
+                }),
+            final_costs: self
+                .final_cents
+                .map_or(fin_plan::survivor::DEFAULT_FINAL_COSTS, Money::from_cents),
+            insurance: Money::from_cents(self.insurance_cents),
+            dependent_until,
+        })
+    }
 }
 
 /// A purchase that repeats every few years, in today's dollars.
@@ -486,6 +582,7 @@ impl From<LegacyHousehold> for Household {
             move_to: None,
             hold: None,
             replacements: vec![],
+            survivor: None,
         }
     }
 }
@@ -621,6 +718,9 @@ impl Household {
         }
         for r in &self.replacements {
             r.check(today.year())?;
+        }
+        if let Some(sv) = &self.survivor {
+            sv.check(self.people.len())?;
         }
         if let Some(h) = &self.hold {
             if [h.taxable, h.traditional, h.roth]
@@ -878,6 +978,12 @@ impl Household {
         // The pre-tax balance is pooled. When the household says who owns it, use that;
         // otherwise assume it follows who earns: each person's share is their share of the
         // household's pay. With no pay, the primary person owns it.
+        // A partner's death, when this plan includes it (two adults needed).
+        let survivor = self
+            .survivor
+            .as_ref()
+            .filter(|s| s.on && people.len() >= 2)
+            .and_then(|s| s.to_engine(&people, &self.children));
         let traditional_split =
             if let (Some(bp), true) = (self.traditional_first_bp, people.len() >= 2) {
                 let first = bp.clamp(0, 10_000) as f64 / 10_000.0;
@@ -954,6 +1060,7 @@ impl Household {
                     roth: h.roth,
                 })
                 .unwrap_or_default(),
+            survivor,
         })
     }
 }

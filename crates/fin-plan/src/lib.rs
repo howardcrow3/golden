@@ -30,4 +30,5 @@ pub mod scenario;
 pub mod sepp;
 pub mod ss;
 pub mod stress;
+pub mod survivor;
 pub mod tax;

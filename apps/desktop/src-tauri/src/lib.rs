@@ -617,6 +617,21 @@ fn family_timeline(state: Shared) -> Result<Vec<fin_app::family::LifeEvent>, Str
     Ok(fin_app::family::timeline(&h, today()))
 }
 
+/// The Surviving partner view: the plan with both partners and with each one dying.
+#[tauri::command]
+fn survivor_outlook(state: Shared) -> Result<fin_app::survivor::SurvivorOutlook, String> {
+    lock(&state)?.survivor_outlook()
+}
+
+/// Save the surviving-partner settings in the plan being viewed (None goes back to defaults).
+#[tauri::command]
+fn save_survivor(
+    state: Shared,
+    row: Option<fin_app::household::SurvivorRow>,
+) -> Result<fin_app::survivor::SurvivorOutlook, String> {
+    lock(&state)?.save_survivor(row)
+}
+
 #[tauri::command]
 fn set_pick(state: Shared, key: String, label: String) -> Result<Household, String> {
     lock(&state)?.set_pick(&key, &label)
@@ -2424,6 +2439,8 @@ pub fn run() {
             household,
             save_household,
             family_timeline,
+            survivor_outlook,
+            save_survivor,
             set_pick,
             assumptions,
             run_plan,
