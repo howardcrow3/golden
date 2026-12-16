@@ -20,6 +20,7 @@
   import CareCostPicker from "./CareCostPicker.svelte";
   import AcaCover from "./AcaCover.svelte";
   import PlannedEvents from "./PlannedEvents.svelte";
+  import Replacements from "./Replacements.svelte";
   import PlanMetrics from "./PlanMetrics.svelte";
   import StressTest from "./StressTest.svelte";
   import Rental from "./Rental.svelte";
@@ -62,7 +63,7 @@
       states = {};
       return;
     }
-    Promise.all(["streams", "events", "children"].map((l) => itemStates(id, "household", l, invoke).then((r) => [l, r ?? {}] as const)))
+    Promise.all(["streams", "events", "children", "replacements"].map((l) => itemStates(id, "household", l, invoke).then((r) => [l, r ?? {}] as const)))
       .then((all) => (states = Object.fromEntries(all)))
       .catch(() => (states = {}));
   });
@@ -300,6 +301,7 @@
   <StudentLoans {invoke} />
 
   <PlannedEvents bind:events={f.events} {thisYear} {invoke} plan={viewing.id} states={states.events} {onbase} />
+  <Replacements bind:items={f.replacements} {thisYear} firstBirthYear={Number((f.people[0]?.birthDate ?? "").slice(0, 4)) || thisYear - 40} {invoke} plan={viewing.id} states={states.replacements} {onbase} />
   <GlidePath {invoke} bind:glide={f.glide} version={saved} onchange={rerun} />
   <TaxLawScenario {invoke} bind:law={f.taxLaw} version={saved} onchange={rerun} />
 

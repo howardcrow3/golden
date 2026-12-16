@@ -499,10 +499,16 @@ export interface Household {
   moveTo?: { year: number; state: string };
   /** The first person's age before which each kind of account is left alone. */
   hold?: { taxable?: number; traditional?: number; roth?: number };
+  /** Heirs and giving for the estate report (edited there, carried through other screens). */
+  estate?: EstateSettings;
   /** Your own healthcare figures instead of the built-in estimates. */
   healthDetail?: HealthRow;
   /** First person's share of the pre-tax balance in basis points; missing means split by pay. */
   traditionalFirstBp?: number | null;
+  /** Purchases that come back every few years: a car, a roof, appliances. */
+  replacements?: ReplacementRow[];
+  /** A partner's death at a chosen age; `on` counts it in this plan. */
+  survivor?: SurvivorRow | null;
   /** Everyday spending growth above inflation, hundredths of a percent; missing keeps pace with inflation. */
   spendingGrowthBp?: number;
   /** Spending stops growing (or falling) at this yearly amount. */
@@ -515,6 +521,68 @@ export interface Household {
   glide?: GlideRow;
   /** A what-if federal tax change from a future year. */
   taxLaw?: TaxLawRow;
+}
+/** Surviving partner settings; a missing field means Golden's default assumption. */
+export interface SurvivorRow {
+  on?: boolean;
+  /** Index into people of the partner who dies. */
+  person?: number;
+  deathAge?: number;
+  spendingBp?: number;
+  pensionBp?: number;
+  finalCents?: number;
+  insuranceCents?: number;
+}
+export interface SurvivorYear {
+  year: number;
+  age: number;
+  socialSecurityCents: number;
+  spendingCents: number;
+  taxesCents: number;
+  balanceCents: number;
+}
+export interface SurvivorCase {
+  key: string;
+  label: string;
+  dies: number | null;
+  deathYear: number | null;
+  deathAge: number | null;
+  survivor: string | null;
+  successRate: number;
+  depletedYear: number | null;
+  finalCents: number;
+  socialSecurityAfterCents: number;
+  spendingAfterCents: number;
+  taxesAfterCents: number;
+  filingAfter: string;
+  insuranceNeededCents: number;
+  years: SurvivorYear[];
+}
+export interface SurvivorOutlook {
+  settings: SurvivorRow;
+  /** Settings that are Golden's assumptions: deathAge, spendingBp, pensionBp, finalCents. */
+  assumed: string[];
+  assumedPartner: boolean;
+  partners: string[];
+  inPlan: boolean;
+  cases: SurvivorCase[];
+}
+/** A purchase that repeats every few years, in today's dollars (see fin_app::household). */
+export interface ReplacementRow {
+  /** Stable id the engine gives the item, so alternate plans can name it. */
+  id?: string;
+  label: string;
+  /** One purchase, after any trade-in or sale of the old one. */
+  cents: number;
+  everyYears: number;
+  /** Year of the next purchase; missing means one cycle from now. */
+  firstYear?: number;
+  /** The first person's age after which it is no longer bought; missing means for life. */
+  endAge?: number;
+  /** Price growth above inflation in basis points a year; missing means it keeps pace. */
+  growthBp?: number;
+  /** Switched off: kept in the list but left out of the plan. */
+  off?: boolean;
 }
 /** A student loan in the plan (see fin_app::student_loans). */
 export interface StudentLoanRow {
@@ -610,6 +678,14 @@ export async function getHousehold(invoke?: Invoke): Promise<Household> {
 }
 export async function saveHousehold(household: Household, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("save_household", { household });
+}
+/** The plan with both partners and with each one dying at the chosen age. */
+export async function survivorOutlook(invoke?: Invoke): Promise<SurvivorOutlook> {
+  return (await (await resolve(invoke))("survivor_outlook")) as SurvivorOutlook;
+}
+/** Save surviving-partner settings in the plan being viewed; null goes back to the defaults. */
+export async function saveSurvivor(row: SurvivorRow | null, invoke?: Invoke): Promise<SurvivorOutlook> {
+  return (await (await resolve(invoke))("save_survivor", { row })) as SurvivorOutlook;
 }
 export async function studentLoansView(invoke?: Invoke): Promise<LoanView[]> {
   return (await (await resolve(invoke))("student_loans_view")) as LoanView[];
@@ -3139,6 +3215,93 @@ export async function budgetGrid(from: string, grain: "month" | "year", count: n
 /** Plan an amount for some months ("YYYY-MM") of a category; null clears them. */
 export async function setBudgetMonths(category: string, months: string[], cents: number | null, invoke?: Invoke, side?: SideFilter): Promise<void> {
   await (await resolve(invoke))("set_budget_months", withSide({ category, months, cents }, side));
+}
+
+/** Heirs and giving for the estate report, saved with the plan being viewed. */
+export interface EstateSettings {
+  /** Empty means the children in Settings > Family share equally. */
+  heirs: EstateHeir[];
+  charityBp: number;
+  heirRateBp?: number;
+  adminBp?: number;
+  keepHome: boolean;
+}
+
+export interface EstateHeir {
+  childId?: string;
+  name: string;
+  shareBp: number;
+  relation: "child" | "grandchild" | "other";
+}
+
+export interface EstateLink {
+  from: "deferred" | "taxable" | "roth" | "real" | "cash";
+  to: string;
+  cents: number;
+}
+
+export interface EstateHeirResult {
+  name: string;
+  shareBp: number;
+  inheritedCents: number;
+  inheritanceTaxCents: number;
+  incomeTaxCents: number;
+  netCents: number;
+  iraPerYearCents: number;
+}
+
+export interface EstateReport {
+  year: number;
+  state: string;
+  grossCents: number;
+  /** Gross estate as [pre-tax, taxable, Roth, real assets, cash]. */
+  assets: number[];
+  debtsCents: number;
+  finalReturnCents: number;
+  adminCents: number;
+  sellingCents: number;
+  charityCents: number;
+  charityFromDeferredCents: number;
+  givingTaxSavedCents: number;
+  federalExemptionCents: number;
+  federalTaxCents: number;
+  stateTaxCents: number;
+  stateCliff: boolean;
+  inheritanceTaxCents: number;
+  heirIncomeTaxCents: number;
+  dragCents: number;
+  heirsCents: number;
+  netLegacyCents: number;
+  heirsShareOfIntended: number;
+  stepUpGainCents: number;
+  rothToHeirsCents: number;
+  heirs: EstateHeirResult[];
+  links: EstateLink[];
+  notes: string[];
+}
+
+export interface EstateView {
+  report: EstateReport;
+  year: number;
+  age: number;
+  firstYear: number;
+  lastYear: number;
+  firstAge: number;
+  settings: EstateSettings;
+  heirsFromFamily: boolean;
+  children: { id: string; name: string; relation: string }[];
+  hasHome: boolean;
+  couple: boolean;
+}
+
+/** The estate report for the plan being viewed, in a year (the plan's last year by default). */
+export async function estateReport(year: number | null, invoke?: Invoke): Promise<EstateView> {
+  return (await (await resolve(invoke))("estate_report", { year })) as EstateView;
+}
+
+/** Save heirs and giving into the plan being viewed. */
+export async function saveEstate(settings: EstateSettings, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("save_estate", { settings });
 }
 
 /** Couples household sync (HH-01): one household shared by two copies of Golden through a cloud folder. */

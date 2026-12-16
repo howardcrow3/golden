@@ -164,6 +164,8 @@ pub struct PlanInput {
     /// spending (a pension-style 401(k) that can't be touched yet, or taxable money kept for
     /// heirs). Required distributions still come out. None means it can be drawn any time.
     pub hold: PotHold,
+    /// One partner dies at a chosen year: the survivor's plan from then on (see `survivor`).
+    pub survivor: Option<crate::survivor::Survivor>,
     /// Settings most plans leave alone: a glide path, a tax-law what-if, expenses paid from a
     /// chosen kind of account.
     pub extra: PlanExtra,
@@ -290,6 +292,8 @@ pub struct YearRow {
     /// Medicare premiums included in spending this year.
     pub medicare: Money,
     pub end_balance: Money,
+    /// The accounts at the end of the year, after growth (what an estate would hold then).
+    pub accounts: Accounts,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -316,9 +320,25 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
     let fed_law = input.extra.tax_law.map(|l| l.apply(&fed_now));
     let states = StateTaxYear::y2026();
     let primary = &input.people[0];
-    let shares = input.owner_shares();
-    let years =
-        (input.horizon_age - primary.age_on(chrono_start(input.start_year))).max(0) as usize + 1;
+    let base_shares = input.owner_shares();
+    // The partner who outlives the other, when the plan has a death in it.
+    let sv = input
+        .survivor
+        .as_ref()
+        .filter(|s| s.deceased < input.people.len());
+    let survivor_idx = sv.and_then(|s| {
+        (0..input.people.len()).find(|&k| k != s.deceased && !input.people[k].is_dependent)
+    });
+    let years_for = |p: &Person| {
+        (input.horizon_age - p.age_on(chrono_start(input.start_year))).max(0) as usize + 1
+    };
+    // When the first person dies, the plan runs on until the survivor reaches the horizon age.
+    let years = match (sv, survivor_idx) {
+        (Some(s), Some(k)) if s.deceased == 0 => {
+            years_for(primary).max(years_for(&input.people[k]))
+        }
+        _ => years_for(primary),
+    };
 
     let mut acc = input.accounts;
     let mut rows = Vec::with_capacity(years);
@@ -337,9 +357,47 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
             (Some(f), Some(l)) if l.applies(year) => f,
             _ => &fed_now,
         };
+        let filing = sv.map_or(input.filing, |s| s.filing(input.filing, year));
+        // Someone who has died is left out of everything that counts adults (ages, Medicare,
+        // the 65+ deduction): marking them as a dependent does exactly that.
+        let people_now: Vec<Person> = input
+            .people
+            .iter()
+            .enumerate()
+            .map(|(k, p)| {
+                let mut p = p.clone();
+                if sv.is_some_and(|s| s.gone(k, year)) {
+                    p.is_dependent = true;
+                }
+                p
+            })
+            .collect();
+        let people = &people_now;
+        // The partner's pre-tax accounts roll over to the survivor.
+        let mut shares = base_shares.clone();
+        if let (Some(s), Some(k)) = (sv, survivor_idx) {
+            if s.after(year) {
+                shares[k] += shares[s.deceased];
+                shares[s.deceased] = 0.0;
+            }
+        }
+        // The person whose age drives age rules for the household: the survivor once the
+        // first person has died.
+        let lead = match (sv, survivor_idx) {
+            (Some(s), Some(k)) if s.gone(0, year) => &input.people[k],
+            _ => primary,
+        };
+        if let Some(s) = sv {
+            if s.after(year) && (year == s.death_year + 1 || i == 0) {
+                // The survivor spends less, and the partner's half of the taxable account is
+                // stepped up to its value at death.
+                spend_now = spend_now.mul_rate(s.spending_share);
+                acc.taxable_gain_share *= 0.5;
+            }
+        }
         // Required minimum distributions come out of the pre-tax accounts first and count as
         // ordinary income; what is not needed for spending is saved in the taxable account.
-        let age_now = primary.age_on(chrono_start(year));
+        let age_now = lead.age_on(chrono_start(year));
         // With a glide path the year's return follows the stock share held at this age.
         let r = match &input.extra.glide {
             Some(g) => g.adjust(age_now, real_return(i)),
@@ -347,7 +405,7 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
         };
         // Each owner's distribution starts at their own age and is due on their own share.
         let mut rmd = Money::ZERO;
-        for (person, share) in input.people.iter().zip(&shares) {
+        for (person, share) in people.iter().zip(&shares) {
             if *share > 0.0 {
                 let age = person.age_on(chrono_start(year));
                 rmd += crate::rmd::required(year - age, age, acc.traditional.mul_rate(*share));
@@ -364,14 +422,35 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
         let mut exempt = Money::ZERO;
         let mut pension = Money::ZERO;
         let mut public_pension = Money::ZERO;
-        let mut military = vec![Money::ZERO; input.people.len()];
+        let mut military = vec![Money::ZERO; people.len()];
         // Each person has their own Social Security wage base.
-        let mut person_wages = vec![Money::ZERO; input.people.len()];
-        let mut person_se = vec![Money::ZERO; input.people.len()];
+        let mut person_wages = vec![Money::ZERO; people.len()];
+        let mut person_se = vec![Money::ZERO; people.len()];
         for s in &input.streams {
             if year >= s.start_year && year <= s.end_year {
+                let mut slot = s.person.min(people.len().saturating_sub(1));
+                let mut s = std::borrow::Cow::Borrowed(s);
+                if let Some(d) = sv.filter(|d| d.gone(slot, year)) {
+                    // Wages stop; a pension pays its survivor share and rent keeps coming, both
+                    // now to the survivor.
+                    let gross = if s.pension {
+                        s.annual_gross.mul_rate(d.pension_share)
+                    } else if s.payroll_exempt && !s.self_employed {
+                        s.annual_gross
+                    } else {
+                        continue;
+                    };
+                    let o = s.to_mut();
+                    o.annual_gross = gross;
+                    o.traditional_contribution = Money::ZERO;
+                    o.employer_match = Money::ZERO;
+                    o.hsa = Money::ZERO;
+                    slot = survivor_idx.unwrap_or(slot);
+                }
+                if s.annual_gross <= Money::ZERO {
+                    continue;
+                }
                 wages += s.annual_gross;
-                let slot = s.person.min(input.people.len().saturating_sub(1));
                 if s.self_employed {
                     se_net += s.annual_gross;
                     person_se[slot] += s.annual_gross;
@@ -395,22 +474,68 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
             }
         }
         let mut ss = Money::ZERO;
+        let mut own_ss = vec![Money::ZERO; people.len()];
         for b in &input.social_security {
-            let age = input.people[b.person].age_on(chrono_start(year));
+            if sv.is_some_and(|d| d.gone(b.person, year)) {
+                continue;
+            }
+            let age = people[b.person].age_on(chrono_start(year));
             if age >= b.claim_age {
                 let birth_year = year - age;
                 // `age` is the age reached by year end, so in the year of claiming the first
                 // payment is the month after the birthday month: part of a year, unless the plan
                 // itself begins in that year (the person is already claiming).
                 let part = if age == b.claim_age && year > input.start_year {
-                    let month = input.people[b.person].birth_date.month();
+                    let month = people[b.person].birth_date.month();
                     (12 - month) as f64 / 12.0
                 } else {
                     1.0
                 };
-                ss += b
+                let paid = b
                     .annual_benefit
                     .mul_rate(crate::ss::claim_factor(birth_year, b.claim_age * 12) * part);
+                ss += paid;
+                if let Some(slot) = own_ss.get_mut(b.person) {
+                    *slot += paid;
+                }
+            }
+        }
+        // A widow or widower gets the larger of their own benefit and a survivor benefit on the
+        // partner's record, from their own claiming age (60 at the earliest).
+        if let (Some(d), Some(k)) = (sv, survivor_idx) {
+            let married = matches!(
+                input.filing,
+                FilingStatus::MarriedJoint | FilingStatus::MarriedSeparate
+            );
+            let partner = input
+                .social_security
+                .iter()
+                .find(|b| b.person == d.deceased);
+            if let (true, true, Some(p)) = (married, d.after(year), partner) {
+                let me = &input.people[k];
+                let my_age = me.age_on(chrono_start(year));
+                let my_claim = input
+                    .social_security
+                    .iter()
+                    .find(|b| b.person == k)
+                    .map_or(67, |b| b.claim_age)
+                    .max(60);
+                // Start when the claiming age comes, or right away if it already has.
+                let start = my_claim.max(me.age_on(chrono_start(d.death_year + 1)));
+                if my_age >= start {
+                    let dead = &input.people[d.deceased];
+                    let benefit = crate::survivor::survivor_benefit(
+                        p.annual_benefit,
+                        dead.birth_date.year(),
+                        p.claim_age,
+                        dead.age_on(chrono_start(d.death_year)),
+                        me.birth_date.year(),
+                        start,
+                    );
+                    if benefit > own_ss[k] {
+                        ss += benefit - own_ss[k];
+                    }
+                }
             }
         }
 
@@ -426,12 +551,11 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
             deduction: Money::ZERO,
         };
         for (own, net) in person_wages.iter().zip(&person_se) {
-            let one =
-                fed.self_employment_tax_in_household(input.filing, *net, *own, employee_wages);
+            let one = fed.self_employment_tax_in_household(filing, *net, *own, employee_wages);
             se.tax += one.tax;
             se.deduction += one.deduction;
         }
-        let fica = fed.fica_for_earners(input.filing, &person_wages) + se.tax;
+        let fica = fed.fica_for_earners(filing, &person_wages) + se.tax;
         // Half the self-employment tax comes off income (AGI); the qualified business income
         // deduction comes off taxable income only, after AGI.
         let seniors = input
@@ -442,12 +566,11 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
             .min(2) as u8;
         let qbi = if se_net > Money::ZERO {
             // The cap is 20% of taxable income, which is after the standard deduction.
-            let before = (wages - contrib + rmd
-                - se.deduction
-                - fed.standard_with_aged(input.filing, seniors))
-            .max(Money::ZERO);
+            let before =
+                (wages - contrib + rmd - se.deduction - fed.standard_with_aged(filing, seniors))
+                    .max(Money::ZERO);
             crate::tax::federal::qbi_deduction(
-                input.filing,
+                filing,
                 (se_net - se.deduction).max(Money::ZERO),
                 before,
             )
@@ -465,9 +588,9 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
             .map(|p| p.age_on(chrono_start(year)))
             .collect();
         let base_tax = |ord: Money, gains: Money| -> Money {
-            let taxable_ss = taxable_social_security(input.filing, ss, ord + gains);
+            let taxable_ss = taxable_social_security(filing, ss, ord + gains);
             let f = fed.income_tax(
-                input.filing,
+                filing,
                 FederalInput {
                     ordinary_income: ord + taxable_ss,
                     long_term_gains: gains,
@@ -515,16 +638,10 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
                 federal_tax: f.income_tax,
             };
             let (st, st_taxable) = states
-                .with_retirement(input.state_in(year), input.filing, f.agi, taxable_ss, &ret)
+                .with_retirement(input.state_in(year), filing, f.agi, taxable_ss, &ret)
                 .unwrap_or((Money::ZERO, Money::ZERO));
             let lt = locality.map_or(Money::ZERO, |l| {
-                crate::local::tax_with_state(
-                    l,
-                    input.filing,
-                    employee_wages + se_net,
-                    st_taxable,
-                    st,
-                )
+                crate::local::tax_with_state(l, filing, employee_wages + se_net, st_taxable, st)
             });
             f.income_tax + st + lt
         };
@@ -583,7 +700,7 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
             } else {
                 magi_before.unwrap_or(earned_ordinary + ss.mul_rate(0.85))
             };
-            let one = crate::medicare::annual_premium(input.filing, magi);
+            let one = crate::medicare::annual_premium(filing, magi);
             Money::from_cents(one.cents() * on_medicare)
         } else {
             Money::ZERO
@@ -595,7 +712,9 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
                 .iter()
                 .filter(|c| c.year == year)
                 .map(|c| c.amount)
-                .sum::<Money>();
+                .sum::<Money>()
+            + sv.filter(|d| d.death_year == year)
+                .map_or(Money::ZERO, |d| d.final_costs - d.insurance);
         // Money drawn from traditional accounts to live on counts as income too, so conversions
         // that aim at an income limit estimate it first.
         let live_from_traditional = || -> Money {
@@ -627,7 +746,7 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
                 converted = match rc.target {
                     ConversionTarget::Fixed(m) => m.min(acc.traditional),
                     ConversionTarget::FillBracket { top_rate } => {
-                        let table = fed.brackets(input.filing);
+                        let table = fed.brackets(filing);
                         // Taxable income at which the next bracket above `top_rate` begins.
                         let ceiling = table
                             .0
@@ -641,9 +760,9 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
                                 let live = live.min(acc.traditional);
                                 let taxable_after = |c: Money| {
                                     let ord = earned_ordinary + live + c;
-                                    let tss = taxable_social_security(input.filing, ss, ord);
+                                    let tss = taxable_social_security(filing, ss, ord);
                                     fed.income_tax(
-                                        input.filing,
+                                        filing,
                                         FederalInput {
                                             ordinary_income: ord + tss,
                                             seniors,
@@ -676,12 +795,12 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
                         }
                     }
                     ConversionTarget::UnderIrmaa => {
-                        let limit = crate::medicare::next_cliff(input.filing, Money::ZERO)
+                        let limit = crate::medicare::next_cliff(filing, Money::ZERO)
                             .unwrap_or(acc.traditional);
                         let live = live_from_traditional().min(acc.traditional);
                         let agi_after = |c: Money| {
                             let ord = earned_ordinary + live + c;
-                            ord + taxable_social_security(input.filing, ss, ord)
+                            ord + taxable_social_security(filing, ss, ord)
                         };
                         let room_cap = acc.traditional - live;
                         if room_cap <= Money::ZERO || agi_after(Money::ZERO) >= limit {
@@ -762,7 +881,7 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
                 }
                 take(&mut a.cash, &mut left, &mut withdrawn);
                 // Accounts held back until an age sit out this year's draw.
-                let age_now = primary.age_on(chrono_start(year));
+                let age_now = lead.age_on(chrono_start(year));
                 let held = |h: Option<i32>, v: &mut Money| -> Money {
                     if h.is_some_and(|from| age_now < from) {
                         std::mem::replace(v, Money::ZERO)
@@ -830,7 +949,7 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
                 final_gains = gains;
                 // Pre-tax money taken before 59 and a half carries a 10% penalty.
                 let mut early = Money::ZERO;
-                for (person, share) in input.people.iter().zip(&shares) {
+                for (person, share) in people.iter().zip(&shares) {
                     early += crate::tax::early_withdrawal_penalty(
                         person.age_on(chrono_start(year)) as f64 - 0.5,
                         (ord - base_ordinary).mul_rate(*share),
@@ -870,11 +989,11 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
         if i == 0 {
             magi_before = Some((final_ord - converted).max(Money::ZERO) + final_gains);
         }
-        let taxable_ss_final = taxable_social_security(input.filing, ss, final_ord + final_gains);
+        let taxable_ss_final = taxable_social_security(filing, ss, final_ord + final_gains);
         let agi = final_ord + final_gains + taxable_ss_final;
         let marginal_rate = fed
             .income_tax(
-                input.filing,
+                filing,
                 FederalInput {
                     ordinary_income: final_ord + taxable_ss_final,
                     long_term_gains: final_gains,
@@ -886,9 +1005,7 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
             )
             .marginal_rate;
         magi_hist.push(
-            final_ord
-                + final_gains
-                + taxable_social_security(input.filing, ss, final_ord + final_gains),
+            final_ord + final_gains + taxable_social_security(filing, ss, final_ord + final_gains),
         );
 
         // Grow what is left.
@@ -912,6 +1029,7 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
             marginal_rate,
             medicare,
             end_balance: acc.total(),
+            accounts: acc,
         });
         if depleted.is_some() {
             // Stop: the plan failed; remaining years would all be shortfalls.
@@ -932,6 +1050,13 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
                     marginal_rate: 0.0,
                     medicare: Money::ZERO,
                     end_balance: Money::ZERO,
+                    accounts: Accounts {
+                        cash: Money::ZERO,
+                        taxable: Money::ZERO,
+                        taxable_gain_share: 0.0,
+                        traditional: Money::ZERO,
+                        roth: Money::ZERO,
+                    },
                 });
             }
             break;
@@ -1010,6 +1135,7 @@ pub(crate) mod fixtures {
             locality: None,
             moved_to: None,
             hold: PotHold::default(),
+            survivor: None,
             extra: Default::default(),
         }
     }
