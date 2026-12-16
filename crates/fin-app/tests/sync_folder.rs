@@ -166,7 +166,7 @@ fn turning_sync_on_sends_what_was_already_there() {
 
 #[test]
 fn old_files_are_replaced_by_a_snapshot_once_the_partner_has_read_them() {
-    let mut p = pair();
+    let p = pair();
     let mut t = 1_000;
     let mut a = p.a;
     for i in 0..4 {

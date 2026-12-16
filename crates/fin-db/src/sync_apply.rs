@@ -37,6 +37,10 @@ fn sql_value(v: &Value) -> rusqlite::types::Value {
     }
 }
 
+/// A field's newest (table, gid, field, clock, value).
+pub type FieldRow = (String, String, String, String, Value);
+/// A tombstone (table, gid, clock).
+pub type TombRow = (String, String, String);
 /// An unsettled conflict: (id, table, gid, field, kept, lost).
 pub type ConflictRow = (i64, String, String, String, Value, Value);
 
@@ -374,12 +378,7 @@ impl Db {
 
     /// Everything the household knows: every field's newest (table, gid, field, clock, value),
     /// and every tombstone (table, gid, clock).
-    pub fn sync_everything(
-        &self,
-    ) -> Result<(
-        Vec<(String, String, String, String, Value)>,
-        Vec<(String, String, String)>,
-    )> {
+    pub fn sync_everything(&self) -> Result<(Vec<FieldRow>, Vec<TombRow>)> {
         let mut st = self.conn.prepare(
             "SELECT tbl, gid, field, at, value FROM sync_field ORDER BY tbl, gid, field",
         )?;
