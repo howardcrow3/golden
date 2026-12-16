@@ -6,7 +6,7 @@
   import Transactions from "./lib/Transactions.svelte";
   import WhatIf from "./lib/WhatIf.svelte";
   import Banks from "./lib/Banks.svelte";
-  import BalanceSheet from "./lib/BalanceSheet.svelte";
+  import NetWorth from "./lib/NetWorth.svelte";
   import CashFlowScreen from "./lib/CashFlowScreen.svelte";
   import BudgetScreen from "./lib/BudgetScreen.svelte";
   import RecurringScreen from "./lib/RecurringScreen.svelte";
@@ -210,7 +210,7 @@
     {#if paletteNote}<p class="palette-note" role="status">{paletteNote}</p>{/if}
     {#key hide}
     {#if page === "Overview"}<Overview onnavigate={goPage} />
-    {:else if page === "Net worth"}<h1>Net worth</h1><BalanceSheet />
+    {:else if page === "Net worth"}<NetWorth onnavigate={goPage} />
     {:else if page === "Transactions"}{#key `${txnSearch}|${txnView}`}<Transactions search={txnSearch} openView={txnView} />{/key}
     {:else if page === "Cash flow"}<CashFlowScreen />
     {:else if page === "Budget"}<BudgetScreen />

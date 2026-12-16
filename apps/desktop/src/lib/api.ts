@@ -1385,6 +1385,58 @@ export async function stopProgress(invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("stop_progress");
 }
 
+export interface NetWorthPeriod {
+  /** "2026-11", "2026-Q4", "2026-W47" or "2026". */
+  period: string;
+  /** The day balances are taken: the period's last day, or today. */
+  end: string;
+  /** Held at the end, per `assetClasses`. */
+  assets: number[];
+  /** Owed at the end, per `debtClasses`, as positive amounts. */
+  debts: number[];
+  assetsCents: number;
+  debtsCents: number;
+  netWorthCents: number;
+  changeCents: number;
+  incomeCents: number;
+  spendingCents: number;
+}
+export interface AccountSeries {
+  id: number;
+  name: string;
+  kind: string;
+  owed: boolean;
+  /** Index into `debtClasses` when owed, else `assetClasses`. */
+  class: number;
+  /** Signed balance at the end of each period. */
+  values: number[];
+}
+export interface NetWorthSeries {
+  grain: string;
+  assetClasses: string[];
+  debtClasses: string[];
+  periods: NetWorthPeriod[];
+  accounts: AccountSeries[];
+  firstDay: string | null;
+  owners: OwnerChoice[];
+  business: boolean;
+}
+/** Net worth by kind with income and spending per period; `periods` 0 means since the first line. */
+export async function getNetWorthSeries(
+  grain: string,
+  periods: number,
+  owner: string | null,
+  side: SideFilter,
+  invoke?: Invoke,
+): Promise<NetWorthSeries> {
+  return (await (await resolve(invoke))("net_worth_series", {
+    grain,
+    periods,
+    owner: owner && owner !== "all" ? owner : null,
+    side: side === "all" ? null : side,
+  })) as NetWorthSeries;
+}
+
 export async function getNetWorthHistory(months: number, invoke?: Invoke): Promise<NetWorthPoint[]> {
   return (await (await resolve(invoke))("net_worth_history", { months })) as NetWorthPoint[];
 }
