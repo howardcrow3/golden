@@ -37,7 +37,7 @@ fn app(root: &Path) -> App {
 
 const PSE: &str = "PUGET SOUND ENERGY\nPO Box 91269 Bellevue WA\nAccount Number: 2200 1234 5678\nBill Date: Nov 14, 2026\nElectric service 712 kWh\nAmount Due $142.37\nDue Date 12/05/2026\nPay online at pse.com";
 const BILL_PATH: &str =
-    "Bills/Puget Sound Energy/2026/2026-11-14 Puget Sound Energy Electric bill 5678.jpg";
+    "Bills/Puget Sound Energy/2026/2026 November 14 Puget Sound Energy Electric bill 5678.jpg";
 
 fn look(a: &mut App, path: &Path) -> fin_app::watch::WatchScan {
     let w = a
@@ -219,4 +219,14 @@ fn what_was_filed_in_the_background_shows_in_recent_filing() {
     assert_eq!(log[0].error.as_deref(), Some("no"));
     a.clear_filing_log().unwrap();
     assert!(a.filing_log().unwrap().is_empty());
+}
+
+#[test]
+fn the_tip_about_watching_folders_is_shown_once() {
+    let a = fin_app::App::in_memory().unwrap();
+    assert!(a.watch_tip_due().unwrap());
+    a.watch_tip_shown().unwrap();
+    assert!(!a.watch_tip_due().unwrap());
+    a.watch_tip_shown().unwrap();
+    assert!(!a.watch_tip_due().unwrap());
 }

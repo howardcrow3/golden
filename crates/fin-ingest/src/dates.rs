@@ -55,12 +55,68 @@ pub fn dates_in(line: &str) -> Vec<NaiveDate> {
     out
 }
 
+/// A date in a downloaded file's name, as banks name their downloads: "Statement01312026.pdf"
+/// (month, day, year), "statement-135786897-08_01_2025.pdf", "eStmt_2026-01-31.pdf".
+pub fn date_in_file_name(name: &str) -> Option<NaiveDate> {
+    let stem = name.rsplit_once('.').map(|(s, _)| s).unwrap_or(name);
+    // Runs of digits and date separators, with underscores read as dashes.
+    let mut runs: Vec<String> = vec![];
+    let mut cur = String::new();
+    for c in stem.chars().chain(std::iter::once(' ')) {
+        if c.is_ascii_digit() || matches!(c, '-' | '_' | '/') {
+            cur.push(if c == '_' { '-' } else { c });
+        } else if !cur.is_empty() {
+            runs.push(std::mem::take(&mut cur));
+        }
+    }
+    let ok = |d: NaiveDate| (1990..=2100).contains(&d.year());
+    for run in &runs {
+        for piece in run
+            .split(|c: char| !c.is_ascii_digit())
+            .filter(|p| p.len() == 8)
+        {
+            for f in ["%m%d%Y", "%Y%m%d"] {
+                if let Some(d) = NaiveDate::parse_from_str(piece, f).ok().filter(|d| ok(*d)) {
+                    return Some(d);
+                }
+            }
+        }
+        // "08-01-2025", "2026-01-31": try each window of three numbers.
+        let nums: Vec<&str> = run.split(['-', '/']).filter(|p| !p.is_empty()).collect();
+        for w in nums.windows(3) {
+            if let Some(d) = parse_date(&w.join("-")).filter(|d| ok(*d)) {
+                return Some(d);
+            }
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn d(y: i32, m: u32, day: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(y, m, day).unwrap()
+    }
+
+    #[test]
+    fn dates_in_download_names() {
+        assert_eq!(
+            date_in_file_name("Statement01312026 (2).pdf"),
+            Some(d(2026, 1, 31))
+        );
+        assert_eq!(
+            date_in_file_name("statement-135786897-08_01_2025.pdf"),
+            Some(d(2025, 8, 1))
+        );
+        assert_eq!(
+            date_in_file_name("eStmt_2026-01-31.pdf"),
+            Some(d(2026, 1, 31))
+        );
+        assert_eq!(date_in_file_name("20261017.pdf"), Some(d(2026, 10, 17)));
+        assert_eq!(date_in_file_name("Scan 12.pdf"), None);
+        assert_eq!(date_in_file_name("Account 12345678.pdf"), None);
     }
 
     #[test]

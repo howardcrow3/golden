@@ -34,7 +34,8 @@ const entry = (over: object = {}) => ({
   ...over,
 });
 
-function mock(initial: unknown[] = [], opts: { log?: unknown[]; watched?: unknown[]; inbox?: unknown; importFile?: unknown } = {}) {
+function mock(initial: unknown[] = [], opts: { log?: unknown[]; watched?: unknown[]; inbox?: unknown; importFile?: unknown; tip?: boolean; fileDocument?: unknown[] } = {}) {
+  let tip = opts.tip ?? false;
   let docs = [...initial];
   let log = [...(opts.log ?? [])];
   const calls: [string, unknown][] = [];
@@ -62,7 +63,13 @@ function mock(initial: unknown[] = [], opts: { log?: unknown[]; watched?: unknow
         return opts.watched ?? [];
       case "scan_inbox":
         return opts.inbox ?? { filed: [], failed: [], more: false };
+      case "watch_tip_due":
+        return tip;
+      case "watch_tip_shown":
+        tip = false;
+        return undefined;
       case "file_document":
+        if (opts.fileDocument) return opts.fileDocument;
         docs = [w2];
         log = [entry({ source: "Added", original: args!.name, kind: "Bank statement", account: "Chase Checking 4821", added: 2, already: 1 }), ...log];
         return [filed({ original: args!.name })];
@@ -137,15 +144,69 @@ describe("Documents", () => {
     render(Documents, { invoke, onsettings });
     const rows = await screen.findAllByTestId("recent-row");
     expect(rows).toHaveLength(3);
-    expect(rows[0].textContent).toContain("Filed as Bills/Puget Sound Energy/2026/");
+    expect(rows[0].textContent).toContain("Bills/Puget Sound Energy/2026/");
     expect(rows[0].textContent).toContain("Downloads");
     expect(rows[1].textContent).toContain("Couldn't be filed: A CSV file");
     expect(rows[2].textContent).toContain("Already filed");
     await waitFor(() => expect(screen.getByTestId("sources").textContent).toContain("Inbox, Downloads"));
     await fireEvent.click(screen.getByRole("button", { name: "Folder settings" }));
     expect(onsettings).toHaveBeenCalled();
-    await fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Clear this list" }));
     await screen.findByTestId("recent-empty");
+  });
+
+  it("groups the documents cut out of one file under it, with links that open each file", async () => {
+    const part = (n: number, pages: string, name: string) =>
+      entry({
+        source: "Added",
+        original: "Statement01312026.pdf",
+        name,
+        kind: "Brokerage statement",
+        filedAs: `Statements/Fidelity/${name}`,
+        path: `/Users/me/Documents/Golden/Statements/Fidelity/${name}`,
+        splitFrom: "Statement01312026.pdf",
+        splitCount: 2,
+        pages,
+        at: "2026-12-16 13:47",
+      });
+    const { invoke, calls } = mock([], {
+      log: [part(2, "pages 15-21 of 21", "2026 January 31 Fidelity Brokerage 2388.pdf"), part(1, "pages 1-14 of 21", "2026 January 31 Fidelity Brokerage 1094.pdf"), entry()],
+    });
+    render(Documents, { invoke });
+    const group = await screen.findByTestId("split-group");
+    expect(screen.getByTestId("split-summary").textContent).toMatch(/^Split Statement01312026.pdf into 2 documents\. Each is stored as its own file/);
+    const links = Array.from(group.querySelectorAll("[data-testid=open-doc]")).map((b) => b.textContent);
+    expect(links).toEqual(["2026 January 31 Fidelity Brokerage 1094.pdf", "2026 January 31 Fidelity Brokerage 2388.pdf"]);
+    expect(group.textContent).toContain("/Users/me/Documents/Golden/Statements/Fidelity/2026 January 31 Fidelity Brokerage 1094.pdf");
+    expect(group.textContent).toContain("pages 1-14 of 21");
+    await fireEvent.click(screen.getAllByTestId("open-doc")[0]);
+    expect(calls.find(([c]) => c === "open_filed_document")![1]).toEqual({ path: "Statements/Fidelity/2026 January 31 Fidelity Brokerage 1094.pdf" });
+    expect(screen.getAllByTestId("recent-row")).toHaveLength(3);
+  });
+
+  it("says when an added file was split into several", async () => {
+    const part = { ...filed(), original: "Statement01312026.pdf", splitFrom: "Statement01312026.pdf", splitCount: 2 };
+    render(Documents, { invoke: mock([], { fileDocument: [part, part] }).invoke });
+    await fireEvent.change(screen.getByLabelText("Document files"), { target: { files: [new File(["%PDF"], "Statement01312026.pdf")] } });
+    expect((await screen.findByTestId("add-note")).textContent).toBe(
+      "Filed 2 documents. Statement01312026.pdf held 2 statements or forms, so Golden split it into 2 separate files. See Just added below.",
+    );
+  });
+
+  it("after the first statement comes in, offers once to watch a folder", async () => {
+    const onsettings = vi.fn();
+    const { invoke, calls } = mock([], { tip: true });
+    render(Documents, { invoke, onsettings });
+    await fireEvent.change(screen.getByLabelText("Document files"), { target: { files: [new File(["%PDF"], "chase.pdf")] } });
+    expect(await screen.findByTestId("watch-tip")).toBeTruthy();
+    expect(calls.some(([c]) => c === "watch_tip_shown")).toBe(true);
+    await fireEvent.click(screen.getByRole("button", { name: "Watch a folder" }));
+    expect(onsettings).toHaveBeenCalled();
+    expect(screen.queryByTestId("watch-tip")).toBeNull();
+    // Never again.
+    await fireEvent.change(screen.getByLabelText("Document files"), { target: { files: [new File(["%PDF"], "chase2.pdf")] } });
+    await screen.findByTestId("add-note");
+    expect(screen.queryByTestId("watch-tip")).toBeNull();
   });
 
   it("checks the Inbox now", async () => {

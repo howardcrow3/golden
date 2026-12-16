@@ -15,6 +15,9 @@
     vaultReadAgain,
     watchedFolders,
     inboxFolder,
+    openFiledDocument,
+    watchTipDue,
+    watchTipShown,
     type FiledDoc,
     type FilingEntry,
     type ImportReport,
@@ -23,6 +26,7 @@
     type WatchedFolder,
   } from "./api";
   import { formatCents } from "./money";
+  import { addedNote, groupFilings, splitSummary } from "./filingGroups";
   import CameraScan from "./CameraScan.svelte";
   import Logo from "./Logo.svelte";
   import ScannerScan from "./ScannerScan.svelte";
@@ -93,8 +97,36 @@
     });
   }
 
+  // --- The one-time tip after the first statement comes in ---
+  let watchTip = $state(false);
+  let statementCame = false;
+
   function keep(r: ImportReport | null | undefined) {
+    if (r) statementCame = true;
     if (r && (r.reconciled != null || r.uncategorized > 0)) reports = [...reports, r];
+  }
+
+  /** After a statement is imported: tell the person, once ever, that a folder can be watched. */
+  async function maybeTip() {
+    if (!statementCame || watchTip) return;
+    statementCame = false;
+    try {
+      if (await watchTipDue(invoke)) {
+        watchTip = true;
+        await watchTipShown(invoke);
+      }
+    } catch {
+      // A tip is never worth an error.
+    }
+  }
+
+  async function open(path: string) {
+    error = "";
+    try {
+      await openFiledDocument(path, invoke);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
   }
 
   async function addFiles(files: File[]) {
@@ -102,7 +134,8 @@
     busy = true;
     note = "";
     error = "";
-    let filed = 0;
+    let csvFiled = 0;
+    const all: FiledDoc[] = [];
     const failed: string[] = [];
     for (const f of files) {
       try {
@@ -110,7 +143,7 @@
         if (/\.csv$/i.test(f.name)) {
           try {
             keep(await importFile(f.name, bytes, account, kind, invoke));
-            filed += 1;
+            csvFiled += 1;
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             if (/date column|amount column/.test(msg)) mapping = { name: f.name, bytes };
@@ -118,18 +151,19 @@
           }
         } else {
           const done: FiledDoc[] = await fileDocument(f.name, bytes, invoke);
-          filed += done.filter((d) => !d.duplicate).length;
+          all.push(...done);
           done.forEach((d) => keep(d.imported));
         }
       } catch (err) {
         failed.push(`${f.name}: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-    if (filed > 0) note = `Filed ${filed} ${filed === 1 ? "document" : "documents"}. See Recent below.`;
-    else if (failed.length === 0 && !mapping) note = "Already filed, so nothing was added.";
+    note = addedNote(all, csvFiled);
+    if (!note && failed.length === 0 && !mapping) note = "Already filed, so nothing was added.";
     if (failed.length) error = failed.join(" ");
     busy = false;
     await refresh();
+    await maybeTip();
   }
 
   function onPick(e: Event) {
@@ -159,6 +193,7 @@
     }
     busy = false;
     await refresh();
+    await maybeTip();
   }
 
   async function act(fn: () => Promise<unknown>, done: (r: unknown) => string) {
@@ -181,7 +216,7 @@
   function result(e: FilingEntry): string {
     if (e.error) return `Couldn't be filed: ${e.error}`;
     if (e.duplicate) return "Already filed, so nothing was added.";
-    const parts = [e.filedAs ? `Filed as ${e.filedAs}` : `Kept in the vault as ${e.name || e.original}`];
+    const parts = [e.filedAs ? "" : "Kept in Golden's vault only (no Golden folder)"];
     if (e.account) {
       parts.push(
         e.added === 0
@@ -189,9 +224,10 @@
           : `${e.added} new ${e.added === 1 ? "transaction" : "transactions"} in ${e.account}${e.already ? `, ${e.already} already in Golden` : ""}`,
       );
     }
-    return parts.join(" · ");
+    return parts.filter(Boolean).join(" · ");
   }
-  let shownRecent = $derived(showAllRecent ? recent : recent.slice(0, 8));
+  let groups = $derived(groupFilings(recent));
+  let shownGroups = $derived(showAllRecent ? groups : groups.slice(0, 6));
 
   const size = (n: number) => (n >= 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 </script>
@@ -273,39 +309,81 @@
   </section>
 {/each}
 
-<section class="block" aria-label="Recent">
-  <div class="bar">
-    <h2>Recent</h2>
-    {#if recent.length}<button type="button" class="link" onclick={() => clearFilingLog(invoke).then(loadRecent)}>Clear</button>{/if}
+{#if watchTip}
+  <div class="tb-scrim tip-scrim" role="presentation">
+    <div class="card tip" role="dialog" style="background: var(--surface)" aria-modal="true" aria-labelledby="watch-tip-title" data-testid="watch-tip">
+      <h2 id="watch-tip-title">Import statements automatically</h2>
+      <p>Golden can watch a folder, such as Downloads, and file and import each statement you download from your bank, so you don't have to add them here one by one.</p>
+      <div class="row end">
+        <button type="button" onclick={() => (watchTip = false)}>Not now</button>
+        {#if onsettings}<button type="button" class="primary" onclick={() => { watchTip = false; onsettings?.(); }}>Watch a folder</button>{/if}
+      </div>
+      <p class="muted small">You can set this up any time in Settings, Folders. This tip won't show again.</p>
+    </div>
   </div>
+{/if}
+
+{#snippet filedLine(e: FilingEntry, inGroup: boolean)}
+  <div class="line1">
+    {#if e.error || !e.filedAs}
+      <strong>{e.error ? e.original : e.name || e.original}</strong>
+    {:else}
+      <button type="button" class="doclink" title="Open this file" onclick={() => open(e.filedAs ?? "")} data-testid="open-doc">{e.name || e.original}</button>
+    {/if}
+    {#if !inGroup}<span class="tb-badge">{e.source}</span>{/if}
+    {#if e.kind}<span class="meta">{e.kind}</span>{/if}
+    {#if inGroup && e.pages}<span class="meta">{e.pages}</span>{/if}
+    {#if !inGroup}<span class="meta right">{e.at}</span>{/if}
+  </div>
+  {#if e.path || e.filedAs}<p class="path" data-testid="doc-path">{e.path ?? e.filedAs}</p>{/if}
+  {#if result(e)}<p class="meta">{result(e)}</p>{/if}
+  {#if e.note}<p class="meta">{e.note}</p>{/if}
+{/snippet}
+
+<section class="block" aria-label="Just added">
+  <div class="bar">
+    <h2>Just added</h2>
+    {#if recent.length}<button type="button" class="link" onclick={() => clearFilingLog(invoke).then(loadRecent)}>Clear this list</button>{/if}
+  </div>
+  <p class="muted small sub2">What Golden filed lately, newest first, and where each file is. Click a name to open it. Clearing this list doesn't delete anything.</p>
   {#if recent.length === 0}
     <p class="muted" data-testid="recent-empty">Nothing filed yet. Add a statement or a bill above.</p>
   {:else}
     <ul class="list">
-      {#each shownRecent as e}
-        <li data-testid="recent-row" class:failed={!!e.error}>
-          <div class="line1">
-            <strong>{e.error ? e.original : e.name || e.original}</strong>
-            <span class="tb-badge">{e.source}</span>
-            {#if e.kind}<span class="meta">{e.kind}</span>{/if}
-            <span class="meta right">{e.at}</span>
-          </div>
-          <p class="meta">{result(e)}</p>
-          {#if e.note}<p class="meta">{e.note}</p>{/if}
-        </li>
+      {#each shownGroups as g}
+        {#if g.splitFrom && g.entries.length > 1}
+          <li class="group" data-testid="split-group">
+            <div class="line1">
+              <strong>{g.splitFrom}</strong>
+              <span class="tb-badge">{g.source}</span>
+              <span class="meta right">{g.at}</span>
+            </div>
+            <p class="meta" data-testid="split-summary">{splitSummary(g)}</p>
+            <ul class="parts">
+              {#each g.entries as e}
+                <li data-testid="recent-row" class:failed={!!e.error}>{@render filedLine(e, true)}</li>
+              {/each}
+            </ul>
+          </li>
+        {:else}
+          {#each g.entries as e}
+            <li data-testid="recent-row" class:failed={!!e.error}>{@render filedLine(e, false)}</li>
+          {/each}
+        {/if}
       {/each}
     </ul>
-    {#if recent.length > 8}
-      <button type="button" class="link" onclick={() => (showAllRecent = !showAllRecent)}>{showAllRecent ? "Show fewer" : `Show all ${recent.length}`}</button>
+    {#if groups.length > 6}
+      <button type="button" class="link" onclick={() => (showAllRecent = !showAllRecent)}>{showAllRecent ? "Show fewer" : `Show all ${groups.length}`}</button>
     {/if}
   {/if}
 </section>
 
-<section class="block" aria-label="Documents">
+<section class="block" aria-label="All documents">
   <div class="bar">
-    <h2>Filed documents</h2>
+    <h2>All documents</h2>
     <input class="search" bind:value={query} oninput={loadDocs} aria-label="Search documents" placeholder="Search names, types or words inside" />
   </div>
+  <p class="muted small sub2">Every document kept in Golden's encrypted vault, however it arrived.</p>
   {#if docs.some((d) => d.hasText === false)}
     <button
       type="button"
@@ -385,6 +463,17 @@
   .right { margin-left: auto; display: flex; gap: 6px; }
   .meta { color: var(--muted); font-size: 12px; margin: 2px 0 0; }
   li.failed strong { color: var(--danger); }
+  .sub2 { margin: 0 0 8px; }
+  .doclink { background: none; border: 0; padding: 0; margin: 0; font: inherit; font-weight: 600; color: var(--accent-ink, var(--ink)); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; text-align: left; }
+  .path { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px; color: var(--muted); margin: 2px 0 0; overflow-wrap: anywhere; user-select: text; }
+  .group .parts { list-style: none; margin: 6px 0 0 14px; padding: 0 0 0 12px; border-left: 2px solid var(--line); }
+  .group .parts li { padding: 6px 0; border-bottom: 1px dashed var(--line); }
+  .group .parts li:last-child { border-bottom: 0; }
+  .tip { max-width: 460px; display: grid; gap: 8px; }
+  .tip h2 { font-size: 17px; text-transform: none; letter-spacing: 0; color: var(--ink); }
+  .tip-scrim { z-index: 200; }
+  .tip p { margin: 0; }
+  .end { justify-content: flex-end; }
   .more { margin: 12px 0; border-top: 1px solid var(--line); padding-top: 10px; }
   .more summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
 </style>

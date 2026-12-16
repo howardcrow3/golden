@@ -1918,6 +1918,13 @@ export interface FilingEntry {
   duplicate: boolean;
   note: string | null;
   error: string | null;
+  /** The full path of the filed file on this computer. */
+  path?: string | null;
+  /** For one document cut out of a longer file: that file's name and how many it made. */
+  splitFrom?: string | null;
+  splitCount?: number | null;
+  /** "pages 15-21 of 54". */
+  pages?: string | null;
 }
 export async function filingLog(invoke?: Invoke): Promise<FilingEntry[]> {
   const list = await (await resolve(invoke))("filing_log");
@@ -1925,6 +1932,17 @@ export async function filingLog(invoke?: Invoke): Promise<FilingEntry[]> {
 }
 export async function clearFilingLog(invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("clear_filing_log");
+}
+/** Whether to show, once, the tip that a folder can be watched for statements. */
+export async function watchTipDue(invoke?: Invoke): Promise<boolean> {
+  return (await (await resolve(invoke))("watch_tip_due")) === true;
+}
+export async function watchTipShown(invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("watch_tip_shown");
+}
+/** Open a filed document (its path inside the Golden folder) in its own app. */
+export async function openFiledDocument(path: string, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("open_filed_document", { path });
 }
 
 export interface SavedScenario {
@@ -3077,6 +3095,9 @@ export interface FiledDoc {
   note: string | null;
   /** For one document cut out of a longer scan, which pages it was ("pages 3-4 of 7"). */
   pages?: string | null;
+  /** For one document cut out of a longer file: that file's name and how many it made. */
+  splitFrom?: string | null;
+  splitCount?: number | null;
 }
 export interface InboxReport {
   filed: FiledDoc[];

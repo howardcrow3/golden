@@ -101,6 +101,12 @@ pub fn classify(text: &str) -> Kind {
     if has(&t, "minimum payment") && (has(&t, "new balance") || has(&t, "credit limit")) {
         return Kind::CreditCardStatement;
     }
+    // A brokerage's monthly "Investment Report" (Fidelity's name for its statement).
+    if has(&t, "investment report")
+        && (has(&t, "account value") || has(&t, "holdings") || has(&t, "portfolio"))
+    {
+        return Kind::BrokerageStatement;
+    }
     if has(&t, "statement period") || has(&t, "beginning balance") {
         if has(&t, "holdings") || has(&t, "securities") || has(&t, "portfolio") {
             return Kind::BrokerageStatement;

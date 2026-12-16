@@ -59,11 +59,11 @@ fn a_scanned_bill_is_named_filed_and_matched_to_its_payment_without_adding_spend
     assert_eq!(doc.kind, "Bill");
     assert_eq!(
         doc.name,
-        "2026-11-14 Puget Sound Energy Electric bill 5678.jpg"
+        "2026 November 14 Puget Sound Energy Electric bill 5678.jpg"
     );
     assert_eq!(
         doc.filed_as.as_deref(),
-        Some("Bills/Puget Sound Energy/2026/2026-11-14 Puget Sound Energy Electric bill 5678.jpg")
+        Some("Bills/Puget Sound Energy/2026/2026 November 14 Puget Sound Energy Electric bill 5678.jpg")
     );
     assert!(root.path().join(doc.filed_as.as_ref().unwrap()).exists());
     assert!(!inbox.join("Scan 0001.jpg").exists(), "it leaves the Inbox");
@@ -102,7 +102,7 @@ fn a_scanned_statement_brings_its_transactions_in_once_whatever_comes_first() {
     assert_eq!(imported.account, "Chase Checking 4821");
     assert_eq!(
         r.filed_as.as_deref(),
-        Some("Statements/Chase Checking 4821/2026/2026-10-31 Chase Checking 4821 statement.jpg")
+        Some("Statements/Chase/Checking 4821/2026/2026 October 31 Chase Checking 4821.jpg")
     );
     // The same scan again: nothing new.
     let again = a.file_document("IMG_2042.jpg", &scan(CHASE)).unwrap();
@@ -175,7 +175,7 @@ fn receipts_tax_forms_and_unknown_papers_go_to_their_own_folders() {
         .unwrap();
     assert_eq!(
         receipt.filed_as.as_deref(),
-        Some("Receipts/2026/2026-10-17 Trader Joe's receipt.jpg")
+        Some("Receipts/2026/2026 October 17 Trader Joe's receipt.jpg")
     );
     let w2 = a
         .file_document(
@@ -185,7 +185,7 @@ fn receipts_tax_forms_and_unknown_papers_go_to_their_own_folders() {
         .unwrap();
     assert_eq!(
         w2.filed_as.as_deref(),
-        Some("Tax/2025/2025 Fidelity Investments W-2.txt")
+        Some("Tax/2025/2025 Fidelity W-2.txt")
     );
     let other = a.file_document("Recipe.txt", b"a recipe for soup").unwrap();
     assert_eq!(other.filed_as.as_deref(), Some("Other/Undated/Recipe.txt"));
@@ -283,7 +283,7 @@ fn camera_pages_become_one_pdf_that_is_read_named_and_filed() {
     assert_eq!(r.kind, "Bill");
     assert_eq!(
         r.name,
-        "2026-11-14 Puget Sound Energy Electric bill 5678.pdf"
+        "2026 November 14 Puget Sound Energy Electric bill 5678.pdf"
     );
     let filed = std::fs::read(root.path().join(r.filed_as.as_ref().unwrap())).unwrap();
     assert!(filed.starts_with(b"%PDF"));
@@ -346,15 +346,15 @@ fn a_corrected_biller_name_renames_the_bill_and_is_used_next_time() {
     let first = a.file_document("scan1.jpg", &scan(water)).unwrap();
     assert_eq!(
         first.filed_as.as_deref(),
-        Some("Bills/Cascade WTR Dist/2026/2026-10-31 Cascade WTR Dist bill 4471.jpg")
+        Some("Bills/Cascade WTR Dist/2026/2026 October 31 Cascade WTR Dist bill 4471.jpg")
     );
     let n = a
         .rename_biller(first.document_id.unwrap(), "Cascade Water District")
         .unwrap();
     assert_eq!(n, 1);
-    let moved = root
-        .path()
-        .join("Bills/Cascade Water District/2026/2026-10-31 Cascade Water District bill 4471.jpg");
+    let moved = root.path().join(
+        "Bills/Cascade Water District/2026/2026 October 31 Cascade Water District bill 4471.jpg",
+    );
     assert!(moved.exists());
     assert!(!root.path().join(first.filed_as.unwrap()).exists());
     assert!(
@@ -363,7 +363,7 @@ fn a_corrected_biller_name_renames_the_bill_and_is_used_next_time() {
     );
     assert_eq!(
         a.vault_list("").unwrap()[0].name,
-        "2026-10-31 Cascade Water District bill 4471.jpg"
+        "2026 October 31 Cascade Water District bill 4471.jpg"
     );
     assert_eq!(
         a.match_bills().unwrap().bills[0].biller,
@@ -374,7 +374,7 @@ fn a_corrected_biller_name_renames_the_bill_and_is_used_next_time() {
     let second = a.file_document("scan2.jpg", &scan(&next)).unwrap();
     assert_eq!(
         second.name,
-        "2026-11-30 Cascade Water District bill 4471.jpg"
+        "2026 November 30 Cascade Water District bill 4471.jpg"
     );
     assert!(a.rename_biller(first.document_id.unwrap(), "  ").is_err());
 }
@@ -398,7 +398,7 @@ fn bills_downloaded_into_a_watched_folder_are_filed_and_other_files_left_alone()
     assert_eq!(docs[0].kind, "Bill");
     assert!(root
         .path()
-        .join("Bills/Puget Sound Energy/2026/2026-11-14 Puget Sound Energy Electric bill 5678.jpg")
+        .join("Bills/Puget Sound Energy/2026/2026 November 14 Puget Sound Energy Electric bill 5678.jpg")
         .exists());
     assert!(
         downloads.path().join("bill.jpg").exists(),
@@ -430,12 +430,29 @@ fn a_stack_of_bills_scanned_in_one_pass_is_cut_into_separate_documents() {
     assert_eq!(
         names,
         vec![
-            "2026-11-14 Puget Sound Energy Electric bill 5678.pdf",
-            "2026-11-09 Verizon Phone bill 0042.pdf",
-            "2026-10-31 Chase Checking 4821 statement.pdf",
+            "2026 November 14 Puget Sound Energy Electric bill 5678.pdf",
+            "2026 November 9 Verizon Phone bill 0042.pdf",
+            "2026 October 31 Chase Checking 4821.pdf",
         ]
     );
     assert_eq!(r.filed[0].pages.as_deref(), Some("pages 1-2 of 4"));
+    assert!(r
+        .filed
+        .iter()
+        .all(|d| d.split_from.as_deref() == Some("Feeder scan.pdf") && d.split_count == Some(3)));
+    // The log says what happened: which file each came out of, its pages and where it is.
+    let log = a.filing_log().unwrap();
+    assert_eq!(log.len(), 3);
+    assert!(log
+        .iter()
+        .all(|e| e.split_from.as_deref() == Some("Feeder scan.pdf")));
+    let pse_path = log
+        .iter()
+        .find(|e| e.name.contains("Puget"))
+        .and_then(|e| e.path.clone())
+        .unwrap();
+    assert!(std::path::Path::new(&pse_path).is_file());
+    assert!(pse_path.starts_with(&root.path().to_string_lossy().to_string()));
     assert_eq!(r.filed[1].pages.as_deref(), Some("page 3 of 4"));
     // Each part holds its own pages.
     let pse = std::fs::read(root.path().join(r.filed[0].filed_as.as_ref().unwrap())).unwrap();
@@ -460,15 +477,16 @@ fn a_scanner_stack_is_filed_straight_from_the_scan() {
     let pages = vec![camera_page(PSE), camera_page(VERIZON)];
     let r = a.file_scan(&pages, "2026-12-14 1830").unwrap();
     assert_eq!(r.len(), 2);
-    assert!(r
-        .iter()
-        .all(|d| d.original.starts_with("Scan 2026-12-14 1830 part")));
+    // Each part keeps the scan's own name and says it was cut out of it.
+    assert!(r.iter().all(|d| d.original == "Scan 2026-12-14 1830.pdf"
+        && d.split_from.as_deref() == Some("Scan 2026-12-14 1830.pdf")
+        && d.split_count == Some(2)));
     // A scanner that only makes PDFs: each PDF is filed (and cut) on its own.
     let pdf = fin_ingest::scan_pdf::jpegs_to_pdf(&[camera_page(CHASE)]).unwrap();
     let r = a.file_scan(&[pdf], "2026-12-14 1831").unwrap();
     assert_eq!(r.len(), 1);
     assert_eq!(r[0].original, "Scan 2026-12-14 1831.pdf");
-    assert_eq!(r[0].name, "2026-10-31 Chase Checking 4821 statement.pdf");
+    assert_eq!(r[0].name, "2026 October 31 Chase Checking 4821.pdf");
 }
 
 #[test]
@@ -480,4 +498,69 @@ fn the_last_scanner_used_is_remembered() {
     a.set_scanner_choice(choice).unwrap();
     assert_eq!(a.scanner_choice().as_deref(), Some(choice));
     assert!(a.set_scanner_choice("not json").is_err());
+}
+
+const FIDELITY_1: &str = "Fidelity Investments\nINVESTMENT REPORT\nJanuary 1, 2026 - January 31, 2026\nAccount Number: X12-341094\nBeginning Account Value $10,000.00\nHoldings";
+const FIDELITY_2: &str = "INVESTMENT REPORT\nJanuary 1, 2026 - January 31, 2026\nAccount Number: Y98-762388\nBeginning Account Value $5,000.00\nHoldings";
+const NOTICES: &str =
+    "Important information about your accounts\nPage 1 of 1\nAdditional disclosures";
+
+#[test]
+fn a_combined_brokerage_statement_is_cut_by_account_and_named_by_date_institution_and_account() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = app(root.path());
+    let pages = vec![
+        camera_page(FIDELITY_1),
+        camera_page(FIDELITY_2),
+        camera_page(NOTICES),
+    ];
+    let pdf = fin_ingest::scan_pdf::jpegs_to_pdf(&pages).unwrap();
+    let r = a.file_documents("Statement01312026 (2).pdf", &pdf).unwrap();
+    let filed: Vec<_> = r.iter().map(|d| d.filed_as.clone().unwrap()).collect();
+    assert_eq!(
+        filed,
+        vec![
+            "Statements/Fidelity/Brokerage 1094/2026/2026 January 31 Fidelity Brokerage 1094.pdf",
+            "Statements/Fidelity/Brokerage 2388/2026/2026 January 31 Fidelity Brokerage 2388.pdf",
+            // The notices at the back name no account: kept with the statement, by their pages.
+            "Statements/Fidelity/2026/2026 January 31 Fidelity statement page 3.pdf",
+        ]
+    );
+    assert!(r.iter().all(|d| d.original == "Statement01312026 (2).pdf"
+        && d.split_count == Some(3)
+        && !d.name.contains("part")));
+    for f in &filed {
+        assert!(root.path().join(f).is_file(), "{f} is stored on its own");
+    }
+}
+
+#[test]
+fn a_download_with_no_date_inside_takes_the_date_in_its_name() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = app(root.path());
+    let undated = "Fidelity Investments\nINVESTMENT REPORT\nAccount Number: X12-341094\nHoldings";
+    let pdf = fin_ingest::scan_pdf::jpegs_to_pdf(&[camera_page(undated)]).unwrap();
+    let d = a.file_document("Statement02282026.pdf", &pdf).unwrap();
+    assert_eq!(
+        d.filed_as.as_deref(),
+        Some(
+            "Statements/Fidelity/Brokerage 1094/2026/2026 February 28 Fidelity Brokerage 1094.pdf"
+        )
+    );
+}
+
+#[test]
+fn only_files_inside_the_golden_folder_can_be_opened() {
+    let root = tempfile::tempdir().unwrap();
+    let a = app(root.path());
+    std::fs::create_dir_all(root.path().join("Tax/2025")).unwrap();
+    std::fs::write(root.path().join("Tax/2025/W-2.pdf"), b"x").unwrap();
+    assert_eq!(
+        a.filed_file("Tax/2025/W-2.pdf").unwrap(),
+        root.path().join("Tax/2025/W-2.pdf")
+    );
+    assert!(a.filed_file("../outside.pdf").is_err());
+    assert!(a.filed_file("/etc/passwd").is_err());
+    assert!(a.filed_file("Tax/2025/missing.pdf").is_err());
+    assert!(a.filed_file("").is_err());
 }
