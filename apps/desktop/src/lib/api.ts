@@ -161,6 +161,8 @@ export interface AccountRow {
   owner?: string;
   /** Its account group, such as "Kids" or "Rental". */
   group?: string | null;
+  /** What a partner's copy receives with household sync. */
+  visibility?: "shared" | "balance" | "private";
 }
 export type Side = "personal" | "business";
 /** A side, or "all" for the whole household. */

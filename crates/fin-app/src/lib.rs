@@ -89,6 +89,7 @@ pub mod turtleai;
 pub mod txn_history;
 pub mod updates;
 pub mod vault;
+pub mod visibility;
 pub mod watch;
 pub mod watchlists;
 pub mod withholding;
@@ -144,6 +145,8 @@ pub struct AccountRow {
     pub owner: String,
     /// The account group it belongs to, such as "Kids" or "Rental".
     pub group: Option<String>,
+    /// What a partner's copy receives with household sync: "shared", "balance" or "private".
+    pub visibility: String,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -492,6 +495,7 @@ impl App {
         let sides = self.db.account_sides().map_err(|e| e.to_string())?;
         let owners = self.owners()?;
         let groups = self.account_group_map()?;
+        let seen = self.db.account_visibilities().map_err(|e| e.to_string())?;
         Ok(self
             .db
             .accounts()
@@ -500,6 +504,12 @@ impl App {
             .map(|(id, name, kind, bal)| AccountRow {
                 owner: owners.account(id.0).as_str().to_string(),
                 group: groups.get(&id.0).cloned(),
+                visibility: seen
+                    .get(&id.0)
+                    .copied()
+                    .unwrap_or(fin_db::visibility::Visibility::Shared)
+                    .as_str()
+                    .to_string(),
                 side: sides
                     .get(&id.0)
                     .copied()
