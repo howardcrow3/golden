@@ -83,6 +83,7 @@ pub mod subscriptions;
 pub mod suggest;
 pub mod sync;
 pub mod sync_folder;
+pub mod sync_privacy;
 pub mod terms;
 pub mod transactions;
 pub mod transfers;

@@ -7,6 +7,7 @@
 //! Derived data (transfer pairs, refunds) is worked out again on this computer after applying,
 //! never received. Nothing here touches files or the network: the transport hands operations
 //! in and out.
+use crate::sync_privacy::Planned;
 use crate::App;
 use fin_sync::settings::{diff, flatten, rebuild, Shape};
 use fin_sync::{Clock, Hlc, Op, OpKind, SCHEMA};
@@ -220,22 +221,23 @@ impl App {
                 ops.push(Op::set("setting", key, &field, value, at).after(base));
             }
         }
-        for c in &changes {
+        for p in self.sync_plan(&changes)? {
             let at = clock.tick(wall_ms);
-            if c.delete {
-                db.set_sync_tomb(&c.table, &c.gid, &hlc_text(&at))
-                    .map_err(|e| e.to_string())?;
-                ops.push(Op::delete(&c.table, &c.gid, at));
-                continue;
-            }
-            for (field, value) in &c.values {
-                let base = hlc_parse(
-                    db.sync_field_at(&c.table, &c.gid, field)
-                        .map_err(|e| e.to_string())?,
-                );
-                db.set_sync_field(&c.table, &c.gid, field, &hlc_text(&at), value)
-                    .map_err(|e| e.to_string())?;
-                ops.push(Op::set(&c.table, &c.gid, field, value.clone(), at.clone()).after(base));
+            match p {
+                Planned::Delete(table, gid) => {
+                    db.set_sync_tomb(&table, &gid, &hlc_text(&at))
+                        .map_err(|e| e.to_string())?;
+                    ops.push(Op::delete(&table, &gid, at));
+                }
+                Planned::Set(table, gid, field, value) => {
+                    let base = hlc_parse(
+                        db.sync_field_at(&table, &gid, &field)
+                            .map_err(|e| e.to_string())?,
+                    );
+                    db.set_sync_field(&table, &gid, &field, &hlc_text(&at), &value)
+                        .map_err(|e| e.to_string())?;
+                    ops.push(Op::set(&table, &gid, &field, value, at).after(base));
+                }
             }
         }
         db.clear_sync_changes(upto).map_err(|e| e.to_string())?;
@@ -405,7 +407,7 @@ impl App {
             match (alive, local) {
                 (true, None) => match db.sync_create(table, gid, &values).map_err(e)? {
                     Some(id) => {
-                        for (f, v) in &values {
+                        for (f, v) in values.iter().filter(|(f, _)| f.as_str() != "visibility") {
                             db.sync_set(table, id, f, v).map_err(e)?;
                         }
                     }
@@ -414,11 +416,17 @@ impl App {
                 (true, Some(id)) => {
                     for f in fields {
                         if let Some(v) = values.get(f) {
-                            db.sync_set(table, id, f, v).map_err(e)?;
+                            if self.sync_may_write(table, gid, Some(f))? {
+                                db.sync_set(table, id, f, v).map_err(e)?;
+                            }
                         }
                     }
                 }
-                (false, Some(id)) => db.sync_delete(table, id).map_err(e)?,
+                (false, Some(id)) => {
+                    if self.sync_may_write(table, gid, None)? {
+                        db.sync_delete(table, id).map_err(e)?
+                    }
+                }
                 (false, None) => {}
             }
         }

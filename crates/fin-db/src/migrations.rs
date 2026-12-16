@@ -491,6 +491,14 @@ const MIGRATIONS: &[&str] = &[
         INSERT INTO sync_outbox(tbl, gid, field, ms) VALUES ('setting', OLD.key, '*', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
     END;
     "#,
+    // Rows made from a partner's changes: their owner decides what they share.
+    r#"
+    CREATE TABLE sync_origin (
+        tbl TEXT NOT NULL,
+        gid TEXT NOT NULL,
+        PRIMARY KEY (tbl, gid)
+    );
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> crate::Result<()> {

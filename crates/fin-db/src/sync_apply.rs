@@ -179,6 +179,76 @@ impl Db {
         gid: &str,
         f: &Map<String, Value>,
     ) -> Result<Option<i64>> {
+        let made = self.sync_create_row(table, gid, f)?;
+        if made.is_some() {
+            self.conn.execute(
+                "INSERT OR IGNORE INTO sync_origin(tbl, gid) VALUES (?1, ?2)",
+                params![table, gid],
+            )?;
+        }
+        Ok(made)
+    }
+
+    /// Whether a row was made from a partner's changes (rather than on this computer).
+    pub fn sync_from_partner(&self, table: &str, gid: &str) -> Result<bool> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT 1 FROM sync_origin WHERE tbl = ?1 AND gid = ?2",
+                params![table, gid],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
+    }
+
+    /// Forget what the household was told about a row (when it is taken back): its tombstone
+    /// stays, so the partner's copy keeps it removed.
+    pub fn forget_sync_fields(&self, table: &str, gid: &str) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM sync_field WHERE tbl = ?1 AND gid = ?2",
+            params![table, gid],
+        )?;
+        Ok(())
+    }
+
+    /// A line's local id, account id and private flag, by its household id.
+    pub fn sync_txn_place(&self, gid: &str) -> Result<Option<(i64, i64, bool)>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT id, account_id, private FROM txn WHERE gid = ?1",
+                [gid],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? == 1)),
+            )
+            .optional()?)
+    }
+
+    /// Every line of an account: (local id, household id).
+    pub fn sync_account_txns(&self, account_id: i64) -> Result<Vec<(i64, String)>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, gid FROM txn WHERE account_id = ?1 AND gid IS NOT NULL ORDER BY id",
+        )?;
+        let rows = st.query_map([account_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Receipts attached to an account's lines: (local id, household id).
+    pub fn sync_account_documents(&self, account_id: i64) -> Result<Vec<(i64, String)>> {
+        let mut st = self.conn.prepare(
+            "SELECT d.id, d.gid FROM document d JOIN receipt_link l ON l.document_id = d.id
+             JOIN txn t ON t.id = l.txn_id WHERE t.account_id = ?1 AND d.gid IS NOT NULL ORDER BY d.id",
+        )?;
+        let rows = st.query_map([account_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    fn sync_create_row(
+        &self,
+        table: &str,
+        gid: &str,
+        f: &Map<String, Value>,
+    ) -> Result<Option<i64>> {
         match table {
             "account" => {
                 self.conn.execute(
