@@ -80,7 +80,8 @@
 
 <style>
   ul { list-style: none; padding: 0; margin: 4px 0; }
-  li { display: grid; grid-template-columns: 1fr auto auto auto auto auto; gap: 12px; align-items: center; padding: 3px 0; }
+  li { display: grid; grid-template-columns: 1fr auto 7em 14em auto auto; gap: 12px; align-items: center; padding: 3px 0; }
+  li select { width: 100%; }
   li.off { color: var(--muted); text-decoration: line-through; }
   .add { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
   .hint { color: var(--muted); font-size: 13px; }

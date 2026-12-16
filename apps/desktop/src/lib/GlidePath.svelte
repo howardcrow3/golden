@@ -132,7 +132,7 @@
       : null,
   );
   const diff = (a: number, b: number) => {
-    const d = Math.round((a - b) * 100);
+    const d = Math.round(a * 100) - Math.round(b * 100);
     return d === 0 ? "the same" : `${d > 0 ? "+" : ""}${d} points`;
   };
 </script>

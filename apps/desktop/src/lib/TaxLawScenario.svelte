@@ -109,6 +109,8 @@
       : null,
   );
   let extra = $derived(view ? view.changedLaw.lifetimeTaxesCents - view.todayLaw.lifetimeTaxesCents : 0);
+  /** 22% as "22%", 24.2% as "24.2%". */
+  const rate = (r: number) => formatPercent(r, Math.round(r * 1000) % 10 ? 1 : 0);
   let detail = $derived(view?.presets.find((p) => p.key === draft.preset)?.detail ?? "Your own change.");
 </script>
 
@@ -147,7 +149,7 @@
       {:else if extra < 0}The change would save about <strong>{formatCents(-extra, { whole: true })}</strong> in tax over the plan.
       {:else}The change makes no difference to your taxes.{/if}
     </p>
-    <p class="rates">Federal rates: today {view.todayRates.map((r) => formatPercent(r, 1)).join(", ")}; changed {view.changedRates.map((r) => formatPercent(r, 1)).join(", ")}.</p>
+    <p class="rates">Federal rates: today {view.todayRates.map(rate).join(", ")}; changed {view.changedRates.map(rate).join(", ")}.</p>
     {#if chart}<div use:columnsChart={chart} data-testid="tax-law-chart"></div>{/if}
     <div class="actions">
       {#if inUse && !edited}
