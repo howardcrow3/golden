@@ -169,7 +169,7 @@
           <label>Roth <input bind:value={f.roth} inputmode="numeric" aria-label="Your Roth savings" /></label>
         </div>
       {:else if step === 3}
-        <p class="muted">Pay before tax and Social Security, per year. {#if onnavigate}A paystub or your SSA statement on <button type="button" class="link" onclick={() => onnavigate("Import")}>Import</button> fills these in exactly.{/if}</p>
+        <p class="muted">Pay before tax and Social Security, per year. {#if onnavigate}A paystub or your SSA statement on <button type="button" class="link" onclick={() => onnavigate("Documents")}>Documents</button> fills these in exactly.{/if}</p>
         {#each f.people as p, i}
           {@const at = findPay(f, i)}
           {#if at >= 0}<div class="row">

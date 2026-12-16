@@ -2,7 +2,6 @@
   import Overview from "./lib/Overview.svelte";
   import TaxCalculator from "./lib/TaxCalculator.svelte";
   import Retirement from "./lib/Retirement.svelte";
-  import Import from "./lib/Import.svelte";
   import Documents from "./lib/Documents.svelte";
   import Transactions from "./lib/Transactions.svelte";
   import WhatIf from "./lib/WhatIf.svelte";
@@ -127,7 +126,7 @@
     }
   }
   // Ctrl/⌘K command palette.
-  const SETTINGS_TABS: SettingsTab[] = ["Licence", "AI", "Assistants", "Business", "Privacy", "Backups", "Terms", "About", "Feedback"];
+  const SETTINGS_TABS: SettingsTab[] = ["Licence", "AI", "Assistants", "Business", "Folders", "Privacy", "Backups", "Terms", "About", "Feedback"];
   let palette = $state(false);
   /** Search text handed to Transactions, and a question handed to Ask, by the palette. */
   let txnSearch = $state("");
@@ -149,6 +148,8 @@
     ...viewList.map((v) => ({ id: `view:${v.name}`, label: `View: ${v.name}`, words: `saved view ${v.query}` })),
   ]);
   function goPage(p: string) {
+    // Import and Documents are one screen now; older links still say Import.
+    if (p === "Import") p = "Documents";
     if (isPage(p)) go({ label: p, page: p });
   }
   function runCommand(c: Command) {
@@ -166,7 +167,7 @@
     } else if (c.kind === "ask") {
       askStart = c.text;
       goPage("Ask");
-    } else if (c.action === "import") goPage("Import");
+    } else if (c.action === "import") goPage("Documents");
     else if (c.action === "goal") goPage("Goals");
     else if (c.action === "hide") toggleHide();
     else if (c.action === "dock") setDock(!dockOpen);
@@ -219,9 +220,8 @@
     {:else if page === "Reports"}<Reports {tab} ontab={(t) => (tab = t)} />
     {:else if page === "Goals"}<GoalsScreen />
     {:else if page === "Suggestions"}<SuggestionsScreen onnavigate={goPage} />
-    {:else if page === "Import"}<Import />
     {:else if page === "Banks"}<Banks />
-    {:else if page === "Documents"}<Documents />
+    {:else if page === "Documents"}<Documents onsettings={() => (settings = "Folders")} />
     {:else if page === "Ask"}{#key askStart}<Ask start={askStart} onnavigate={goPage} />{/key}
     {:else if page === "What if"}<WhatIf />
     {:else if page === "Retirement"}<Retirement />

@@ -164,12 +164,19 @@ async fn scan_watched_folders(app: tauri::AppHandle) -> Result<Vec<fin_app::watc
     .map_err(|e| e.to_string())?
 }
 
-/// Ask the person for a folder to watch. Returns None when they cancel.
+/// Ask the person for a folder to watch (or, with purpose "golden", for the Golden folder).
+/// Returns None when they cancel.
 #[tauri::command]
-async fn choose_watch_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
+async fn choose_watch_folder(app: tauri::AppHandle, purpose: Option<String>) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
-    let mut dialog = app.dialog().file().set_title("Choose a folder for Golden to watch");
-    if let Ok(dir) = app.path().download_dir() {
+    let golden = purpose.as_deref() == Some("golden");
+    let mut dialog = app.dialog().file().set_title(if golden {
+        "Choose where Golden files your documents"
+    } else {
+        "Choose a folder for Golden to watch"
+    });
+    let start = if golden { app.path().document_dir() } else { app.path().download_dir() };
+    if let Ok(dir) = start {
         dialog = dialog.set_directory(dir);
     }
     let Some(picked) = dialog.blocking_pick_folder() else {
