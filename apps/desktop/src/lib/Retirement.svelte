@@ -45,6 +45,7 @@
   import PlanPanel from "./PlanPanel.svelte";
   import PlanTag from "./PlanTag.svelte";
   import { itemStates } from "./api";
+  import ChangeOverTime from "./ChangeOverTime.svelte";
 
   let { invoke, onnavigate }: { invoke?: Invoke; onnavigate?: (page: string) => void } = $props();
   /** The plan being viewed: null for the Base plan. Edits saved here go to it only. */
@@ -269,6 +270,16 @@
           {@const lh = limitHint(ageAtYearEnd(f.people[s.person]?.birthDate ?? ""), parseDollars(String(s.contribution ?? "")), parseDollars(String(s.hsa ?? "")))}
           <p class="hint limit" class:over={lh.over} data-testid="limit-hint">{lh.text}</p>
         {/if}
+        {#if !(s.start && s.start === s.end)}
+          <ChangeOverTime
+            what={s.label || `income ${i + 1}`}
+            baseCents={parseDollars(String(s.amount ?? "")) ?? 0}
+            firstYear={Number(s.start) || thisYear}
+            lastYear={Number(s.end) || thisYear + 30}
+            schedule={{ growthBp: s.growthBp, limitCents: s.limitCents, changes: s.changes }}
+            onchange={(x) => { s.growthBp = x.growthBp; s.limitCents = x.limitCents; s.changes = x.changes; }}
+          />
+        {/if}
         <button type="button" onclick={() => f!.streams.splice(i, 1)} aria-label={`Remove income ${i + 1}`}>Remove</button>
         <PlanTag {invoke} plan={viewing.id} states={states.streams} list="streams" id={s.id} label={s.label || `income ${i + 1}`} />
       </div>
@@ -302,6 +313,15 @@
       </select>
     </label>
     <label>Spending per year <input bind:value={f.spending} aria-label="Spending per year" inputmode="numeric" /></label>
+    <ChangeOverTime
+      what="spending"
+      income={false}
+      baseCents={parseDollars(String(f.spending ?? "")) ?? 0}
+      firstYear={thisYear}
+      lastYear={thisYear + 40}
+      schedule={{ growthBp: f.spendingGrowthBp, limitCents: f.spendingLimitCents, changes: f.spendingChanges }}
+      onchange={(x) => { if (f) { f.spendingGrowthBp = x.growthBp; f.spendingLimitCents = x.limitCents; f.spendingChanges = x.changes; } }}
+    />
     <label>Cash <input bind:value={f.cash} aria-label="Cash" inputmode="numeric" /></label>
     <label>Taxable investments <input bind:value={f.taxable} aria-label="Taxable investments" inputmode="numeric" /></label>
     <label>Traditional 401(k)/IRA <input bind:value={f.traditional} aria-label="Traditional 401(k)/IRA" inputmode="numeric" /></label>

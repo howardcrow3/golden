@@ -232,6 +232,7 @@ impl App {
                     },
                     employer_match_cents: 0,
                     hsa_cents: 0,
+                    ..Default::default()
                 });
                 added += 1;
             }
