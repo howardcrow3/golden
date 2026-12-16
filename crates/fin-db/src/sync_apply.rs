@@ -345,6 +345,15 @@ impl Db {
         }
     }
 
+    /// Write a setting from a partner's merged value, without noting it as this computer's own
+    /// change (callers have turned on applying).
+    pub fn sync_put_setting(&self, key: &str, value: Option<&str>) -> Result<()> {
+        match value {
+            Some(v) => self.set_setting(key, v),
+            None => self.delete_setting(key),
+        }
+    }
+
     /// Rows the partners' changes describe that this computer doesn't have: new rows not made
     /// yet (a line whose account hasn't arrived) and rows that came back after a delete.
     pub fn sync_missing_rows(&self, table: &str) -> Result<Vec<String>> {
@@ -373,6 +382,13 @@ impl Db {
                 [t],
             )?;
         }
+        n += self.conn.execute(
+            "INSERT INTO sync_outbox(tbl, gid, field, ms)
+             SELECT 'setting', key, '*', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) FROM setting
+             WHERE key IN (SELECT key FROM sync_setting_key)
+               AND key NOT IN (SELECT gid FROM sync_field WHERE tbl = 'setting')",
+            [],
+        )?;
         Ok(n)
     }
 

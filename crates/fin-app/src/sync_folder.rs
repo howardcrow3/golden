@@ -43,12 +43,17 @@ fn add(into: &mut SyncReport, r: SyncReport) {
     into.conflicts += r.conflicts;
     into.too_new += r.too_new;
     into.waiting = r.waiting;
+    for k in r.settings_changed {
+        if !into.settings_changed.contains(&k) {
+            into.settings_changed.push(k);
+        }
+    }
 }
 
 impl App {
     /// One round with the shared folder: send, then receive.
     pub fn sync_with_folder(
-        &self,
+        &mut self,
         folder: &Folder,
         keys: &SyncKeys,
         wall_ms: u64,

@@ -8,6 +8,7 @@
 //! never received. Nothing here touches files or the network: the transport hands operations
 //! in and out.
 use crate::App;
+use fin_sync::settings::{diff, flatten, rebuild, Shape};
 use fin_sync::{Clock, Hlc, Op, OpKind, SCHEMA};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -15,7 +16,99 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Tables applied in this order, so a line's account exists before the line, and a receipt's
 /// line before the receipt.
-const TABLES: [&str; 3] = ["account", "txn", "document"];
+const TABLES: [&str; 4] = ["account", "txn", "document", "setting"];
+
+const MAP: Shape = Shape::Map { lists: &[] };
+
+/// Settings shared with a partner, and how each merges. Everything else (licence, trial, AI and
+/// assistant choices, folders, backups, this computer's sync state) stays on this computer.
+pub const INCLUDED_SETTINGS: &[(&str, Shape)] = &[
+    (
+        "household",
+        Shape::Map {
+            lists: &[("people", "id")],
+        },
+    ),
+    ("budgets", MAP),
+    ("budgets.business", MAP),
+    ("budget.kinds", MAP),
+    ("user_rules", Shape::List("contains")),
+    ("split_rules", MAP),
+    ("smart_rules", Shape::List("id")),
+    ("side_rules", Shape::Whole),
+    ("categories.hidden", Shape::Whole),
+    ("categories.groups", MAP),
+    ("categories.aliases", MAP),
+    ("goals", Shape::List("name")),
+    ("debt_terms", MAP),
+    ("scenarios", Shape::List("name")),
+    ("watch_lists", Shape::List("name")),
+    ("investments.holdings", Shape::Whole),
+    ("closed_months", Shape::Whole),
+    ("cancel_marks", Shape::Whole),
+    ("account_groups", MAP),
+    ("spending.needs", MAP),
+    ("biller_names", MAP),
+    ("schedule_c_map", MAP),
+    ("business_enabled", Shape::Whole),
+    ("prior_year_tax", Shape::Whole),
+    ("estimated_payments", Shape::Whole),
+    ("withholding", Shape::Whole),
+    ("option_grants", Shape::Whole),
+    ("refine.kept", Shape::Whole),
+];
+
+fn shape_of(key: &str) -> Option<Shape> {
+    INCLUDED_SETTINGS
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map(|(_, s)| *s)
+}
+
+/// A setting's stored text as fields. Text that isn't JSON of the expected kind travels whole,
+/// exactly as stored.
+fn setting_fields(raw: Option<&str>, shape: Shape) -> std::collections::BTreeMap<String, Value> {
+    let Some(raw) = raw else {
+        return Default::default();
+    };
+    let parsed: Option<Value> = serde_json::from_str(raw).ok();
+    let fits = matches!(
+        (shape, &parsed),
+        (Shape::Map { .. }, Some(Value::Object(_))) | (Shape::List(_), Some(Value::Array(_)))
+    );
+    let f = if fits {
+        flatten(parsed.as_ref().expect("fits"), shape)
+    } else {
+        Default::default()
+    };
+    if f.is_empty() || f.contains_key("") {
+        return std::collections::BTreeMap::from([(String::new(), Value::String(raw.to_string()))]);
+    }
+    f
+}
+
+/// The text to store from the merged fields.
+fn setting_text(local: Option<&str>, fields: &Map<String, Value>, shape: Shape) -> Option<String> {
+    if let Some(whole) = fields.get("") {
+        return match whole {
+            Value::Null => None,
+            Value::String(s) => Some(s.clone()),
+            other => Some(other.to_string()),
+        };
+    }
+    let local: Option<Value> = local.and_then(|l| serde_json::from_str(l).ok());
+    let v = rebuild(local.as_ref(), fields, shape);
+    let empty = match &v {
+        Value::Object(m) => m.is_empty(),
+        Value::Array(a) => a.is_empty(),
+        Value::Null => true,
+        _ => false,
+    };
+    if empty && local.is_none() {
+        return None;
+    }
+    Some(v.to_string())
+}
 
 /// What applying a partner's operations did.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -30,6 +123,8 @@ pub struct SyncReport {
     pub too_new: usize,
     /// Rows that can't be made yet (a line whose account hasn't arrived).
     pub waiting: usize,
+    /// Shared settings a partner's changes rewrote here.
+    pub settings_changed: Vec<String>,
 }
 
 /// A conflict waiting for review: the field now shows `kept`; `lost` is the value it replaced.
@@ -89,6 +184,10 @@ impl App {
 
     /// Turn change capture on or off. On, every later edit is noted for the partner's copy.
     pub fn set_sync_capture(&self, on: bool) -> Result<(), String> {
+        let keys: Vec<&str> = INCLUDED_SETTINGS.iter().map(|(k, _)| *k).collect();
+        self.db
+            .set_sync_setting_keys(&keys)
+            .map_err(|e| e.to_string())?;
         self.db.set_sync_enabled(on).map_err(|e| e.to_string())
     }
 
@@ -96,15 +195,32 @@ impl App {
     /// with the household clock and remembering it as the newest change to its field.
     pub fn sync_outgoing(&self, wall_ms: u64) -> Result<Vec<Op>, String> {
         let db = &self.db;
+        let (setting_keys, upto) = db.sync_changed_settings().map_err(|e| e.to_string())?;
         let changes = db.sync_changes().map_err(|e| e.to_string())?;
-        if changes.is_empty() {
+        if upto == 0 {
             return Ok(Vec::new());
         }
         let mut clock = self.sync_clock()?;
         let mut ops = Vec::new();
-        let mut upto = 0;
+        for key in &setting_keys {
+            let Some(shape) = shape_of(key) else { continue };
+            let raw = db.get_setting(key).map_err(|e| e.to_string())?;
+            let current = setting_fields(raw.as_deref(), shape);
+            let known = db
+                .sync_field_values("setting", key)
+                .map_err(|e| e.to_string())?;
+            for (field, value) in diff(&current, &known) {
+                let at = clock.tick(wall_ms);
+                let base = hlc_parse(
+                    db.sync_field_at("setting", key, &field)
+                        .map_err(|e| e.to_string())?,
+                );
+                db.set_sync_field("setting", key, &field, &hlc_text(&at), &value)
+                    .map_err(|e| e.to_string())?;
+                ops.push(Op::set("setting", key, &field, value, at).after(base));
+            }
+        }
         for c in &changes {
-            upto = upto.max(c.seq);
             let at = clock.tick(wall_ms);
             if c.delete {
                 db.set_sync_tomb(&c.table, &c.gid, &hlc_text(&at))
@@ -130,7 +246,7 @@ impl App {
     /// One sync round: first this computer's own changes go out (so they compete fairly with
     /// the partner's), then the partner's operations are applied.
     pub fn sync_round(
-        &self,
+        &mut self,
         incoming: &[Op],
         wall_ms: u64,
     ) -> Result<(Vec<Op>, SyncReport), String> {
@@ -139,7 +255,11 @@ impl App {
         Ok((out, report))
     }
 
-    pub(crate) fn sync_apply(&self, incoming: &[Op], wall_ms: u64) -> Result<SyncReport, String> {
+    pub(crate) fn sync_apply(
+        &mut self,
+        incoming: &[Op],
+        wall_ms: u64,
+    ) -> Result<SyncReport, String> {
         let db = &self.db;
         let mut clock = self.sync_clock()?;
         let mut report = SyncReport::default();
@@ -160,6 +280,10 @@ impl App {
             };
             clock.observe(&op.at, wall_ms);
             let key = (order, op.table.clone(), op.gid.clone());
+            if op.table == "setting" && (op.kind == OpKind::Delete || shape_of(&op.gid).is_none()) {
+                report.ignored += 1;
+                continue;
+            }
             match op.kind {
                 OpKind::Delete => {
                     let tomb = hlc_parse(db.sync_tomb(&op.table, &op.gid).map_err(e)?);
@@ -185,7 +309,8 @@ impl App {
                             .map_err(e)?
                             .remove(&op.field)
                             .unwrap_or(Value::Null);
-                        let live = db.id_of_gid(&op.table, &op.gid).map_err(e)?.is_some();
+                        let live = op.table == "setting"
+                            || db.id_of_gid(&op.table, &op.gid).map_err(e)?.is_some();
                         if op.base.as_ref() != Some(p)
                             && p.dev != op.at.dev
                             && before != op.value
@@ -213,7 +338,7 @@ impl App {
         }
 
         // Rows described earlier that couldn't be made then get another try.
-        for (order, t) in TABLES.iter().enumerate() {
+        for (order, t) in TABLES.iter().enumerate().take(3) {
             for gid in db.sync_missing_rows(t).map_err(e)? {
                 touched.entry((order, t.to_string(), gid)).or_default();
             }
@@ -232,6 +357,15 @@ impl App {
         db.set_sync_applying(false).map_err(e)?;
         derived?;
         self.save_sync_clock(&clock)?;
+        if report
+            .settings_changed
+            .iter()
+            .any(|k| k == "user_rules" || k == "categories.aliases")
+        {
+            self.rules = fin_ledger::rules::RuleSet::starter();
+            self.load_saved_rules();
+            self.apply_category_aliases();
+        }
         Ok(report)
     }
 
@@ -245,6 +379,16 @@ impl App {
         let e = |e: fin_db::DbError| e.to_string();
         for ((_, table, gid), fields) in touched {
             let values: Map<String, Value> = db.sync_field_values(table, gid).map_err(e)?;
+            if table == "setting" {
+                let Some(shape) = shape_of(gid) else { continue };
+                let local = db.get_setting(gid).map_err(e)?;
+                let text = setting_text(local.as_deref(), &values, shape);
+                if text != local {
+                    db.sync_put_setting(gid, text.as_deref()).map_err(e)?;
+                    report.settings_changed.push(gid.clone());
+                }
+                continue;
+            }
             let newest = db
                 .sync_row_ats(table, gid)
                 .map_err(e)?

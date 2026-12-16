@@ -11,7 +11,7 @@ fn partner() -> App {
 }
 
 /// Exchange operations until neither side has anything new to send.
-fn sync(a: &App, b: &App, t: &mut u64) {
+fn sync(a: &mut App, b: &mut App, t: &mut u64) {
     let mut to_b: Vec<Op> = Vec::new();
     for _ in 0..4 {
         *t += 10;
@@ -51,10 +51,10 @@ fn find(a: &App, payee: &str) -> i64 {
 #[test]
 fn lines_imported_on_one_computer_appear_on_the_other() {
     let mut a = partner();
-    let b = partner();
+    let mut b = partner();
     a.import_statement(CSV, "Joint", "checking").unwrap();
     let mut t = 1_000;
-    sync(&a, &b, &mut t);
+    sync(&mut a, &mut b, &mut t);
     assert_eq!(view(&a).len(), 3);
     assert_eq!(view(&a), view(&b));
     assert_eq!(b.accounts().unwrap()[0].name, "Joint");
@@ -71,10 +71,10 @@ fn both_partners_importing_the_same_statement_counts_each_line_once() {
     let mut b = partner();
     a.import_statement(CSV, "Joint", "checking").unwrap();
     let mut t = 1_000;
-    sync(&a, &b, &mut t);
+    sync(&mut a, &mut b, &mut t);
     let r = b.import_statement(CSV, "Joint", "checking").unwrap();
     assert_eq!(r.added, 0, "the partner's lines are already here");
-    sync(&a, &b, &mut t);
+    sync(&mut a, &mut b, &mut t);
     assert_eq!(view(&a).len(), 3);
     assert_eq!(view(&b).len(), 3);
 }
@@ -85,12 +85,12 @@ fn edits_on_both_sides_merge_field_by_field() {
     let mut b = partner();
     a.import_statement(CSV, "Joint", "checking").unwrap();
     let mut t = 1_000;
-    sync(&a, &b, &mut t);
+    sync(&mut a, &mut b, &mut t);
     let shell_a = find(&a, "SHELL");
     let shell_b = find(&b, "SHELL");
     a.set_category(shell_a, "Fuel", false).unwrap();
     b.set_note_tags(shell_b, "road trip", "").unwrap();
-    sync(&a, &b, &mut t);
+    sync(&mut a, &mut b, &mut t);
     assert_eq!(view(&a), view(&b));
     let row = view(&a)
         .into_iter()
@@ -112,7 +112,7 @@ fn the_newer_edit_wins_and_the_replaced_value_is_kept_for_review() {
     let mut b = partner();
     a.import_statement(CSV, "Joint", "checking").unwrap();
     let mut t = 1_000;
-    sync(&a, &b, &mut t);
+    sync(&mut a, &mut b, &mut t);
     let gift_a = find(&a, "GIFT");
     let gift_b = find(&b, "GIFT");
     a.set_category(gift_a, "Gifts", false).unwrap();
@@ -125,7 +125,7 @@ fn the_newer_edit_wins_and_the_replaced_value_is_kept_for_review() {
     assert_eq!(ra.conflicts, 1);
     let mut t2 = 7_000;
     // A's older edit reaches B and is ignored there.
-    sync(&a, &b, &mut t2);
+    sync(&mut a, &mut b, &mut t2);
     let cat = |x: &App| {
         view(x)
             .into_iter()
@@ -140,7 +140,7 @@ fn the_newer_edit_wins_and_the_replaced_value_is_kept_for_review() {
     assert_eq!(c[0].lost, serde_json::json!("Gifts"));
     // Switching back sends A's value on as a new edit.
     a.settle_sync_conflict(c[0].id, true).unwrap();
-    sync(&a, &b, &mut t2);
+    sync(&mut a, &mut b, &mut t2);
     assert_eq!(cat(&a).as_deref(), Some("Gifts"));
     assert_eq!(cat(&b).as_deref(), Some("Gifts"));
     assert!(a.sync_conflicts().unwrap().is_empty());
@@ -152,7 +152,7 @@ fn a_delete_reaches_the_partner_and_a_stale_edit_cannot_bring_the_line_back() {
     let mut b = partner();
     a.import_statement(CSV, "Joint", "checking").unwrap();
     let mut t = 1_000;
-    sync(&a, &b, &mut t);
+    sync(&mut a, &mut b, &mut t);
     let shell_b = find(&b, "SHELL");
     b.set_note_tags(shell_b, "old note", "").unwrap();
     let stale = b.sync_outgoing(2_000).unwrap();
@@ -164,14 +164,14 @@ fn a_delete_reaches_the_partner_and_a_stale_edit_cannot_bring_the_line_back() {
     // The note made before the delete arrives late: the line stays deleted.
     a.sync_round(&stale, 3_100).unwrap();
     assert_eq!(view(&a).len(), 2);
-    sync(&a, &b, &mut t);
+    sync(&mut a, &mut b, &mut t);
     assert_eq!(view(&a), view(&b));
 }
 
 #[test]
 fn applying_the_same_operations_twice_changes_nothing() {
     let mut a = partner();
-    let b = partner();
+    let mut b = partner();
     a.import_statement(CSV, "Joint", "checking").unwrap();
     let ops = a.sync_outgoing(1_000).unwrap();
     let (_, r1) = b.sync_round(&ops, 1_000).unwrap();
@@ -185,7 +185,7 @@ fn applying_the_same_operations_twice_changes_nothing() {
 
 #[test]
 fn operations_from_a_newer_golden_are_held_back() {
-    let b = partner();
+    let mut b = partner();
     let mut op = Op::set(
         "account",
         "a:ff",
@@ -206,7 +206,7 @@ fn operations_from_a_newer_golden_are_held_back() {
 #[test]
 fn a_line_waits_until_its_account_arrives() {
     let mut a = partner();
-    let b = partner();
+    let mut b = partner();
     a.import_statement(CSV, "Joint", "checking").unwrap();
     let ops = a.sync_outgoing(1_000).unwrap();
     let (acct, lines): (Vec<Op>, Vec<Op>) = ops.into_iter().partition(|o| o.table == "account");

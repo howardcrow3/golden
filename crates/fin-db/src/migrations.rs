@@ -470,6 +470,27 @@ const MIGRATIONS: &[&str] = &[
         seq    INTEGER NOT NULL
     );
     "#,
+    // Couples sync of settings: the keys shared with a partner (set by the app), and notes of
+    // their changes.
+    r#"
+    CREATE TABLE sync_setting_key (key TEXT PRIMARY KEY);
+    CREATE TRIGGER sync_setting_ins AFTER INSERT ON setting
+    WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1) AND NEW.key IN (SELECT key FROM sync_setting_key)
+    BEGIN
+        INSERT INTO sync_outbox(tbl, gid, field, ms) VALUES ('setting', NEW.key, '*', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER sync_setting_upd AFTER UPDATE OF value ON setting
+    WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1) AND NEW.key IN (SELECT key FROM sync_setting_key)
+         AND NEW.value IS NOT OLD.value
+    BEGIN
+        INSERT INTO sync_outbox(tbl, gid, field, ms) VALUES ('setting', NEW.key, '*', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    CREATE TRIGGER sync_setting_del AFTER DELETE ON setting
+    WHEN (SELECT on_ = 1 AND applying = 0 FROM sync_state WHERE k = 1) AND OLD.key IN (SELECT key FROM sync_setting_key)
+    BEGIN
+        INSERT INTO sync_outbox(tbl, gid, field, ms) VALUES ('setting', OLD.key, '*', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER));
+    END;
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> crate::Result<()> {

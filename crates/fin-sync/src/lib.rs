@@ -12,6 +12,7 @@ pub mod folder;
 pub mod op;
 pub mod replica;
 pub mod seal;
+pub mod settings;
 
 pub use clock::{Clock, Hlc};
 pub use folder::Folder;

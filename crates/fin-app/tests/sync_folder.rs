@@ -136,7 +136,7 @@ fn turning_sync_on_sends_what_was_already_there() {
     let folder = Folder::new(dir.path().join("h1"));
     let mut a = App::in_memory().unwrap();
     a.import_statement(CSV, "Joint", "checking").unwrap();
-    let b = App::in_memory().unwrap();
+    let mut b = App::in_memory().unwrap();
     let key = HouseholdKey::random();
     let (sa, sb) = (
         SigningKey::from_bytes(&[1; 32]),
@@ -166,7 +166,7 @@ fn turning_sync_on_sends_what_was_already_there() {
 
 #[test]
 fn old_files_are_replaced_by_a_snapshot_once_the_partner_has_read_them() {
-    let p = pair();
+    let mut p = pair();
     let mut t = 1_000;
     let mut a = p.a;
     for i in 0..4 {
@@ -197,7 +197,7 @@ fn old_files_are_replaced_by_a_snapshot_once_the_partner_has_read_them() {
     assert_eq!(lines(&a), lines(&b));
 
     // A third copy that starts now (a reinstall) catches up from the snapshot alone.
-    let c = App::in_memory().unwrap();
+    let mut c = App::in_memory().unwrap();
     let kc = SyncKeys {
         household: "h1".into(),
         key: p.ka.key.clone(),
