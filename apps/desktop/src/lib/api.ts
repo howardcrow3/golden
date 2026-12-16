@@ -470,6 +470,25 @@ export interface Household {
   healthDetail?: HealthRow;
   /** First person's share of the pre-tax balance in basis points; missing means split by pay. */
   traditionalFirstBp?: number | null;
+  /** Purchases that come back every few years: a car, a roof, appliances. */
+  replacements?: ReplacementRow[];
+}
+/** A purchase that repeats every few years, in today's dollars (see fin_app::household). */
+export interface ReplacementRow {
+  /** Stable id the engine gives the item, so alternate plans can name it. */
+  id?: string;
+  label: string;
+  /** One purchase, after any trade-in or sale of the old one. */
+  cents: number;
+  everyYears: number;
+  /** Year of the next purchase; missing means one cycle from now. */
+  firstYear?: number;
+  /** The first person's age after which it is no longer bought; missing means for life. */
+  endAge?: number;
+  /** Price growth above inflation in basis points a year; missing means it keeps pace. */
+  growthBp?: number;
+  /** Switched off: kept in the list but left out of the plan. */
+  off?: boolean;
 }
 export interface HealthRow {
   pre65Cents: number;

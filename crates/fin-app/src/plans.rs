@@ -215,7 +215,10 @@ impl CardsPrep {
 /// Plan settings an alternate plan can differ in: the setting key, then the fields that hold
 /// lists of items with ids ("" when the setting is itself a list).
 pub const SCOPED: &[(&str, &[&str])] = &[
-    ("household", &["people", "streams", "events", "children"]),
+    (
+        "household",
+        &["people", "streams", "events", "children", "replacements"],
+    ),
     ("goals", &[""]),
     // Planned budget amounts for future months (personal and business). No item lists: an
     // alternate keeps a merge patch of the cells it changed.

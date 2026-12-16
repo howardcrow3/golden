@@ -1,4 +1,4 @@
-import type { EventRow, Household, PersonRow, StreamRow } from "./api";
+import type { EventRow, Household, PersonRow, ReplacementRow, StreamRow } from "./api";
 import { formatCents, parseDollars } from "./money";
 
 /** Editable text version of a household: money and years are strings while being typed. */
@@ -17,6 +17,8 @@ export interface Form {
   picks: Record<string, string>;
   /** Not edited here, but kept so saving the form does not drop what the what-if chat added. */
   events: EventRow[];
+  /** Recurring purchases, edited as rows by the Replacements card. */
+  replacements: ReplacementRow[];
   spendingRule: string;
   withdrawalOrder: string;
   medicare: boolean;
@@ -129,6 +131,7 @@ export function toForm(h: Household): Form {
     roth: dollars(h.rothCents),
     picks: h.picks,
     events: h.events ?? [],
+    replacements: h.replacements ?? [],
     spendingRule: h.spendingRule ?? "fixed",
     withdrawalOrder: h.withdrawalOrder ?? "standard",
     medicare: h.medicare ?? true,
@@ -264,6 +267,7 @@ export function fromForm(f: Form): Household {
     rothCents: money(f.roth, "Roth"),
     picks: f.picks,
     events: f.events,
+    ...(f.replacements?.length ? { replacements: f.replacements } : {}),
     spendingRule: f.spendingRule,
     withdrawalOrder: f.withdrawalOrder,
     medicare: f.medicare,

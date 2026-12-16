@@ -21,6 +21,7 @@ pub mod options;
 pub mod params;
 pub mod projection;
 pub mod quickplan;
+pub mod recurring;
 pub mod rentbuy;
 pub mod rmd;
 pub mod roth;
