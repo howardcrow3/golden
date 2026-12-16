@@ -224,7 +224,7 @@
     {:else if page === "Documents"}<Documents onsettings={() => (settings = "Folders")} />
     {:else if page === "Ask"}{#key askStart}<Ask start={askStart} onnavigate={goPage} />{/key}
     {:else if page === "What if"}<WhatIf />
-    {:else if page === "Retirement"}<Retirement />
+    {:else if page === "Retirement"}<Retirement onnavigate={goPage} />
     {:else}<TaxCalculator />{/if}
     {/key}
   </main>

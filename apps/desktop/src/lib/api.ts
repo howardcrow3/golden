@@ -1736,6 +1736,48 @@ export interface SavedScenario {
   name: string;
   changes: Change[];
   descriptions: string[];
+  /** When this alternate plan last changed (YYYY-MM-DD); missing for old scenarios. */
+  updated?: string;
+}
+
+/** One plan in the plans panel: the Base plan (id null) first, then each alternate. */
+export interface PlanCard {
+  id: number | null;
+  name: string;
+  updated: string;
+  successRate: number | null;
+  problem: string | null;
+  viewing: boolean;
+}
+export async function planCards(runs: number, invoke?: Invoke): Promise<PlanCard[]> {
+  return (await (await resolve(invoke))("plan_cards", { runs })) as PlanCard[];
+}
+/** Start an alternate plan (a copy of the Base plan) and view it. */
+export async function newPlan(name: string, invoke?: Invoke): Promise<SavedScenario> {
+  return (await (await resolve(invoke))("new_plan", { name })) as SavedScenario;
+}
+/** Whether one Base item is in one alternate plan. */
+export interface ItemInPlan {
+  plan: number;
+  name: string;
+  included: boolean;
+  changed: boolean;
+}
+/** `key` is the plan setting ("household", "goals"), `list` the list in it ("streams", "" for goals). */
+export async function itemPlans(key: string, list: string, id: string, invoke?: Invoke): Promise<ItemInPlan[]> {
+  return (await (await resolve(invoke))("item_plans", { key, list, id })) as ItemInPlan[];
+}
+export async function setItemPlans(key: string, list: string, id: string, include: number[], invoke?: Invoke): Promise<ItemInPlan[]> {
+  return (await (await resolve(invoke))("set_item_plans", { key, list, id, include })) as ItemInPlan[];
+}
+/** For the viewed alternate: item id to "changed" or "added". */
+export async function itemStates(plan: number, key: string, list: string, invoke?: Invoke): Promise<Record<string, "changed" | "added">> {
+  return (await (await resolve(invoke))("item_states", { plan, key, list })) as Record<string, "changed" | "added">;
+}
+
+/** View a plan: an alternate's id, or null for the Base plan. */
+export async function setActivePlan(plan: number | null, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_active_plan", { plan });
 }
 export interface CompareColumn {
   name: string;
