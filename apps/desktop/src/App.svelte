@@ -2,7 +2,6 @@
   import Overview from "./lib/Overview.svelte";
   import TaxCalculator from "./lib/TaxCalculator.svelte";
   import Retirement from "./lib/Retirement.svelte";
-  import Import from "./lib/Import.svelte";
   import Documents from "./lib/Documents.svelte";
   import Transactions from "./lib/Transactions.svelte";
   import WhatIf from "./lib/WhatIf.svelte";
@@ -26,7 +25,7 @@
   let { invoke }: { invoke?: Invoke } = $props();
   import { setHideAmounts } from "./lib/money";
 
-  const pages = ["Overview", "Transactions", "Import", "Banks", "Documents", "Ask", "Retirement", "What if", "Tax estimate"] as const;
+  const pages = ["Overview", "Transactions", "Documents", "Banks", "Ask", "Retirement", "What if", "Tax estimate"] as const;
   let page = $state<(typeof pages)[number]>("Overview");
   let settings = $state<SettingsTab | null>(null);
   let canFeedback = $state(false);
@@ -110,7 +109,7 @@
     }
   }
   // Ctrl/⌘K command palette.
-  const SETTINGS_TABS: SettingsTab[] = ["Licence", "AI", "Assistants", "Business", "Privacy", "Backups", "Terms", "About", "Feedback"];
+  const SETTINGS_TABS: SettingsTab[] = ["Licence", "AI", "Assistants", "Business", "Folders", "Privacy", "Backups", "Terms", "About", "Feedback"];
   let palette = $state(false);
   /** Search text handed to Transactions, and a question handed to Ask, by the palette. */
   let txnSearch = $state("");
@@ -132,6 +131,8 @@
     ...viewList.map((v) => ({ id: `view:${v.name}`, label: `View: ${v.name}`, words: `saved view ${v.query}` })),
   ]);
   function goPage(p: string) {
+    // Import and Documents are one screen now; older links still say Import.
+    if (p === "Import") p = "Documents";
     if ((pages as readonly string[]).includes(p)) page = p as (typeof pages)[number];
   }
   function runCommand(c: Command) {
@@ -149,7 +150,7 @@
     } else if (c.kind === "ask") {
       askStart = c.text;
       page = "Ask";
-    } else if (c.action === "import") page = "Import";
+    } else if (c.action === "import") page = "Documents";
     else if (c.action === "goal") page = "Overview";
     else if (c.action === "hide") toggleHide();
     else if (c.action === "dock") setDock(!dockOpen);
@@ -193,7 +194,7 @@
     <SuggestionBanner onreview={() => (settings = "Assistants")} />
     {#if paletteNote}<p class="palette-note" role="status">{paletteNote}</p>{/if}
     {#key hide}
-    {#if page === "Overview"}<Overview onnavigate={(p) => { if ((pages as readonly string[]).includes(p)) page = p as (typeof pages)[number]; }} />{:else if page === "Transactions"}{#key `${txnSearch}|${txnView}`}<Transactions search={txnSearch} openView={txnView} />{/key}{:else if page === "Import"}<Import />{:else if page === "Banks"}<Banks />{:else if page === "Documents"}<Documents />{:else if page === "Ask"}{#key askStart}<Ask start={askStart} onnavigate={goPage} />{/key}{:else if page === "What if"}<WhatIf />{:else if page === "Retirement"}<Retirement />{:else}<TaxCalculator />{/if}
+    {#if page === "Overview"}<Overview onnavigate={goPage} />{:else if page === "Transactions"}{#key `${txnSearch}|${txnView}`}<Transactions search={txnSearch} openView={txnView} />{/key}{:else if page === "Banks"}<Banks />{:else if page === "Documents"}<Documents onsettings={() => (settings = "Folders")} />{:else if page === "Ask"}{#key askStart}<Ask start={askStart} onnavigate={goPage} />{/key}{:else if page === "What if"}<WhatIf />{:else if page === "Retirement"}<Retirement />{:else}<TaxCalculator />{/if}
     {/key}
   </main>
   <DownloadsPanel />

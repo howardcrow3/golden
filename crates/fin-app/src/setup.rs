@@ -37,7 +37,7 @@ impl App {
                 key: "import",
                 title: "Import a bank or card statement",
                 done: has_accounts,
-                page: "Import",
+                page: "Documents",
             },
             SetupStep {
                 key: "categories",
