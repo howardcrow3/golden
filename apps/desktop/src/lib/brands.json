@@ -1,0 +1,1553 @@
+[
+ {
+  "key": "chase",
+  "name": "Chase",
+  "kind": "bank",
+  "color": "#117aca",
+  "fg": "#ffffff",
+  "domain": "chase.com",
+  "match": [
+   "chase",
+   "chase bank",
+   "jpmorgan chase"
+  ]
+ },
+ {
+  "key": "bank-of-america",
+  "name": "Bank of America",
+  "kind": "bank",
+  "color": "#e31837",
+  "fg": "#ffffff",
+  "domain": "bankofamerica.com",
+  "match": [
+   "bank of america",
+   "bk of amer",
+   "bofa"
+  ]
+ },
+ {
+  "key": "wells-fargo",
+  "name": "Wells Fargo",
+  "kind": "bank",
+  "color": "#d71e28",
+  "fg": "#ffffff",
+  "domain": "wellsfargo.com",
+  "match": [
+   "wells fargo"
+  ]
+ },
+ {
+  "key": "citibank",
+  "name": "Citibank",
+  "kind": "bank",
+  "color": "#056dae",
+  "fg": "#ffffff",
+  "domain": "citi.com",
+  "match": [
+   "citi",
+   "citibank",
+   "citicards"
+  ]
+ },
+ {
+  "key": "capital-one",
+  "name": "Capital One",
+  "kind": "card",
+  "color": "#004977",
+  "fg": "#ffffff",
+  "domain": "capitalone.com",
+  "match": [
+   "capital one"
+  ]
+ },
+ {
+  "key": "american-express",
+  "name": "American Express",
+  "kind": "card",
+  "color": "#006fcf",
+  "fg": "#ffffff",
+  "domain": "americanexpress.com",
+  "match": [
+   "american express",
+   "amex"
+  ]
+ },
+ {
+  "key": "discover",
+  "name": "Discover",
+  "kind": "card",
+  "color": "#ff6000",
+  "fg": "#ffffff",
+  "domain": "discover.com",
+  "match": [
+   "discover",
+   "discover bank",
+   "discover card",
+   "discover it"
+  ]
+ },
+ {
+  "key": "u-s-bank",
+  "name": "U.S. Bank",
+  "kind": "bank",
+  "color": "#0c2074",
+  "fg": "#ffffff",
+  "domain": "usbank.com",
+  "match": [
+   "u s bank",
+   "us bank",
+   "usbank"
+  ],
+  "mark": "US"
+ },
+ {
+  "key": "pnc-bank",
+  "name": "PNC Bank",
+  "kind": "bank",
+  "color": "#ef7622",
+  "fg": "#111111",
+  "domain": "pnc.com",
+  "match": [
+   "pnc",
+   "pnc bank"
+  ]
+ },
+ {
+  "key": "truist",
+  "name": "Truist",
+  "kind": "bank",
+  "color": "#2e1a47",
+  "fg": "#ffffff",
+  "domain": "truist.com",
+  "match": [
+   "truist"
+  ]
+ },
+ {
+  "key": "td-bank",
+  "name": "TD Bank",
+  "kind": "bank",
+  "color": "#34a853",
+  "fg": "#ffffff",
+  "domain": "td.com",
+  "match": [
+   "td bank"
+  ]
+ },
+ {
+  "key": "ally-bank",
+  "name": "Ally Bank",
+  "kind": "bank",
+  "color": "#650360",
+  "fg": "#ffffff",
+  "domain": "ally.com",
+  "match": [
+   "ally",
+   "ally bank"
+  ]
+ },
+ {
+  "key": "marcus-by-goldman-sachs",
+  "name": "Marcus by Goldman Sachs",
+  "kind": "bank",
+  "color": "#0e1a2b",
+  "fg": "#ffffff",
+  "domain": "marcus.com",
+  "match": [
+   "marcus by goldman",
+   "marcus by goldman sachs"
+  ]
+ },
+ {
+  "key": "synchrony-bank",
+  "name": "Synchrony Bank",
+  "kind": "card",
+  "color": "#1b1b1b",
+  "fg": "#ffffff",
+  "domain": "synchrony.com",
+  "match": [
+   "synchrony",
+   "synchrony bank"
+  ]
+ },
+ {
+  "key": "barclays",
+  "name": "Barclays",
+  "kind": "card",
+  "color": "#00aeef",
+  "fg": "#111111",
+  "domain": "barclays.com",
+  "match": [
+   "barclays"
+  ]
+ },
+ {
+  "key": "citizens-bank",
+  "name": "Citizens Bank",
+  "kind": "bank",
+  "color": "#008555",
+  "fg": "#ffffff",
+  "domain": "citizensbank.com",
+  "match": [
+   "citizens bank"
+  ]
+ },
+ {
+  "key": "fifth-third-bank",
+  "name": "Fifth Third Bank",
+  "kind": "bank",
+  "color": "#003b2f",
+  "fg": "#ffffff",
+  "domain": "53.com",
+  "match": [
+   "fifth third",
+   "fifth third bank"
+  ]
+ },
+ {
+  "key": "keybank",
+  "name": "KeyBank",
+  "kind": "bank",
+  "color": "#cc0000",
+  "fg": "#ffffff",
+  "domain": "key.com",
+  "match": [
+   "keybank"
+  ]
+ },
+ {
+  "key": "regions-bank",
+  "name": "Regions Bank",
+  "kind": "bank",
+  "color": "#5c8a1c",
+  "fg": "#ffffff",
+  "domain": "regions.com",
+  "match": [
+   "regions bank"
+  ]
+ },
+ {
+  "key": "huntington-bank",
+  "name": "Huntington Bank",
+  "kind": "bank",
+  "color": "#2b8a3e",
+  "fg": "#ffffff",
+  "domain": "huntington.com",
+  "match": [
+   "huntington",
+   "huntington bank"
+  ]
+ },
+ {
+  "key": "m-t-bank",
+  "name": "M&T Bank",
+  "kind": "bank",
+  "color": "#006c4f",
+  "fg": "#ffffff",
+  "domain": "mtb.com",
+  "match": [
+   "m t bank"
+  ],
+  "mark": "MT"
+ },
+ {
+  "key": "bmo",
+  "name": "BMO",
+  "kind": "bank",
+  "color": "#0079c1",
+  "fg": "#ffffff",
+  "domain": "bmo.com",
+  "match": [
+   "bmo"
+  ],
+  "mark": "BM"
+ },
+ {
+  "key": "navy-federal-credit-union",
+  "name": "Navy Federal Credit Union",
+  "kind": "bank",
+  "color": "#1c3f94",
+  "fg": "#ffffff",
+  "domain": "navyfederal.org",
+  "match": [
+   "navy federal",
+   "navy federal credit union"
+  ]
+ },
+ {
+  "key": "usaa",
+  "name": "USAA",
+  "kind": "bank",
+  "color": "#12395b",
+  "fg": "#ffffff",
+  "domain": "usaa.com",
+  "match": [
+   "usaa"
+  ],
+  "mark": "US"
+ },
+ {
+  "key": "becu",
+  "name": "BECU",
+  "kind": "bank",
+  "color": "#0b5da7",
+  "fg": "#ffffff",
+  "domain": "becu.org",
+  "match": [
+   "becu"
+  ],
+  "mark": "BE"
+ },
+ {
+  "key": "sofi",
+  "name": "SoFi",
+  "kind": "bank",
+  "color": "#00a2c7",
+  "fg": "#ffffff",
+  "domain": "sofi.com",
+  "match": [
+   "sofi"
+  ]
+ },
+ {
+  "key": "chime",
+  "name": "Chime",
+  "kind": "bank",
+  "color": "#1ec677",
+  "fg": "#111111",
+  "domain": "chime.com",
+  "match": [
+   "chime"
+  ]
+ },
+ {
+  "key": "apple-card",
+  "name": "Apple Card",
+  "kind": "card",
+  "color": "#000000",
+  "fg": "#ffffff",
+  "domain": "apple.com",
+  "match": [
+   "apple card"
+  ]
+ },
+ {
+  "key": "bilt",
+  "name": "Bilt",
+  "kind": "card",
+  "color": "#000000",
+  "fg": "#ffffff",
+  "domain": "biltrewards.com",
+  "match": [
+   "bilt"
+  ]
+ },
+ {
+  "key": "fidelity-investments",
+  "name": "Fidelity Investments",
+  "kind": "brokerage",
+  "color": "#368727",
+  "fg": "#ffffff",
+  "domain": "fidelity.com",
+  "match": [
+   "fidelity",
+   "fidelity investments"
+  ]
+ },
+ {
+  "key": "charles-schwab",
+  "name": "Charles Schwab",
+  "kind": "brokerage",
+  "color": "#00a0df",
+  "fg": "#111111",
+  "domain": "schwab.com",
+  "match": [
+   "charles schwab",
+   "schwab"
+  ]
+ },
+ {
+  "key": "vanguard",
+  "name": "Vanguard",
+  "kind": "brokerage",
+  "color": "#96151d",
+  "fg": "#ffffff",
+  "domain": "vanguard.com",
+  "match": [
+   "vanguard"
+  ]
+ },
+ {
+  "key": "e-trade",
+  "name": "E*TRADE",
+  "kind": "brokerage",
+  "color": "#6633cc",
+  "fg": "#ffffff",
+  "domain": "etrade.com",
+  "match": [
+   "e trade",
+   "etrade"
+  ]
+ },
+ {
+  "key": "merrill",
+  "name": "Merrill",
+  "kind": "brokerage",
+  "color": "#012169",
+  "fg": "#ffffff",
+  "domain": "merrilledge.com",
+  "match": [
+   "merrill"
+  ]
+ },
+ {
+  "key": "morgan-stanley",
+  "name": "Morgan Stanley",
+  "kind": "brokerage",
+  "color": "#002b51",
+  "fg": "#ffffff",
+  "domain": "morganstanley.com",
+  "match": [
+   "morgan stanley"
+  ]
+ },
+ {
+  "key": "robinhood",
+  "name": "Robinhood",
+  "kind": "brokerage",
+  "color": "#00c805",
+  "fg": "#111111",
+  "domain": "robinhood.com",
+  "match": [
+   "robinhood"
+  ]
+ },
+ {
+  "key": "interactive-brokers",
+  "name": "Interactive Brokers",
+  "kind": "brokerage",
+  "color": "#d81222",
+  "fg": "#ffffff",
+  "domain": "interactivebrokers.com",
+  "match": [
+   "interactive brokers"
+  ]
+ },
+ {
+  "key": "tiaa",
+  "name": "TIAA",
+  "kind": "brokerage",
+  "color": "#00467f",
+  "fg": "#ffffff",
+  "domain": "tiaa.org",
+  "match": [
+   "tiaa"
+  ],
+  "mark": "TI"
+ },
+ {
+  "key": "empower",
+  "name": "Empower",
+  "kind": "brokerage",
+  "color": "#1a2b49",
+  "fg": "#ffffff",
+  "domain": "empower.com",
+  "match": [
+   "empower",
+   "empower retirement"
+  ]
+ },
+ {
+  "key": "t-rowe-price",
+  "name": "T. Rowe Price",
+  "kind": "brokerage",
+  "color": "#00508f",
+  "fg": "#ffffff",
+  "domain": "troweprice.com",
+  "match": [
+   "t rowe price"
+  ]
+ },
+ {
+  "key": "edward-jones",
+  "name": "Edward Jones",
+  "kind": "brokerage",
+  "color": "#00563f",
+  "fg": "#ffffff",
+  "domain": "edwardjones.com",
+  "match": [
+   "edward jones"
+  ]
+ },
+ {
+  "key": "betterment",
+  "name": "Betterment",
+  "kind": "brokerage",
+  "color": "#1f6bff",
+  "fg": "#ffffff",
+  "domain": "betterment.com",
+  "match": [
+   "betterment"
+  ]
+ },
+ {
+  "key": "wealthfront",
+  "name": "Wealthfront",
+  "kind": "brokerage",
+  "color": "#4840bb",
+  "fg": "#ffffff",
+  "domain": "wealthfront.com",
+  "match": [
+   "wealthfront"
+  ]
+ },
+ {
+  "key": "coinbase",
+  "name": "Coinbase",
+  "kind": "brokerage",
+  "color": "#0052ff",
+  "fg": "#ffffff",
+  "domain": "coinbase.com",
+  "match": [
+   "coinbase"
+  ]
+ },
+ {
+  "key": "paypal",
+  "name": "PayPal",
+  "kind": "bank",
+  "color": "#003087",
+  "fg": "#ffffff",
+  "domain": "paypal.com",
+  "match": [
+   "paypal"
+  ]
+ },
+ {
+  "key": "venmo",
+  "name": "Venmo",
+  "kind": "bank",
+  "color": "#008cff",
+  "fg": "#ffffff",
+  "domain": "venmo.com",
+  "match": [
+   "venmo"
+  ]
+ },
+ {
+  "key": "cash-app",
+  "name": "Cash App",
+  "kind": "bank",
+  "color": "#00d632",
+  "fg": "#111111",
+  "domain": "cash.app",
+  "match": [
+   "cash app",
+   "square cash"
+  ]
+ },
+ {
+  "key": "zelle",
+  "name": "Zelle",
+  "kind": "bank",
+  "color": "#6d1ed4",
+  "fg": "#ffffff",
+  "domain": "zellepay.com",
+  "match": [
+   "zelle"
+  ]
+ },
+ {
+  "key": "rocket-mortgage",
+  "name": "Rocket Mortgage",
+  "kind": "loan",
+  "color": "#c8102e",
+  "fg": "#ffffff",
+  "domain": "rocketmortgage.com",
+  "match": [
+   "rocket mortgage"
+  ]
+ },
+ {
+  "key": "mr-cooper",
+  "name": "Mr. Cooper",
+  "kind": "loan",
+  "color": "#0f2a4a",
+  "fg": "#ffffff",
+  "domain": "mrcooper.com",
+  "match": [
+   "mr cooper"
+  ]
+ },
+ {
+  "key": "navient",
+  "name": "Navient",
+  "kind": "loan",
+  "color": "#00539b",
+  "fg": "#ffffff",
+  "domain": "navient.com",
+  "match": [
+   "navient"
+  ]
+ },
+ {
+  "key": "nelnet",
+  "name": "Nelnet",
+  "kind": "loan",
+  "color": "#00468b",
+  "fg": "#ffffff",
+  "domain": "nelnet.com",
+  "match": [
+   "nelnet"
+  ]
+ },
+ {
+  "key": "mohela",
+  "name": "MOHELA",
+  "kind": "loan",
+  "color": "#003a70",
+  "fg": "#ffffff",
+  "domain": "mohela.com",
+  "match": [
+   "mohela"
+  ],
+  "mark": "M"
+ },
+ {
+  "key": "puget-sound-energy",
+  "name": "Puget Sound Energy",
+  "kind": "utility",
+  "color": "#00548c",
+  "fg": "#ffffff",
+  "domain": "pse.com",
+  "match": [
+   "pse",
+   "puget sound energy"
+  ]
+ },
+ {
+  "key": "seattle-city-light",
+  "name": "Seattle City Light",
+  "kind": "utility",
+  "color": "#005191",
+  "fg": "#ffffff",
+  "domain": "seattle.gov",
+  "match": [
+   "seattle city light"
+  ]
+ },
+ {
+  "key": "pacific-gas-and-electric",
+  "name": "Pacific Gas and Electric",
+  "kind": "utility",
+  "color": "#0071ce",
+  "fg": "#ffffff",
+  "domain": "pge.com",
+  "match": [
+   "pacific gas and electric",
+   "pg e",
+   "pge"
+  ],
+  "mark": "PG"
+ },
+ {
+  "key": "southern-california-edison",
+  "name": "Southern California Edison",
+  "kind": "utility",
+  "color": "#00664f",
+  "fg": "#ffffff",
+  "domain": "sce.com",
+  "match": [
+   "so cal edison",
+   "southern california edison"
+  ]
+ },
+ {
+  "key": "con-edison",
+  "name": "Con Edison",
+  "kind": "utility",
+  "color": "#0078c8",
+  "fg": "#ffffff",
+  "domain": "coned.com",
+  "match": [
+   "con edison",
+   "coned"
+  ]
+ },
+ {
+  "key": "duke-energy",
+  "name": "Duke Energy",
+  "kind": "utility",
+  "color": "#00519a",
+  "fg": "#ffffff",
+  "domain": "duke-energy.com",
+  "match": [
+   "duke energy"
+  ]
+ },
+ {
+  "key": "dominion-energy",
+  "name": "Dominion Energy",
+  "kind": "utility",
+  "color": "#0082ca",
+  "fg": "#ffffff",
+  "domain": "dominionenergy.com",
+  "match": [
+   "dominion energy"
+  ]
+ },
+ {
+  "key": "florida-power-light",
+  "name": "Florida Power & Light",
+  "kind": "utility",
+  "color": "#0067b1",
+  "fg": "#ffffff",
+  "domain": "fpl.com",
+  "match": [
+   "florida power light",
+   "fpl"
+  ]
+ },
+ {
+  "key": "xcel-energy",
+  "name": "Xcel Energy",
+  "kind": "utility",
+  "color": "#d6001c",
+  "fg": "#ffffff",
+  "domain": "xcelenergy.com",
+  "match": [
+   "xcel energy"
+  ]
+ },
+ {
+  "key": "national-grid",
+  "name": "National Grid",
+  "kind": "utility",
+  "color": "#00148c",
+  "fg": "#ffffff",
+  "domain": "nationalgrid.com",
+  "match": [
+   "national grid"
+  ]
+ },
+ {
+  "key": "eversource",
+  "name": "Eversource",
+  "kind": "utility",
+  "color": "#00a3e0",
+  "fg": "#111111",
+  "domain": "eversource.com",
+  "match": [
+   "eversource"
+  ]
+ },
+ {
+  "key": "verizon",
+  "name": "Verizon",
+  "kind": "phone",
+  "color": "#cd040b",
+  "fg": "#ffffff",
+  "domain": "verizon.com",
+  "match": [
+   "verizon",
+   "vzwrlss"
+  ]
+ },
+ {
+  "key": "at-t",
+  "name": "AT&T",
+  "kind": "phone",
+  "color": "#00a8e0",
+  "fg": "#111111",
+  "domain": "att.com",
+  "match": [
+   "at t",
+   "att"
+  ],
+  "mark": "AT"
+ },
+ {
+  "key": "t-mobile",
+  "name": "T-Mobile",
+  "kind": "phone",
+  "color": "#e20074",
+  "fg": "#ffffff",
+  "domain": "t-mobile.com",
+  "match": [
+   "t mobile",
+   "tmobile"
+  ]
+ },
+ {
+  "key": "xfinity",
+  "name": "Xfinity",
+  "kind": "internet",
+  "color": "#6138f5",
+  "fg": "#ffffff",
+  "domain": "xfinity.com",
+  "match": [
+   "comcast",
+   "xfinity"
+  ]
+ },
+ {
+  "key": "spectrum",
+  "name": "Spectrum",
+  "kind": "internet",
+  "color": "#0099d8",
+  "fg": "#ffffff",
+  "domain": "spectrum.com",
+  "match": [
+   "charter communications",
+   "spectrum"
+  ]
+ },
+ {
+  "key": "cox-communications",
+  "name": "Cox Communications",
+  "kind": "internet",
+  "color": "#00aaf0",
+  "fg": "#111111",
+  "domain": "cox.com",
+  "match": [
+   "cox communications"
+  ]
+ },
+ {
+  "key": "google-fiber",
+  "name": "Google Fiber",
+  "kind": "internet",
+  "color": "#34a853",
+  "fg": "#ffffff",
+  "domain": "fiber.google.com",
+  "match": [
+   "google fiber"
+  ]
+ },
+ {
+  "key": "mint-mobile",
+  "name": "Mint Mobile",
+  "kind": "phone",
+  "color": "#3db76b",
+  "fg": "#111111",
+  "domain": "mintmobile.com",
+  "match": [
+   "mint mobile"
+  ]
+ },
+ {
+  "key": "state-farm",
+  "name": "State Farm",
+  "kind": "insurance",
+  "color": "#d62311",
+  "fg": "#ffffff",
+  "domain": "statefarm.com",
+  "match": [
+   "state farm"
+  ]
+ },
+ {
+  "key": "geico",
+  "name": "GEICO",
+  "kind": "insurance",
+  "color": "#154b8b",
+  "fg": "#ffffff",
+  "domain": "geico.com",
+  "match": [
+   "geico"
+  ],
+  "mark": "G"
+ },
+ {
+  "key": "progressive",
+  "name": "Progressive",
+  "kind": "insurance",
+  "color": "#0077c8",
+  "fg": "#ffffff",
+  "domain": "progressive.com",
+  "match": [
+   "progressive",
+   "progressive casualty",
+   "progressive insurance"
+  ]
+ },
+ {
+  "key": "allstate",
+  "name": "Allstate",
+  "kind": "insurance",
+  "color": "#0033a0",
+  "fg": "#ffffff",
+  "domain": "allstate.com",
+  "match": [
+   "allstate"
+  ]
+ },
+ {
+  "key": "liberty-mutual",
+  "name": "Liberty Mutual",
+  "kind": "insurance",
+  "color": "#1a1446",
+  "fg": "#ffffff",
+  "domain": "libertymutual.com",
+  "match": [
+   "liberty mutual"
+  ]
+ },
+ {
+  "key": "kaiser-permanente",
+  "name": "Kaiser Permanente",
+  "kind": "insurance",
+  "color": "#006ba6",
+  "fg": "#ffffff",
+  "domain": "kp.org",
+  "match": [
+   "kaiser",
+   "kaiser permanente"
+  ]
+ },
+ {
+  "key": "unitedhealthcare",
+  "name": "UnitedHealthcare",
+  "kind": "insurance",
+  "color": "#002677",
+  "fg": "#ffffff",
+  "domain": "uhc.com",
+  "match": [
+   "united healthcare",
+   "unitedhealthcare"
+  ]
+ },
+ {
+  "key": "aetna",
+  "name": "Aetna",
+  "kind": "insurance",
+  "color": "#7d3f98",
+  "fg": "#ffffff",
+  "domain": "aetna.com",
+  "match": [
+   "aetna"
+  ]
+ },
+ {
+  "key": "cigna",
+  "name": "Cigna",
+  "kind": "insurance",
+  "color": "#0068b3",
+  "fg": "#ffffff",
+  "domain": "cigna.com",
+  "match": [
+   "cigna"
+  ]
+ },
+ {
+  "key": "netflix",
+  "name": "Netflix",
+  "kind": "merchant",
+  "color": "#141414",
+  "fg": "#ffffff",
+  "domain": "netflix.com",
+  "match": [
+   "netflix"
+  ]
+ },
+ {
+  "key": "spotify",
+  "name": "Spotify",
+  "kind": "merchant",
+  "color": "#1db954",
+  "fg": "#111111",
+  "domain": "spotify.com",
+  "match": [
+   "spotify"
+  ]
+ },
+ {
+  "key": "disney",
+  "name": "Disney+",
+  "kind": "merchant",
+  "color": "#0e2a6b",
+  "fg": "#ffffff",
+  "domain": "disneyplus.com",
+  "match": [
+   "disney",
+   "disney plus",
+   "disneyplus"
+  ]
+ },
+ {
+  "key": "hulu",
+  "name": "Hulu",
+  "kind": "merchant",
+  "color": "#1ce783",
+  "fg": "#111111",
+  "domain": "hulu.com",
+  "match": [
+   "hulu"
+  ]
+ },
+ {
+  "key": "max",
+  "name": "Max",
+  "kind": "merchant",
+  "color": "#002be7",
+  "fg": "#ffffff",
+  "domain": "max.com",
+  "match": [
+   "hbo max",
+   "max",
+   "max com"
+  ],
+  "mark": "max"
+ },
+ {
+  "key": "youtube",
+  "name": "YouTube",
+  "kind": "merchant",
+  "color": "#ff0000",
+  "fg": "#ffffff",
+  "domain": "youtube.com",
+  "match": [
+   "google youtube",
+   "youtube"
+  ]
+ },
+ {
+  "key": "apple",
+  "name": "Apple",
+  "kind": "merchant",
+  "color": "#000000",
+  "fg": "#ffffff",
+  "domain": "apple.com",
+  "match": [
+   "apple",
+   "apple com",
+   "apple com bill",
+   "apple store",
+   "itunes"
+  ]
+ },
+ {
+  "key": "amazon",
+  "name": "Amazon",
+  "kind": "merchant",
+  "color": "#232f3e",
+  "fg": "#ffffff",
+  "domain": "amazon.com",
+  "match": [
+   "amazon",
+   "amazon prime",
+   "amzn",
+   "prime video"
+  ]
+ },
+ {
+  "key": "audible",
+  "name": "Audible",
+  "kind": "merchant",
+  "color": "#f8991c",
+  "fg": "#111111",
+  "domain": "audible.com",
+  "match": [
+   "audible"
+  ]
+ },
+ {
+  "key": "google",
+  "name": "Google",
+  "kind": "merchant",
+  "color": "#4285f4",
+  "fg": "#ffffff",
+  "domain": "google.com",
+  "match": [
+   "google"
+  ]
+ },
+ {
+  "key": "microsoft",
+  "name": "Microsoft",
+  "kind": "merchant",
+  "color": "#00a4ef",
+  "fg": "#111111",
+  "domain": "microsoft.com",
+  "match": [
+   "microsoft",
+   "msft",
+   "xbox"
+  ]
+ },
+ {
+  "key": "adobe",
+  "name": "Adobe",
+  "kind": "merchant",
+  "color": "#da1f26",
+  "fg": "#ffffff",
+  "domain": "adobe.com",
+  "match": [
+   "adobe"
+  ]
+ },
+ {
+  "key": "dropbox",
+  "name": "Dropbox",
+  "kind": "merchant",
+  "color": "#0061ff",
+  "fg": "#ffffff",
+  "domain": "dropbox.com",
+  "match": [
+   "dropbox"
+  ]
+ },
+ {
+  "key": "peacock",
+  "name": "Peacock",
+  "kind": "merchant",
+  "color": "#000000",
+  "fg": "#ffffff",
+  "domain": "peacocktv.com",
+  "match": [
+   "peacock"
+  ]
+ },
+ {
+  "key": "paramount",
+  "name": "Paramount+",
+  "kind": "merchant",
+  "color": "#0064ff",
+  "fg": "#ffffff",
+  "domain": "paramountplus.com",
+  "match": [
+   "paramount"
+  ]
+ },
+ {
+  "key": "siriusxm",
+  "name": "SiriusXM",
+  "kind": "merchant",
+  "color": "#0000eb",
+  "fg": "#ffffff",
+  "domain": "siriusxm.com",
+  "match": [
+   "sirius xm",
+   "siriusxm"
+  ]
+ },
+ {
+  "key": "the-new-york-times",
+  "name": "The New York Times",
+  "kind": "merchant",
+  "color": "#000000",
+  "fg": "#ffffff",
+  "domain": "nytimes.com",
+  "match": [
+   "new york times",
+   "ny times",
+   "nytimes",
+   "the new york times"
+  ]
+ },
+ {
+  "key": "walmart",
+  "name": "Walmart",
+  "kind": "merchant",
+  "color": "#0071ce",
+  "fg": "#ffffff",
+  "domain": "walmart.com",
+  "match": [
+   "wal mart",
+   "walmart",
+   "wm supercenter"
+  ]
+ },
+ {
+  "key": "target",
+  "name": "Target",
+  "kind": "merchant",
+  "color": "#cc0000",
+  "fg": "#ffffff",
+  "domain": "target.com",
+  "match": [
+   "target"
+  ]
+ },
+ {
+  "key": "costco",
+  "name": "Costco",
+  "kind": "merchant",
+  "color": "#005daa",
+  "fg": "#ffffff",
+  "domain": "costco.com",
+  "match": [
+   "costco"
+  ]
+ },
+ {
+  "key": "kroger",
+  "name": "Kroger",
+  "kind": "merchant",
+  "color": "#0e4c92",
+  "fg": "#ffffff",
+  "domain": "kroger.com",
+  "match": [
+   "kroger"
+  ]
+ },
+ {
+  "key": "safeway",
+  "name": "Safeway",
+  "kind": "merchant",
+  "color": "#e21b23",
+  "fg": "#ffffff",
+  "domain": "safeway.com",
+  "match": [
+   "safeway"
+  ]
+ },
+ {
+  "key": "whole-foods",
+  "name": "Whole Foods",
+  "kind": "merchant",
+  "color": "#00674b",
+  "fg": "#ffffff",
+  "domain": "wholefoodsmarket.com",
+  "match": [
+   "whole foods",
+   "wholefds"
+  ]
+ },
+ {
+  "key": "trader-joe-s",
+  "name": "Trader Joe's",
+  "kind": "merchant",
+  "color": "#c8102e",
+  "fg": "#ffffff",
+  "domain": "traderjoes.com",
+  "match": [
+   "trader joe",
+   "trader joe s"
+  ]
+ },
+ {
+  "key": "starbucks",
+  "name": "Starbucks",
+  "kind": "merchant",
+  "color": "#00704a",
+  "fg": "#ffffff",
+  "domain": "starbucks.com",
+  "match": [
+   "starbucks"
+  ]
+ },
+ {
+  "key": "mcdonald-s",
+  "name": "McDonald's",
+  "kind": "merchant",
+  "color": "#da291c",
+  "fg": "#ffffff",
+  "domain": "mcdonalds.com",
+  "match": [
+   "mcdonald",
+   "mcdonald s"
+  ]
+ },
+ {
+  "key": "chipotle",
+  "name": "Chipotle",
+  "kind": "merchant",
+  "color": "#441500",
+  "fg": "#ffffff",
+  "domain": "chipotle.com",
+  "match": [
+   "chipotle"
+  ]
+ },
+ {
+  "key": "doordash",
+  "name": "DoorDash",
+  "kind": "merchant",
+  "color": "#ff3008",
+  "fg": "#ffffff",
+  "domain": "doordash.com",
+  "match": [
+   "doordash"
+  ]
+ },
+ {
+  "key": "uber",
+  "name": "Uber",
+  "kind": "merchant",
+  "color": "#000000",
+  "fg": "#ffffff",
+  "domain": "uber.com",
+  "match": [
+   "uber",
+   "uber eats"
+  ]
+ },
+ {
+  "key": "lyft",
+  "name": "Lyft",
+  "kind": "merchant",
+  "color": "#ff00bf",
+  "fg": "#ffffff",
+  "domain": "lyft.com",
+  "match": [
+   "lyft"
+  ]
+ },
+ {
+  "key": "instacart",
+  "name": "Instacart",
+  "kind": "merchant",
+  "color": "#0aad0a",
+  "fg": "#ffffff",
+  "domain": "instacart.com",
+  "match": [
+   "instacart"
+  ]
+ },
+ {
+  "key": "home-depot",
+  "name": "Home Depot",
+  "kind": "merchant",
+  "color": "#f96302",
+  "fg": "#ffffff",
+  "domain": "homedepot.com",
+  "match": [
+   "home depot"
+  ]
+ },
+ {
+  "key": "lowe-s",
+  "name": "Lowe's",
+  "kind": "merchant",
+  "color": "#004990",
+  "fg": "#ffffff",
+  "domain": "lowes.com",
+  "match": [
+   "lowe s",
+   "lowes"
+  ]
+ },
+ {
+  "key": "best-buy",
+  "name": "Best Buy",
+  "kind": "merchant",
+  "color": "#0046be",
+  "fg": "#ffffff",
+  "domain": "bestbuy.com",
+  "match": [
+   "best buy"
+  ]
+ },
+ {
+  "key": "cvs",
+  "name": "CVS",
+  "kind": "merchant",
+  "color": "#cc0000",
+  "fg": "#ffffff",
+  "domain": "cvs.com",
+  "match": [
+   "cvs"
+  ],
+  "mark": "CVS"
+ },
+ {
+  "key": "walgreens",
+  "name": "Walgreens",
+  "kind": "merchant",
+  "color": "#e31837",
+  "fg": "#ffffff",
+  "domain": "walgreens.com",
+  "match": [
+   "walgreens"
+  ]
+ },
+ {
+  "key": "shell",
+  "name": "Shell",
+  "kind": "merchant",
+  "color": "#dd1d21",
+  "fg": "#ffffff",
+  "domain": "shell.com",
+  "match": [
+   "shell",
+   "shell oil",
+   "shell service"
+  ]
+ },
+ {
+  "key": "chevron",
+  "name": "Chevron",
+  "kind": "merchant",
+  "color": "#0054a4",
+  "fg": "#ffffff",
+  "domain": "chevron.com",
+  "match": [
+   "chevron"
+  ]
+ },
+ {
+  "key": "exxon",
+  "name": "Exxon",
+  "kind": "merchant",
+  "color": "#ed1b2d",
+  "fg": "#ffffff",
+  "domain": "exxon.com",
+  "match": [
+   "exxon",
+   "exxonmobil"
+  ]
+ },
+ {
+  "key": "airbnb",
+  "name": "Airbnb",
+  "kind": "merchant",
+  "color": "#ff5a5f",
+  "fg": "#ffffff",
+  "domain": "airbnb.com",
+  "match": [
+   "airbnb"
+  ]
+ },
+ {
+  "key": "delta",
+  "name": "Delta",
+  "kind": "merchant",
+  "color": "#003366",
+  "fg": "#ffffff",
+  "domain": "delta.com",
+  "match": [
+   "delta",
+   "delta air"
+  ]
+ },
+ {
+  "key": "united-airlines",
+  "name": "United Airlines",
+  "kind": "merchant",
+  "color": "#005daa",
+  "fg": "#ffffff",
+  "domain": "united.com",
+  "match": [
+   "united airlines"
+  ]
+ },
+ {
+  "key": "southwest",
+  "name": "Southwest",
+  "kind": "merchant",
+  "color": "#304cb2",
+  "fg": "#ffffff",
+  "domain": "southwest.com",
+  "match": [
+   "southwest",
+   "southwest air"
+  ]
+ },
+ {
+  "key": "alaska-airlines",
+  "name": "Alaska Airlines",
+  "kind": "merchant",
+  "color": "#01426a",
+  "fg": "#ffffff",
+  "domain": "alaskaair.com",
+  "match": [
+   "alaska air",
+   "alaska airlines"
+  ]
+ },
+ {
+  "key": "etsy",
+  "name": "Etsy",
+  "kind": "merchant",
+  "color": "#f1641e",
+  "fg": "#ffffff",
+  "domain": "etsy.com",
+  "match": [
+   "etsy"
+  ]
+ },
+ {
+  "key": "ebay",
+  "name": "eBay",
+  "kind": "merchant",
+  "color": "#e53238",
+  "fg": "#ffffff",
+  "domain": "ebay.com",
+  "match": [
+   "ebay"
+  ]
+ },
+ {
+  "key": "ikea",
+  "name": "IKEA",
+  "kind": "merchant",
+  "color": "#0058a3",
+  "fg": "#ffffff",
+  "domain": "ikea.com",
+  "match": [
+   "ikea"
+  ],
+  "mark": "IK"
+ },
+ {
+  "key": "planet-fitness",
+  "name": "Planet Fitness",
+  "kind": "merchant",
+  "color": "#5c2d91",
+  "fg": "#ffffff",
+  "domain": "planetfitness.com",
+  "match": [
+   "planet fitness"
+  ]
+ },
+ {
+  "key": "peloton",
+  "name": "Peloton",
+  "kind": "merchant",
+  "color": "#000000",
+  "fg": "#ffffff",
+  "domain": "onepeloton.com",
+  "match": [
+   "peloton"
+  ]
+ },
+ {
+  "key": "chatgpt",
+  "name": "ChatGPT",
+  "kind": "merchant",
+  "color": "#10a37f",
+  "fg": "#ffffff",
+  "domain": "openai.com",
+  "match": [
+   "chatgpt",
+   "openai"
+  ]
+ },
+ {
+  "key": "anthropic",
+  "name": "Anthropic",
+  "kind": "merchant",
+  "color": "#d97757",
+  "fg": "#ffffff",
+  "domain": "anthropic.com",
+  "match": [
+   "anthropic",
+   "claude ai"
+  ]
+ },
+ {
+  "key": "irs",
+  "name": "IRS",
+  "kind": "merchant",
+  "color": "#1e3c6e",
+  "fg": "#ffffff",
+  "domain": "irs.gov",
+  "match": [
+   "internal revenue",
+   "irs",
+   "us treasury"
+  ],
+  "mark": "IRS"
+ }
+]
