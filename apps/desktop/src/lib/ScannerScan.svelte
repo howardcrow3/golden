@@ -116,7 +116,7 @@
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 
 <style>
-  .scanner { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin: 8px 0; }
+  .scanner { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin: 0; }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   label.check { flex-direction: row; align-items: center; }
   .hint { color: var(--muted); font-size: 13px; }
