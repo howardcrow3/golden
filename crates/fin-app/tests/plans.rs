@@ -250,3 +250,25 @@ fn projections_picks_and_kept_what_ifs_follow_the_viewed_plan() {
     a.set_active_plan(None).unwrap();
     assert_eq!(format!("{:?}", a.plan(today()).unwrap().0), base_plan);
 }
+
+#[test]
+fn plan_cards_score_base_and_each_alternate() {
+    let a = app();
+    let p = a.new_plan("Retire at 55").unwrap();
+    let mut h = a.household_for(Some(p.id)).unwrap();
+    h.people[0].retire_age = 55;
+    a.save_household_in(Some(p.id), &h).unwrap();
+    a.set_active_plan(Some(p.id)).unwrap();
+    let cards = a.prepare_plan_cards(today()).unwrap().run(200);
+    assert_eq!(cards.len(), 2);
+    assert_eq!(cards[0].id, None);
+    assert_eq!(cards[0].name, "Base plan");
+    assert!(!cards[0].viewing);
+    assert_eq!(cards[1].id, Some(p.id));
+    assert!(cards[1].viewing);
+    assert_eq!(cards[1].updated, "2026-11-16");
+    let base = cards[0].success_rate.unwrap();
+    let early = cards[1].success_rate.unwrap();
+    assert!((0.0..=1.0).contains(&base));
+    assert!(early <= base, "retiring ten years early can't do better");
+}

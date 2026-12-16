@@ -18,7 +18,48 @@ use crate::household::Household;
 use crate::overlay::{self, SettingDiff};
 use crate::scenarios::SavedScenario;
 use crate::App;
+use chrono::NaiveDate;
+use fin_plan::quickplan;
+use serde::Serialize;
 use serde_json::Value;
+
+/// What the plans panel shows for the Base plan.
+pub const BASE_NAME: &str = "Base plan";
+
+/// One plan in the plans panel: the Base plan first (id None), then each alternate.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanCard {
+    pub id: Option<u32>,
+    pub name: String,
+    /// When the alternate last changed (YYYY-MM-DD); empty for the Base plan and old scenarios.
+    pub updated: String,
+    /// Share of trials that last, 0 to 1; None when the plan can't run (see `problem`).
+    pub success_rate: Option<f64>,
+    pub problem: Option<String>,
+    /// The plan being viewed.
+    pub viewing: bool,
+}
+
+/// Everything needed to score each plan without holding the app lock.
+pub struct CardsPrep {
+    cards: Vec<(PlanCard, Result<crate::scenarios::Plan, String>)>,
+}
+
+impl CardsPrep {
+    pub fn run(self, runs: usize) -> Vec<PlanCard> {
+        self.cards
+            .into_iter()
+            .map(|(mut card, plan)| {
+                match plan.and_then(|(p, picks)| quickplan::run_plan(&p, &picks, runs)) {
+                    Ok(r) => card.success_rate = Some(r.success_rate),
+                    Err(e) => card.problem = Some(e),
+                }
+                card
+            })
+            .collect()
+    }
+}
 
 /// Plan settings an alternate plan can differ in: the setting key, then the fields that hold
 /// lists of items with ids ("" when the setting is itself a list).
@@ -46,6 +87,41 @@ pub(crate) fn resolve_household(base: &Household, s: &SavedScenario) -> Result<H
 }
 
 impl App {
+    /// The Base plan and every alternate, ready to score for the plans panel.
+    pub fn prepare_plan_cards(&self, today: NaiveDate) -> Result<CardsPrep, String> {
+        let viewing = self.active_plan()?;
+        let base = self.household()?;
+        let plan_of = |h: &Household| -> Result<crate::scenarios::Plan, String> {
+            Ok((h.plan_input(today)?, h.picks.clone()))
+        };
+        let mut cards = vec![(
+            PlanCard {
+                id: None,
+                name: BASE_NAME.into(),
+                updated: String::new(),
+                success_rate: None,
+                problem: None,
+                viewing: viewing.is_none(),
+            },
+            plan_of(&base),
+        )];
+        for s in self.list_scenarios()? {
+            let plan = crate::scenarios::alt_household(&base, &s).and_then(|h| plan_of(&h));
+            cards.push((
+                PlanCard {
+                    id: Some(s.id),
+                    name: s.name.clone(),
+                    updated: s.updated.clone(),
+                    success_rate: None,
+                    problem: None,
+                    viewing: viewing == Some(s.id),
+                },
+                plan,
+            ));
+        }
+        Ok(CardsPrep { cards })
+    }
+
     fn scenario(&self, id: u32) -> Result<SavedScenario, String> {
         self.list_scenarios()?
             .into_iter()
