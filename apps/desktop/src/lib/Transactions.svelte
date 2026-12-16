@@ -594,7 +594,7 @@
 {/if}
 
 <style>
-  .badge { font-size: 11px; color: var(--muted); border: 1px solid var(--border, currentColor); border-radius: var(--r-sm); padding: 1px 6px; margin-left: 6px; white-space: nowrap; }
+  .badge { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 1px 6px; margin-left: 6px; white-space: nowrap; }
   .badge.biz { color: var(--accent); border-color: var(--accent); }
   .sub { color: var(--muted); margin: 0 0 16px; }
   .bar { display: flex; gap: 24px; margin-bottom: 12px; flex-wrap: wrap; }

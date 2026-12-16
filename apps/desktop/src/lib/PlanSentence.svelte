@@ -20,7 +20,7 @@
 {/if}
 
 <style>
-  .plan-sentence { display: flex; gap: 12px; align-items: center; justify-content: space-between; border-left: 4px solid var(--muted); padding: 8px 12px; margin: 0 0 16px; background: var(--card, transparent); }
+  .plan-sentence { display: flex; gap: 12px; align-items: center; justify-content: space-between; border-left: 4px solid var(--muted); padding: 8px 12px; margin: 0 0 16px; background: transparent; }
   .plan-sentence p { margin: 0; font-size: 15px; }
   .good { border-left-color: var(--good, var(--accent)); }
   .ok { border-left-color: var(--warn, #c9a227); }
