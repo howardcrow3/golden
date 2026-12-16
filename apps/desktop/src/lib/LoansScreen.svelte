@@ -2,6 +2,7 @@
   import ScreenBody from "./ScreenBody.svelte";
   import Debts from "./Debts.svelte";
   import Offset from "./Offset.svelte";
+  import StudentLoans from "./StudentLoans.svelte";
   import AddButtons from "./AddButtons.svelte";
   import type { Invoke } from "./api";
 
@@ -13,6 +14,7 @@
 <ScreenBody hint="No cards or loans with a balance yet. Import a card or loan statement and Golden shows what you owe and the fastest way to pay it off.">
 <Debts {invoke} />
 </ScreenBody>
+<StudentLoans {invoke} />
 <Offset {invoke} />
 
 <style>

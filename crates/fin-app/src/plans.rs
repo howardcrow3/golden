@@ -226,7 +226,14 @@ impl CardsPrep {
 pub const SCOPED: &[(&str, &[&str])] = &[
     (
         "household",
-        &["people", "streams", "events", "children", "replacements"],
+        &[
+            "people",
+            "streams",
+            "events",
+            "children",
+            "replacements",
+            "studentLoans",
+        ],
     ),
     ("goals", &[""]),
     // Planned budget amounts for future months (personal and business). No item lists: an

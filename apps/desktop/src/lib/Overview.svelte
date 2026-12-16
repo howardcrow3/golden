@@ -1,6 +1,5 @@
 <script lang="ts">
   import WeeklyRecap from "./WeeklyRecap.svelte";
-  import { GRAINS, GRAIN_LABEL, type Grain } from "./grain";
   import ThisPeriod from "./ThisPeriod.svelte";
   import GettingStarted from "./GettingStarted.svelte";
   import PlanSentence from "./PlanSentence.svelte";
@@ -11,34 +10,67 @@
   import Insights from "./Insights.svelte";
   import MonthClose from "./MonthClose.svelte";
   import SideSwitch from "./SideSwitch.svelte";
+  import SpendingWidget from "./SpendingWidget.svelte";
+  import BudgetWidget from "./BudgetWidget.svelte";
+  import NetWorthWidget from "./NetWorthWidget.svelte";
+  import InvestmentsWidget from "./InvestmentsWidget.svelte";
+  import GoalsWidget from "./GoalsWidget.svelte";
+  import RecurringWidget from "./RecurringWidget.svelte";
+  import Allocate from "./Allocate.svelte";
+  import CustomizeDashboard from "./CustomizeDashboard.svelte";
   import { businessEnabled, type Invoke, type SideFilter } from "./api";
   import { loadSideView, saveSideView } from "./sideView";
   import { FOCI, loadFocus, saveFocus } from "./focus";
-  import { CARDS, loadLayout, move, saveLayout, toggle, type Layout } from "./overviewLayout";
+  import { columnOf, normalize, setSetting, setting, type Column, type DashboardLayout } from "./dashboard";
+  import { loadDashboard, saveDashboard } from "./dashboardStore";
+  import type { Grain } from "./grain";
 
   let { onnavigate, invoke }: { onnavigate?: (page: string) => void; invoke?: Invoke } = $props();
-  let grain = $state<Grain>("month");
   // Personal / Business / All, only once "I have a business" is on.
   let business = $state(false);
   let side = $state<SideFilter>(loadSideView());
   let shownSide = $derived<SideFilter>(business ? side : "all");
-  let layout = $state<Layout>(loadLayout());
+  let layout = $state<DashboardLayout>(normalize(null));
+  let ready = $state(false);
   let customizing = $state(false);
-  function update(l: Layout) {
+  let saveError = $state("");
+
+  $effect(() => {
+    loadDashboard(invoke).then((l) => {
+      layout = l;
+      ready = true;
+    });
+  });
+  function update(l: DashboardLayout) {
     layout = l;
-    saveLayout(l);
+    saveError = "";
+    saveDashboard(l, invoke).catch((e) => (saveError = `The layout wasn't saved: ${e}`));
   }
-  const labelOf = (k: string) => CARDS.find((c) => c.key === k)?.label ?? k;
   let focus = $state(FOCI.find((x) => x.key === loadFocus()) ?? null);
   $effect(() => {
     businessEnabled(invoke)
       .then((on) => (business = on))
       .catch(() => (business = false));
   });
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  let both = $derived(columnOf(layout, 0).length > 0 && columnOf(layout, 1).length > 0);
 </script>
 
-<h1>Overview</h1>
-<p class="sub">Import a statement to see your own numbers here.</p>
+<div class="top">
+  <div>
+    <h1>Overview</h1>
+    <p class="sub">{greeting}. Here is where your money stands.</p>
+  </div>
+  <div class="actions">
+    {#if business}<SideSwitch bind:value={side} onchange={saveSideView} />{/if}
+    <button type="button" class="customize" onclick={() => (customizing = true)} aria-haspopup="dialog" data-testid="customize-open">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 4h7M12 4h2M2 12h2M7 12h7M9 2v4M4 10v4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+      Customize
+    </button>
+  </div>
+</div>
+
 {#if focus && onnavigate}
   <section class="tb-section focus" data-testid="focus-card" aria-label="Your question">
     <p><strong>You wanted to know: {focus.label}</strong></p>
@@ -47,15 +79,6 @@
     <button type="button" class="link" onclick={() => { saveFocus(""); focus = null; }}>Hide</button>
   </section>
 {/if}
-<PlanSentence {invoke} {onnavigate} />
-<PlanCheck {invoke} {onnavigate} />
-
-<div class="tb-seg grain" role="group" aria-label="Time grain">
-  {#each GRAINS as g}
-    <button aria-pressed={grain === g} onclick={() => (grain = g)}>{GRAIN_LABEL[g]}</button>
-  {/each}
-</div>
-{#if business}<div class="grain"><SideSwitch bind:value={side} onchange={saveSideView} /></div>{/if}
 
 {#if onnavigate}
   <nav class="quick" aria-label="Quick actions">
@@ -64,39 +87,76 @@
     <button type="button" onclick={() => onnavigate("Documents")}>Import a statement</button>
   </nav>
 {/if}
+{#if saveError}<p class="tb-notice" role="alert">{saveError}</p>{/if}
 
-<GettingStarted {onnavigate} />
-<ThisPeriod {grain} side={shownSide} />
-
-{#snippet card(k: string)}
-  {#if k === "recap"}<WeeklyRecap {onnavigate} />
-  {:else if k === "insights"}<Insights />
-  {:else if k === "close"}<MonthClose />
-  {:else if k === "balance"}<BalanceSheet />
-  {:else if k === "safe"}<SafeToSpend personal={business} />
-  {:else if k === "next"}<NextWeeks />
+{#snippet widget(k: string)}
+  {#if k === "recap"}<WeeklyRecap {invoke} {onnavigate} />
+  {:else if k === "spending"}<SpendingWidget {invoke} {onnavigate} compare={setting(layout, k, "compare")} />
+  {:else if k === "investments"}<InvestmentsWidget {invoke} {onnavigate} />
+  {:else if k === "net-worth"}<NetWorthWidget {invoke} {onnavigate} range={setting(layout, k, "range")} onrange={(r) => update(setSetting(layout, k, "range", r))} />
+  {:else if k === "period"}
+    <div class="frame legacy">
+      <div class="tb-seg" role="group" aria-label="Time grain">
+        {#each [["week", "Week"], ["month", "Month"], ["quarter", "Quarter"], ["year", "Year"]] as [g, name]}
+          <button aria-pressed={setting(layout, k, "grain") === g} onclick={() => update(setSetting(layout, k, "grain", g))}>{name}</button>
+        {/each}
+      </div>
+      <ThisPeriod grain={setting(layout, k, "grain") as Grain} side={shownSide} {invoke} />
+    </div>
+  {:else if k === "insights"}<div class="frame"><Insights {invoke} /></div>
+  {:else if k === "close"}<div class="frame"><MonthClose {invoke} /></div>
+  {:else if k === "balance"}<div class="frame"><BalanceSheet {invoke} /></div>
+  {:else if k === "budget"}<BudgetWidget {invoke} {onnavigate} />
+  {:else if k === "goals"}<GoalsWidget {invoke} {onnavigate} />
+  {:else if k === "recurring"}<RecurringWidget {invoke} {onnavigate} />
+  {:else if k === "getting-started"}<div class="frame"><GettingStarted {invoke} {onnavigate} /></div>
+  {:else if k === "plan"}<div class="frame legacy"><PlanSentence {invoke} {onnavigate} /><PlanCheck {invoke} {onnavigate} /></div>
+  {:else if k === "safe"}<div class="frame"><SafeToSpend personal={business} {invoke} /></div>
+  {:else if k === "next"}<div class="frame"><NextWeeks {invoke} /></div>
+  {:else if k === "suggestions"}<div class="frame"><Allocate {invoke} /></div>
   {/if}
 {/snippet}
 
-{#each layout.order.filter((k) => !layout.hidden.includes(k)) as k (k)}{@render card(k)}{/each}
-
-<p><button type="button" class="link" onclick={() => (customizing = !customizing)} aria-expanded={customizing}>{customizing ? "Done" : "Choose and order cards"}</button></p>
-{#if customizing}
-  <ul class="layout" data-testid="overview-layout">
-    {#each layout.order as k, i (k)}
-      <li>
-        <label><input type="checkbox" checked={!layout.hidden.includes(k)} onchange={() => update(toggle(layout, k))} aria-label={`Show ${labelOf(k)}`} /> {labelOf(k)}</label>
-        <button type="button" disabled={i === 0} onclick={() => update(move(layout, k, -1))} aria-label={`Move ${labelOf(k)} up`}>↑</button>
-        <button type="button" disabled={i === layout.order.length - 1} onclick={() => update(move(layout, k, 1))} aria-label={`Move ${labelOf(k)} down`}>↓</button>
-      </li>
+{#if ready}
+  <div class="board" class:one={!both} data-testid="dashboard">
+    {#each [0, 1] as c}
+      {@const col = columnOf(layout, c as Column)}
+      {#if col.length}
+        <div class="column" data-column={c}>
+          {#each col as w (w.key)}<div class="slot" data-widget={w.key}>{@render widget(w.key)}</div>{/each}
+        </div>
+      {/if}
     {/each}
-  </ul>
+  </div>
+  {#if !layout.widgets.some((w) => !w.hidden)}
+    <p class="none">Every widget is turned off. <button type="button" class="link" onclick={() => (customizing = true)}>Customize the dashboard</button> to bring some back.</p>
+  {/if}
+{/if}
+
+{#if customizing}
+  <CustomizeDashboard {layout} onchange={update} onclose={() => (customizing = false)} />
 {/if}
 
 <style>
-  .sub { color: var(--muted); margin: 0 0 20px; }
-  .quick { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
-  .grain { margin-bottom: 20px; }
-  .layout { list-style: none; padding: 0; columns: 2; font-size: 13px; }
-  .layout li { display: flex; gap: 6px; align-items: center; break-inside: avoid; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+  .actions { display: flex; gap: 8px; align-items: center; }
+  .customize { display: inline-flex; gap: 6px; align-items: center; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .quick { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .board { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+  .board.one { grid-template-columns: minmax(0, 1fr); }
+  .column { display: grid; gap: 16px; min-width: 0; align-content: start; }
+  .slot { min-width: 0; }
+  .slot:empty { display: none; }
+  /* Older cards bring their own spacing; inside the grid the gap does that job. */
+  .slot :global(> section), .slot :global(> .card), .slot :global(> .legacy > section) { margin-bottom: 0; }
+  .legacy { display: grid; gap: 12px; }
+  /* Older cards are plain sections; on the dashboard they sit in the same frame as the rest,
+     and a card that has nothing to say (such as Getting started when done) takes no room. */
+  .frame { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px 16px 16px; min-width: 0; }
+  .frame:not(:has(section, div, p, table, ul)) { display: none; }
+  .frame :global(section) { margin-bottom: 0; }
+  .none { color: var(--muted); }
+  .link { border: none; background: none; padding: 0; text-decoration: underline; cursor: pointer; color: inherit; font: inherit; }
+  @media (max-width: 980px) { .board { grid-template-columns: minmax(0, 1fr); } }
 </style>

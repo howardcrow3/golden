@@ -6,7 +6,7 @@
 
   $effect(() => {
     setupProgress(invoke)
-      .then((s) => (setup = s))
+      .then((s) => (setup = s && Array.isArray(s.steps) ? s : null))
       .catch(() => (setup = null));
   });
 </script>

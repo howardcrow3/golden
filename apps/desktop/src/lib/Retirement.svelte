@@ -47,6 +47,7 @@
   import PlanTag from "./PlanTag.svelte";
   import { itemStates } from "./api";
   import ChangeOverTime from "./ChangeOverTime.svelte";
+  import StudentLoans from "./StudentLoans.svelte";
 
   let { invoke, onnavigate }: { invoke?: Invoke; onnavigate?: (page: string) => void } = $props();
   /** The plan being viewed: null for the Base plan. Edits saved here go to it only. */
@@ -100,6 +101,7 @@
           f.people = fresh.people;
           f.children = fresh.children;
           f.streams = fresh.streams;
+          f.studentLoans = fresh.studentLoans;
         })
         .catch(() => {});
     };
@@ -293,6 +295,8 @@
     <button type="button" onclick={() => f!.streams.push(newStream(false, thisYear))}>Add income</button>
     <button type="button" onclick={() => f!.streams.push(newStream(true, thisYear))}>Add one-time income</button>
   </section>
+
+  <StudentLoans {invoke} />
 
   <PlannedEvents bind:events={f.events} {thisYear} {invoke} plan={viewing.id} states={states.events} {onbase} />
   <Replacements bind:items={f.replacements} {thisYear} firstBirthYear={Number((f.people[0]?.birthDate ?? "").slice(0, 4)) || thisYear - 40} {invoke} plan={viewing.id} states={states.replacements} {onbase} />
