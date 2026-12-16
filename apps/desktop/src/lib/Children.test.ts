@@ -13,6 +13,12 @@ describe("children in the household form", () => {
     expect("children" in fromForm(toForm(base))).toBe(false);
   });
 
+  it("carries estate settings through the form untouched", () => {
+    const estate = { heirs: [{ childId: "abc", name: "Sam", shareBp: 10_000, relation: "child" as const }], charityBp: 1_000, keepHome: true };
+    expect(fromForm(toForm({ ...base, estate })).estate).toEqual(estate);
+    expect("estate" in fromForm(toForm(base))).toBe(false);
+  });
+
   it("round-trips a child through the form", () => {
     const h = { ...base, children: [{ name: "Sam", birthYear: 2024, childcareCents: 1_200_000, collegeCents: 3_000_000 }] };
     expect(fromForm(toForm(h)).children).toEqual(h.children);

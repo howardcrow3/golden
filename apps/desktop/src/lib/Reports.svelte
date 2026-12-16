@@ -7,13 +7,14 @@
   import PeriodBar from "./PeriodBar.svelte";
   import Donut from "./Donut.svelte";
   import FlowMap from "./FlowMap.svelte";
+  import Estate from "./Estate.svelte";
   import { categoryFlow, periodBounds, periodLabel, slices } from "./reportsData";
 
-  export type ReportTab = "spending" | "income" | "map";
-  const TABS: [ReportTab, string][] = [["spending", "Spending"], ["income", "Income"], ["map", "Cash flow map"]];
+  export type ReportTab = "spending" | "income" | "map" | "estate";
+  const TABS: [ReportTab, string][] = [["spending", "Spending"], ["income", "Income"], ["map", "Cash flow map"], ["estate", "Estate"]];
 
   let { tab = "spending", ontab, today = localToday(), invoke }: { tab?: string; ontab?: (t: ReportTab) => void; today?: Date; invoke?: Invoke } = $props();
-  let shown = $derived<ReportTab>(tab === "income" || tab === "map" ? tab : "spending");
+  let shown = $derived<ReportTab>(tab === "income" || tab === "map" || tab === "estate" ? tab : "spending");
   let grain = $state<Grain>("month");
   let side = $state<SideFilter>("all");
   let offset = $state(0);
@@ -92,6 +93,9 @@
     <button type="button" aria-pressed={shown === t} onclick={() => choose(t)}>{name}</button>
   {/each}
 </div>
+{#if shown === "estate"}
+<Estate {invoke} />
+{:else}
 <PeriodBar bind:grain bind:side {invoke} />
 <div class="period">
   <button type="button" class="step" aria-label="Previous period" onclick={() => offset--}>‹</button>
@@ -142,6 +146,8 @@
       <div class="line"><span>Total</span><b class="num">{formatCents(summary.sum)}</b></div>
     </section>
   </div>
+{/if}
+
 {/if}
 
 <style>
