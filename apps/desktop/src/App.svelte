@@ -21,6 +21,7 @@
   import Reports from "./lib/Reports.svelte";
   import Survivor from "./lib/Survivor.svelte";
   import PlanExplore from "./lib/PlanExplore.svelte";
+  import EstateDocuments from "./lib/EstateDocuments.svelte";
   import SideNav from "./lib/SideNav.svelte";
   import { PAGES, defaultTab, isPage, type NavItem, type Page } from "./lib/navTree";
   import ChatDock from "./lib/ChatDock.svelte";
@@ -226,6 +227,7 @@
     {:else if page === "Loans"}<LoansScreen />
     {:else if page === "Reports"}<Reports {tab} ontab={(t) => (tab = t)} />
     {:else if page === "Explore"}<PlanExplore {tab} ontab={(t) => (tab = t)} onnavigate={goPage} />
+    {:else if page === "Estate documents"}<EstateDocuments onnavigate={goPage} />
     {:else if page === "Goals"}<GoalsScreen />
     {:else if page === "Suggestions"}<SuggestionsScreen onnavigate={goPage} />
     {:else if page === "Banks"}<Banks />

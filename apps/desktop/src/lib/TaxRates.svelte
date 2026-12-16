@@ -3,6 +3,7 @@
   import { taxByRate, type Household, type Invoke, type YearByRate, type YearPoint } from "./api";
   import { formatCents, formatPercent } from "./money";
   import { shortMoney } from "./planCharts";
+  import { lifetimeByRate } from "./taxLifetime";
 
   let { years, filing = "married_joint", filingAssumed = false, invoke }: { years: YearPoint[]; filing?: Household["filing"]; filingAssumed?: boolean; invoke?: Invoke } = $props();
   const FILINGS: [Household["filing"], string][] = [["single", "Single"], ["married_joint", "Married filing jointly"], ["married_separate", "Married filing separately"], ["head_of_household", "Head of household"]];
@@ -29,7 +30,8 @@
   let rates = $derived(rows[0]?.slices.map((s) => s.rate) ?? []);
   let top = $derived(Math.max(1, ...rows.flatMap((r) => r.slices.map((s) => s.cents))));
   let used = $derived(rates.filter((_, k) => rows.some((r) => r.slices[k].cents > 0)));
-  let lifetimeTax = $derived(rows.reduce((n, r) => n + r.taxCents, 0));
+  let life = $derived(lifetimeByRate(rows));
+  let lifetimeTax = $derived(life.taxCents);
   let topRate = $derived(Math.max(0, ...rows.map((r) => [...r.slices].reverse().find((s) => s.cents > 0)?.rate ?? 0)));
   const label = (rate: number) => (rate === 0 ? "Not taxed" : formatPercent(rate, 0));
   const shade = (cents: number) => (cents <= 0 ? "transparent" : `color-mix(in srgb, var(--s2) ${Math.round(12 + 88 * Math.sqrt(cents / top))}%, transparent)`);
@@ -52,8 +54,24 @@
   {:else if rows.length}
     <div class="kpis">
       <div class="kpi"><span class="lab">Federal income tax over the plan</span><span class="val" data-testid="tr-total">{formatCents(lifetimeTax, { whole: true })}</span></div>
+      <div class="kpi"><span class="lab">Average rate on all income</span><span class="val" data-testid="tr-avg">{formatPercent(life.averageRate, 1)}</span></div>
       <div class="kpi"><span class="lab">Highest bracket reached</span><span class="val" data-testid="tr-top">{label(topRate)}</span></div>
     </div>
+    <table class="life" data-testid="tr-lifetime">
+      <caption>Over the whole plan</caption>
+      <thead><tr><th scope="col">Rate</th><th scope="col">Income taxed at it</th><th scope="col">Share of income</th><th scope="col">Tax</th><th scope="col">Years reached</th></tr></thead>
+      <tbody>
+        {#each life.brackets as b}
+          <tr>
+            <th scope="row">{label(b.rate)}</th>
+            <td>{formatCents(b.incomeCents, { whole: true })}</td>
+            <td><span class="share"><span style:width="{Math.round(b.share * 100)}%"></span></span>{formatPercent(b.share, 0)}</td>
+            <td>{b.rate ? formatCents(b.taxCents, { whole: true }) : "None"}</td>
+            <td>{b.years} of {rows.length}</td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
     <div class="heat" role="table" aria-label="Income by tax rate and year" style={`grid-template-columns: 80px repeat(${rows.length}, minmax(14px, 1fr))`}>
       <div role="row" class="r">
         <span role="columnheader"></span>
@@ -101,4 +119,10 @@
   .eff { font-size: 10px; text-align: center; color: var(--body); font-variant-numeric: tabular-nums; }
   .hint { color: var(--muted); margin: 0; font-size: 12px; }
   ul { margin: 6px 0 0; padding-left: 18px; }
+  .life { border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .life caption { text-align: left; font-weight: 600; margin-bottom: 4px; }
+  .life th, .life td { text-align: right; padding: 3px 12px 3px 0; border-bottom: 1px solid var(--line); }
+  .life th:first-child { text-align: left; }
+  .share { display: inline-block; width: 60px; height: 6px; background: var(--line); border-radius: 3px; margin-right: 6px; vertical-align: middle; overflow: hidden; }
+  .share span { display: block; height: 100%; background: var(--s2); }
 </style>

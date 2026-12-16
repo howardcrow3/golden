@@ -19,6 +19,7 @@
   import NetWorthAccounts from "./NetWorthAccounts.svelte";
   import SideSwitch from "./SideSwitch.svelte";
   import BalanceSheet from "./BalanceSheet.svelte";
+  import PastBalances from "./PastBalances.svelte";
   import AddButtons from "./AddButtons.svelte";
   import { onAdded } from "./addPickerState.svelte";
   import {
@@ -52,6 +53,7 @@
   let selected = $state(0);
   /** Bumped after balances are edited below, to read the series again. */
   let version = $state(0);
+  let pastOpen = $state(false);
 
   // The plan is the household's, so it only joins the unfiltered lifetime view.
   let filtered = $derived(owner !== "all" || side !== "all");
@@ -287,6 +289,10 @@
       {#if onnavigate}<button onclick={() => onnavigate?.("Import")}>Import a statement</button>{/if}
     </section>
   {/if}
+  <details class="edit" data-testid="nw-past" ontoggle={(e) => (pastOpen = (e.currentTarget as HTMLDetailsElement).open)}>
+    <summary>Past net worth: paste from a spreadsheet or copy out</summary>
+    {#if pastOpen}<PastBalances {invoke} onchange={() => (version += 1)} />{/if}
+  </details>
 </div>
 
 <style>

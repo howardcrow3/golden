@@ -19,6 +19,7 @@ export const PAGES = [
   "Explore",
   "Goals",
   "Suggestions",
+  "Estate documents",
   "Documents",
   "Banks",
   "Ask",
@@ -78,6 +79,7 @@ export const NAV: NavEntry[] = [
       { label: "Compare tax strategies", page: "Explore", tab: "strategies" },
       { label: "Goals", page: "Goals" },
       { label: "Suggestions", page: "Suggestions" },
+      { label: "Estate documents", page: "Estate documents" },
     ],
   },
   {

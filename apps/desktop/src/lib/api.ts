@@ -1577,6 +1577,8 @@ export async function removeGoal(name: string, invoke?: Invoke): Promise<void> {
 export interface NetWorthPoint {
   month: string;
   netWorthCents: number;
+  /** The person recorded this month themselves. */
+  recorded?: boolean;
 }
 export interface ProgressPoint {
   month: string;
@@ -3563,4 +3565,57 @@ export interface YearByRate {
 /** How much of each year's income falls in each federal bracket (2026 rules). */
 export async function taxByRate(filing: Household["filing"], years: { year: number; agiCents: number }[], invoke?: Invoke): Promise<YearByRate[]> {
   return (await (await resolve(invoke))("tax_by_rate", { filing, years })) as YearByRate[];
+}
+
+export interface PastBalance {
+  month: string;
+  netWorthCents: number;
+}
+export interface PastImport {
+  added: number;
+  replaced: number;
+  problems: string[];
+  entries: PastBalance[];
+}
+export async function pastBalances(invoke?: Invoke): Promise<PastBalance[]> {
+  return (await (await resolve(invoke))("past_balances")) as PastBalance[];
+}
+/** Adds pasted month-end net worth (a month, then an amount, one per line). */
+export async function importPastBalances(text: string, invoke?: Invoke): Promise<PastImport> {
+  return (await (await resolve(invoke))("import_past_balances", { text })) as PastImport;
+}
+export async function removePastBalance(month: string, invoke?: Invoke): Promise<PastBalance[]> {
+  return (await (await resolve(invoke))("remove_past_balance", { month })) as PastBalance[];
+}
+
+/** One estate document on the checklist (see fin_app::estate_docs). */
+export interface EstateDoc {
+  kind: string;
+  /** The person's name, or "" for the household. */
+  person: string;
+  /** "" not answered, "have", "update", "missing" or "na". */
+  status: "" | "have" | "update" | "missing" | "na";
+  /** Signed or last reviewed, YYYY-MM or YYYY-MM-DD. */
+  reviewed: string;
+  kept: string;
+  contact: string;
+  note: string;
+}
+/** A will worksheet: the choices to take to an attorney or a will-writing service. */
+export interface WillPlan {
+  person: string;
+  executor: string;
+  backupExecutor: string;
+  guardian: string;
+  backupGuardian: string;
+  gifts: string;
+  rest: string;
+  wishes: string;
+}
+export interface EstateDocs { docs: EstateDoc[]; wills: WillPlan[] }
+export async function getEstateDocuments(invoke?: Invoke): Promise<EstateDocs> {
+  return (await (await resolve(invoke))("estate_documents")) as EstateDocs;
+}
+export async function saveEstateDocuments(docs: EstateDocs, invoke?: Invoke): Promise<EstateDocs> {
+  return (await (await resolve(invoke))("save_estate_documents", { docs })) as EstateDocs;
 }

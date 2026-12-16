@@ -2199,6 +2199,42 @@ fn progress(state: Shared) -> Result<Option<fin_app::progress::ProgressReport>, 
     lock(&state)?.progress()
 }
 
+/// Month-end net worth the person recorded for the years before their statements.
+#[tauri::command]
+fn past_balances(state: Shared) -> Result<Vec<fin_app::past_balances::PastBalance>, String> {
+    lock(&state)?.past_balances()
+}
+
+#[tauri::command]
+fn import_past_balances(
+    state: Shared,
+    text: String,
+) -> Result<fin_app::past_balances::PastImport, String> {
+    lock(&state)?.import_past_balances(&text)
+}
+
+#[tauri::command]
+fn remove_past_balance(
+    state: Shared,
+    month: String,
+) -> Result<Vec<fin_app::past_balances::PastBalance>, String> {
+    lock(&state)?.remove_past_balance(&month)
+}
+
+/// The estate documents checklist and will worksheets.
+#[tauri::command]
+fn estate_documents(state: Shared) -> Result<fin_app::estate_docs::EstateDocs, String> {
+    lock(&state)?.estate_documents()
+}
+
+#[tauri::command]
+fn save_estate_documents(
+    state: Shared,
+    docs: fin_app::estate_docs::EstateDocs,
+) -> Result<fin_app::estate_docs::EstateDocs, String> {
+    lock(&state)?.save_estate_documents(docs)
+}
+
 #[tauri::command]
 fn net_worth_history(
     state: Shared,
@@ -2685,6 +2721,11 @@ pub fn run() {
             rent_vs_buy,
             daf_bunching,
             tax_by_rate,
+            past_balances,
+            import_past_balances,
+            remove_past_balance,
+            estate_documents,
+            save_estate_documents,
             ss_explore,
             backtest,
             backtest_compare,

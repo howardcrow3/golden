@@ -12,6 +12,9 @@ use serde::Serialize;
 pub struct NetWorthPoint {
     pub month: String,
     pub net_worth_cents: i64,
+    /// The person recorded this month's figure themselves (see past_balances).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub recorded: bool,
 }
 
 fn month_start(d: NaiveDate, back: i32) -> NaiveDate {
@@ -45,6 +48,11 @@ impl App {
         txns.sort_by_key(|t| t.day);
         let mut i = 0;
         let mut running = opening;
+        let recorded: std::collections::HashMap<String, i64> = self
+            .past_balances()?
+            .into_iter()
+            .map(|b| (b.month, b.net_worth_cents))
+            .collect();
         let mut out = vec![];
         for k in 0..months as i32 {
             let start = month_start(first, -k);
@@ -56,9 +64,12 @@ impl App {
                 running += txns[i].amount.cents();
                 i += 1;
             }
+            let month = start.format("%Y-%m").to_string();
+            let mine = recorded.get(&month).copied();
             out.push(NetWorthPoint {
-                month: start.format("%Y-%m").to_string(),
-                net_worth_cents: running,
+                net_worth_cents: mine.unwrap_or(running),
+                recorded: mine.is_some(),
+                month,
             });
         }
         Ok(out)
