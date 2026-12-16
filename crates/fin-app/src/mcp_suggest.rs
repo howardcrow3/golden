@@ -70,6 +70,7 @@ pub(crate) fn call(app: &App, name: &str, a: &Value) -> Option<Result<Value, Str
         "propose_goal" => (|| {
             Ok(ProposedChange::Goal {
                 goal: crate::goals::Goal {
+                    id: String::new(),
                     name: text(a, "name")?,
                     target_cents: int(a, "targetCents")?,
                     saved_cents: a.get("savedCents").and_then(Value::as_i64).unwrap_or(0),

@@ -92,6 +92,7 @@ impl App {
             format!("{} salary", p.employer)
         };
         let row = StreamRow {
+            id: String::new(),
             label: label.clone(),
             person,
             annual_cents: p.annual_gross_cents,

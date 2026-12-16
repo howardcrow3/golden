@@ -14,6 +14,7 @@ pub mod bills;
 pub mod budget;
 pub mod budget_fill;
 pub mod budget_groups;
+pub mod budget_plan;
 pub mod business;
 mod card_signs;
 pub mod categories;
@@ -27,6 +28,7 @@ pub mod debts;
 pub mod est_payments;
 pub mod explain;
 pub mod export;
+pub mod family;
 pub mod filing_log;
 pub mod folder;
 pub mod forecast;
@@ -48,7 +50,9 @@ pub mod mcp_tools;
 pub mod merchants;
 pub mod model;
 pub mod needs_wants;
+pub mod net_worth;
 pub mod offset;
+pub mod overlay;
 pub mod owners;
 pub mod paystub;
 pub mod pdf_report;
@@ -56,6 +60,7 @@ pub mod plan_check;
 pub mod plan_link;
 pub mod plan_summary;
 pub mod planfile;
+pub mod plans;
 pub mod progress;
 pub mod proposals;
 pub mod recap;
@@ -85,6 +90,7 @@ pub mod turtleai;
 pub mod txn_history;
 pub mod updates;
 pub mod vault;
+pub mod visibility;
 pub mod watch;
 pub mod watchlists;
 pub mod withholding;
@@ -140,6 +146,8 @@ pub struct AccountRow {
     pub owner: String,
     /// The account group it belongs to, such as "Kids" or "Rental".
     pub group: Option<String>,
+    /// What a partner's copy receives with household sync: "shared", "balance" or "private".
+    pub visibility: String,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -183,7 +191,7 @@ fn today_local() -> NaiveDate {
     chrono::Local::now().date_naive()
 }
 
-fn grain_of(s: &str) -> Result<Grain, String> {
+pub(crate) fn grain_of(s: &str) -> Result<Grain, String> {
     match s {
         "week" => Ok(Grain::Week),
         "month" => Ok(Grain::Month),
@@ -488,6 +496,7 @@ impl App {
         let sides = self.db.account_sides().map_err(|e| e.to_string())?;
         let owners = self.owners()?;
         let groups = self.account_group_map()?;
+        let seen = self.db.account_visibilities().map_err(|e| e.to_string())?;
         Ok(self
             .db
             .accounts()
@@ -496,6 +505,12 @@ impl App {
             .map(|(id, name, kind, bal)| AccountRow {
                 owner: owners.account(id.0).as_str().to_string(),
                 group: groups.get(&id.0).cloned(),
+                visibility: seen
+                    .get(&id.0)
+                    .copied()
+                    .unwrap_or(fin_db::visibility::Visibility::Shared)
+                    .as_str()
+                    .to_string(),
                 side: sides
                     .get(&id.0)
                     .copied()

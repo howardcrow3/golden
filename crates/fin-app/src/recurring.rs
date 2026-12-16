@@ -24,9 +24,12 @@ pub struct Recurring {
     pub yearly_cents: i64,
     /// "personal" or "business": the side its latest line counts on.
     pub side: String,
+    /// The category of its latest line, when it has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
 }
 
-type Seen = (NaiveDate, i64, String, fin_db::sides::Side);
+type Seen = (NaiveDate, i64, String, fin_db::sides::Side, Option<String>);
 
 const CADENCES: [(&str, i64, i64); 5] = [
     ("weekly", 7, 52),
@@ -109,6 +112,7 @@ impl App {
                 t.amount.cents(),
                 t.payee,
                 side,
+                t.category.clone(),
             ));
         }
         let mut out = vec![];
@@ -144,6 +148,7 @@ impl App {
                     .to_string(),
                 yearly_cents: typical * per_year,
                 side: last.3.as_str().to_string(),
+                category: last.4.clone(),
             });
         }
         out.sort_by(|a, b| {

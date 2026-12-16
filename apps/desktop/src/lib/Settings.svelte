@@ -8,15 +8,17 @@
   import Business from "./Business.svelte";
   import Backups from "./Backups.svelte";
   import Assistants from "./Assistants.svelte";
+  import Folders from "./Folders.svelte";
+  import Family from "./Family.svelte";
 
-  export type SettingsTab = "Licence" | "AI" | "Assistants" | "Business" | "Privacy" | "Backups" | "Terms" | "About" | "Feedback";
+  export type SettingsTab = "Family" | "Licence" | "AI" | "Assistants" | "Business" | "Folders" | "Privacy" | "Backups" | "Terms" | "About" | "Feedback";
   let {
     tab = $bindable("Licence"),
     canFeedback = false,
     notice = "",
     onclose,
   }: { tab?: SettingsTab; canFeedback?: boolean; notice?: string; onclose: () => void } = $props();
-  let tabs = $derived<SettingsTab[]>(canFeedback ? ["Licence", "AI", "Assistants", "Business", "Privacy", "Backups", "Terms", "About", "Feedback"] : ["Licence", "AI", "Assistants", "Business", "Privacy", "Backups", "Terms", "About"]);
+  let tabs = $derived<SettingsTab[]>(canFeedback ? ["Family", "Licence", "AI", "Assistants", "Business", "Folders", "Privacy", "Backups", "Terms", "About", "Feedback"] : ["Family", "Licence", "AI", "Assistants", "Business", "Folders", "Privacy", "Backups", "Terms", "About"]);
 
   function onkeydown(e: KeyboardEvent) {
     if (e.key === "Escape") onclose();
@@ -40,7 +42,7 @@
         <button class="tb-xbtn" aria-label="Close settings" onclick={onclose}>×</button>
       </div>
       <div class="tb-mpanel" role="tabpanel">
-        {#if tab === "Licence"}<License {notice} />{:else if tab === "AI"}<AiPanel />{:else if tab === "Assistants"}<Assistants />{:else if tab === "Business"}<Business />{:else if tab === "Privacy"}<Privacy />{:else if tab === "Backups"}<Backups />{:else if tab === "Terms"}<Terms />{:else if tab === "About"}<About />{:else}<Feedback />{/if}
+        {#if tab === "Family"}<Family />{:else if tab === "Licence"}<License {notice} />{:else if tab === "AI"}<AiPanel />{:else if tab === "Assistants"}<Assistants />{:else if tab === "Business"}<Business />{:else if tab === "Folders"}<Folders />{:else if tab === "Privacy"}<Privacy />{:else if tab === "Backups"}<Backups />{:else if tab === "Terms"}<Terms />{:else if tab === "About"}<About />{:else}<Feedback />{/if}
       </div>
     </div>
   </div>

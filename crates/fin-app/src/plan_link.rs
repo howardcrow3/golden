@@ -154,6 +154,7 @@ impl App {
                     .into(),
             ),
             None => h.streams.push(StreamRow {
+                id: String::new(),
                 label: BUSINESS_STREAM.into(),
                 person: 0,
                 annual_cents: cents,

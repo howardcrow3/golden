@@ -14,6 +14,9 @@ const MAX_CENTS: i64 = 100_000_000_000;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Goal {
+    /// A stable id, so an alternate plan can leave this out or change it. Filled in on save.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub name: String,
     pub target_cents: i64,
     pub saved_cents: i64,
@@ -69,7 +72,13 @@ impl App {
     fn saved_goals(&self) -> Result<Vec<Goal>, String> {
         match self.db.get_setting(KEY).map_err(|e| e.to_string())? {
             Some(s) => {
-                serde_json::from_str(&s).map_err(|e| format!("saved goals are unreadable: {e}"))
+                let mut all: Vec<Goal> = serde_json::from_str(&s)
+                    .map_err(|e| format!("saved goals are unreadable: {e}"))?;
+                // Goals saved before they had ids get them once, for good.
+                if crate::household::fill_item_ids(all.iter_mut().map(|g| &mut g.id)) {
+                    self.write_goals(&all)?;
+                }
+                Ok(all)
             }
             None => Ok(vec![]),
         }
@@ -114,12 +123,15 @@ impl App {
             }
         }
         let mut all = self.saved_goals()?;
-        let g = Goal {
+        let mut g = Goal {
             name: name.clone(),
             ..goal
         };
         match all.iter_mut().find(|x| x.name.eq_ignore_ascii_case(&name)) {
-            Some(existing) => *existing = g,
+            Some(existing) => {
+                g.id = existing.id.clone();
+                *existing = g
+            }
             None => {
                 if all.len() >= MAX_GOALS {
                     return Err("That is more goals than Golden can track (30).".into());
@@ -127,6 +139,7 @@ impl App {
                 all.push(g);
             }
         }
+        crate::household::fill_item_ids(all.iter_mut().map(|g| &mut g.id));
         self.write_goals(&all)
     }
 

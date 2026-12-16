@@ -7,10 +7,12 @@ fn today() -> NaiveDate {
 
 fn kid(birth: i32, care: i64, college: i64) -> ChildRow {
     ChildRow {
+        id: String::new(),
         name: "Sam".into(),
         birth_year: birth,
         childcare_cents: care,
         college_cents: college,
+        ..Default::default()
     }
 }
 
@@ -94,6 +96,7 @@ fn a_pension_starts_at_retirement_and_pays_no_payroll_tax() {
     use fin_app::household::StreamRow;
     let mut h = Household::sample();
     h.streams.push(StreamRow {
+        id: String::new(),
         label: "Pension".into(),
         person: 0,
         annual_cents: 2_400_000,
@@ -123,6 +126,7 @@ fn a_government_pension_is_a_pension_that_some_states_exempt() {
     let mut h = Household::sample();
     h.state = "NY".into();
     h.streams.push(StreamRow {
+        id: String::new(),
         label: "State pension".into(),
         person: 0,
         annual_cents: 4_000_000,
@@ -173,6 +177,7 @@ fn military_retired_pay_starts_now_and_some_states_leave_it_out() {
     let mut h = Household::sample();
     h.state = "MO".into();
     h.streams.push(StreamRow {
+        id: String::new(),
         label: "Military retired pay".into(),
         person: 0,
         annual_cents: 3_000_000,
@@ -200,4 +205,42 @@ fn military_retired_pay_starts_now_and_some_states_leave_it_out() {
     // The same money as ordinary taxable income pays more Missouri tax.
     h.streams.last_mut().unwrap().kind = Some("other".into());
     assert!(tax(&h) > military);
+}
+
+#[test]
+fn a_full_birth_date_and_later_college_move_the_cost() {
+    let mut h = Household::sample();
+    let mut k = kid(1990, 0, 3_000_000);
+    k.birth_date = Some("2015-05-01".into());
+    k.college_age = Some(20);
+    k.college_years = Some(2);
+    h.children = vec![k];
+    let p = h.plan_input(today()).unwrap();
+    let years: Vec<i32> = p
+        .one_time_costs
+        .iter()
+        .filter(|c| c.amount.cents() > 0)
+        .map(|c| c.year)
+        .collect();
+    assert_eq!(years, vec![2035, 2036]);
+}
+
+#[test]
+fn bad_family_details_are_refused_with_the_name() {
+    let mut h = Household::sample();
+    let mut k = kid(2015, 0, 0);
+    k.birth_date = Some("May 2015".into());
+    h.children = vec![k.clone()];
+    assert!(h.plan_input(today()).unwrap_err().contains("Sam"));
+    k.birth_date = None;
+    k.college_years = Some(12);
+    h.children = vec![k.clone()];
+    assert!(h.plan_input(today()).is_err());
+    k.college_years = None;
+    k.relationship = Some("cousin".into());
+    h.children = vec![k];
+    assert!(h.plan_input(today()).is_err());
+    let mut h = Household::sample();
+    h.people[0].relationship = Some("boss".into());
+    assert!(h.validate(today()).is_err());
 }

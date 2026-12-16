@@ -65,7 +65,7 @@ fn dollars(cents: i64) -> String {
 impl App {
     pub fn plan_check(&self) -> Result<PlanCheck, String> {
         let today = (self.clock)();
-        let h = self.household()?;
+        let h = self.viewed_household()?;
         let saved = self.household_is_saved()?;
         let mut gaps = vec![];
         let mut good = vec![];
@@ -95,7 +95,7 @@ impl App {
             gaps.push(gap(
                 "income",
                 "Your pay",
-                "Someone in the plan hasn't retired yet, but there's no pay coming in. A paystub on the Import page fills it in.".into(),
+                "Someone in the plan hasn't retired yet, but there's no pay coming in. A paystub on the Documents page fills it in.".into(),
                 "Retirement",
                 Some("Income"),
                 true,
@@ -125,10 +125,10 @@ impl App {
                 "social_security",
                 "Social Security",
                 format!(
-                    "No Social Security for {}. Your SSA statement (ssa.gov) on the Import page gives the real figure.",
+                    "No Social Security for {}. Your SSA statement (ssa.gov) on the Documents page gives the real figure.",
                     no_ss.join(" and ")
                 ),
-                "Import",
+                "Documents",
                 None,
                 true,
             ));

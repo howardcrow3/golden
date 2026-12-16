@@ -218,6 +218,7 @@ impl App {
                     continue;
                 }
                 h.streams.push(crate::household::StreamRow {
+                    id: String::new(),
                     label: format!("{PLAN_LABEL}{} {}", g.name, y.year),
                     person: 0,
                     annual_cents: y.spread_cents,

@@ -78,28 +78,17 @@ impl BankTransport for Https {
 /// Access tokens live in the macOS Keychain / Windows Credential Manager, one entry per bank.
 struct Keychain;
 
-impl Keychain {
-    fn entry(key: &str) -> Result<keyring::Entry, String> {
-        keyring::Entry::new("app.golden.desktop", key).map_err(|e| e.to_string())
-    }
-}
+const SERVICE: crate::keychain::Service = crate::keychain::Service("app.golden.desktop");
 
 impl SecretStore for Keychain {
     fn get(&self, key: &str) -> Result<Option<String>, String> {
-        match Self::entry(key)?.get_password() {
-            Ok(v) => Ok(Some(v)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(e.to_string()),
-        }
+        SERVICE.read(key)
     }
     fn set(&self, key: &str, value: &str) -> Result<(), String> {
-        Self::entry(key)?.set_password(value).map_err(|e| e.to_string())
+        fin_app::keystore::NamedSecrets::set(&SERVICE, key, value)
     }
     fn delete(&self, key: &str) -> Result<(), String> {
-        match Self::entry(key)?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(e.to_string()),
-        }
+        fin_app::keystore::NamedSecrets::delete(&SERVICE, key)
     }
 }
 
