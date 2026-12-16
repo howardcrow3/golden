@@ -103,6 +103,7 @@ impl App {
             start_year: None,
             end_year: None,
             contribution_cents: p.annual_retirement_cents,
+            ..Default::default()
         };
         match h
             .streams

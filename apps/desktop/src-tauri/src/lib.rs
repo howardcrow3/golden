@@ -1118,6 +1118,15 @@ fn sepp(balance_cents: i64, age: i32, rate_bp: i64) -> Result<Vec<fin_plan::sepp
     fin_plan::sepp::calculate_cents(balance_cents, age, rate_bp)
 }
 
+/// How much of each year's income falls in each federal bracket (2026 rules), for Plan > Tax rates.
+#[tauri::command]
+fn tax_by_rate(
+    filing: fin_plan::tax::FilingStatus,
+    years: Vec<fin_plan::tax::byrate::YearIncome>,
+) -> Vec<fin_plan::tax::byrate::YearByRate> {
+    fin_plan::tax::byrate::years_by_rate(&fin_plan::tax::FederalTaxYear::y2026(), filing, &years)
+}
+
 /// Whether bunching several years of charity into one donor-advised fund gift saves tax.
 #[tauri::command]
 fn daf_bunching(
@@ -1249,6 +1258,18 @@ fn set_item_plans(state: Shared, key: String, list: String, id: String, include:
 #[tauri::command]
 fn item_states(state: Shared, plan: u32, key: String, list: String) -> Result<std::collections::BTreeMap<String, String>, String> {
     lock(&state)?.item_states(plan, &key, &list)
+}
+
+/// Make an alternate's version of one item the Base plan's.
+#[tauri::command]
+fn use_in_base(state: Shared, plan: u32, key: String, list: String, id: String) -> Result<(), String> {
+    lock(&state)?.use_in_base(plan, &key, &list, &id)
+}
+
+/// The plan being viewed, with its name.
+#[tauri::command]
+fn viewed_plan(state: Shared) -> Result<fin_app::plans::ViewedPlan, String> {
+    lock(&state)?.viewed_plan()
 }
 
 /// View a plan: an alternate's id, or none for the Base plan.
@@ -2313,6 +2334,8 @@ pub fn run() {
             plan_cards,
             new_plan,
             set_active_plan,
+            viewed_plan,
+            use_in_base,
             item_plans,
             set_item_plans,
             item_states,
@@ -2492,6 +2515,7 @@ pub fn run() {
             espp_purchase,
             rent_vs_buy,
             daf_bunching,
+            tax_by_rate,
             ss_explore,
             backtest,
             backtest_compare,

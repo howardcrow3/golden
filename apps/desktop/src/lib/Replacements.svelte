@@ -12,6 +12,7 @@
     invoke,
     plan = null,
     states = {},
+    onbase,
   }: {
     items: ReplacementRow[];
     thisYear: number;
@@ -20,6 +21,8 @@
     invoke?: Invoke;
     plan?: number | null;
     states?: Record<string, string>;
+    /** Called after an item is copied into the Base plan. */
+    onbase?: () => void;
   } = $props();
 
   let error = $state("");
@@ -106,7 +109,7 @@
               {times.length === 0 ? "None" : `${times.length}× · ${money(times.reduce((s, t) => s + t.cents, 0))}`}
             </td>
             <td>
-              <PlanTag {invoke} {plan} {states} list="replacements" id={r.id} label={r.label} />
+              <PlanTag {invoke} {plan} {states} {onbase} list="replacements" id={r.id} label={r.label} />
               <button type="button" class="link" aria-label={`Remove ${r.label}`} onclick={() => (items = items.filter((_, j) => j !== i))}>Remove</button>
             </td>
           </tr>

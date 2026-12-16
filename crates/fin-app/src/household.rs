@@ -33,7 +33,7 @@ pub struct PersonRow {
 
 /// One source of earned income. Leave the years empty for "from now until that person retires";
 /// set both to the same year for a one-time amount (a bonus, a stock vest, a sale).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StreamRow {
     /// A stable id, so an alternate plan can leave this out or change it. Filled in on save.
@@ -66,6 +66,110 @@ pub struct StreamRow {
     /// Pre-tax HSA saving per year.
     #[serde(default)]
     pub hsa_cents: i64,
+    /// Yearly growth above inflation in hundredths of a percent (200 is 2% a year). Missing
+    /// means it keeps pace with inflation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub growth_bp: Option<i32>,
+    /// Growth stops at this yearly amount (a ceiling when growing, a floor when shrinking).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit_cents: Option<i64>,
+    /// Steps up or down in chosen years.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<ChangeRow>,
+}
+
+/// A change to an amount in one year: set it to a new figure, raise or cut it by a percentage,
+/// and/or change how fast it grows from then on. Empty parts leave that part alone.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeRow {
+    pub year: i32,
+    /// From this year the amount is this, per year, in today's dollars.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set_cents: Option<i64>,
+    /// A one-off change in hundredths of a percent: 1000 is a 10% raise, -2500 a 25% cut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step_bp: Option<i32>,
+    /// Yearly growth above inflation from the next year on, in hundredths of a percent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub growth_bp: Option<i32>,
+    /// What the change is for ("Promotion", "Kids leave home").
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+}
+
+impl ChangeRow {
+    fn check(&self, what: &str, today: NaiveDate) -> Result<(), String> {
+        if self.year < today.year() - 80 || self.year > today.year() + 80 {
+            return Err(format!(
+                "{what}: pick a change year near now, like {}.",
+                today.year() + 5
+            ));
+        }
+        if self.set_cents.is_some_and(|c| c < 0) {
+            return Err(format!("{what}: a new amount cannot be negative."));
+        }
+        if self
+            .step_bp
+            .is_some_and(|b| !(-10_000..=100_000).contains(&b))
+        {
+            return Err(format!(
+                "{what}: a one-off change should be from -100% to +1000%."
+            ));
+        }
+        if self
+            .growth_bp
+            .is_some_and(|b| !(-5_000..=5_000).contains(&b))
+        {
+            return Err(format!(
+                "{what}: yearly growth should be from -50% to +50%."
+            ));
+        }
+        if self.set_cents.is_none() && self.step_bp.is_none() && self.growth_bp.is_none() {
+            return Err(format!("{what}: say what changes in {}.", self.year));
+        }
+        Ok(())
+    }
+
+    fn to_engine(&self) -> fin_plan::schedule::AmountChange {
+        fin_plan::schedule::AmountChange {
+            year: self.year,
+            set_to: self.set_cents.map(Money::from_cents),
+            step: self.step_bp.map(|b| b as f64 / 10_000.0),
+            growth: self.growth_bp.map(|b| b as f64 / 10_000.0),
+        }
+    }
+}
+
+/// The engine schedule for an amount with an optional growth rate, limit and changes.
+pub(crate) fn schedule_of(
+    base_cents: i64,
+    growth_bp: Option<i32>,
+    limit_cents: Option<i64>,
+    changes: &[ChangeRow],
+) -> fin_plan::schedule::Schedule {
+    fin_plan::schedule::Schedule {
+        base: Money::from_cents(base_cents),
+        growth: growth_bp.unwrap_or(0) as f64 / 10_000.0,
+        changes: changes.iter().map(ChangeRow::to_engine).collect(),
+        limit: limit_cents.map(Money::from_cents),
+    }
+}
+
+fn check_growth(
+    what: &str,
+    growth_bp: Option<i32>,
+    limit_cents: Option<i64>,
+) -> Result<(), String> {
+    if growth_bp.is_some_and(|b| !(-5_000..=5_000).contains(&b)) {
+        return Err(format!(
+            "{what}: yearly growth should be from -50% to +50%."
+        ));
+    }
+    if limit_cents.is_some_and(|c| c < 0) {
+        return Err(format!("{what}: the limit cannot be negative."));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,6 +241,16 @@ pub struct Household {
     /// What happens if one partner dies: the settings, and whether this plan includes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub survivor: Option<SurvivorRow>,
+    /// Yearly growth of everyday spending above inflation, in hundredths of a percent.
+    /// Missing means spending keeps pace with inflation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spending_growth_bp: Option<i32>,
+    /// Spending stops growing (or falling) at this yearly amount.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spending_limit_cents: Option<i64>,
+    /// Everyday spending stepping up or down in chosen years (kids leave home, travel slows).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spending_changes: Vec<ChangeRow>,
 }
 
 /// A partner's death at a chosen age. Every field but `person` may be left out, which means
@@ -552,6 +666,9 @@ impl From<LegacyHousehold> for Household {
                     kind: None,
                     employer_match_cents: 0,
                     hsa_cents: 0,
+                    growth_bp: None,
+                    limit_cents: None,
+                    changes: vec![],
                     start_year: None,
                     end_year: None,
                     contribution_cents: l.contribution_cents,
@@ -583,6 +700,9 @@ impl From<LegacyHousehold> for Household {
             hold: None,
             replacements: vec![],
             survivor: None,
+            spending_growth_bp: None,
+            spending_limit_cents: None,
+            spending_changes: vec![],
         }
     }
 }
@@ -692,6 +812,16 @@ impl Household {
                     ));
                 }
             }
+            check_growth(&s.label, s.growth_bp, s.limit_cents)?;
+            if s.changes.len() > 30 {
+                return Err(format!(
+                    "{}: that is too many changes (30 at most).",
+                    s.label
+                ));
+            }
+            for c in &s.changes {
+                c.check(&s.label, today)?;
+            }
             for y in [s.start_year, s.end_year].into_iter().flatten() {
                 if y < today.year() - 1 || y > today.year() + 80 {
                     return Err(format!(
@@ -701,6 +831,17 @@ impl Household {
                     ));
                 }
             }
+        }
+        check_growth(
+            "Spending",
+            self.spending_growth_bp,
+            self.spending_limit_cents,
+        )?;
+        if self.spending_changes.len() > 30 {
+            return Err("Spending: that is too many changes (30 at most).".into());
+        }
+        for c in &self.spending_changes {
+            c.check("Spending", today)?;
         }
         if self.state.len() != 2 || !self.state.chars().all(|c| c.is_ascii_alphabetic()) {
             return Err("State should be a two-letter code like TX.".into());
@@ -821,36 +962,56 @@ impl Household {
             if end < start || s.annual_cents == 0 {
                 continue; // already retired, or nothing earned
             }
-            streams.push(IncomeStream {
-                label: s.label.clone(),
-                person: s.person,
-                annual_gross: Money::from_cents(s.annual_cents),
-                start_year: start,
-                end_year: end,
-                traditional_contribution: if exempt {
-                    Money::ZERO
-                } else {
-                    Money::from_cents(s.contribution_cents.min(s.annual_cents))
-                },
-                self_employed: s.self_employed && !exempt,
-                payroll_exempt: exempt,
-                pension: matches!(
-                    kind.as_str(),
-                    "pension" | "public_pension" | "military_pension"
-                ),
-                public_pension: kind == "public_pension",
-                military_pension: kind == "military_pension",
-                employer_match: if exempt {
-                    Money::ZERO
-                } else {
-                    Money::from_cents(s.employer_match_cents)
-                },
-                hsa: if exempt {
-                    Money::ZERO
-                } else {
-                    Money::from_cents(s.hsa_cents.min(s.annual_cents))
-                },
-            });
+            // An amount that changes over time becomes one engine stream per run of years
+            // with the same amount.
+            let sched = schedule_of(s.annual_cents, s.growth_bp, s.limit_cents, &s.changes);
+            let pieces = if sched.is_flat() {
+                vec![(start, end, Money::from_cents(s.annual_cents))]
+            } else {
+                // Year 1 is the first year it is paid; one already being paid counts from now.
+                let first = start.max(year);
+                let mut pieces = fin_plan::schedule::runs(&sched.amounts(start, end));
+                pieces.retain(|(_, e, _)| *e >= first);
+                for p in &mut pieces {
+                    p.0 = p.0.max(first);
+                }
+                pieces
+            };
+            for (start, end, gross) in pieces {
+                if gross == Money::ZERO {
+                    continue;
+                }
+                streams.push(IncomeStream {
+                    label: s.label.clone(),
+                    person: s.person,
+                    annual_gross: gross,
+                    start_year: start,
+                    end_year: end,
+                    traditional_contribution: if exempt {
+                        Money::ZERO
+                    } else {
+                        Money::from_cents(s.contribution_cents.min(gross.cents()))
+                    },
+                    self_employed: s.self_employed && !exempt,
+                    payroll_exempt: exempt,
+                    pension: matches!(
+                        kind.as_str(),
+                        "pension" | "public_pension" | "military_pension"
+                    ),
+                    public_pension: kind == "public_pension",
+                    military_pension: kind == "military_pension",
+                    employer_match: if exempt {
+                        Money::ZERO
+                    } else {
+                        Money::from_cents(s.employer_match_cents)
+                    },
+                    hsa: if exempt {
+                        Money::ZERO
+                    } else {
+                        Money::from_cents(s.hsa_cents.min(gross.cents()))
+                    },
+                });
+            }
         }
         let home_costs = match &self.home {
             Some(r) => {
@@ -1004,6 +1165,7 @@ impl Household {
                     vec![]
                 }
             };
+        let last_year = year + 95 - people.first().map_or(40, |p| age_in(p, today));
         Ok(PlanInput {
             start_year: year,
             people,
@@ -1029,6 +1191,7 @@ impl Household {
                         amount: Money::from_cents(e.cents),
                     })
                     .collect();
+                costs.extend(spending_steps(self, year, last_year));
                 costs.extend(health_costs);
                 costs.extend(home_costs);
                 costs.extend(family_costs);
@@ -1063,6 +1226,29 @@ impl Household {
             survivor,
         })
     }
+}
+
+/// Everyday spending that changes over time, as yearly differences from the flat amount (the
+/// engine spends the flat amount every year and adds these on top; a cut is a negative cost).
+fn spending_steps(h: &Household, first: i32, last: i32) -> Vec<fin_plan::projection::OneTimeCost> {
+    let sched = schedule_of(
+        h.spending_cents,
+        h.spending_growth_bp,
+        h.spending_limit_cents,
+        &h.spending_changes,
+    );
+    if sched.is_flat() {
+        return vec![];
+    }
+    sched
+        .amounts(first, last)
+        .into_iter()
+        .filter(|(_, a)| a.cents() != h.spending_cents)
+        .map(|(year, a)| fin_plan::projection::OneTimeCost {
+            year,
+            amount: a - Money::from_cents(h.spending_cents),
+        })
+        .collect()
 }
 
 /// A planned one-off event: a cost when `cents` is positive, an untaxed inflow when negative.

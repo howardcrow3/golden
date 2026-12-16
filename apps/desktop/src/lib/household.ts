@@ -1,4 +1,4 @@
-import type { EventRow, Household, PersonRow, ReplacementRow, StreamRow, SurvivorRow } from "./api";
+import type { ChangeRow, EventRow, Household, PersonRow, ReplacementRow, StreamRow, SurvivorRow } from "./api";
 import { formatCents, parseDollars } from "./money";
 
 /** Editable text version of a household: money and years are strings while being typed. */
@@ -6,7 +6,7 @@ export interface Form {
   /** `id` is the stable id the engine gave the person; empty for someone not saved yet. */
   people: { id: string; name: string; birthDate: string; retireAge: number; ss: string; relationship?: string }[];
   /** `id` is the stable id the engine gave the item, so alternate plans can name it. */
-  streams: { id?: string; label: string; person: number; amount: string; start: string; end: string; contribution: string; selfEmployed: boolean; kind: string; match: string; hsa: string }[];
+  streams: { id?: string; label: string; person: number; amount: string; start: string; end: string; contribution: string; selfEmployed: boolean; kind: string; match: string; hsa: string; growthBp?: number; limitCents?: number; changes?: ChangeRow[] }[];
   filing: Household["filing"];
   state: string;
   spending: string;
@@ -42,6 +42,10 @@ export interface Form {
   healthDetail: HealthForm;
   /** The first person's share of the pre-tax balance as a percentage; empty to split by pay. */
   traditionalFirst: string;
+  /** Change over time for everyday spending (edited by ChangeOverTime, kept as stored). */
+  spendingGrowthBp?: number;
+  spendingLimitCents?: number;
+  spendingChanges?: ChangeRow[];
 }
 
 /** Healthcare figures as typed: dollars, whole years, and percentages. */
@@ -123,6 +127,9 @@ export function toForm(h: Household): Form {
       kind: s.kind ?? "",
       match: dollars(s.employerMatchCents ?? 0),
       hsa: dollars(s.hsaCents ?? 0),
+      ...(s.growthBp != null ? { growthBp: s.growthBp } : {}),
+      ...(s.limitCents != null ? { limitCents: s.limitCents } : {}),
+      ...(s.changes?.length ? { changes: s.changes } : {}),
     })),
     filing: h.filing,
     state: h.state,
@@ -161,6 +168,9 @@ export function toForm(h: Household): Form {
     holdTraditional: h.hold?.traditional?.toString() ?? "",
     holdRoth: h.hold?.roth?.toString() ?? "",
     traditionalFirst: h.traditionalFirstBp == null ? "" : String(h.traditionalFirstBp / 100),
+    ...(h.spendingGrowthBp != null ? { spendingGrowthBp: h.spendingGrowthBp } : {}),
+    ...(h.spendingLimitCents != null ? { spendingLimitCents: h.spendingLimitCents } : {}),
+    ...(h.spendingChanges?.length ? { spendingChanges: h.spendingChanges } : {}),
     healthDetail: h.healthDetail
       ? {
           pre65: dollars(h.healthDetail.pre65Cents),
@@ -256,6 +266,9 @@ export function fromForm(f: Form): Household {
       ...(s.kind ? { kind: s.kind } : {}),
       ...(money(s.match || "0", `${label} employer match`) > 0 ? { employerMatchCents: money(s.match, `${label} employer match`) } : {}),
       ...(money(s.hsa || "0", `${label} HSA saving`) > 0 ? { hsaCents: money(s.hsa, `${label} HSA saving`) } : {}),
+      ...(s.growthBp ? { growthBp: s.growthBp } : {}),
+      ...(s.limitCents != null ? { limitCents: s.limitCents } : {}),
+      ...(s.changes?.length ? { changes: s.changes } : {}),
     };
   });
   return {
@@ -309,6 +322,9 @@ export function fromForm(f: Form): Household {
     ...(f.locality ? { locality: f.locality } : {}),
     ...(moveOf(f)),
     ...(holdOf(f)),
+    ...(f.spendingGrowthBp ? { spendingGrowthBp: f.spendingGrowthBp } : {}),
+    ...(f.spendingLimitCents != null ? { spendingLimitCents: f.spendingLimitCents } : {}),
+    ...(f.spendingChanges?.length ? { spendingChanges: f.spendingChanges } : {}),
     ...(f.traditionalFirst.trim() !== "" && f.people.length >= 2 ? { traditionalFirstBp: pct(f.traditionalFirst, "Pre-tax share", 100) } : {}),
     ...(f.children.length > 0
       ? {

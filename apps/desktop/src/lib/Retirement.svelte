@@ -46,6 +46,7 @@
   import PlanPanel from "./PlanPanel.svelte";
   import PlanTag from "./PlanTag.svelte";
   import { itemStates } from "./api";
+  import ChangeOverTime from "./ChangeOverTime.svelte";
 
   let { invoke, onnavigate }: { invoke?: Invoke; onnavigate?: (page: string) => void } = $props();
   /** The plan being viewed: null for the Base plan. Edits saved here go to it only. */
@@ -63,6 +64,11 @@
       .then((all) => (states = Object.fromEntries(all)))
       .catch(() => (states = {}));
   });
+  /** After an alternate's item became the Base plan's: refresh the tags and the form. */
+  async function onbase() {
+    saved += 1;
+    await reloadHousehold();
+  }
   let f = $state<Form | null>(null);
   let result = $state<QuickPlanResult | null>(null);
   let error = $state("");
@@ -227,7 +233,7 @@
         <label>Childcare per year <input bind:value={c.childcare} aria-label={`Child ${i + 1} childcare`} inputmode="numeric" /></label>
         <label>College per year <input bind:value={c.college} aria-label={`Child ${i + 1} college`} inputmode="numeric" /></label>
         <button type="button" onclick={() => f!.children.splice(i, 1)}>Remove</button>
-        <PlanTag {invoke} plan={viewing.id} states={states.children} list="children" id={c.id} label={c.name || `child ${i + 1}`} />
+        <PlanTag {invoke} onbase={onbase} plan={viewing.id} states={states.children} list="children" id={c.id} label={c.name || `child ${i + 1}`} />
       </div>
     {/each}
     <button type="button" onclick={() => f!.children.push(newChild(new Date().getFullYear()))}>Add a child</button>
@@ -270,16 +276,26 @@
           {@const lh = limitHint(ageAtYearEnd(f.people[s.person]?.birthDate ?? ""), parseDollars(String(s.contribution ?? "")), parseDollars(String(s.hsa ?? "")))}
           <p class="hint limit" class:over={lh.over} data-testid="limit-hint">{lh.text}</p>
         {/if}
+        {#if !(s.start && s.start === s.end)}
+          <ChangeOverTime
+            what={s.label || `income ${i + 1}`}
+            baseCents={parseDollars(String(s.amount ?? "")) ?? 0}
+            firstYear={Number(s.start) || thisYear}
+            lastYear={Number(s.end) || thisYear + 30}
+            schedule={{ growthBp: s.growthBp, limitCents: s.limitCents, changes: s.changes }}
+            onchange={(x) => { s.growthBp = x.growthBp; s.limitCents = x.limitCents; s.changes = x.changes; }}
+          />
+        {/if}
         <button type="button" onclick={() => f!.streams.splice(i, 1)} aria-label={`Remove income ${i + 1}`}>Remove</button>
-        <PlanTag {invoke} plan={viewing.id} states={states.streams} list="streams" id={s.id} label={s.label || `income ${i + 1}`} />
+        <PlanTag {invoke} onbase={onbase} plan={viewing.id} states={states.streams} list="streams" id={s.id} label={s.label || `income ${i + 1}`} />
       </div>
     {/each}
     <button type="button" onclick={() => f!.streams.push(newStream(false, thisYear))}>Add income</button>
     <button type="button" onclick={() => f!.streams.push(newStream(true, thisYear))}>Add one-time income</button>
   </section>
 
-  <PlannedEvents bind:events={f.events} {thisYear} {invoke} plan={viewing.id} states={states.events} />
-  <Replacements bind:items={f.replacements} {thisYear} firstBirthYear={Number((f.people[0]?.birthDate ?? "").slice(0, 4)) || thisYear - 40} {invoke} plan={viewing.id} states={states.replacements} />
+  <PlannedEvents bind:events={f.events} {thisYear} {invoke} plan={viewing.id} states={states.events} {onbase} />
+  <Replacements bind:items={f.replacements} {thisYear} firstBirthYear={Number((f.people[0]?.birthDate ?? "").slice(0, 4)) || thisYear - 40} {invoke} plan={viewing.id} states={states.replacements} {onbase} />
 
   <section class="card controls" aria-label="Household">
     <label>State <input bind:value={f.state} maxlength="2" size="3" aria-label="State" /></label>
@@ -304,6 +320,15 @@
       </select>
     </label>
     <label>Spending per year <input bind:value={f.spending} aria-label="Spending per year" inputmode="numeric" /></label>
+    <ChangeOverTime
+      what="spending"
+      income={false}
+      baseCents={parseDollars(String(f.spending ?? "")) ?? 0}
+      firstYear={thisYear}
+      lastYear={thisYear + 40}
+      schedule={{ growthBp: f.spendingGrowthBp, limitCents: f.spendingLimitCents, changes: f.spendingChanges }}
+      onchange={(x) => { if (f) { f.spendingGrowthBp = x.growthBp; f.spendingLimitCents = x.limitCents; f.spendingChanges = x.changes; } }}
+    />
     <label>Cash <input bind:value={f.cash} aria-label="Cash" inputmode="numeric" /></label>
     <label>Taxable investments <input bind:value={f.taxable} aria-label="Taxable investments" inputmode="numeric" /></label>
     <label>Traditional 401(k)/IRA <input bind:value={f.traditional} aria-label="Traditional 401(k)/IRA" inputmode="numeric" /></label>

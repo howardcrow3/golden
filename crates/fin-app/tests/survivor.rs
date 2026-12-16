@@ -30,6 +30,7 @@ fn couple() -> Household {
         kind: Some("pension".into()),
         employer_match_cents: 0,
         hsa_cents: 0,
+        ..Default::default()
     });
     h
 }

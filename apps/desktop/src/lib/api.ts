@@ -421,6 +421,23 @@ export interface StreamRow {
   kind?: string;
   employerMatchCents?: number;
   hsaCents?: number;
+  /** Yearly growth above inflation in hundredths of a percent; missing keeps pace with inflation. */
+  growthBp?: number;
+  /** Growth stops at this yearly amount (a ceiling, or a floor when shrinking). */
+  limitCents?: number;
+  /** Steps up or down in chosen years. */
+  changes?: ChangeRow[];
+}
+/** A change to an amount in one year; empty parts leave that part alone. */
+export interface ChangeRow {
+  year: number;
+  /** From this year the amount is this, per year (today's dollars). */
+  setCents?: number;
+  /** One-off change in hundredths of a percent: 1000 is +10%, -2500 is -25%. */
+  stepBp?: number;
+  /** Yearly growth above inflation from the next year on, in hundredths of a percent. */
+  growthBp?: number;
+  note?: string;
 }
 export interface HomeRow {
   valueCents: number;
@@ -474,6 +491,12 @@ export interface Household {
   replacements?: ReplacementRow[];
   /** A partner's death at a chosen age; `on` counts it in this plan. */
   survivor?: SurvivorRow | null;
+  /** Everyday spending growth above inflation, hundredths of a percent; missing keeps pace with inflation. */
+  spendingGrowthBp?: number;
+  /** Spending stops growing (or falling) at this yearly amount. */
+  spendingLimitCents?: number;
+  /** Everyday spending stepping up or down in chosen years. */
+  spendingChanges?: ChangeRow[];
 }
 /** Surviving partner settings; a missing field means Golden's default assumption. */
 export interface SurvivorRow {
@@ -1883,6 +1906,14 @@ export async function itemStates(plan: number, key: string, list: string, invoke
   return (await (await resolve(invoke))("item_states", { plan, key, list })) as Record<string, "changed" | "added">;
 }
 
+/** Make an alternate's version of one item the Base plan's (other alternates get it unless they changed it). */
+export async function useInBase(plan: number, key: string, list: string, id: string, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("use_in_base", { plan, key, list, id });
+}
+/** The plan being viewed: id null for the Base plan. */
+export async function viewedPlan(invoke?: Invoke): Promise<{ id: number | null; name: string }> {
+  return (await (await resolve(invoke))("viewed_plan", {})) as { id: number | null; name: string };
+}
 /** View a plan: an alternate's id, or null for the Base plan. */
 export async function setActivePlan(plan: number | null, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("set_active_plan", { plan });
@@ -3049,4 +3080,22 @@ export async function budgetGrid(from: string, grain: "month" | "year", count: n
 /** Plan an amount for some months ("YYYY-MM") of a category; null clears them. */
 export async function setBudgetMonths(category: string, months: string[], cents: number | null, invoke?: Invoke, side?: SideFilter): Promise<void> {
   await (await resolve(invoke))("set_budget_months", withSide({ category, months, cents }, side));
+}
+
+export interface RateSlice {
+  /** 0 for the part the standard deduction covers. */
+  rate: number;
+  cents: number;
+}
+export interface YearByRate {
+  year: number;
+  agiCents: number;
+  taxableCents: number;
+  slices: RateSlice[];
+  taxCents: number;
+  effectiveRate: number;
+}
+/** How much of each year's income falls in each federal bracket (2026 rules). */
+export async function taxByRate(filing: Household["filing"], years: { year: number; agiCents: number }[], invoke?: Invoke): Promise<YearByRate[]> {
+  return (await (await resolve(invoke))("tax_by_rate", { filing, years })) as YearByRate[];
 }
