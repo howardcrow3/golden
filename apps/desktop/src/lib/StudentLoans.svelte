@@ -95,11 +95,11 @@
   async function load() {
     try {
       household = await getHousehold(invoke);
-      loans = (household.studentLoans ?? []).map(toForm);
+      loans = (household?.studentLoans ?? []).map(toForm);
       dirty = false;
       const [c, v] = await Promise.all([studentLoanCandidates(invoke).catch(() => []), studentLoansView(invoke).catch(() => [])]);
-      candidates = c;
-      views = v;
+      candidates = Array.isArray(c) ? c : [];
+      views = Array.isArray(v) ? v : [];
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
