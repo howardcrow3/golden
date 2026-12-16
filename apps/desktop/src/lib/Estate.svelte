@@ -176,7 +176,7 @@
     </section>
 
     <section class="notes" data-testid="estate-notes">
-      <p>Today's dollars, from the plan you are viewing{view.couple ? ", assuming both of you have died by then (a spouse inherits free of estate tax)" : ""}. Tax-deferred money is taxed to heirs at {formatPercent((view.settings.heirRateBp ?? 2400) / 10_000, 0)}; taxable investments and property get a stepped-up basis; Roth money passes tax free.</p>
+      <p>Today's dollars, from the plan you are viewing{view.firstDeath ? `. This plan counts ${view.firstDeath.who === "You" ? "your" : `${view.firstDeath.who}'s`} death in ${view.firstDeath.year}: ${view.firstDeath.survivor} inherits free of estate tax, and this is ${view.firstDeath.survivor === "You" ? "your" : `${view.firstDeath.survivor}'s`} estate` : view.couple ? ", assuming both of you have died by then (a spouse inherits free of estate tax)" : ""}. Tax-deferred money is taxed to heirs at {formatPercent((view.settings.heirRateBp ?? 2400) / 10_000, 0)}; taxable investments and property get a stepped-up basis; Roth money passes tax free.</p>
       {#each r.notes as n}<p>{n}</p>{/each}
       <p>Federal: $15M exemption per person in 2026 (Public Law 119-21), 40% above it. State taxes: Tax Foundation, Estate and Inheritance Taxes by State, 2026. Inherited IRAs: the SECURE Act ten-year rule.</p>
       <p>An educational estimate, not legal or tax advice. Wills, trusts, beneficiary forms and lifetime gifts change the result; an estate attorney can check your own situation.</p>

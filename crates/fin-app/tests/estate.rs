@@ -109,3 +109,34 @@ fn saved_heirs_and_giving_belong_to_the_viewed_plan() {
         })
         .is_err());
 }
+
+#[test]
+fn a_counted_death_makes_it_the_survivors_estate() {
+    use fin_app::household::{PersonRow, SurvivorRow};
+    let a = app();
+    let mut h = a.household().unwrap();
+    h.people.push(PersonRow {
+        name: "Sam".into(),
+        birth_date: "1983-03-01".into(),
+        retire_age: 65,
+        ..Default::default()
+    });
+    a.save_household(&h).unwrap();
+    let v = a.estate_report(None, today()).unwrap();
+    assert!(v.couple);
+    assert!(v.first_death.is_none());
+    h.survivor = Some(SurvivorRow {
+        on: true,
+        death_age: Some(80),
+        ..Default::default()
+    });
+    a.save_household(&h).unwrap();
+    let v = a.estate_report(None, today()).unwrap();
+    let d = v.first_death.unwrap();
+    assert_eq!(
+        (d.who.as_str(), d.year, d.survivor.as_str()),
+        ("You", 2061, "Sam")
+    );
+    // The plan runs on to Sam's horizon.
+    assert_eq!(v.last_year, 1983 + 95);
+}
