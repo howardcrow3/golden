@@ -21,7 +21,7 @@
   const plain = (c: number) => money(c).replace("$", "");
   const FILING: Record<string, string> = {
     single: "Single",
-    married_joint: "Married filing jointly (qualifying surviving spouse)",
+    married_joint: "Married filing jointly",
     married_separate: "Married filing separately",
     head_of_household: "Head of household",
   };
@@ -121,6 +121,12 @@
     };
   });
 
+  /** A survivor who files jointly is a qualifying surviving spouse. */
+  function filingText(c: SurvivorCase): string {
+    if (c.dies !== null && c.filingAfter === "married_joint") return "Qualifying surviving spouse";
+    return FILING[c.filingAfter] ?? c.filingAfter;
+  }
+
   function outcome(c: SurvivorCase): string {
     return c.depletedYear ? `Money runs out in ${c.depletedYear} on the expected path` : "Money lasts on the expected path";
   }
@@ -153,7 +159,7 @@
             <dt>Social Security, {(c.deathYear ?? new Date().getFullYear()) + 1}</dt><dd>{money(c.socialSecurityAfterCents)}</dd>
             <dt>Spending that year</dt><dd>{money(c.spendingAfterCents)}</dd>
             <dt>Taxes that year</dt><dd>{money(c.taxesAfterCents)}</dd>
-            <dt>Files as</dt><dd>{FILING[c.filingAfter] ?? c.filingAfter}</dd>
+            <dt>Files as</dt><dd>{filingText(c)}</dd>
             <dt>Median left at the end</dt><dd>{money(c.finalCents)}</dd>
           </dl>
           {#if c.dies !== null}
@@ -170,7 +176,7 @@
     {#if chart}
       <figure class="card">
         <div use:lineChart={chart} data-testid="survivor-chart"></div>
-        <figcaption class="hint">Median savings in today's dollars. Amounts are in today's dollars throughout.</figcaption>
+        <figcaption class="hint">Median savings in today's dollars, to the end of the plan with both partners.</figcaption>
       </figure>
     {/if}
 
