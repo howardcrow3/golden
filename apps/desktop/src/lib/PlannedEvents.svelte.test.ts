@@ -31,4 +31,15 @@ describe("PlannedEvents", () => {
     await fireEvent.click(screen.getByText("Add"));
     expect(screen.getByRole("alert").textContent).toContain("from 2026");
   });
+
+  it("pays a cost from a chosen account, and back to the usual order", async () => {
+    const props = $state({ events: [{ label: "Roof", year: 2028, cents: 2_500_000 }, { label: "Gift", year: 2030, cents: -100_000 }] as EventRow[], thisYear: 2026 });
+    render(PlannedEvents, { props });
+    // Money coming in has no source to pick.
+    expect(screen.queryByLabelText("Pay Gift from")).toBeNull();
+    await fireEvent.change(screen.getByLabelText("Pay Roof from"), { target: { value: "roth" } });
+    expect(props.events[0].payFrom).toBe("roth");
+    await fireEvent.change(screen.getByLabelText("Pay Roof from"), { target: { value: "" } });
+    expect(props.events[0]).toEqual({ label: "Roof", year: 2028, cents: 2_500_000 });
+  });
 });

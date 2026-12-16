@@ -245,6 +245,77 @@ pub struct Household {
     /// Everyday spending stepping up or down in chosen years (kids leave home, travel slows).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spending_changes: Vec<ChangeRow>,
+    /// Stocks falling with age. None (or off) keeps the plan's fixed 60/40 assumption.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glide: Option<GlideRow>,
+    /// A what-if change in federal income tax law from a future year.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tax_law: Option<TaxLawRow>,
+}
+
+/// A glide path: stock share in basis points (9000 is 90%) by the first person's age.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GlideRow {
+    /// Use it in the plan (otherwise it is only shown for comparison).
+    pub on: bool,
+    pub start_stock_bp: i32,
+    pub end_stock_bp: i32,
+    pub start_age: i32,
+    pub end_age: i32,
+}
+
+impl GlideRow {
+    pub fn path(&self) -> fin_plan::glide::GlidePath {
+        fin_plan::glide::GlidePath {
+            start_stock: self.start_stock_bp as f64 / 10_000.0,
+            end_stock: self.end_stock_bp as f64 / 10_000.0,
+            start_age: self.start_age,
+            end_age: self.end_age,
+        }
+    }
+}
+
+/// A what-if federal tax change. `preset` is "higher", "pre2018", "lower" or "custom".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaxLawRow {
+    /// Use it in the plan (otherwise it is only compared).
+    pub on: bool,
+    pub preset: String,
+    pub from_year: i32,
+    /// Every rate moves by this share of itself, in basis points (1000 is 10% higher).
+    #[serde(default)]
+    pub rate_change_bp: i32,
+    #[serde(default)]
+    pub pre_2018_rates: bool,
+    /// The standard deduction moves by this share, in basis points (-1500 is 15% smaller).
+    #[serde(default)]
+    pub deduction_change_bp: i32,
+}
+
+impl TaxLawRow {
+    pub fn law(&self) -> fin_plan::taxlaw::TaxLaw {
+        fin_plan::taxlaw::TaxLaw {
+            from_year: self.from_year,
+            rate_change: self.rate_change_bp as f64 / 10_000.0,
+            pre_2018_rates: self.pre_2018_rates,
+            deduction_change: self.deduction_change_bp as f64 / 10_000.0,
+        }
+    }
+
+    /// A row for a ready-made change.
+    pub fn from_preset(key: &str, on: bool) -> Option<TaxLawRow> {
+        let l = fin_plan::taxlaw::preset(key)?;
+        Some(TaxLawRow {
+            on,
+            preset: key.into(),
+            from_year: l.from_year,
+            rate_change_bp: (l.rate_change * 10_000.0).round() as i32,
+            pre_2018_rates: l.pre_2018_rates,
+            deduction_change_bp: (l.deduction_change * 10_000.0).round() as i32,
+        })
+    }
 }
 
 /// The first person's age before which each kind of account is not drawn on for spending.
@@ -518,6 +589,8 @@ impl From<LegacyHousehold> for Household {
             spending_growth_bp: None,
             spending_limit_cents: None,
             spending_changes: vec![],
+            glide: None,
+            tax_law: None,
         }
     }
 }
@@ -998,7 +1071,67 @@ impl Household {
                     roth: h.roth,
                 })
                 .unwrap_or_default(),
-            extra: Default::default(),
+            extra: self.plan_extra(year, last_year)?,
+        })
+    }
+}
+
+impl Household {
+    /// The first person's retirement age (65 with nobody entered).
+    pub fn retire_age(&self) -> i32 {
+        self.people.first().map_or(65, |p| p.retire_age)
+    }
+
+    /// The glide path shown when none was entered: the standard one for the retirement age.
+    pub fn default_glide(&self) -> GlideRow {
+        let p = fin_plan::glide::GlidePath::standard(self.retire_age());
+        GlideRow {
+            on: false,
+            start_stock_bp: (p.start_stock * 10_000.0).round() as i32,
+            end_stock_bp: (p.end_stock * 10_000.0).round() as i32,
+            start_age: p.start_age,
+            end_age: p.end_age,
+        }
+    }
+
+    /// Glide path, tax-law change and paid-from choices as the engine takes them.
+    fn plan_extra(&self, first: i32, last: i32) -> Result<fin_plan::projection::PlanExtra, String> {
+        use fin_plan::projection::{PaidFrom, Pot};
+        let glide = match self.glide.as_ref().filter(|g| g.on) {
+            Some(g) => {
+                let path = g.path();
+                path.check()?;
+                Some(fin_plan::glide::Glide::new(path))
+            }
+            None => None,
+        };
+        let tax_law = match self.tax_law.as_ref().filter(|t| t.on) {
+            Some(t) => {
+                let law = t.law();
+                law.check()?;
+                Some(law)
+            }
+            None => None,
+        };
+        let mut paid_from = vec![];
+        for e in self.events.iter().filter(|e| !e.off && e.cents > 0) {
+            let Some(src) = e.pay_from.as_deref().filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            let pot = Pot::parse(src)
+                .ok_or_else(|| format!("{}: choose an account type to pay from.", e.label))?;
+            if (first..=last).contains(&e.year) {
+                paid_from.push(PaidFrom {
+                    year: e.year,
+                    amount: Money::from_cents(e.cents),
+                    pot,
+                });
+            }
+        }
+        Ok(fin_plan::projection::PlanExtra {
+            glide,
+            tax_law,
+            paid_from,
         })
     }
 }
@@ -1039,6 +1172,10 @@ pub struct EventRow {
     /// Switched off: kept in the list but left out of the plan, to compare with and without.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub off: bool,
+    /// Pay a cost from this kind of account first: "cash", "taxable", "traditional" or "roth".
+    /// None follows the withdrawal order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pay_from: Option<String>,
 }
 
 #[derive(Debug, Serialize, PartialEq)]

@@ -46,6 +46,8 @@
   import PlanTag from "./PlanTag.svelte";
   import { itemStates } from "./api";
   import ChangeOverTime from "./ChangeOverTime.svelte";
+  import GlidePath from "./GlidePath.svelte";
+  import TaxLawScenario from "./TaxLawScenario.svelte";
 
   let { invoke, onnavigate }: { invoke?: Invoke; onnavigate?: (page: string) => void } = $props();
   /** The plan being viewed: null for the Base plan. Edits saved here go to it only. */
@@ -294,6 +296,8 @@
   </section>
 
   <PlannedEvents bind:events={f.events} {thisYear} {invoke} plan={viewing.id} states={states.events} {onbase} />
+  <GlidePath {invoke} bind:glide={f.glide} version={saved} onchange={rerun} />
+  <TaxLawScenario {invoke} bind:law={f.taxLaw} version={saved} onchange={rerun} />
 
   <section class="card controls" aria-label="Household">
     <label>State <input bind:value={f.state} maxlength="2" size="3" aria-label="State" /></label>

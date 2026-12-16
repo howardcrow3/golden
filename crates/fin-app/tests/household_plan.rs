@@ -329,6 +329,7 @@ fn a_switched_off_event_stays_listed_but_leaves_the_plan() {
         year: 2030,
         cents: 5_000_000,
         off: false,
+        pay_from: None,
     });
     let on = h.plan_input(today).unwrap();
     assert!(on

@@ -493,6 +493,10 @@ export interface Household {
   spendingLimitCents?: number;
   /** Everyday spending stepping up or down in chosen years. */
   spendingChanges?: ChangeRow[];
+  /** Stocks falling with age; missing or off keeps the fixed 60/40 assumption. */
+  glide?: GlideRow;
+  /** A what-if federal tax change from a future year. */
+  taxLaw?: TaxLawRow;
 }
 export interface HealthRow {
   pre65Cents: number;
@@ -538,7 +542,10 @@ export interface EventRow {
   cents: number;
   /** Switched off: kept in the list but left out of the plan. */
   off?: boolean;
+  /** Pay a cost from this kind of account first; missing follows the withdrawal order. */
+  payFrom?: PayFrom;
 }
+export type PayFrom = "cash" | "taxable" | "traditional" | "roth";
 export interface OptionRow {
   label: string;
   value: number;
@@ -2081,6 +2088,78 @@ export interface RetireWhen {
 
 export async function retireWhen(target: number, invoke?: Invoke): Promise<RetireWhen> {
   return (await (await resolve(invoke))("retire_when", { target })) as RetireWhen;
+}
+
+/** Stocks by the first person's age, in basis points (9000 is 90%). */
+export interface GlideRow {
+  on: boolean;
+  startStockBp: number;
+  endStockBp: number;
+  startAge: number;
+  endAge: number;
+}
+export interface PlanOutcome {
+  successRate: number;
+  p50Cents: number;
+  finalCents: number;
+  lifetimeTaxesCents: number;
+  depletedYear: number | null;
+}
+export interface GlideYear { year: number; age: number; stockShare: number; expectedReturn: number; volatility: number }
+export interface GlideView {
+  glide: GlideRow;
+  /** Nothing entered: the path shown is Golden's default assumption. */
+  assumed: boolean;
+  classes: { stockReturn: number; stockVolatility: number; bondReturn: number; bondVolatility: number; correlation: number };
+  planReturn: number;
+  planVolatility: number;
+  years: GlideYear[];
+  fixed: PlanOutcome;
+  glided: PlanOutcome;
+  example: boolean;
+}
+
+/** The glide path compared with a fixed 60/40 mix; `glide` previews an unsaved edit. */
+export async function glidePath(glide: GlideRow | null, invoke?: Invoke): Promise<GlideView> {
+  return (await (await resolve(invoke))("glide_path", { glide })) as GlideView;
+}
+export async function saveGlidePath(glide: GlideRow | null, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("save_glide_path", { glide });
+}
+
+/** A what-if federal tax change; preset is "higher", "pre2018", "lower" or "custom". */
+export interface TaxLawRow {
+  on: boolean;
+  preset: string;
+  fromYear: number;
+  rateChangeBp: number;
+  pre2018Rates: boolean;
+  deductionChangeBp: number;
+}
+export interface TaxLawPreset {
+  key: string;
+  label: string;
+  detail: string;
+  law: { fromYear: number; rateChange: number; pre2018Rates: boolean; deductionChange: number };
+}
+export interface TaxLawView {
+  taxLaw: TaxLawRow;
+  assumed: boolean;
+  presets: TaxLawPreset[];
+  todayRates: number[];
+  changedRates: number[];
+  todayLaw: PlanOutcome;
+  changedLaw: PlanOutcome;
+  years: { year: number; todayLawCents: number; changedLawCents: number }[];
+  example: boolean;
+}
+
+/** The plan under today's tax law and under a change; `law` previews an unsaved edit. */
+export async function taxLaw(law: TaxLawRow | null, invoke?: Invoke): Promise<TaxLawView> {
+  return (await (await resolve(invoke))("tax_law", { law })) as TaxLawView;
+}
+export async function saveTaxLaw(law: TaxLawRow | null, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("save_tax_law", { law });
 }
 
 export interface RentBuyRequest {

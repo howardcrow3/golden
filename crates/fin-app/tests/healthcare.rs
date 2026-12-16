@@ -33,6 +33,7 @@ fn they_sit_alongside_planned_events() {
         year: 2030,
         cents: 2_000_000,
         off: false,
+        pay_from: None,
     });
     let plan = h.plan_input(today()).unwrap();
     assert!(plan
