@@ -1,0 +1,87 @@
+INVESTMENT REPORT
+January 1, 2026 - January 31, 2026
+Fidelity Investments
+Envelope # BKMXQZTRBBBRC
+ALEX SAMPLE
+JORDAN SAMPLE
+123 MAIN STREET
+SEATTLE WA 98101
+Your Portfolio Value: $187,654.32
+Accounts Included in This Report
+Account Type Account Number Page Beginning Value Ending Value
+INDIVIDUAL - TOD Z23-450645 3 $50,000.00 $51,234.56
+JOINT WROS X81-128397 6 $20,000.00 $20,500.00
+ROTH IRA 238-902388 8 $100,000.00 $101,919.76
+Total Portfolio $170,000.00 $173,654.32
+INVESTMENT REPORT January 1, 2026 - January 31, 2026 Page 3 of 12
+Account # Z23-450645
+ALEX SAMPLE - INDIVIDUAL - TOD
+Account Summary
+This Period Year-to-Date
+Beginning Account Value $50,000.00 $50,000.00
+Additions 1,000.00 1,000.00
+Subtractions -500.00 -500.00
+Change in Investment Value * 734.56 734.56
+Ending Account Value ** $51,234.56 $51,234.56
+Primary Beneficiary: JORDAN SAMPLE (100%)
+Holdings
+Core Account
+Description Beginning Market Value Jan 1, 2026 Quantity Jan 31, 2026 Price Per Unit Jan 31, 2026 Ending Market Value Jan 31, 2026 Total Cost Basis Unrealized Gain/Loss
+FIDELITY GOVERNMENT MONEY MARKET (SPAXX) $4,000.00 4,234.560 $1.0000 $4,234.56 not applicable not applicable
+Total Core Account (8% of account holdings) $4,000.00 $4,234.56
+Stocks
+Common Stock
+APPLE INC (AAPL) $22,000.00 100.000 $230.0000 $23,000.00 $15,000.00 $8,000.00
+Mutual Funds
+FIDELITY 500 INDEX FUND (FXAIX) $24,000.00 160.000 $150.0000 $24,000.00 $18,000.00 $6,000.00
+Total Holdings $50,000.00 $51,234.56
+INVESTMENT REPORT January 1, 2026 - January 31, 2026 Page 4 of 12
+Account # Z23-450645
+ALEX SAMPLE - INDIVIDUAL - TOD
+Activity
+Securities Bought & Sold
+Settlement Date Security Name Symbol/CUSIP Description Quantity Price Total Cost Basis Transaction Cost Amount
+01/15 APPLE INC 037833100 You Bought 10.000 $220.00000 - - -$2,200.00
+01/22 TESLA INC 88160R101 You Sold -5.000 $400.00000 $1,500.00 - $2,000.00
+Total Securities Bought & Sold - - -$200.00
+Dividends, Interest & Other Income
+01/31 FIDELITY GOVERNMENT MONEY MARKET 31617H102 Dividend Received - - $12.34
+01/31 APPLE INC 037833100 Dividend Received - - $25.00
+Total Dividends, Interest & Other Income $37.34
+Deposits
+01/05 Electronic Funds Transfer Received $1,000.00
+Total Deposits $1,000.00
+Withdrawals
+01/20 Electronic Funds Transfer Paid -$500.00
+Total Withdrawals -$500.00
+Core Fund Activity
+01/05 FIDELITY GOVERNMENT MONEY MARKET You Bought 1,000.000 $1.0000 -$1,000.00 $5,000.00
+01/15 FIDELITY GOVERNMENT MONEY MARKET You Sold -2,200.000 $1.0000 $2,200.00 $2,800.00
+INVESTMENT REPORT January 1, 2026 - January 31, 2026 Page 6 of 12
+Account # X81-128397
+ALEX SAMPLE AND JORDAN SAMPLE - JOINT WROS
+Account Summary
+Beginning Account Value $20,000.00 $20,000.00
+Ending Account Value $20,500.00 $20,500.00
+Holdings
+Exchange Traded Products
+VANGUARD TOTAL BOND MARKET ETF (BND) $9,800.00 140.000 $72.0000 $10,080.00 $10,000.00 $80.00
+VANGUARD TOTAL STOCK MARKET ETF (VTI) $10,200.00 35.000 $297.7143 $10,420.00 $9,000.00 $1,420.00
+Total Holdings $20,000.00 $20,500.00
+Activity
+Dividends, Interest & Other Income
+12/31 VANGUARD TOTAL BOND MARKET ETF Dividend Received - - $30.00
+INVESTMENT REPORT January 1, 2026 - January 31, 2026 Page 8 of 12
+Account # 238-902388
+ALEX SAMPLE - ROTH IRA
+Account Summary
+Beginning Account Value $100,000.00 $100,000.00
+Ending Account Value $101,919.76 $101,919.76
+Holdings
+Mutual Funds
+FIDELITY FREEDOM 2045 FUND (FFFGX) $100,000.00 6,000.000 $16.9866 $101,919.76 $80,000.00 $21,919.76
+Activity
+Deposits
+01/10 Contribution For 2026 $7,000.00
+Securities Bought & Sold
+01/11 FIDELITY FREEDOM 2045 FUND 315792820 You Bought 400.000 $17.50000 - - -$7,000.00
