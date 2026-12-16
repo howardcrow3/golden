@@ -115,10 +115,12 @@ impl App {
         })
     }
 
+    /// The budget plan as the plan being viewed sees it (an alternate plan keeps only its
+    /// differences from the Base plan).
     pub fn budget_plan(&self, side: Option<&str>) -> Result<BudgetPlan, String> {
         let key = self.plan_key(side)?;
-        match self.db.get_setting(key).map_err(|e| e.to_string())? {
-            Some(s) => serde_json::from_str(&s)
+        match self.plan_setting(self.active_plan()?, key)? {
+            Some(v) => serde_json::from_value(v)
                 .map_err(|e| format!("the saved budget plan is unreadable: {e}")),
             None => Ok(BudgetPlan::default()),
         }
@@ -126,8 +128,16 @@ impl App {
 
     fn save_budget_plan(&self, plan: &BudgetPlan, side: Option<&str>) -> Result<(), String> {
         let key = self.plan_key(side)?;
-        let json = serde_json::to_string(plan).map_err(|e| e.to_string())?;
-        self.db.set_setting(key, &json).map_err(|e| e.to_string())
+        match self.active_plan()? {
+            Some(p) => {
+                let v = serde_json::to_value(plan).map_err(|e| e.to_string())?;
+                self.save_plan_setting(p, key, &v)
+            }
+            None => {
+                let json = serde_json::to_string(plan).map_err(|e| e.to_string())?;
+                self.db.set_setting(key, &json).map_err(|e| e.to_string())
+            }
+        }
     }
 
     /// Plan an amount for some months of a category ("YYYY-MM"). `None` clears those months,

@@ -27,6 +27,13 @@ describe("money and plan screens", () => {
     render(C as typeof GoalsScreen, { invoke });
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(title);
   });
+  it("hints what to do when a screen has nothing yet", async () => {
+    render(RecurringScreen, { invoke });
+    expect(await screen.findByTestId("screen-empty")).toBeTruthy();
+    cleanup();
+    render(LoansScreen, { invoke });
+    expect((await screen.findByTestId("screen-empty")).textContent).toContain("card or loan statement");
+  });
   it("says suggestions are not financial advice", () => {
     render(SuggestionsScreen, { invoke });
     expect(screen.getByText(/not financial advice/)).toBeTruthy();

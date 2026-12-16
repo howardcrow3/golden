@@ -84,6 +84,7 @@ fn a_job_without_a_paystub_is_named_not_guessed() {
         start_year: None,
         end_year: None,
         contribution_cents: 0,
+        ..Default::default()
     });
     a.save_household(&h).unwrap();
     let c = a.withholding_check().unwrap();
@@ -106,6 +107,7 @@ fn one_time_amounts_are_left_out() {
         start_year: Some(2026),
         end_year: Some(2026),
         contribution_cents: 0,
+        ..Default::default()
     });
     a.save_household(&h).unwrap();
     let c = a.withholding_check().unwrap();
@@ -136,6 +138,7 @@ fn pensions_rent_and_business_income_are_not_wages() {
             start_year: None,
             end_year: None,
             contribution_cents: 0,
+            ..Default::default()
         });
     }
     a.save_household(&h).unwrap();
@@ -207,6 +210,7 @@ fn a_job_with_years_counts_while_it_runs_and_not_before_it_starts() {
         start_year: start,
         end_year: end,
         contribution_cents: 0,
+        ..Default::default()
     };
     let mut h = a.household().unwrap();
     h.streams
