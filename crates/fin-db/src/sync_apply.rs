@@ -355,6 +355,54 @@ impl Db {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
+    /// Note every existing synced row as new, so turning sync on sends what was there before.
+    /// Rows already known to the household (in `sync_field`) are left out.
+    pub fn sync_seed_outbox(&self) -> Result<usize> {
+        let mut n = 0;
+        for t in ["account", "txn", "document"] {
+            n += self.conn.execute(
+                &format!(
+                    "INSERT INTO sync_outbox(tbl, rid, field, ms)
+                     SELECT ?1, id, '*', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) FROM {t}
+                     WHERE gid NOT IN (SELECT gid FROM sync_field WHERE tbl = ?1)"
+                ),
+                [t],
+            )?;
+        }
+        Ok(n)
+    }
+
+    /// Everything the household knows: every field's newest (table, gid, field, clock, value),
+    /// and every tombstone (table, gid, clock).
+    pub fn sync_everything(
+        &self,
+    ) -> Result<(
+        Vec<(String, String, String, String, Value)>,
+        Vec<(String, String, String)>,
+    )> {
+        let mut st = self.conn.prepare(
+            "SELECT tbl, gid, field, at, value FROM sync_field ORDER BY tbl, gid, field",
+        )?;
+        let fields = st
+            .query_map([], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    serde_json::from_str(&r.get::<_, String>(4)?).unwrap_or(Value::Null),
+                ))
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let mut st = self
+            .conn
+            .prepare("SELECT tbl, gid, at FROM sync_tomb ORDER BY tbl, gid")?;
+        let tombs = st
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok((fields, tombs))
+    }
+
     /// Lines whose split parts don't add up to the line's amount (should be none).
     pub fn unbalanced_splits(&self) -> Result<Vec<i64>> {
         let mut st = self.conn.prepare(

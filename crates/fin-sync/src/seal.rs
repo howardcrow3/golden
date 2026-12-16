@@ -41,6 +41,10 @@ pub struct Batch {
     pub device: String,
     pub seq: u64,
     pub ops: Vec<Op>,
+    /// How far the writer had read each other device's files, so a device knows when its old
+    /// files can be removed.
+    #[serde(default)]
+    pub read: std::collections::BTreeMap<String, u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,6 +133,12 @@ pub fn open(
     Ok(batch)
 }
 
+/// Snapshots are sealed under a different household name, so a snapshot can't stand in for a
+/// change file of the same number or the other way round.
+pub fn snapshot_household(household: &str) -> String {
+    format!("{household}#snapshot")
+}
+
 impl Batch {
     pub fn new(household: &str, device: &str, seq: u64, ops: Vec<Op>) -> Batch {
         Batch {
@@ -137,6 +147,7 @@ impl Batch {
             device: device.into(),
             seq,
             ops,
+            read: Default::default(),
         }
     }
 }

@@ -5,8 +5,8 @@
 use crate::sync::SyncReport;
 use crate::App;
 use ed25519_dalek::{SigningKey, VerifyingKey};
-use fin_sync::seal::{open, seal};
-use fin_sync::{Batch, Folder, HouseholdKey, Op, SCHEMA};
+use fin_sync::seal::{open, seal, snapshot_household};
+use fin_sync::{Batch, Folder, Hlc, HouseholdKey, Op, SCHEMA};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -28,6 +28,13 @@ pub struct FolderReport {
     pub merge: SyncReport,
     /// Files that weren't merged, and why, in words.
     pub problems: Vec<String>,
+}
+
+/// Own change files kept before a snapshot replaces them.
+pub const KEEP_FILES: usize = 50;
+
+fn hlc(s: &str) -> Option<Hlc> {
+    serde_json::from_str(s).ok()
 }
 
 fn add(into: &mut SyncReport, r: SyncReport) {
@@ -71,11 +78,9 @@ impl App {
                 .and_then(|v| v.last().copied())
                 .unwrap_or(0);
             let seq = last.max(on_disk) + 1;
-            let bytes = seal(
-                &Batch::new(&keys.household, &me, seq, ops.clone()),
-                &keys.key,
-                &keys.signer,
-            );
+            let mut batch = Batch::new(&keys.household, &me, seq, ops.clone());
+            batch.read = self.sync_read_cursors(keys)?;
+            let bytes = seal(&batch, &keys.key, &keys.signer);
             if let Err(err) = folder.write(&me, seq, &bytes) {
                 self.db
                     .set_setting(
@@ -103,8 +108,50 @@ impl App {
                 ));
                 continue;
             };
-            let cursor = self.db.sync_cursor(&device).map_err(e)?;
-            for seq in folder.seqs(&device).map_err(|e| e.to_string())? {
+            let mut cursor = self.db.sync_cursor(&device).map_err(e)?;
+            let seqs = folder.seqs(&device).map_err(|e| e.to_string())?;
+            let gap = seqs
+                .iter()
+                .copied()
+                .find(|s| *s as i64 > cursor)
+                .is_none_or(|first| first as i64 > cursor + 1);
+            if gap {
+                // Files this computer hasn't read were replaced by a snapshot: start from it.
+                if let Some((snap, bytes)) =
+                    folder.latest_snapshot(&device).map_err(|e| e.to_string())?
+                {
+                    if snap as i64 > cursor {
+                        match open(
+                            &bytes,
+                            &snapshot_household(&keys.household),
+                            &device,
+                            snap,
+                            &keys.key,
+                            author,
+                        ) {
+                            Ok(b) if b.schema > SCHEMA => {
+                                report.merge.too_new += b.ops.len();
+                                continue;
+                            }
+                            Ok(b) => {
+                                let r = self.sync_apply(&b.ops, wall_ms)?;
+                                add(&mut report.merge, r);
+                                self.note_partner_read(&device, &me, &b)?;
+                                self.db.set_sync_cursor(&device, snap as i64).map_err(e)?;
+                                cursor = snap as i64;
+                                report.files_read += 1;
+                            }
+                            Err(why) => {
+                                report.problems.push(format!(
+                                    "A partner snapshot ({device}) was not merged: {why}."
+                                ));
+                                continue;
+                            }
+                        }
+                    }
+                }
+            }
+            for seq in seqs {
                 if seq as i64 <= cursor {
                     continue;
                 }
@@ -130,10 +177,83 @@ impl App {
                 }
                 let r = self.sync_apply(&batch.ops, wall_ms)?;
                 add(&mut report.merge, r);
+                self.note_partner_read(&device, &me, &batch)?;
                 self.db.set_sync_cursor(&device, seq as i64).map_err(e)?;
                 report.files_read += 1;
             }
         }
+        self.sync_compact(folder, keys, KEEP_FILES)?;
         Ok(report)
+    }
+
+    /// Turn household sync on: capture every later edit, and send what is already here.
+    pub fn sync_turn_on(&self) -> Result<usize, String> {
+        self.set_sync_capture(true)?;
+        self.db.sync_seed_outbox().map_err(|e| e.to_string())
+    }
+
+    fn sync_read_cursors(&self, keys: &SyncKeys) -> Result<BTreeMap<String, u64>, String> {
+        let mut m = BTreeMap::new();
+        for d in keys.partners.keys() {
+            m.insert(
+                d.clone(),
+                self.db.sync_cursor(d).map_err(|e| e.to_string())?.max(0) as u64,
+            );
+        }
+        Ok(m)
+    }
+
+    fn note_partner_read(&self, device: &str, me: &str, b: &Batch) -> Result<(), String> {
+        if let Some(n) = b.read.get(me) {
+            self.db
+                .set_setting(&format!("sync.read_by.{device}"), &n.to_string())
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// When more than `keep` own change files have built up, write a snapshot of everything
+    /// this computer knows and remove the own files every partner has already read.
+    pub fn sync_compact(
+        &self,
+        folder: &Folder,
+        keys: &SyncKeys,
+        keep: usize,
+    ) -> Result<usize, String> {
+        let me = self.sync_device_id()?;
+        let e = |e: fin_db::DbError| e.to_string();
+        let seqs = folder.seqs(&me).map_err(|e| e.to_string())?;
+        if seqs.len() <= keep {
+            return Ok(0);
+        }
+        let last = *seqs.last().expect("more than keep files");
+        let (fields, tombs) = self.db.sync_everything().map_err(e)?;
+        let mut ops = Vec::with_capacity(fields.len() + tombs.len());
+        for (t, g, f, at, v) in fields {
+            if let Some(at) = hlc(&at) {
+                ops.push(Op::set(&t, &g, &f, v, at));
+            }
+        }
+        for (t, g, at) in tombs {
+            if let Some(at) = hlc(&at) {
+                ops.push(Op::delete(&t, &g, at));
+            }
+        }
+        let mut batch = Batch::new(&snapshot_household(&keys.household), &me, last, ops);
+        batch.read = self.sync_read_cursors(keys)?;
+        folder
+            .write_snapshot(&me, last, &seal(&batch, &keys.key, &keys.signer))
+            .map_err(|e| format!("Couldn't write a snapshot to the household folder: {e}"))?;
+        let mut upto = last;
+        for d in keys.partners.keys() {
+            let read: u64 = self
+                .db
+                .get_setting(&format!("sync.read_by.{d}"))
+                .map_err(e)?
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            upto = upto.min(read);
+        }
+        folder.remove_upto(&me, upto).map_err(|e| e.to_string())
     }
 }

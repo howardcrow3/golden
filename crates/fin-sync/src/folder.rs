@@ -30,6 +30,20 @@ fn seq_of(name: &str) -> Option<u64> {
     stem.parse().ok()
 }
 
+fn snap_seq(name: &str) -> Option<u64> {
+    let stem = name
+        .strip_prefix("snap-")?
+        .strip_suffix(&format!(".{EXT}"))?;
+    if stem.len() < 6 || !stem.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    stem.parse().ok()
+}
+
+pub fn snap_name(seq: u64) -> String {
+    format!("snap-{seq:06}.{EXT}")
+}
+
 pub fn file_name(seq: u64) -> String {
     format!("{seq:06}.{EXT}")
 }
@@ -113,6 +127,44 @@ impl Folder {
         fs::read(self.device_dir(device)?.join(file_name(seq)))
     }
 
+    /// Write a snapshot of everything up to this device's file `seq`, then remove older
+    /// snapshots.
+    pub fn write_snapshot(&self, device: &str, seq: u64, bytes: &[u8]) -> std::io::Result<()> {
+        let dir = self.device_dir(device)?;
+        fs::create_dir_all(&dir)?;
+        let tmp = dir.join(format!(".{}.tmp", snap_name(seq)));
+        {
+            let mut f = fs::File::create(&tmp)?;
+            f.write_all(bytes)?;
+            f.sync_all()?;
+        }
+        fs::rename(&tmp, dir.join(snap_name(seq)))?;
+        for e in fs::read_dir(&dir)?.flatten() {
+            if let Some(s) = e.file_name().to_str().and_then(snap_seq) {
+                if s < seq {
+                    fs::remove_file(e.path())?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// A device's newest snapshot: its number and bytes.
+    pub fn latest_snapshot(&self, device: &str) -> std::io::Result<Option<(u64, Vec<u8>)>> {
+        let dir = self.device_dir(device)?;
+        let Ok(rd) = fs::read_dir(&dir) else {
+            return Ok(None);
+        };
+        let best = rd
+            .flatten()
+            .filter_map(|e| e.file_name().to_str().and_then(snap_seq))
+            .max();
+        match best {
+            Some(s) => Ok(Some((s, fs::read(dir.join(snap_name(s)))?))),
+            None => Ok(None),
+        }
+    }
+
     /// Remove a device's files numbered up to `upto` (after a snapshot covers them).
     pub fn remove_upto(&self, device: &str, upto: u64) -> std::io::Result<usize> {
         let mut n = 0;
@@ -138,6 +190,8 @@ mod tests {
         assert_eq!(seq_of("000123 (conflicted copy).gch"), None);
         assert_eq!(seq_of(".000123.gch.tmp"), None);
         assert_eq!(seq_of("123.gch"), None);
+        assert_eq!(seq_of("snap-000123.gch"), None);
+        assert_eq!(snap_seq("snap-000123.gch"), Some(123));
     }
 
     #[test]
