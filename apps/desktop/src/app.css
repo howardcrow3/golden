@@ -64,3 +64,6 @@ nav button { align-self: auto; }
 input[type="file"] { height: auto; padding: 3px 6px; color: var(--muted); }
 input[type="file"]::file-selector-button { font: 500 12px var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--control); border-radius: var(--r-sm); height: 22px; padding: 0 10px; margin-right: 8px; cursor: pointer; }
 input[type="file"]::file-selector-button:hover { background: var(--hover); }
+
+/* Sidebar brand mark: the real app icon (src-tauri/icons-src/golden-icon.svg), not a letter tile. Same in light and dark. */
+.side .wm .wm-icon{width:20px;height:20px;flex:none;display:block}
