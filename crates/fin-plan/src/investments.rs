@@ -40,6 +40,18 @@ pub struct Holding {
     /// An individual company, not a fund.
     #[serde(default)]
     pub single_stock: bool,
+    /// Ticker symbol, for a holding entered as shares and a price.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticker: Option<String>,
+    /// Number of shares or units, when entered that way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shares: Option<f64>,
+    /// Price per share in cents, as the person typed it (no quotes are fetched).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price_cents: Option<i64>,
+    /// Day the price was entered (YYYY-MM-DD).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price_day: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -187,6 +199,10 @@ mod tests {
             class,
             expense_bp: bp,
             single_stock: single,
+            ticker: None,
+            shares: None,
+            price_cents: None,
+            price_day: None,
         }
     }
 

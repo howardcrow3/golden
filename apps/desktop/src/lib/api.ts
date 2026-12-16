@@ -1193,6 +1193,39 @@ export const HOLDING_KINDS = ["Vehicle", "Crypto", "Private stock", "Collectible
 export async function addHolding(name: string, kind: string, valueCents: number, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("add_holding", { name, kind, valueCents });
 }
+/** Hand-entered accounts that hold money, by the label they are added with. */
+export const ACCOUNT_KINDS = ["Checking", "Savings", "Cash", "Brokerage", "Retirement", "HSA", "529 college savings"] as const;
+/** Kinds of debt Add a debt offers. */
+export const DEBT_KINDS = ["Mortgage", "Auto loan", "Student loan", "Credit card", "Personal loan", "HELOC", "Medical debt", "Family loan", "Other debt"] as const;
+/** Add an account at its balance now; it counts on Net worth straight away. Returns its id. */
+export async function addManualAccount(name: string, kind: string, balanceCents: number, invoke?: Invoke): Promise<number> {
+  return (await (await resolve(invoke))("add_manual_account", { name, kind, balanceCents })) as number;
+}
+export interface NewDebt {
+  name: string;
+  kind: string;
+  owedCents: number;
+  /** Yearly rate in hundredths of a percent: 650 is 6.5%. */
+  aprBp: number;
+  /** Monthly payment; 0 with a term works it out. */
+  paymentCents: number;
+  termMonths: number | null;
+}
+/** Add a debt with its rate, payment and term; it shows on Net worth and Loans. Returns its id. */
+export async function addDebt(debt: NewDebt, invoke?: Invoke): Promise<number> {
+  return (await (await resolve(invoke))("add_debt", { debt })) as number;
+}
+export const ESTIMATE_KINDS = ["Property", "Vehicle", "Collectible", "Precious metals", "Other asset"] as const;
+export interface ValueEstimate {
+  lowCents: number;
+  likelyCents: number;
+  highCents: number;
+  basis: string;
+}
+/** A rough AI value from a short description; nothing is saved. */
+export async function estimateValue(kind: string, description: string, invoke?: Invoke): Promise<ValueEstimate> {
+  return (await (await resolve(invoke))("estimate_value", { kind, description })) as ValueEstimate;
+}
 export async function getBalanceSheet(invoke?: Invoke): Promise<BalanceSheet> {
   return (await (await resolve(invoke))("balance_sheet")) as BalanceSheet;
 }
@@ -1279,6 +1312,7 @@ export interface DebtRow {
   balanceCents: number;
   aprBp: number;
   minCents: number;
+  termMonths?: number | null;
   hasTerms: boolean;
 }
 export interface PaidOff {
@@ -1962,6 +1996,12 @@ export interface Holding {
   class: AssetClass;
   expenseBp: number;
   singleStock: boolean;
+  /** Set when entered as shares and a price. */
+  ticker?: string;
+  shares?: number;
+  priceCents?: number;
+  /** Day the price was typed (YYYY-MM-DD); Golden fetches no quotes. */
+  priceDay?: string;
 }
 export interface Checkup {
   totalCents: number;
