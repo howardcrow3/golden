@@ -4,7 +4,7 @@
   import { pillText } from "./licenseText";
   import { accountHeader, menuRows, themeChoices, type Theme } from "./accountMenu";
 
-  const ALL_TABS: SettingsTab[] = ["Licence", "AI", "Assistants", "Business", "Privacy", "Backups", "Terms", "About", "Feedback"];
+  const ALL_TABS: SettingsTab[] = ["Family", "Licence", "AI", "Assistants", "Business", "Folders", "Privacy", "Backups", "Terms", "About", "Feedback"];
   let {
     lic,
     canFeedback = false,

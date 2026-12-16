@@ -182,7 +182,7 @@ impl App {
                 return Ok(Some(out));
             }
             let Some((account, kind)) = crate::folder::ofx_account(bytes) else {
-                return Err("A CSV file doesn't say which account it's from. Import it from the Import screen and pick the account.".into());
+                return Err("A CSV file doesn't say which account it's from. Add it on the Documents page, where you pick the account, or set an account for CSV files on a watched folder.".into());
             };
             let r = self.import_file(original, bytes, &account, kind)?;
             out.filed_as = r.filed_as.clone();

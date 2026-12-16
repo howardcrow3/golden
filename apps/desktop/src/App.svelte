@@ -2,7 +2,6 @@
   import Overview from "./lib/Overview.svelte";
   import TaxCalculator from "./lib/TaxCalculator.svelte";
   import Retirement from "./lib/Retirement.svelte";
-  import Import from "./lib/Import.svelte";
   import Documents from "./lib/Documents.svelte";
   import Transactions from "./lib/Transactions.svelte";
   import WhatIf from "./lib/WhatIf.svelte";
@@ -15,8 +14,9 @@
   import InvestmentsScreen from "./lib/InvestmentsScreen.svelte";
   import LoansScreen from "./lib/LoansScreen.svelte";
   import SuggestionsScreen from "./lib/SuggestionsScreen.svelte";
+  import Reports from "./lib/Reports.svelte";
   import SideNav from "./lib/SideNav.svelte";
-  import { PAGES, isPage, type NavItem, type Page } from "./lib/navTree";
+  import { PAGES, defaultTab, isPage, type NavItem, type Page } from "./lib/navTree";
   import ChatDock from "./lib/ChatDock.svelte";
   import Settings, { type SettingsTab } from "./lib/Settings.svelte";
   import Ask from "./lib/Ask.svelte";
@@ -42,7 +42,7 @@
   let tab = $state("");
   function go(i: NavItem) {
     page = i.page;
-    tab = i.tab ?? "";
+    tab = i.tab ?? defaultTab(i.page);
   }
   let settings = $state<SettingsTab | null>(null);
   let canFeedback = $state(false);
@@ -126,7 +126,7 @@
     }
   }
   // Ctrl/⌘K command palette.
-  const SETTINGS_TABS: SettingsTab[] = ["Licence", "AI", "Assistants", "Business", "Privacy", "Backups", "Terms", "About", "Feedback"];
+  const SETTINGS_TABS: SettingsTab[] = ["Family", "Licence", "AI", "Assistants", "Business", "Folders", "Privacy", "Backups", "Terms", "About", "Feedback"];
   let palette = $state(false);
   /** Search text handed to Transactions, and a question handed to Ask, by the palette. */
   let txnSearch = $state("");
@@ -148,6 +148,8 @@
     ...viewList.map((v) => ({ id: `view:${v.name}`, label: `View: ${v.name}`, words: `saved view ${v.query}` })),
   ]);
   function goPage(p: string) {
+    // Import and Documents are one screen now; older links still say Import.
+    if (p === "Import") p = "Documents";
     if (isPage(p)) go({ label: p, page: p });
   }
   function runCommand(c: Command) {
@@ -165,7 +167,7 @@
     } else if (c.kind === "ask") {
       askStart = c.text;
       goPage("Ask");
-    } else if (c.action === "import") goPage("Import");
+    } else if (c.action === "import") goPage("Documents");
     else if (c.action === "goal") goPage("Goals");
     else if (c.action === "hide") toggleHide();
     else if (c.action === "dock") setDock(!dockOpen);
@@ -215,11 +217,11 @@
     {:else if page === "Recurring"}<RecurringScreen />
     {:else if page === "Investments"}<InvestmentsScreen />
     {:else if page === "Loans"}<LoansScreen />
+    {:else if page === "Reports"}<Reports {tab} ontab={(t) => (tab = t)} />
     {:else if page === "Goals"}<GoalsScreen />
     {:else if page === "Suggestions"}<SuggestionsScreen onnavigate={goPage} />
-    {:else if page === "Import"}<Import />
     {:else if page === "Banks"}<Banks />
-    {:else if page === "Documents"}<Documents />
+    {:else if page === "Documents"}<Documents onsettings={() => (settings = "Folders")} />
     {:else if page === "Ask"}{#key askStart}<Ask start={askStart} onnavigate={goPage} />{/key}
     {:else if page === "What if"}<WhatIf />
     {:else if page === "Retirement"}<Retirement />
@@ -241,6 +243,8 @@
   .shell > main { flex: 1; }
   /* .side, .wm and .nav come from the framework; the nav buttons here are plain buttons, so reset the bare-control look. */
   nav.side { overflow: visible; }
+  /* The longer, nested sidebar scrolls instead of squeezing its rows. */
+  nav.side .scroll > :global(*) { flex-shrink: 0; }
   nav.side .nav { border-color: transparent; background: transparent; height: 28px; padding: 0 8px; font-weight: 450; }
   nav.side .nav:hover:not(:disabled) { background: var(--hover); }
   nav.side .nav[aria-pressed="true"] { background: var(--selected); border-color: transparent; color: var(--ink); }

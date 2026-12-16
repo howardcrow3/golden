@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Logo from "./Logo.svelte";
   import { linkBill, matchBills, renameBiller, unlinkBill, type Invoke, type ScannedBill } from "./api";
   import { formatCents } from "./money";
 
@@ -54,7 +55,7 @@
     <ul>
       {#each bills as b (b.documentId)}
         <li data-testid="bill-row">
-          <strong>{b.biller || b.name}</strong>
+          <Logo name={b.biller || b.name} size={24} /><strong>{b.biller || b.name}</strong>
           <span class="meta">
             {b.service ? `${b.service} · ` : ""}{b.amountDueCents !== null ? formatCents(b.amountDueCents) : "no amount found"}{b.dueDate ? ` · due ${b.dueDate}` : ""}
           </span>
@@ -101,6 +102,7 @@
   .hint { color: var(--muted); font-size: 13px; }
   ul { list-style: none; padding: 0; }
   li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  li > :global(.tb-logo) { margin-right: 8px; }
   .meta { color: var(--muted); font-size: 12px; margin-left: 8px; }
   .badge { font-size: 11px; padding: 1px 6px; border-radius: 8px; border: 1px solid var(--line); margin-left: 6px; }
   .badge.overdue { color: var(--danger); }

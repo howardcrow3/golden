@@ -41,7 +41,7 @@ describe("AccountMenu", () => {
     expect(screen.getByTestId("menu-licence").textContent).toBe("Licensed");
     expect(screen.queryByText("Thanks for buying Golden.")).toBeNull();
     const rows = screen.getAllByRole("menuitem").map((b) => b.textContent);
-    expect(rows).toEqual(["Licence", "AI", "Assistants", "Business", "Privacy", "Backups", "Terms", "About", "Send feedback"]);
+    expect(rows).toEqual(["Family", "Licence", "AI", "Assistants", "Business", "Folders", "Privacy", "Backups", "Terms", "About", "Send feedback"]);
     for (const name of ["Match system", "Light", "Dark"]) expect(screen.getByRole("button", { name })).toBeTruthy();
   });
   it("hides Send feedback when feedback is not available", async () => {

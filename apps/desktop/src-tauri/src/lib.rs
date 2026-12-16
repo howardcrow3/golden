@@ -14,6 +14,7 @@ mod backups;
 mod bank;
 mod deep_link;
 mod feedback;
+mod keychain;
 mod recap_notice;
 mod turtle_ai;
 mod updates;
@@ -22,22 +23,13 @@ mod usage;
 /// The database key lives in the macOS Keychain / Windows Credential Manager.
 struct OsKeyStore;
 
-impl OsKeyStore {
-    fn entry() -> Result<keyring::Entry, String> {
-        keyring::Entry::new("app.golden.desktop", "database-key").map_err(|e| e.to_string())
-    }
-}
-
 impl KeyStore for OsKeyStore {
     fn get(&self) -> Result<Option<String>, String> {
-        match Self::entry()?.get_password() {
-            Ok(k) => Ok(Some(k)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(e.to_string()),
-        }
+        keychain::Service("app.golden.desktop").read("database-key")
     }
     fn set(&self, key: &str) -> Result<(), String> {
-        Self::entry()?.set_password(key).map_err(|e| e.to_string())
+        use fin_app::keystore::NamedSecrets;
+        keychain::Service("app.golden.desktop").set("database-key", key)
     }
 }
 
@@ -172,12 +164,19 @@ async fn scan_watched_folders(app: tauri::AppHandle) -> Result<Vec<fin_app::watc
     .map_err(|e| e.to_string())?
 }
 
-/// Ask the person for a folder to watch. Returns None when they cancel.
+/// Ask the person for a folder to watch (or, with purpose "golden", for the Golden folder).
+/// Returns None when they cancel.
 #[tauri::command]
-async fn choose_watch_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
+async fn choose_watch_folder(app: tauri::AppHandle, purpose: Option<String>) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
-    let mut dialog = app.dialog().file().set_title("Choose a folder for Golden to watch");
-    if let Ok(dir) = app.path().download_dir() {
+    let golden = purpose.as_deref() == Some("golden");
+    let mut dialog = app.dialog().file().set_title(if golden {
+        "Choose where Golden files your documents"
+    } else {
+        "Choose a folder for Golden to watch"
+    });
+    let start = if golden { app.path().document_dir() } else { app.path().download_dir() };
+    if let Ok(dir) = start {
         dialog = dialog.set_directory(dir);
     }
     let Some(picked) = dialog.blocking_pick_folder() else {
@@ -608,6 +607,14 @@ fn household(state: Shared) -> Result<Household, String> {
 #[tauri::command]
 fn save_household(state: Shared, household: Household) -> Result<(), String> {
     lock(&state)?.save_household(&household)
+}
+
+/// The family timeline: when each person reaches retirement, Social Security, Medicare and
+/// required withdrawals, and when each child reaches school and college.
+#[tauri::command]
+fn family_timeline(state: Shared) -> Result<Vec<fin_app::family::LifeEvent>, String> {
+    let h = lock(&state)?.household()?;
+    Ok(fin_app::family::timeline(&h, today()))
 }
 
 #[tauri::command]
@@ -1943,6 +1950,17 @@ fn net_worth_history(
 }
 
 #[tauri::command]
+fn net_worth_series(
+    state: Shared,
+    grain: String,
+    periods: u32,
+    owner: Option<String>,
+    side: Option<String>,
+) -> Result<fin_app::net_worth::NetWorthSeries, String> {
+    lock(&state)?.net_worth_series_str(&grain, periods, owner, side)
+}
+
+#[tauri::command]
 fn withholding_check(
     state: Shared,
 ) -> Result<fin_app::withholding::WithholdingCheck, String> {
@@ -2052,6 +2070,7 @@ pub fn run() {
             if let Err(e) = fin_log::init(&dir.join("Logs"), verbose) {
                 eprintln!("could not start the log: {e}");
             }
+            keychain::enable_resaving(&dir);
             let db = open_private(&dir.join("golden.db"), &OsKeyStore)?;
             let mut core = Core::new(db)
                 .with_public_key(bundled_public_key())
@@ -2209,6 +2228,7 @@ pub fn run() {
             balance_sheet,
             withholding_check,
             net_worth_history,
+            net_worth_series,
             start_progress,
             stop_progress,
             add_journal_entry,
@@ -2308,6 +2328,7 @@ pub fn run() {
             set_library_folder,
             household,
             save_household,
+            family_timeline,
             set_pick,
             assumptions,
             run_plan,
