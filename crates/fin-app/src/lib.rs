@@ -25,6 +25,7 @@ pub mod csv_mapping;
 pub mod db_backup;
 pub mod debts;
 pub mod est_payments;
+pub mod estate;
 pub mod explain;
 pub mod export;
 pub mod family;

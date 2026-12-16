@@ -131,6 +131,10 @@ pub struct Household {
     /// still come out).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold: Option<HoldRow>,
+    /// Who inherits and what goes to charity, for the estate report. Missing means the
+    /// children share equally and nothing is left to charity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estate: Option<crate::estate::EstateRow>,
 }
 
 /// The first person's age before which each kind of account is not drawn on for spending.
@@ -398,6 +402,7 @@ impl From<LegacyHousehold> for Household {
             needs_cents: None,
             move_to: None,
             hold: None,
+            estate: None,
         }
     }
 }

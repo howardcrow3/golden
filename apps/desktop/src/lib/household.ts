@@ -38,6 +38,8 @@ export interface Form {
   healthDetail: HealthForm;
   /** The first person's share of the pre-tax balance as a percentage; empty to split by pay. */
   traditionalFirst: string;
+  /** Estate report settings, edited on that screen and carried through untouched. */
+  estate?: Household["estate"];
 }
 
 /** Healthcare figures as typed: dollars, whole years, and percentages. */
@@ -155,6 +157,7 @@ export function toForm(h: Household): Form {
     holdTraditional: h.hold?.traditional?.toString() ?? "",
     holdRoth: h.hold?.roth?.toString() ?? "",
     traditionalFirst: h.traditionalFirstBp == null ? "" : String(h.traditionalFirstBp / 100),
+    ...(h.estate ? { estate: h.estate } : {}),
     healthDetail: h.healthDetail
       ? {
           pre65: dollars(h.healthDetail.pre65Cents),
@@ -301,6 +304,7 @@ export function fromForm(f: Form): Household {
     ...(f.locality ? { locality: f.locality } : {}),
     ...(moveOf(f)),
     ...(holdOf(f)),
+    ...(f.estate ? { estate: f.estate } : {}),
     ...(f.traditionalFirst.trim() !== "" && f.people.length >= 2 ? { traditionalFirstBp: pct(f.traditionalFirst, "Pre-tax share", 100) } : {}),
     ...(f.children.length > 0
       ? {
