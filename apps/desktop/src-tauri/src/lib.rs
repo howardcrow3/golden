@@ -601,12 +601,12 @@ fn bundled_public_key() -> Option<fin_license::VerifyingKey> {
 
 #[tauri::command]
 fn household(state: Shared) -> Result<Household, String> {
-    lock(&state)?.household()
+    lock(&state)?.viewed_household()
 }
 
 #[tauri::command]
 fn save_household(state: Shared, household: Household) -> Result<(), String> {
-    lock(&state)?.save_household(&household)
+    lock(&state)?.save_viewed_household(&household)
 }
 
 /// The family timeline: when each person reaches retirement, Social Security, Medicare and
@@ -642,7 +642,7 @@ async fn plan_summary(state: Shared<'_>) -> Result<fin_app::plan_summary::PlanSu
     let (h, plan, picks, example) = {
         let app = lock(&state)?;
         let (plan, picks) = app.plan(today())?;
-        (app.household()?, plan, picks, !app.household_is_saved()?)
+        (app.viewed_household()?, plan, picks, !app.household_is_saved()?)
     };
     tauri::async_runtime::spawn_blocking(move || {
         let r = quickplan::run_plan(&plan, &picks, fin_app::plan_summary::SUMMARY_RUNS)?;
@@ -769,7 +769,7 @@ async fn retire_when(
     state: Shared<'_>,
     target: f64,
 ) -> Result<fin_app::retire_when::RetireWhen, String> {
-    let household = lock(&state)?.household()?;
+    let household = lock(&state)?.viewed_household()?;
     tauri::async_runtime::spawn_blocking(move || {
         fin_app::retire_when::scan(&household, today(), target, 200)
     })

@@ -899,17 +899,14 @@ impl App {
     ) -> Result<WhatIfPrep, String> {
         let current = self.household()?;
         let (prior, h) = match on {
-            None => (vec![], current),
+            None => (vec![], self.viewed_household()?),
             Some(id) => {
                 let s = self
                     .list_scenarios()?
                     .into_iter()
                     .find(|s| s.id == id)
                     .ok_or("That scenario no longer exists.")?;
-                let mut h = current;
-                for c in &s.changes {
-                    c.apply(&mut h)?;
-                }
+                let h = crate::scenarios::alt_household(&current, &s)?;
                 (s.changes, h)
             }
         };
@@ -945,13 +942,13 @@ impl App {
         })
     }
 
-    /// Keep a what-if: save the changes into the household.
+    /// Keep a what-if: save the changes into the plan being viewed.
     pub fn apply_changes(&self, changes: &[Change]) -> Result<Household, String> {
-        let mut h = self.household()?;
+        let mut h = self.viewed_household()?;
         for c in changes {
             c.apply(&mut h)?;
         }
-        self.save_household(&h)?;
-        self.household()
+        self.save_viewed_household(&h)?;
+        self.viewed_household()
     }
 }

@@ -916,19 +916,20 @@ impl App {
     }
 
     /// Choose an option for one assumption ("" goes back to the likeliest).
+    /// Choose an option for one assumption in the plan being viewed.
     pub fn set_pick(&self, key: &str, label: &str) -> Result<Household, String> {
-        let mut h = self.household()?;
+        let mut h = self.viewed_household()?;
         if label.is_empty() {
             h.picks.remove(key);
         } else {
             h.picks.insert(key.to_string(), label.to_string());
         }
-        self.save_household(&h)?;
-        self.household()
+        self.save_viewed_household(&h)?;
+        self.viewed_household()
     }
 
     pub fn assumptions(&self) -> Result<Vec<AssumptionRow>, String> {
-        let h = self.household()?;
+        let h = self.viewed_household()?;
         let defaults = Assumptions::defaults();
         let mut rows = vec![];
         for key in defaults.keys() {
@@ -960,13 +961,13 @@ impl App {
     }
 
     /// The saved household as an engine plan plus its what-if picks.
+    /// The plan being viewed (Base or an alternate), ready to run.
     pub fn plan(&self, today: NaiveDate) -> Result<(PlanInput, BTreeMap<String, String>), String> {
-        let h = self.household()?;
+        let h = self.viewed_household()?;
         Ok((h.plan_input(today)?, h.picks))
     }
 }
 
-/// A new random person id: 12 hex digits.
 /// Give every item in a list a unique id (so an alternate plan can name it), keeping the ids it
 /// has. Returns whether any id was given.
 pub(crate) fn fill_item_ids<'a>(ids: impl Iterator<Item = &'a mut String>) -> bool {
@@ -986,6 +987,7 @@ pub(crate) fn new_item_id() -> String {
     new_person_id()
 }
 
+/// A new random person id: 12 hex digits.
 fn new_person_id() -> String {
     let mut b = [0u8; 6];
     getrandom::getrandom(&mut b).expect("system randomness");

@@ -206,3 +206,47 @@ fn compare_and_make_plan_use_the_alternate() {
     a.undo_make_plan().unwrap();
     assert_ne!(a.household().unwrap().people[0].retire_age, 60);
 }
+
+#[test]
+fn projections_picks_and_kept_what_ifs_follow_the_viewed_plan() {
+    let a = app();
+    let p = a.new_plan("Retire at 60").unwrap();
+    let mut h = a.household_for(Some(p.id)).unwrap();
+    h.people[0].retire_age = 60;
+    a.save_household_in(Some(p.id), &h).unwrap();
+
+    let base_plan = format!("{:?}", a.plan(today()).unwrap().0);
+    a.set_active_plan(Some(p.id)).unwrap();
+    assert_eq!(a.viewed_household().unwrap().people[0].retire_age, 60);
+    assert_ne!(
+        format!("{:?}", a.plan(today()).unwrap().0),
+        base_plan,
+        "projections run on the alternate"
+    );
+
+    // An assumption pick while viewing the alternate stays in it.
+    let row = a.assumptions().unwrap().into_iter().next().unwrap();
+    let other = row
+        .options
+        .iter()
+        .find(|o| o.label != row.active)
+        .unwrap()
+        .label
+        .clone();
+    a.set_pick(&row.key, &other).unwrap();
+    assert_eq!(
+        a.viewed_household().unwrap().picks.get(&row.key),
+        Some(&other)
+    );
+    assert!(!a.household().unwrap().picks.contains_key(&row.key));
+
+    // Keeping a what-if while viewing the alternate changes only the alternate.
+    a.apply_changes(&[Change::Spending { cents: 5_500_000 }])
+        .unwrap();
+    assert_eq!(a.viewed_household().unwrap().spending_cents, 5_500_000);
+    assert_ne!(a.household().unwrap().spending_cents, 5_500_000);
+
+    // Back on Base, everything reads as before.
+    a.set_active_plan(None).unwrap();
+    assert_eq!(format!("{:?}", a.plan(today()).unwrap().0), base_plan);
+}

@@ -77,6 +77,16 @@ impl App {
             .map_err(|e| e.to_string())
     }
 
+    /// The household of the plan being viewed: what projections run on.
+    pub fn viewed_household(&self) -> Result<Household, String> {
+        self.household_for(self.active_plan()?)
+    }
+
+    /// Save the household into the plan being viewed.
+    pub fn save_viewed_household(&self, h: &Household) -> Result<(), String> {
+        self.save_household_in(self.active_plan()?, h)
+    }
+
     /// The household as one plan sees it: the Base plan for None.
     pub fn household_for(&self, plan: Option<u32>) -> Result<Household, String> {
         let base = self.household()?;
