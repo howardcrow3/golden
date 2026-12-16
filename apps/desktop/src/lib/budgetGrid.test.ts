@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
-import { ordinal, rangeTitle, sum, when, windowStart } from "./budgetGrid";
+import { ordinal, rangeTitle, STARTER, sum, when, windowStart, withStarter } from "./budgetGrid";
 import BudgetGrid from "./BudgetGrid.svelte";
 import type { BudgetGridData, GridCell } from "./api";
 
@@ -63,5 +63,45 @@ describe("budget grid", () => {
     expect(screen.getByText("Left over").closest("tr")!.textContent).toContain("$3,000");
     await fireEvent.click(screen.getByRole("button", { name: "Decade" }));
     expect(calls.at(-1)).toEqual(["budget_grid", { from: "2020", grain: "year", count: 10 }]);
+  });
+});
+
+describe("starter categories", () => {
+  const empty: BudgetGridData = { grain: "month", periods: ["2026-11", "2026-12", "2027-01"], current: 1, rows: [] };
+  it("fills an empty grid at $0 and steps aside once anything happened", () => {
+    const { grid: g, starter } = withStarter(empty);
+    expect(g.rows.map((r) => r.category)).toEqual(STARTER.map((s) => s.category));
+    expect(g.rows.every((r) => r.cells.length === 3 && r.cells.every((c) => c.plannedCents === 0))).toBe(true);
+    expect(starter.size).toBe(STARTER.length);
+    // A planned row of the person's own keeps its place; the starter row of the same name is not added.
+    const own = { ...empty, rows: [{ category: "Groceries", group: "flexible" as const, dueDay: null, budgeted: true, cells: [cell(0, 0, ""), cell(0, 40000, "set"), cell(0, 40000, "set")] }] };
+    const mixed = withStarter(own);
+    expect(mixed.grid.rows.filter((r) => r.category === "Groceries")).toHaveLength(1);
+    expect(mixed.starter.has("Groceries")).toBe(false);
+    expect(withStarter(grid).starter.size).toBe(0);
+    expect(withStarter(grid).grid).toBe(grid);
+  });
+
+  it("shows the skeleton with no data and saves typed amounts", async () => {
+    const calls: [string, Record<string, unknown> | undefined][] = [];
+    const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+      calls.push([cmd, args]);
+      if (cmd === "budget_grid") return empty;
+      return undefined;
+    });
+    render(BudgetGrid, { invoke, today: new Date(2026, 11, 16) });
+    expect(await screen.findByTestId("budget-starter")).toBeTruthy();
+    expect(screen.getByText("Housing")).toBeTruthy();
+    expect(screen.getByText("Fixed expenses")).toBeTruthy();
+    expect(screen.getByText("Left over").closest("tr")!.textContent).toContain("$0");
+    const rent = screen.getByLabelText("Housing planned for Jan 2027") as HTMLInputElement;
+    rent.value = "1800";
+    await fireEvent.change(rent);
+    await vi.waitFor(() => expect(calls).toContainEqual(["set_budget_months", { category: "Housing", months: ["2027-01"], cents: 180000 }]));
+    expect(calls).toContainEqual(["set_budget_kind", { category: "Housing", kind: "fixed" }]);
+    const pay = screen.getByLabelText("Salary planned for Jan 2027") as HTMLInputElement;
+    pay.value = "6000";
+    await fireEvent.change(pay);
+    await vi.waitFor(() => expect(calls).toContainEqual(["set_planned_income", { category: "Salary", monthlyCents: 600000 }]));
   });
 });

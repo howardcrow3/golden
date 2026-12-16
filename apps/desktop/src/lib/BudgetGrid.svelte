@@ -3,14 +3,18 @@
   // Columns behind today show what happened; columns ahead show the plan, and a month ahead can be typed into.
   import { slide } from "svelte/transition";
   import { localToday } from "./localDate";
-  import { budgetGrid, setBudgetMonths, type BudgetGridData, type GridRow, type Invoke, type SideFilter } from "./api";
+  import { budgetGrid, setBudgetKind, setBudgetMonths, setPlannedIncome, type BudgetGridData, type GridRow, type Invoke, type SideFilter } from "./api";
   import { formatCents, parseDollars } from "./money";
-  import { GROUPS, VIEWS, ordinal, periodName, rangeTitle, sum, value, when, windowStart, type GridView } from "./budgetGrid";
+  import { GROUPS, VIEWS, ordinal, withStarter, periodName, rangeTitle, sum, value, when, windowStart, type GridView } from "./budgetGrid";
 
   let { side = "all", today = localToday(), invoke }: { side?: SideFilter; today?: Date; invoke?: Invoke } = $props();
   let view = $state<GridView>("month");
   let offset = $state(0);
-  let grid = $state<BudgetGridData | null>(null);
+  let data = $state<BudgetGridData | null>(null);
+  // Before any statement, basic categories show at $0 so the layout is visible and can be typed into.
+  let shaped = $derived(data ? withStarter(data) : null);
+  let grid = $derived(shaped?.grid ?? null);
+  let starter = $derived(shaped?.starter ?? new Set<string>());
   let error = $state("");
   let version = $state(0);
   let closed = $state<string[]>([]);
@@ -25,11 +29,11 @@
     void version;
     budgetGrid(from, v.grain, v.count, invoke, sd)
       .then((g) => {
-        grid = g && Array.isArray(g.rows) ? g : null;
+        data = g && Array.isArray(g.rows) && Array.isArray(g.periods) ? g : null;
         error = "";
       })
       .catch((e) => {
-        grid = null;
+        data = null;
         error = String(e);
       });
   });
@@ -48,7 +52,7 @@
   ].filter((s) => s.rows.length > 0));
   let editable = $derived(grid?.grain === "month");
   /** Past columns with nothing at all in them (before the first statement) show a dash, not $0. */
-  let blank = $derived(grid ? grid.periods.map((_, i) => cols[i] === -1 && grid!.rows.every((r) => !r.cells[i]?.actualCents)) : []);
+  let blank = $derived(grid && starter.size === 0 ? grid.periods.map((_, i) => cols[i] === -1 && grid!.rows.every((r) => !r.cells[i]?.actualCents)) : []);
   const money = (n: number, i: number) => (blank[i] ? "–" : formatCents(n, { whole: true }));
 
   async function save(row: GridRow, i: number, text: string) {
@@ -61,6 +65,18 @@
     }
     if (cents === row.cells[i].plannedCents && row.cells[i].source === "set") return;
     try {
+      if (starter.has(row.category)) {
+        // A starter row isn't saved anywhere yet. Income is planned as a monthly amount; spending keeps
+        // the group it was shown in and gets this month's amount.
+        if (row.group === "income") {
+          await setPlannedIncome(row.category, cents ?? 0, invoke, side);
+          error = "";
+          version++;
+          return;
+        }
+        if (cents === null) return;
+        await setBudgetKind(row.category, row.group, invoke);
+      }
       await setBudgetMonths(row.category, [grid.periods[i]], cents, invoke, side);
       error = "";
       version++;
@@ -104,6 +120,9 @@
   {#if error}<p class="tb-notice" role="alert">{error}</p>{/if}
 
   {#if grid && grid.rows.length}
+    {#if starter.size}
+      <p class="tb-notice starter" data-testid="budget-starter">Starter categories at $0, so you can see how the budget will look. Type an amount in any month ahead to plan it. Your own categories take over once you import a statement.</p>
+    {/if}
     <div class="scroller">
       <table class="sheet" style={`--cols:${grid.periods.length}`}>
         {#each sections as s, si (s.key)}
@@ -133,7 +152,7 @@
           {#if open}
             <tbody transition:slide={{ duration: reduce ? 0 : 160 }}>
               {#each showExtra ? [...planned, ...extra] : planned as r (r.category)}
-                <tr class="cat" class:unplanned={!r.budgeted}>
+                <tr class="cat" class:unplanned={!r.budgeted} class:starter-row={starter.has(r.category)}>
                   <th scope="row" class="name"><span class="cname">{r.category}</span>{#if r.dueDay}<span class="due">({ordinal(r.dueDay)})</span>{/if}</th>
                   {#each r.cells as c, i}
                     <td class="num" class:now={cols[i] === 0} class:after-now={cols[i] === 1 && cols[i - 1] === 0} class:over={over(r, i)} title={cellTitle(r, i)}>
@@ -226,6 +245,8 @@
   .fill { width: 18px; height: 22px; padding: 0; border: 0; background: transparent; color: var(--muted); opacity: 0; transition: opacity 120ms ease; }
   td:hover .fill, .fill:focus { opacity: 1; }
   .pair small { color: var(--muted); font-size: 11px; }
+  .starter { margin: 0 0 10px; }
+  .starter-row .cname { color: var(--muted); font-style: italic; }
   .hint { color: var(--muted); font-size: 12px; margin-top: 8px; max-width: 760px; }
   @media (prefers-reduced-motion: reduce) { .chev, .fill { transition: none; } }
 </style>
