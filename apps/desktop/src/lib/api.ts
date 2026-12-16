@@ -401,6 +401,8 @@ export interface PersonRow {
   birthDate: string;
   retireAge: number;
   ssAnnualCents: number;
+  /** "self", "spouse" or "partner"; missing means self for the first person, spouse after. */
+  relationship?: string;
 }
 export interface StreamRow {
   label: string;
@@ -479,6 +481,25 @@ export interface ChildRow {
   birthYear: number;
   childcareCents: number;
   collegeCents: number;
+  /** Full birth date (YYYY-MM-DD) when known; its year wins over birthYear. */
+  birthDate?: string;
+  /** "child", "grandchild" or "dependent"; missing means child. */
+  relationship?: string;
+  /** Age college starts; missing means 18. */
+  collegeAge?: number;
+  /** Years of college paid for; missing means 4. */
+  collegeYears?: number;
+}
+/** One dated step on the family timeline (see fin_app::family). */
+export interface LifeEvent {
+  key: string;
+  whoId: string;
+  who: string;
+  kind: "adult" | "child";
+  label: string;
+  year: number;
+  age: string;
+  date?: string;
 }
 export interface EventRow {
   label: string;
@@ -505,6 +526,9 @@ export async function getHousehold(invoke?: Invoke): Promise<Household> {
 }
 export async function saveHousehold(household: Household, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("save_household", { household });
+}
+export async function familyTimeline(invoke?: Invoke): Promise<LifeEvent[]> {
+  return (await (await resolve(invoke))("family_timeline")) as LifeEvent[];
 }
 export async function setPick(key: string, label: string, invoke?: Invoke): Promise<Household> {
   return (await (await resolve(invoke))("set_pick", { key, label })) as Household;
