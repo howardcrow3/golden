@@ -14,6 +14,7 @@ mod backups;
 mod bank;
 mod deep_link;
 mod feedback;
+mod keychain;
 mod recap_notice;
 mod turtle_ai;
 mod updates;
@@ -22,22 +23,13 @@ mod usage;
 /// The database key lives in the macOS Keychain / Windows Credential Manager.
 struct OsKeyStore;
 
-impl OsKeyStore {
-    fn entry() -> Result<keyring::Entry, String> {
-        keyring::Entry::new("app.golden.desktop", "database-key").map_err(|e| e.to_string())
-    }
-}
-
 impl KeyStore for OsKeyStore {
     fn get(&self) -> Result<Option<String>, String> {
-        match Self::entry()?.get_password() {
-            Ok(k) => Ok(Some(k)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(e.to_string()),
-        }
+        keychain::Service("app.golden.desktop").read("database-key")
     }
     fn set(&self, key: &str) -> Result<(), String> {
-        Self::entry()?.set_password(key).map_err(|e| e.to_string())
+        use fin_app::keystore::NamedSecrets;
+        keychain::Service("app.golden.desktop").set("database-key", key)
     }
 }
 
@@ -1962,6 +1954,7 @@ pub fn run() {
             if let Err(e) = fin_log::init(&dir.join("Logs"), verbose) {
                 eprintln!("could not start the log: {e}");
             }
+            keychain::enable_resaving(&dir);
             let db = open_private(&dir.join("golden.db"), &OsKeyStore)?;
             let mut core = Core::new(db)
                 .with_public_key(bundled_public_key())
