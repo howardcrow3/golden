@@ -10,6 +10,7 @@
 pub mod clock;
 pub mod folder;
 pub mod op;
+pub mod pair;
 pub mod replica;
 pub mod seal;
 pub mod settings;

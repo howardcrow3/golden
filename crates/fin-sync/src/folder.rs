@@ -127,6 +127,19 @@ impl Folder {
         fs::read(self.device_dir(device)?.join(file_name(seq)))
     }
 
+    /// Write a small named file into this device's folder (such as its answer to an invite).
+    pub fn write_named(&self, device: &str, name: &str, bytes: &[u8]) -> std::io::Result<()> {
+        let dir = self.device_dir(device)?;
+        fs::create_dir_all(&dir)?;
+        let tmp = dir.join(format!(".{name}.tmp"));
+        fs::write(&tmp, bytes)?;
+        fs::rename(&tmp, dir.join(name))
+    }
+
+    pub fn read_named(&self, device: &str, name: &str) -> std::io::Result<Vec<u8>> {
+        fs::read(self.device_dir(device)?.join(name))
+    }
+
     /// Write a snapshot of everything up to this device's file `seq`, then remove older
     /// snapshots.
     pub fn write_snapshot(&self, device: &str, seq: u64, bytes: &[u8]) -> std::io::Result<()> {
