@@ -226,3 +226,26 @@ describe("Transactions mine, yours and ours", () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("set_txn_owner", { id: 7, owner: null }));
   });
 });
+
+describe("Transactions private lines", () => {
+  it("keeps a line private from a household partner", async () => {
+    let rows = [row];
+    const invoke = vi.fn(async (cmd: string) => {
+      if (cmd === "transactions") return rows;
+      if (cmd === "category_choices") return ["Food"];
+      if (cmd === "household_status") return { paired: true, folder: "/f", partners: ["b"], phrase: "x", last: null };
+      if (cmd === "set_txn_private") rows = [{ ...row, private: true } as typeof row];
+    });
+    render(Transactions, { invoke });
+    await fireEvent.click(await screen.findByRole("button", { name: "Keep private Corner Cafe on 2026-10-06" }));
+    expect(invoke).toHaveBeenCalledWith("set_txn_private", { id: 7, private: true });
+    expect(await screen.findByTestId("private-tag")).toBeTruthy();
+  });
+
+  it("offers no private button outside a household", async () => {
+    const invoke = vi.fn(async (cmd: string) => (cmd === "transactions" ? [row] : cmd === "household_status" ? { paired: false, folder: null, partners: [], phrase: null, last: null } : undefined));
+    render(Transactions, { invoke });
+    await screen.findByRole("button", { name: "Delete Corner Cafe on 2026-10-06" });
+    expect(screen.queryByRole("button", { name: "Keep private Corner Cafe on 2026-10-06" })).toBeNull();
+  });
+});

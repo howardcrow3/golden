@@ -915,6 +915,8 @@ export interface TxnRow {
   merchant?: string;
   /** Left out of spending, income and budgets; still counts in the balance. */
   hidden?: boolean;
+  /** Kept private from a household partner: their copy sees only its date, amount and account. */
+  private?: boolean;
   /** Entered by hand; no statement or bank copy has arrived for it yet. */
   byHand?: boolean;
 }
@@ -3058,6 +3060,118 @@ export async function budgetGrid(from: string, grain: "month" | "year", count: n
 /** Plan an amount for some months ("YYYY-MM") of a category; null clears them. */
 export async function setBudgetMonths(category: string, months: string[], cents: number | null, invoke?: Invoke, side?: SideFilter): Promise<void> {
   await (await resolve(invoke))("set_budget_months", withSide({ category, months, cents }, side));
+}
+
+/** Couples household sync (HH-01): one household shared by two copies of Golden through a cloud folder. */
+export interface LastSync {
+  atMs: number;
+  sent: number;
+  received: number;
+  conflicts: number;
+  problems: string[];
+  error?: string | null;
+}
+export interface HouseholdStatus {
+  paired: boolean;
+  folder: string | null;
+  partners: string[];
+  /** Confirmed partner devices that left the household. */
+  partnersGone?: string[];
+  phrase: string | null;
+  last: LastSync | null;
+}
+export interface HouseholdInvite {
+  code: string;
+  folder: string;
+}
+export interface HouseholdJoined {
+  phrase: string;
+  licenceUsed: boolean;
+}
+export interface HouseholdPending {
+  device: string;
+  phrase: string;
+}
+export interface HouseholdConflict {
+  id: number;
+  table: string;
+  gid: string;
+  field: string;
+  kept: unknown;
+  lost: unknown;
+}
+export type Visibility = "shared" | "balance" | "private";
+export async function householdStatus(invoke?: Invoke): Promise<HouseholdStatus> {
+  return (await (await resolve(invoke))("household_status")) as HouseholdStatus;
+}
+export async function chooseHouseholdFolder(invoke?: Invoke): Promise<string | null> {
+  return (await (await resolve(invoke))("choose_household_folder")) as string | null;
+}
+export async function startHousehold(folder: string, invoke?: Invoke): Promise<HouseholdInvite> {
+  return (await (await resolve(invoke))("start_household", { folder })) as HouseholdInvite;
+}
+export async function newHouseholdInvite(invoke?: Invoke): Promise<HouseholdInvite> {
+  return (await (await resolve(invoke))("new_household_invite")) as HouseholdInvite;
+}
+export async function joinHousehold(folder: string, code: string, invoke?: Invoke): Promise<HouseholdJoined> {
+  return (await (await resolve(invoke))("join_household", { folder, code })) as HouseholdJoined;
+}
+export async function householdPending(invoke?: Invoke): Promise<HouseholdPending[]> {
+  return (await (await resolve(invoke))("household_pending")) as HouseholdPending[];
+}
+export async function acceptHouseholdPartner(device: string, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("accept_household_partner", { device });
+}
+export async function leaveHousehold(invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("leave_household");
+}
+export async function removeHouseholdPartner(device: string, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("remove_household_partner", { device });
+}
+export async function householdSyncNow(invoke?: Invoke): Promise<unknown> {
+  return await (await resolve(invoke))("household_sync_now");
+}
+export async function householdConflicts(invoke?: Invoke): Promise<HouseholdConflict[]> {
+  return (await (await resolve(invoke))("household_conflicts")) as HouseholdConflict[];
+}
+export async function settleHouseholdConflict(id: number, useLost: boolean, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("settle_household_conflict", { id, useLost });
+}
+export async function setAccountVisibility(accountId: number, visibility: Visibility, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_account_visibility", { accountId, visibility });
+}
+export async function setTxnPrivate(id: number, isPrivate: boolean, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_txn_private", { id, private: isPrivate });
+}
+
+/** Mine, yours and ours for a couple, with each partner's own budgets (HH-01). */
+export interface OwnerBudget {
+  category: string;
+  budgetCents: number;
+  monthlyCents: number;
+  spentCents: number;
+}
+export interface OwnerView {
+  id: string;
+  label: string;
+  incomeCents: number;
+  spendingCents: number;
+  holdsCents: number;
+  owesCents: number;
+  byCategory: Record<string, number>;
+  budgets: OwnerBudget[];
+}
+export interface MineYoursOurs {
+  from: string;
+  to: string;
+  months: number;
+  owners: OwnerView[];
+}
+export async function mineYoursOurs(from: string, to: string, invoke?: Invoke): Promise<MineYoursOurs> {
+  return (await (await resolve(invoke))("mine_yours_ours", { from, to })) as MineYoursOurs;
+}
+export async function setOwnerBudget(owner: string, category: string, monthlyCents: number | null, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_owner_budget", { owner, category, monthlyCents });
 }
 
 export interface RateSlice {

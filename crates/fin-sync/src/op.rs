@@ -27,6 +27,10 @@ pub struct Op {
     #[serde(default)]
     pub value: serde_json::Value,
     pub at: Hlc,
+    /// For a set: the clock of the value the editor saw and replaced. A newer edit that
+    /// replaces a value its maker never saw is a conflict; one made after seeing it is not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<Hlc>,
 }
 
 impl Op {
@@ -39,7 +43,14 @@ impl Op {
             field: field.into(),
             value,
             at,
+            base: None,
         }
+    }
+
+    /// The same edit, made after seeing the value stamped `base`.
+    pub fn after(mut self, base: Option<Hlc>) -> Op {
+        self.base = base;
+        self
     }
 
     pub fn delete(table: &str, gid: &str, at: Hlc) -> Op {
@@ -51,6 +62,7 @@ impl Op {
             field: String::new(),
             value: serde_json::Value::Null,
             at,
+            base: None,
         }
     }
 }

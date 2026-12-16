@@ -24,6 +24,7 @@ const INCLUDED_SETTINGS: [&str; 26] = [
     "estimated_payments",
     "schedule_c_map",
     "budgets.business",
+    "budgets.owners",
     "business_enabled",
     "side_rules",
     "split_rules",

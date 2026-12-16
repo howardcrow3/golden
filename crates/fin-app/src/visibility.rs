@@ -10,6 +10,21 @@ impl App {
         self.require_edit()?;
         let v = Visibility::parse(visibility)
             .map_err(|_| "Choose Shared, Balance only or Private.".to_string())?;
+        let gid = self
+            .db
+            .gid_of("account", account_id)
+            .map_err(|e| e.to_string())?
+            .ok_or("No such account.")?;
+        if self
+            .db
+            .sync_from_partner("account", &gid)
+            .map_err(|e| e.to_string())?
+        {
+            return Err(
+                "This account comes from your partner's Golden, so they choose what it shares."
+                    .into(),
+            );
+        }
         self.db
             .set_account_visibility(AccountId(account_id), v)
             .map_err(|_| "No such account.".to_string())

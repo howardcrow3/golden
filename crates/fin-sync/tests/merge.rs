@@ -50,6 +50,20 @@ fn the_later_edit_wins_and_the_loser_is_kept() {
 }
 
 #[test]
+fn an_edit_made_after_seeing_the_value_is_not_a_conflict() {
+    let mut r = Replica::new();
+    r.apply(&Op::set("txn", "t1", "note", json!(""), at(1, "a")));
+    let got =
+        r.apply(&Op::set("txn", "t1", "note", json!("trip"), at(2, "b")).after(Some(at(1, "a"))));
+    assert_eq!(
+        got,
+        Applied::Changed {
+            before: Some(json!(""))
+        }
+    );
+}
+
+#[test]
 fn edits_to_different_fields_are_both_kept() {
     let mut r = Replica::new();
     r.apply(&Op::set(

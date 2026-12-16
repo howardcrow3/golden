@@ -8,9 +8,15 @@
 //! field; a delete leaves a tombstone and wins unless an edit is newer than it. Applying the
 //! same operations in any order, any number of times, gives the same result on every device.
 pub mod clock;
+pub mod folder;
 pub mod op;
+pub mod pair;
 pub mod replica;
+pub mod seal;
+pub mod settings;
 
 pub use clock::{Clock, Hlc};
+pub use folder::Folder;
 pub use op::{Op, OpKind, SCHEMA};
 pub use replica::{Applied, Replica};
+pub use seal::{Batch, HouseholdKey, SealError};
