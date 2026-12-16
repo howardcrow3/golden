@@ -7,7 +7,7 @@ afterEach(() => {
 });
 import Logo from "./Logo.svelte";
 import { BRANDS, FALLBACK, colorFor, findBrand, initials, markFor, textOn } from "./logos";
-import { imageFor, resetLogos, setBankLogos } from "./logoImages.svelte";
+import { companyImage, imageFor, resetLogos, setBankLogos, setCompanyLogos } from "./logoImages.svelte";
 
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
@@ -119,5 +119,16 @@ describe("bank logos from a connection", () => {
     expect(el.style.background).toBe("rgb(255, 230, 0)");
     expect(el.style.color).toBe("rgb(17, 17, 17)");
     expect(textOn("#000000")).toBe("#ffffff");
+  });
+});
+
+describe("company logos", () => {
+  it("are used only while turned on", () => {
+    setCompanyLogos(true, [{ key: "netflix", image: "data:image/png;base64,NNNN" }]);
+    expect(companyImage("netflix")).toBe("data:image/png;base64,NNNN");
+    const { getByTestId } = render(Logo, { name: "NETFLIX.COM" });
+    expect(getByTestId("logo").querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,NNNN");
+    setCompanyLogos(false);
+    expect(companyImage("netflix")).toBeNull();
   });
 });

@@ -19,6 +19,7 @@ mod card_signs;
 pub mod categories;
 pub mod chat;
 pub mod close;
+pub mod company_logos;
 pub mod connections;
 pub mod csv_mapping;
 pub mod db_backup;

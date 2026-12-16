@@ -1,15 +1,18 @@
 <script lang="ts">
   import { markFor, textOn } from "./logos";
-  import { colorFromBank, ensureLogos, imageFor } from "./logoImages.svelte";
+  import { colorFromBank, companyImage, ensureLogos, imageFor, wantCompanyLogo } from "./logoImages.svelte";
 
   // A small round logo for an account, bill, subscription or merchant. The name is shown beside it,
   // so the circle is decorative. `src` is a logo image the person allowed; without it, a logo their bank
-  // connection provided (see logoImages) is used; without one, or if it fails to load, the circle shows
+  // connection provided, or one downloaded with Company logos on (see logoImages), is used; without one, or if it fails to load, the circle shows
   // the company's initial in its brand colour, or a colour picked from the name.
   let { name, src = null, size = 28 }: { name: string | null | undefined; src?: string | null; size?: number } = $props();
   ensureLogos();
   let mark = $derived(markFor(name));
-  let image = $derived(src ?? imageFor(name));
+  let image = $derived(src ?? imageFor(name) ?? companyImage(mark.brand?.key));
+  $effect(() => {
+    if (!image && mark.brand) wantCompanyLogo(mark.brand.key);
+  });
   // A bank connection's own colour beats the colour picked from the name, but not a known brand's.
   let bankColor = $derived(mark.brand ? null : colorFromBank(name));
   let bg = $derived(bankColor ?? mark.bg);

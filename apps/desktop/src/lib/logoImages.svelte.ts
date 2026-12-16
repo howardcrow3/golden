@@ -1,8 +1,9 @@
-// Logo images the person's own connections provided, shared by every <Logo>. Today that is the
-// bank logos Plaid sends with a bank connection; nothing here fetches anything from the internet.
+// Logo images shared by every <Logo>: the bank logos Plaid sends with a bank connection, and,
+// only when the person turned on Company logos, icons from each company's own site. With
+// Company logos off nothing here asks the internet for anything.
 // Accounts synced from a bank are named after it ("Chase Total Checking ••4821"), so a name
 // that starts with a bank's name gets that bank's logo.
-import { bankItems, type BankItem } from "./api";
+import { bankItems, companyLogoImages, companyLogosOn, downloadCompanyLogos, type BankItem, type CompanyLogo } from "./api";
 import { normalize } from "./logos";
 
 interface Entry {
@@ -11,8 +12,40 @@ interface Entry {
   color: string;
 }
 
-const state = $state<{ banks: Entry[] }>({ banks: [] });
+const state = $state<{ banks: Entry[]; companyOn: boolean; company: Record<string, string> }>({ banks: [], companyOn: false, company: {} });
 let loaded = false;
+const asked = new Set<string>();
+let pending = new Set<string>();
+let timer: ReturnType<typeof setTimeout> | null = null;
+
+/** Remember whether Company logos is on and the pictures kept so far. */
+export function setCompanyLogos(on: boolean, logos: CompanyLogo[] = []): void {
+  state.companyOn = on;
+  state.company = on ? Object.fromEntries(logos.map((l) => [l.key, l.image])) : {};
+  if (!on) asked.clear();
+}
+
+/** A picture kept for this brand, if Company logos is on. */
+export function companyImage(key: string | null | undefined): string | null {
+  return (key && state.companyOn && state.company[key]) || null;
+}
+
+/** A <Logo> is showing this brand with no picture: if Company logos is on, ask for it (batched). */
+export function wantCompanyLogo(key: string): void {
+  if (!state.companyOn || state.company[key] || asked.has(key)) return;
+  asked.add(key);
+  pending.add(key);
+  timer ??= setTimeout(() => {
+    const keys = [...pending];
+    pending = new Set();
+    timer = null;
+    downloadCompanyLogos(keys)
+      .then((found) => {
+        if (state.companyOn && found.length) state.company = { ...state.company, ...Object.fromEntries(found.map((l) => [l.key, l.image])) };
+      })
+      .catch(() => {});
+  }, 800);
+}
 
 /** Remember the logos from a list of linked banks (Banks calls this whenever it loads them). */
 export function setBankLogos(items: BankItem[]): void {
@@ -29,6 +62,9 @@ export function ensureLogos(): void {
   loaded = true;
   bankItems()
     .then(setBankLogos)
+    .catch(() => {});
+  companyLogosOn()
+    .then(async (on) => setCompanyLogos(on, on ? await companyLogoImages() : []))
     .catch(() => {});
 }
 
@@ -51,5 +87,11 @@ export function colorFromBank(name: string | null | undefined): string | null {
 /** For tests. */
 export function resetLogos(): void {
   state.banks = [];
+  state.companyOn = false;
+  state.company = {};
+  asked.clear();
+  pending = new Set();
+  if (timer) clearTimeout(timer);
+  timer = null;
   loaded = false;
 }

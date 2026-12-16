@@ -2706,3 +2706,24 @@ export async function scannerChoice(invoke?: Invoke): Promise<{ scanner: Scanner
     return null;
   }
 }
+
+/** Company logos (opt-in): pictures from each company's own site, kept on this computer. */
+export interface CompanyLogo {
+  key: string;
+  /** A data: address. */
+  image: string;
+}
+export async function companyLogosOn(invoke?: Invoke): Promise<boolean> {
+  return (await (await resolve(invoke))("company_logos_on")) as boolean;
+}
+/** Turning it off also deletes the pictures kept so far. */
+export async function setCompanyLogos(on: boolean, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_company_logos", { on });
+}
+export async function companyLogoImages(invoke?: Invoke): Promise<CompanyLogo[]> {
+  return (await (await resolve(invoke))("company_logo_images")) as CompanyLogo[];
+}
+/** Ask the sites of these brands (keys from brands.json) for their icons; returns those found. */
+export async function downloadCompanyLogos(keys: string[], invoke?: Invoke): Promise<CompanyLogo[]> {
+  return (await (await resolve(invoke))("download_company_logos", { keys })) as CompanyLogo[];
+}
