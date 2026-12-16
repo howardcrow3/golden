@@ -505,6 +505,10 @@ export interface Household {
   healthDetail?: HealthRow;
   /** First person's share of the pre-tax balance in basis points; missing means split by pay. */
   traditionalFirstBp?: number | null;
+  /** Purchases that come back every few years: a car, a roof, appliances. */
+  replacements?: ReplacementRow[];
+  /** A partner's death at a chosen age; `on` counts it in this plan. */
+  survivor?: SurvivorRow | null;
   /** Everyday spending growth above inflation, hundredths of a percent; missing keeps pace with inflation. */
   spendingGrowthBp?: number;
   /** Spending stops growing (or falling) at this yearly amount. */
@@ -513,6 +517,68 @@ export interface Household {
   spendingChanges?: ChangeRow[];
   /** Student loans and how they are repaid. */
   studentLoans?: StudentLoanRow[];
+}
+/** Surviving partner settings; a missing field means Golden's default assumption. */
+export interface SurvivorRow {
+  on?: boolean;
+  /** Index into people of the partner who dies. */
+  person?: number;
+  deathAge?: number;
+  spendingBp?: number;
+  pensionBp?: number;
+  finalCents?: number;
+  insuranceCents?: number;
+}
+export interface SurvivorYear {
+  year: number;
+  age: number;
+  socialSecurityCents: number;
+  spendingCents: number;
+  taxesCents: number;
+  balanceCents: number;
+}
+export interface SurvivorCase {
+  key: string;
+  label: string;
+  dies: number | null;
+  deathYear: number | null;
+  deathAge: number | null;
+  survivor: string | null;
+  successRate: number;
+  depletedYear: number | null;
+  finalCents: number;
+  socialSecurityAfterCents: number;
+  spendingAfterCents: number;
+  taxesAfterCents: number;
+  filingAfter: string;
+  insuranceNeededCents: number;
+  years: SurvivorYear[];
+}
+export interface SurvivorOutlook {
+  settings: SurvivorRow;
+  /** Settings that are Golden's assumptions: deathAge, spendingBp, pensionBp, finalCents. */
+  assumed: string[];
+  assumedPartner: boolean;
+  partners: string[];
+  inPlan: boolean;
+  cases: SurvivorCase[];
+}
+/** A purchase that repeats every few years, in today's dollars (see fin_app::household). */
+export interface ReplacementRow {
+  /** Stable id the engine gives the item, so alternate plans can name it. */
+  id?: string;
+  label: string;
+  /** One purchase, after any trade-in or sale of the old one. */
+  cents: number;
+  everyYears: number;
+  /** Year of the next purchase; missing means one cycle from now. */
+  firstYear?: number;
+  /** The first person's age after which it is no longer bought; missing means for life. */
+  endAge?: number;
+  /** Price growth above inflation in basis points a year; missing means it keeps pace. */
+  growthBp?: number;
+  /** Switched off: kept in the list but left out of the plan. */
+  off?: boolean;
 }
 /** A student loan in the plan (see fin_app::student_loans). */
 export interface StudentLoanRow {
@@ -605,6 +671,14 @@ export async function getHousehold(invoke?: Invoke): Promise<Household> {
 }
 export async function saveHousehold(household: Household, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("save_household", { household });
+}
+/** The plan with both partners and with each one dying at the chosen age. */
+export async function survivorOutlook(invoke?: Invoke): Promise<SurvivorOutlook> {
+  return (await (await resolve(invoke))("survivor_outlook")) as SurvivorOutlook;
+}
+/** Save surviving-partner settings in the plan being viewed; null goes back to the defaults. */
+export async function saveSurvivor(row: SurvivorRow | null, invoke?: Invoke): Promise<SurvivorOutlook> {
+  return (await (await resolve(invoke))("save_survivor", { row })) as SurvivorOutlook;
 }
 export async function studentLoansView(invoke?: Invoke): Promise<LoanView[]> {
   return (await (await resolve(invoke))("student_loans_view")) as LoanView[];
