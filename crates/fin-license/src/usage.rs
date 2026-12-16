@@ -167,8 +167,8 @@ pub fn command_feature(command: &str) -> Option<(&'static str, Signal)> {
         | "set_opening_balance"
         | "set_amounts_reversed" => ("golden.accounts.edit", Used),
         "import_statement" | "import_file" | "import_folder" => ("golden.import.statement", Used),
-        "watch_folder" => ("golden.import.watch_folder", Used),
-        "stop_watching" => ("golden.import.watch_folder", Abandoned),
+        "watch_folder" | "add_watched_folder" => ("golden.import.watch_folder", Used),
+        "stop_watching" | "remove_watched_folder" => ("golden.import.watch_folder", Abandoned),
         "read_paystub" => ("golden.import.paystub", Opened),
         "apply_paystub" => ("golden.import.paystub", Used),
         "read_ssa_statement" => ("golden.import.ssa", Opened),

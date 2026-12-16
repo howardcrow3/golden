@@ -28,6 +28,7 @@
 </script>
 
 <script lang="ts">
+  import BackupTransfer from "./BackupTransfer.svelte";
   // Settings, Backups: an encrypted copy of the database on a schedule (weekly on Sunday at
   // 2 AM by default, keeping 10), when it last ran and whether it worked, and Back up now.
   import { backUpNow, backupOverview, chooseBackupFolder, openBackupFolder, setBackupSettings, type BackupOverview, type BackupSettings, type Invoke } from "./api";
@@ -168,7 +169,7 @@
     {#if o.cloudService}
       <p class="warn" data-testid="backup-cloud">This folder is synced by {o.cloudService}, so your backups leave this computer and Golden is no longer in Private mode. They stay encrypted, and {o.cloudService} can't read them. Choose a folder on this computer or an external drive to stay private.</p>
     {/if}
-    <p class="muted">Each backup is a full copy of your Golden database, encrypted with the key in this computer's keychain, so it only opens in Golden on this computer. To move your data to another computer, use Export backup on the Transactions page. An external drive keeps your backups safe if this computer's disk fails.</p>
+    <p class="muted">Each backup is a full copy of your Golden database, encrypted with the key in this computer's keychain, so it only opens in Golden on this computer. To move your data to another computer, use Move to another computer below. An external drive keeps your backups safe if this computer's disk fails.</p>
   </section>
 
   {#if o.backups.length}
@@ -182,6 +183,8 @@
     </section>
   {/if}
 {/if}
+
+<BackupTransfer {invoke} />
 
 <style>
   section { margin-bottom: 16px; }

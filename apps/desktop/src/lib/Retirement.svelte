@@ -6,7 +6,6 @@
   import { ageAtYearEnd, limitHint, matchFromFormula } from "./limits";
   import { fromForm, newChild, newHome, newPerson, newStream, removePerson, toForm, yearHints, type Form } from "./household";
   import Assumptions from "./Assumptions.svelte";
-  import Allocate from "./Allocate.svelte";
   import SafeSpend from "./SafeSpend.svelte";
   import RetireWhen from "./RetireWhen.svelte";
   import RothExplorer from "./RothExplorer.svelte";
@@ -33,8 +32,6 @@
   import Daf from "./Daf.svelte";
   import RentBuy from "./RentBuy.svelte";
   import Harvest from "./Harvest.svelte";
-  import Investments from "./Investments.svelte";
-  import PortfolioReturns from "./PortfolioReturns.svelte";
   import PlanFile from "./PlanFile.svelte";
   import Progress from "./Progress.svelte";
   import CashFlowSankey from "./CashFlowSankey.svelte";
@@ -359,8 +356,6 @@
     <Sepp {invoke} />
     <Daf {invoke} />
     <Harvest {invoke} />
-    <Investments {invoke} />
-    <PortfolioReturns {invoke} />
     <PlanFile {invoke} onimported={reloadHousehold} />
     <RentBuy {invoke} />
     <Rental onadd={(label, c) => { if (f) { const st = newStream(false, thisYear); f.streams.push({ ...st, label, kind: "other", amount: String(Math.round(c / 100)) }); } }} />
@@ -381,7 +376,6 @@
 <Progress {invoke} />
 
 <Assumptions {invoke} onchange={rerun} />
-<Allocate {invoke} />
 
 <style>
   .sub { color: var(--muted); margin: 0 0 20px; }
