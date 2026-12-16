@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Logo from "./Logo.svelte";
   import { localToday } from "./localDate";
   import { getCancelMarks, getRecurring, setCancelMark, type Invoke, type Recurring } from "./api";
   import { formatCents } from "./money";
@@ -55,7 +56,7 @@
       <tbody>
         {#each rows as r}
           <tr data-testid="recurring-row">
-            <td>{r.payee}</td>
+            <td><span class="who"><Logo name={r.payee} size={24} />{r.payee}</span></td>
             <td>{r.cadence}</td>
             <td class="r num" class:neg={r.typicalCents < 0}>{formatCents(r.typicalCents)}</td>
             <td class="r num">{formatCents(-r.yearlyCents, { whole: true })}</td>
@@ -73,6 +74,7 @@
 {/if}
 
 <style>
+  .who { display: inline-flex; align-items: center; gap: 10px; }
   section { margin-top: 16px; }
   .muted { color: var(--muted); margin: 0 0 8px; }
   table { width: 100%; border-collapse: collapse; }

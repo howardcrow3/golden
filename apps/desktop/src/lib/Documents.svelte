@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Logo from "./Logo.svelte";
   import { vaultAdd, vaultDelete, vaultExport, vaultList, vaultReadAgain, type Invoke, type VaultDoc } from "./api";
   import { formatCents } from "./money";
   import Receipts from "./Receipts.svelte";
@@ -102,7 +103,7 @@
     <ul>
       {#each docs as d (d.id)}
         <li data-testid="doc-row">
-          <strong>{d.name}</strong>
+          <Logo name={d.name} size={24} /><strong>{d.name}</strong>
           <span class="meta">{d.kind}{d.year ? ` ${d.year}` : ""} · {size(d.size)} · added {d.added}</span>
           {#if d.hasText === false}
             <p class="hint" data-testid="doc-unread">Couldn't read any text in this file. It's kept as is, but search won't find words inside it.</p>
@@ -131,6 +132,7 @@
   label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   ul { list-style: none; padding: 0; }
   li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  li > :global(.tb-logo) { margin-right: 8px; }
   .meta { color: var(--muted); font-size: 12px; margin-left: 8px; }
   .fields { font-size: 13px; margin: 4px 0; }
   .fields li { border: 0; padding: 0; }
