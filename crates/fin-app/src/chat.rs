@@ -158,6 +158,7 @@ impl Change {
                 cents,
                 year,
             } => h.streams.push(StreamRow {
+                id: String::new(),
                 label: label.clone(),
                 person: *person,
                 annual_cents: *cents,
@@ -213,6 +214,7 @@ impl Change {
                     return Err("Choose an income type from the list.".into());
                 }
                 h.streams.push(StreamRow {
+                    id: String::new(),
                     label: label.clone(),
                     person: *person,
                     annual_cents: *cents,
@@ -226,6 +228,7 @@ impl Change {
                 });
             }
             Change::PlannedCost { label, cents, year } => h.events.push(EventRow {
+                id: String::new(),
                 label: label.clone(),
                 year: *year,
                 cents: *cents,

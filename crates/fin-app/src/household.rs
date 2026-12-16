@@ -36,6 +36,9 @@ pub struct PersonRow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StreamRow {
+    /// A stable id, so an alternate plan can leave this out or change it. Filled in on save.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub label: String,
     /// Index into `people`.
     pub person: usize,
@@ -169,6 +172,9 @@ pub struct HealthRow {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChildRow {
+    /// A stable id, so an alternate plan can leave this out or change it. Filled in on save.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub name: String,
     pub birth_year: i32,
     /// Full birth date (YYYY-MM-DD) when known; its year wins over `birth_year`.
@@ -355,6 +361,7 @@ impl From<LegacyHousehold> for Household {
             }],
             streams: if l.salary_cents > 0 {
                 vec![StreamRow {
+                    id: String::new(),
                     label: "Salary".into(),
                     person: 0,
                     annual_cents: l.salary_cents,
@@ -836,6 +843,9 @@ impl Household {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EventRow {
+    /// A stable id, so an alternate plan can leave this out or change it. Filled in on save.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub label: String,
     pub year: i32,
     pub cents: i64,
@@ -957,6 +967,25 @@ impl App {
 }
 
 /// A new random person id: 12 hex digits.
+/// Give every item in a list a unique id (so an alternate plan can name it), keeping the ids it
+/// has. Returns whether any id was given.
+pub(crate) fn fill_item_ids<'a>(ids: impl Iterator<Item = &'a mut String>) -> bool {
+    let mut seen: Vec<String> = vec![];
+    let mut changed = false;
+    for id in ids {
+        if id.trim().is_empty() || seen.contains(id) {
+            *id = new_person_id();
+            changed = true;
+        }
+        seen.push(id.clone());
+    }
+    changed
+}
+
+pub(crate) fn new_item_id() -> String {
+    new_person_id()
+}
+
 fn new_person_id() -> String {
     let mut b = [0u8; 6];
     getrandom::getrandom(&mut b).expect("system randomness");
@@ -968,8 +997,10 @@ fn new_person_id() -> String {
 /// only when nobody was added or removed: otherwise the place no longer says who is who, and
 /// a removed person's accounts would pass to whoever moved up. Returns whether anything changed.
 fn give_ids(h: &mut Household, before: Option<&Household>) -> bool {
+    let mut changed = fill_item_ids(h.streams.iter_mut().map(|s| &mut s.id));
+    changed |= fill_item_ids(h.events.iter_mut().map(|e| &mut e.id));
+    changed |= fill_item_ids(h.children.iter_mut().map(|c| &mut c.id));
     let before = before.filter(|b| b.people.len() == h.people.len());
-    let mut changed = false;
     let mut seen: Vec<String> = vec![];
     for i in 0..h.people.len() {
         let id = h.people[i].id.trim().to_string();
@@ -1025,6 +1056,20 @@ mod id_tests {
     }
 
     #[test]
+    fn items_get_unique_ids_and_keep_them() {
+        let mut h = Household::sample();
+        assert!(give_ids(&mut h, None));
+        assert!(h.streams.iter().all(|s| s.id.len() == 12));
+        let mut dup = h.streams[0].clone();
+        dup.label = "Copy".into();
+        h.streams.push(dup);
+        assert!(give_ids(&mut h, None), "a copied id is replaced");
+        let n = h.streams.len();
+        assert_ne!(h.streams[0].id, h.streams[n - 1].id);
+        assert!(!give_ids(&mut h, None));
+    }
+
+    #[test]
     fn a_person_sent_without_an_id_keeps_the_one_they_had() {
         let before = people(&["aaa", "bbb"]);
         let mut h = people(&["aaa", ""]);
@@ -1045,6 +1090,7 @@ mod id_tests {
         assert!(h.people.iter().all(|p| p.id.len() == 12), "fresh ids");
         // Someone sent with their id keeps it.
         let mut h = people(&["aaa", "ccc"]);
+        fill_item_ids(h.streams.iter_mut().map(|s| &mut s.id));
         assert!(!give_ids(&mut h, Some(&before)));
     }
 }

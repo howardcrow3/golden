@@ -14,6 +14,7 @@ fn with_pensions(mut h: Household) -> Household {
         ("Military retired pay", "military_pension", 1_800_000),
     ] {
         h.streams.push(StreamRow {
+            id: String::new(),
             label: label.into(),
             person: 0,
             annual_cents: cents,

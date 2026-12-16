@@ -28,6 +28,7 @@ fn they_sit_alongside_planned_events() {
     let mut h = Household::sample();
     h.health = true;
     h.events.push(fin_app::household::EventRow {
+        id: String::new(),
         label: "Roof".into(),
         year: 2030,
         cents: 2_000_000,

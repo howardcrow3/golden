@@ -243,6 +243,7 @@ fn a_change_that_no_longer_works_is_marked_failed() {
         .propose(
             ProposedChange::Goal {
                 goal: fin_app::goals::Goal {
+                    id: String::new(),
                     name: "G".into(),
                     target_cents: 5,
                     saved_cents: 0,

@@ -8,6 +8,7 @@ fn today() -> NaiveDate {
 
 fn goal(name: &str, target: i64, saved: i64, by: &str) -> Goal {
     Goal {
+        id: String::new(),
         name: name.into(),
         target_cents: target,
         saved_cents: saved,
@@ -201,6 +202,7 @@ fn linked_accounts_fill_goals_and_each_dollar_counts_once() {
         .id;
     // A set $1,000 for the car, then the whole of what's left for the trip.
     app.set_goal(Goal {
+        id: String::new(),
         links: vec![GoalLink {
             account_id: savings,
             cents: Some(100_000),
@@ -209,6 +211,7 @@ fn linked_accounts_fill_goals_and_each_dollar_counts_once() {
     })
     .unwrap();
     app.set_goal(Goal {
+        id: String::new(),
         links: vec![GoalLink {
             account_id: savings,
             cents: None,
@@ -218,6 +221,7 @@ fn linked_accounts_fill_goals_and_each_dollar_counts_once() {
     .unwrap();
     // A second whole-balance goal on the same account gets nothing left over.
     app.set_goal(Goal {
+        id: String::new(),
         links: vec![GoalLink {
             account_id: savings,
             cents: None,
@@ -239,6 +243,7 @@ fn linked_accounts_fill_goals_and_each_dollar_counts_once() {
     );
     assert!(app
         .set_goal(Goal {
+            id: String::new(),
             links: vec![GoalLink {
                 account_id: 9999,
                 cents: None

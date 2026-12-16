@@ -21,6 +21,13 @@ pub struct SavedScenario {
     pub changes: Vec<Change>,
     /// What each change does, in words, as of when it was saved.
     pub descriptions: Vec<String>,
+    /// How this alternate plan differs from the Base plan, per plan setting (see
+    /// [`crate::plans::SCOPED`]). Applied before `changes`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub diffs: BTreeMap<String, crate::overlay::SettingDiff>,
+    /// When this plan was last changed (YYYY-MM-DD); empty for scenarios saved before plans.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub updated: String,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -65,7 +72,14 @@ struct Undo {
     household: String,
 }
 
-fn apply_all(base: &Household, changes: &[Change]) -> Result<Household, String> {
+/// The household as an alternate plan sees it: the Base plan with the plan's differences, then
+/// its what-if changes.
+pub(crate) fn alt_household(base: &Household, s: &SavedScenario) -> Result<Household, String> {
+    let h = crate::plans::resolve_household(base, s)?;
+    apply_all(&h, &s.changes)
+}
+
+pub(crate) fn apply_all(base: &Household, changes: &[Change]) -> Result<Household, String> {
     let mut h = base.clone();
     for c in changes {
         c.apply(&mut h)?;
@@ -119,6 +133,8 @@ impl App {
             name: name.to_string(),
             changes: changes.to_vec(),
             descriptions: changes.iter().map(|c| c.describe(&h)).collect(),
+            diffs: BTreeMap::new(),
+            updated: today.to_string(),
         };
         list.push(saved.clone());
         self.store_scenarios(&list)?;
@@ -222,7 +238,7 @@ impl App {
         )];
         let mut skipped = vec![];
         for s in self.list_scenarios()? {
-            match apply_all(&h, &s.changes).and_then(|alt| {
+            match alt_household(&h, &s).and_then(|alt| {
                 let plan = alt.plan_input(today)?;
                 Ok((plan, alt.picks.clone()))
             }) {
@@ -255,7 +271,7 @@ impl App {
                 .iter()
                 .find(|s| s.id == *id)
                 .ok_or("That scenario no longer exists.")?;
-            let alt = apply_all(&h, &s.changes)?;
+            let alt = alt_household(&h, s)?;
             let plan = alt
                 .plan_input(today)
                 .map_err(|e| format!("{} no longer works: {e}", s.name))?;
@@ -279,7 +295,7 @@ impl App {
             .ok_or("That scenario no longer exists.")?;
         let h = self.household()?;
         let json = serde_json::to_string(&h).map_err(|e| e.to_string())?;
-        let alt = apply_all(&h, &s.changes)?;
+        let alt = alt_household(&h, &s)?;
         self.save_household(&alt)?;
         let undo = serde_json::to_string(&Undo {
             name: s.name,
