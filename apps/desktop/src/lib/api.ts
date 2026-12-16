@@ -2795,3 +2795,16 @@ export async function scannerChoice(invoke?: Invoke): Promise<{ scanner: Scanner
     return null;
   }
 }
+
+/** One category's money in a period of the budget grid. */
+export interface GridCell { actualCents: number; plannedCents: number; source: "" | "set" | "budget" | "recurring" | "mixed" }
+export interface GridRow { category: string; group: "income" | "fixed" | "flexible" | "nonMonthly"; dueDay: number | null; budgeted: boolean; cells: GridCell[] }
+export interface BudgetGridData { grain: "month" | "year"; periods: string[]; current: number; rows: GridRow[] }
+/** Income and spending by category per month or year: actuals behind, plans ahead. */
+export async function budgetGrid(from: string, grain: "month" | "year", count: number, invoke?: Invoke, side?: SideFilter): Promise<BudgetGridData> {
+  return (await (await resolve(invoke))("budget_grid", withSide({ from, grain, count }, side))) as BudgetGridData;
+}
+/** Plan an amount for some months ("YYYY-MM") of a category; null clears them. */
+export async function setBudgetMonths(category: string, months: string[], cents: number | null, invoke?: Invoke, side?: SideFilter): Promise<void> {
+  await (await resolve(invoke))("set_budget_months", withSide({ category, months, cents }, side));
+}
