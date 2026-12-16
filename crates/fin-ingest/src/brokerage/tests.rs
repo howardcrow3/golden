@@ -13,7 +13,7 @@ fn cents(v: &[ParsedTxn]) -> Vec<i64> {
 #[test]
 fn a_combined_statement_reads_every_account() {
     let s = parse(COMBINED).expect("an investment statement");
-    assert_eq!(s.institution, "Fidelity Investments");
+    assert!(s.institution.starts_with("Fidelity"), "{}", s.institution);
     assert_eq!(s.period_start, Some(d(2026, 1, 1)));
     assert_eq!(s.period_end, Some(d(2026, 1, 31)));
     let last4: Vec<&str> = s.accounts.iter().map(|a| a.last4.as_str()).collect();

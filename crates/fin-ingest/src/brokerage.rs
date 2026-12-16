@@ -105,7 +105,7 @@ pub struct InvestmentAccount {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct InvestmentStatement {
-    /// The broker ("Fidelity Investments"), or empty when the text doesn't say.
+    /// The broker ("Fidelity"), or empty when the text doesn't say.
     pub institution: String,
     pub period_start: Option<NaiveDate>,
     pub period_end: Option<NaiveDate>,
@@ -699,7 +699,7 @@ fn institution(text: &str) -> String {
     }
     let l = text.to_ascii_lowercase();
     if l.contains("fidelity") {
-        return "Fidelity Investments".into();
+        return "Fidelity".into();
     }
     String::new()
 }
