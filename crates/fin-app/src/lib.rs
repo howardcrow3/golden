@@ -63,6 +63,7 @@ pub mod owners;
 pub mod paystub;
 pub mod pdf_report;
 pub mod plan_check;
+pub mod plan_extras;
 pub mod plan_link;
 pub mod plan_summary;
 pub mod plan_vs_actual;

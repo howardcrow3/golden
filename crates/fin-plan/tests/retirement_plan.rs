@@ -80,6 +80,7 @@ fn household(spending: i64, state: &str) -> PlanInput {
         moved_to: None,
         hold: Default::default(),
         survivor: None,
+        extra: Default::default(),
     }
 }
 

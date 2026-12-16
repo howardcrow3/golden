@@ -1,4 +1,4 @@
-import type { ChangeRow, EventRow, Household, PersonRow, ReplacementRow, StreamRow, StudentLoanRow, SurvivorRow } from "./api";
+import type { ChangeRow, EventRow, GlideRow, Household, PersonRow, ReplacementRow, StreamRow, StudentLoanRow, SurvivorRow, TaxLawRow } from "./api";
 import { formatCents, parseDollars } from "./money";
 
 /** Editable text version of a household: money and years are strings while being typed. */
@@ -50,6 +50,9 @@ export interface Form {
   spendingChanges?: ChangeRow[];
   /** Student loans, edited on their own card (StudentLoans) and kept as stored. */
   studentLoans?: StudentLoanRow[];
+  /** Glide path and tax-law what-if (edited by their own cards, kept as stored). */
+  glide?: GlideRow;
+  taxLaw?: TaxLawRow;
 }
 
 /** Healthcare figures as typed: dollars, whole years, and percentages. */
@@ -177,6 +180,8 @@ export function toForm(h: Household): Form {
     ...(h.spendingLimitCents != null ? { spendingLimitCents: h.spendingLimitCents } : {}),
     ...(h.spendingChanges?.length ? { spendingChanges: h.spendingChanges } : {}),
     ...(h.studentLoans?.length ? { studentLoans: h.studentLoans } : {}),
+    ...(h.glide ? { glide: h.glide } : {}),
+    ...(h.taxLaw ? { taxLaw: h.taxLaw } : {}),
     healthDetail: h.healthDetail
       ? {
           pre65: dollars(h.healthDetail.pre65Cents),
@@ -333,6 +338,8 @@ export function fromForm(f: Form): Household {
     ...(f.spendingLimitCents != null ? { spendingLimitCents: f.spendingLimitCents } : {}),
     ...(f.spendingChanges?.length ? { spendingChanges: f.spendingChanges } : {}),
     ...(f.studentLoans?.length ? { studentLoans: f.studentLoans } : {}),
+    ...(f.glide ? { glide: f.glide } : {}),
+    ...(f.taxLaw ? { taxLaw: f.taxLaw } : {}),
     ...(f.traditionalFirst.trim() !== "" && f.people.length >= 2 ? { traditionalFirstBp: pct(f.traditionalFirst, "Pre-tax share", 100) } : {}),
     ...(f.children.length > 0
       ? {

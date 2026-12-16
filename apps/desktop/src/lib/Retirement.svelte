@@ -48,6 +48,8 @@
   import { itemStates } from "./api";
   import ChangeOverTime from "./ChangeOverTime.svelte";
   import StudentLoans from "./StudentLoans.svelte";
+  import GlidePath from "./GlidePath.svelte";
+  import TaxLawScenario from "./TaxLawScenario.svelte";
 
   let { invoke, onnavigate }: { invoke?: Invoke; onnavigate?: (page: string) => void } = $props();
   /** The plan being viewed: null for the Base plan. Edits saved here go to it only. */
@@ -300,6 +302,8 @@
 
   <PlannedEvents bind:events={f.events} {thisYear} {invoke} plan={viewing.id} states={states.events} {onbase} />
   <Replacements bind:items={f.replacements} {thisYear} firstBirthYear={Number((f.people[0]?.birthDate ?? "").slice(0, 4)) || thisYear - 40} {invoke} plan={viewing.id} states={states.replacements} {onbase} />
+  <GlidePath {invoke} bind:glide={f.glide} version={saved} onchange={rerun} />
+  <TaxLawScenario {invoke} bind:law={f.taxLaw} version={saved} onchange={rerun} />
 
   <section class="card controls" aria-label="Household">
     <label>State <input bind:value={f.state} maxlength="2" size="3" aria-label="State" /></label>

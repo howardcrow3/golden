@@ -235,6 +235,7 @@ impl Change {
                 year: *year,
                 cents: *cents,
                 off: false,
+                pay_from: None,
             }),
         }
         Ok(())

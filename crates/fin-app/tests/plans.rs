@@ -20,6 +20,7 @@ fn app() -> App {
         year: 2030,
         cents: 2_000_000,
         off: false,
+        pay_from: None,
     });
     a.save_household(&h).unwrap();
     a
@@ -102,6 +103,7 @@ fn items_only_in_one_plan() {
         year: 2031,
         cents: -40_000_000,
         off: false,
+        pay_from: None,
     });
     a.save_household_in(Some(p.id), &h).unwrap();
     let alt = a.household_for(Some(p.id)).unwrap();
@@ -261,6 +263,7 @@ fn an_alternate_item_can_become_the_base_one() {
         year: 2031,
         cents: 4_000_000,
         off: false,
+        pay_from: None,
     });
     a.save_household_in(Some(p.id), &h).unwrap();
     let states = a.item_states(p.id, "household", "events").unwrap();
@@ -412,6 +415,7 @@ fn the_viewed_alternate_says_which_items_are_its_own() {
         year: 2031,
         cents: 100,
         off: false,
+        pay_from: None,
     });
     a.save_household_in(Some(p.id), &h).unwrap();
     let alt = a.household_for(Some(p.id)).unwrap();

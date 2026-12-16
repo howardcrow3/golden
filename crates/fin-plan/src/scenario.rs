@@ -46,6 +46,11 @@ pub fn resolve_with(
     };
     let mut plan = base.clone();
     plan.horizon_age = r.horizon_age;
+    // A glide path moves each year's return away from the plan's 60/40 assumption.
+    if let Some(g) = plan.extra.glide.as_mut() {
+        g.ref_return = r.real_return;
+        g.ref_volatility = r.volatility;
+    }
     if set_claim_age {
         for b in &mut plan.social_security {
             b.claim_age = r.ss_claim_age;

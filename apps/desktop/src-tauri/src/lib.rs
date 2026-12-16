@@ -883,6 +883,54 @@ async fn retire_when(
     .map_err(|e| e.to_string())?
 }
 
+/// The glide path screen: the plan with a fixed mix and with the glide path (`glide` previews
+/// an unsaved edit).
+#[tauri::command]
+async fn glide_path(
+    state: Shared<'_>,
+    glide: Option<fin_app::household::GlideRow>,
+) -> Result<fin_app::plan_extras::GlideView, String> {
+    let (h, example) = {
+        let app = lock(&state)?;
+        (app.viewed_household()?, !app.household_is_saved()?)
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        fin_app::plan_extras::glide_view(&h, glide, today(), example)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn save_glide_path(
+    state: Shared<'_>,
+    glide: Option<fin_app::household::GlideRow>,
+) -> Result<(), String> {
+    lock(&state)?.save_glide_path(glide)
+}
+
+/// The tax-law what-if: the plan under today's law and under a change (`law` previews an edit).
+#[tauri::command]
+async fn tax_law(
+    state: Shared<'_>,
+    law: Option<fin_app::household::TaxLawRow>,
+) -> Result<fin_app::plan_extras::TaxLawView, String> {
+    let (h, example) = {
+        let app = lock(&state)?;
+        (app.viewed_household()?, !app.household_is_saved()?)
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        fin_app::plan_extras::tax_law_view(&h, law, today(), example)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn save_tax_law(state: Shared<'_>, law: Option<fin_app::household::TaxLawRow>) -> Result<(), String> {
+    lock(&state)?.save_tax_law(law)
+}
+
 /// Rent or buy: net worth after some years each way.
 #[tauri::command]
 fn rent_vs_buy(req: fin_plan::rentbuy::Request) -> Result<fin_plan::rentbuy::Outcome, String> {
@@ -2596,6 +2644,10 @@ pub fn run() {
             preview_household,
             safe_spend,
             retire_when,
+            glide_path,
+            save_glide_path,
+            tax_law,
+            save_tax_law,
             roth_explore,
             tax_plan_search,
             sepp,

@@ -145,6 +145,30 @@ impl FederalTaxYear {
         &self.brackets[&fs]
     }
 
+    /// A copy with each ordinary-income bracket's rate replaced by `rate(status, index, rate)`
+    /// (bracket floors and capital gains rates stay as they are).
+    pub fn with_change(&self, rate: impl Fn(FilingStatus, usize, f64) -> f64) -> FederalTaxYear {
+        let mut out = self.clone();
+        for (fs, table) in out.brackets.iter_mut() {
+            for (i, b) in table.0.iter_mut().enumerate() {
+                b.rate = rate(*fs, i, b.rate);
+            }
+        }
+        out
+    }
+
+    /// A copy with the standard deduction (and the extra for filers 65 and older) times `scale`.
+    pub fn with_deduction_scale(mut self, scale: f64) -> FederalTaxYear {
+        let scale = scale.max(0.0);
+        for m in self.standard_deduction.values_mut() {
+            *m = m.mul_rate(scale);
+        }
+        for m in self.aged_extra_deduction.values_mut() {
+            *m = m.mul_rate(scale);
+        }
+        self
+    }
+
     /// How many of `seniors` the return can count: two on a joint return, otherwise one.
     fn seniors_on_return(fs: FilingStatus, seniors: u8) -> u8 {
         seniors.min(if fs == FilingStatus::MarriedJoint {

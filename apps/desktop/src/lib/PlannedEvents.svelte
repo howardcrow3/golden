@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { EventRow, Invoke } from "./api";
+  import type { EventRow, Invoke, PayFrom } from "./api";
   import PlanTag from "./PlanTag.svelte";
   import { formatCents, parseDollars } from "./money";
 
@@ -17,6 +17,17 @@
   let amount = $state("");
   let kind = $state<"cost" | "in">("cost");
   let error = $state("");
+  const SOURCES: { value: PayFrom | ""; label: string }[] = [
+    { value: "", label: "Usual order" },
+    { value: "cash", label: "From cash" },
+    { value: "taxable", label: "From taxable investments" },
+    { value: "traditional", label: "From pre-tax (401k/IRA)" },
+    { value: "roth", label: "From Roth" },
+  ];
+  function setSource(i: number, v: string) {
+    const { payFrom: _drop, ...rest } = events[i];
+    events[i] = v ? { ...rest, payFrom: v as PayFrom } : rest;
+  }
 
   function add() {
     error = "";
@@ -43,12 +54,19 @@
           <label class="check"><input type="checkbox" checked={!e.off} onchange={(ev) => { events[i] = { ...e, off: !ev.currentTarget.checked || undefined }; }} aria-label={`Count ${e.label} in the plan`} /> {e.label}</label>
           <span>{e.year}</span>
           <span class="num">{e.cents < 0 ? "+" : ""}{formatCents(Math.abs(e.cents), { whole: true })}</span>
+          <span>
+            {#if e.cents > 0}
+              <select value={e.payFrom ?? ""} onchange={(ev) => setSource(i, ev.currentTarget.value)} aria-label={`Pay ${e.label} from`} title="Which account pays for it">
+                {#each SOURCES as src}<option value={src.value}>{src.label}</option>{/each}
+              </select>
+            {/if}
+          </span>
           <span><PlanTag {invoke} {plan} {states} {onbase} list="events" id={e.id} label={e.label} /></span>
           <button type="button" class="link" onclick={() => (events = events.filter((_, j) => j !== i))} aria-label={`Remove ${e.label}`}>Remove</button>
         </li>
       {/each}
     </ul>
-    <p class="hint">Untick one and run the plan to see the difference it makes.</p>
+    <p class="hint">Untick one and run the plan to see the difference it makes. A cost normally comes from savings in the usual withdrawal order; pick an account to pay it from that one first (pre-tax money is taxed, Roth is not).</p>
   {/if}
   <div class="add">
     <input bind:value={label} placeholder="New roof" aria-label="Event name" />
@@ -62,7 +80,8 @@
 
 <style>
   ul { list-style: none; padding: 0; margin: 4px 0; }
-  li { display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 12px; align-items: center; padding: 3px 0; }
+  li { display: grid; grid-template-columns: 1fr auto 7em 14em auto auto; gap: 12px; align-items: center; padding: 3px 0; }
+  li select { width: 100%; }
   li.off { color: var(--muted); text-decoration: line-through; }
   .add { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
   .hint { color: var(--muted); font-size: 13px; }
