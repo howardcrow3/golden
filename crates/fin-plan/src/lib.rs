@@ -10,6 +10,7 @@ pub mod estate;
 pub mod estate_report;
 pub mod estimate;
 pub mod family;
+pub mod futures;
 pub mod harvest;
 pub mod healthcare;
 pub mod housing;
