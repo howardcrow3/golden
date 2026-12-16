@@ -1775,6 +1775,10 @@ export async function itemStates(plan: number, key: string, list: string, invoke
   return (await (await resolve(invoke))("item_states", { plan, key, list })) as Record<string, "changed" | "added">;
 }
 
+/** Make an alternate's version of one item the Base plan's (other alternates get it unless they changed it). */
+export async function useInBase(plan: number, key: string, list: string, id: string, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("use_in_base", { plan, key, list, id });
+}
 /** The plan being viewed: id null for the Base plan. */
 export async function viewedPlan(invoke?: Invoke): Promise<{ id: number | null; name: string }> {
   return (await (await resolve(invoke))("viewed_plan", {})) as { id: number | null; name: string };

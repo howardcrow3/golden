@@ -99,7 +99,7 @@
         <span class="muted">
           {#if g.status !== "done"}About <span class="num">{formatCents(g.monthlyNeededCents, { whole: true })}</span> a month. {/if}<span data-status={g.status}>{words[g.status]}.</span>
         </span>
-        <PlanTag {invoke} plan={viewing.id} {states} key="goals" list="" id={g.id} label={g.name} />
+        <PlanTag {invoke} plan={viewing.id} {states} onbase={load} key="goals" list="" id={g.id} label={g.name} />
         <button class="link" onclick={() => drop(g.name)} aria-label={`Remove ${g.name}`}>Remove</button>
       </div>
     {/each}

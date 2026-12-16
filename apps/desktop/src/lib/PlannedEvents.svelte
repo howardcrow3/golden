@@ -10,7 +10,8 @@
     invoke,
     plan = null,
     states = {},
-  }: { events: EventRow[]; thisYear: number; invoke?: Invoke; plan?: number | null; states?: Record<string, string> } = $props();
+    onbase,
+  }: { events: EventRow[]; thisYear: number; invoke?: Invoke; plan?: number | null; states?: Record<string, string>; onbase?: () => void } = $props();
   let label = $state("");
   let year = $state("");
   let amount = $state("");
@@ -42,7 +43,7 @@
           <label class="check"><input type="checkbox" checked={!e.off} onchange={(ev) => { events[i] = { ...e, off: !ev.currentTarget.checked || undefined }; }} aria-label={`Count ${e.label} in the plan`} /> {e.label}</label>
           <span>{e.year}</span>
           <span class="num">{e.cents < 0 ? "+" : ""}{formatCents(Math.abs(e.cents), { whole: true })}</span>
-          <span><PlanTag {invoke} {plan} {states} list="events" id={e.id} label={e.label} /></span>
+          <span><PlanTag {invoke} {plan} {states} {onbase} list="events" id={e.id} label={e.label} /></span>
           <button type="button" class="link" onclick={() => (events = events.filter((_, j) => j !== i))} aria-label={`Remove ${e.label}`}>Remove</button>
         </li>
       {/each}

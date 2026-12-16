@@ -247,6 +247,57 @@ fn goals_screen_follows_the_viewed_plan() {
 }
 
 #[test]
+fn an_alternate_item_can_become_the_base_one() {
+    let a = app();
+    let p = a.new_plan("Pricier roof").unwrap();
+    let q = a.new_plan("Other").unwrap();
+    let mut h = a.household_for(Some(p.id)).unwrap();
+    let roof = h.events.iter().position(|e| e.label == "New roof").unwrap();
+    let id = h.events[roof].id.clone();
+    h.events[roof].cents = 3_000_000;
+    h.events.push(EventRow {
+        id: String::new(),
+        label: "Boat".into(),
+        year: 2031,
+        cents: 4_000_000,
+        off: false,
+    });
+    a.save_household_in(Some(p.id), &h).unwrap();
+    let states = a.item_states(p.id, "household", "events").unwrap();
+    assert_eq!(states.get(&id).map(String::as_str), Some("changed"));
+    let boat = states
+        .iter()
+        .find(|(_, v)| v.as_str() == "added")
+        .unwrap()
+        .0
+        .clone();
+
+    a.use_in_base(p.id, "household", "events", &id).unwrap();
+    a.use_in_base(p.id, "household", "events", &boat).unwrap();
+    let base = a.household().unwrap();
+    assert_eq!(
+        base.events.iter().find(|e| e.id == id).unwrap().cents,
+        3_000_000
+    );
+    assert!(base
+        .events
+        .iter()
+        .any(|e| e.id == boat && e.label == "Boat"));
+    // The alternate no longer differs, and the other alternate gets both.
+    assert!(a
+        .item_states(p.id, "household", "events")
+        .unwrap()
+        .is_empty());
+    let other = a.household_for(Some(q.id)).unwrap();
+    assert_eq!(
+        other.events.iter().find(|e| e.id == id).unwrap().cents,
+        3_000_000
+    );
+    assert!(other.events.iter().any(|e| e.id == boat));
+    assert!(a.use_in_base(p.id, "household", "events", "nope").is_err());
+}
+
+#[test]
 fn compare_and_make_plan_use_the_alternate() {
     let a = app();
     let p = a.new_plan("Retire at 60").unwrap();

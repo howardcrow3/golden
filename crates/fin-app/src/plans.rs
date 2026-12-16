@@ -371,6 +371,75 @@ impl App {
         self.item_plans(key, list, id)
     }
 
+    /// Make an alternate's version of one item the Base plan's: the Base plan takes it (as a new
+    /// item when only the alternate had it), the alternate stops differing on it, and every other
+    /// alternate that didn't change the item gets it too.
+    pub fn use_in_base(&self, plan: u32, key: &str, list: &str, id: &str) -> Result<(), String> {
+        self.require_edit()?;
+        Self::check_list(key, list)?;
+        let lists = scoped_lists(key).expect("checked");
+        let items_of = |v: &Value| -> Option<Vec<Value>> {
+            let l = if list.is_empty() {
+                Some(v)
+            } else {
+                v.get(list)
+            };
+            l.and_then(|l| l.as_array().cloned())
+        };
+        let alt = self
+            .plan_setting(Some(plan), key)?
+            .ok_or("That plan has nothing saved there.")?;
+        let item = items_of(&alt)
+            .unwrap_or_default()
+            .into_iter()
+            .find(|x| x.get("id").and_then(Value::as_str) == Some(id))
+            .ok_or("That item isn't in this plan.")?;
+        let mut base = self
+            .plan_setting(None, key)?
+            .unwrap_or_else(|| empty_setting(lists));
+        let mut items = items_of(&base).unwrap_or_default();
+        match items
+            .iter_mut()
+            .find(|x| x.get("id").and_then(Value::as_str) == Some(id))
+        {
+            Some(x) => *x = item,
+            None => items.push(item),
+        }
+        if list.is_empty() {
+            base = Value::Array(items);
+        } else {
+            base.as_object_mut()
+                .ok_or("That setting can't be read.")?
+                .insert(list.to_string(), Value::Array(items));
+        }
+        if key == "household" {
+            let h: Household = serde_json::from_value(base).map_err(|e| e.to_string())?;
+            self.save_household(&h)?;
+        } else {
+            let json = serde_json::to_string(&base).map_err(|e| e.to_string())?;
+            self.db.set_setting(key, &json).map_err(|e| e.to_string())?;
+        }
+        let mut all = self.list_scenarios()?;
+        if let Some(s) = all.iter_mut().find(|s| s.id == plan) {
+            if let Some(d) = s.diffs.get_mut(key) {
+                if let Some(l) = d.lists.get_mut(list) {
+                    l.retain(|(i, _)| i != id);
+                    if l.is_empty() {
+                        d.lists.remove(list);
+                    }
+                }
+                if d.is_empty() {
+                    s.diffs.remove(key);
+                }
+            }
+            s.updated = (self.clock)().to_string();
+        }
+        let json = serde_json::to_string(&all).map_err(|e| e.to_string())?;
+        self.db
+            .set_setting("scenarios", &json)
+            .map_err(|e| e.to_string())
+    }
+
     /// For the alternate being viewed: which of its items it changed ("changed") or has on its
     /// own ("added"). Items missing here are the same as in the Base plan.
     pub fn item_states(
