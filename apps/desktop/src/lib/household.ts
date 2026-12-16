@@ -1,4 +1,4 @@
-import type { ChangeRow, EventRow, Household, PersonRow, ReplacementRow, StreamRow, StudentLoanRow, SurvivorRow } from "./api";
+import type { ChangeRow, EventRow, Household, PersonRow, ReplacementRow, SeparationRow, StreamRow, StudentLoanRow, SurvivorRow } from "./api";
 import { formatCents, parseDollars } from "./money";
 
 /** Editable text version of a household: money and years are strings while being typed. */
@@ -21,6 +21,8 @@ export interface Form {
   replacements: ReplacementRow[];
   /** Surviving partner settings, edited on their own screen; kept so saving here keeps them. */
   survivor?: SurvivorRow | null;
+  /** Separation settings, edited on their own card; kept so saving here keeps them. */
+  separation?: SeparationRow | null;
   spendingRule: string;
   withdrawalOrder: string;
   medicare: boolean;
@@ -146,6 +148,7 @@ export function toForm(h: Household): Form {
     events: h.events ?? [],
     replacements: h.replacements ?? [],
     survivor: h.survivor ?? null,
+    separation: h.separation ?? null,
     spendingRule: h.spendingRule ?? "fixed",
     withdrawalOrder: h.withdrawalOrder ?? "standard",
     medicare: h.medicare ?? true,
@@ -291,6 +294,7 @@ export function fromForm(f: Form): Household {
     events: f.events,
     ...(f.replacements?.length ? { replacements: f.replacements } : {}),
     ...(f.survivor ? { survivor: f.survivor } : {}),
+    ...(f.separation ? { separation: f.separation } : {}),
     spendingRule: f.spendingRule,
     withdrawalOrder: f.withdrawalOrder,
     medicare: f.medicare,

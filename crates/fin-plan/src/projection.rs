@@ -162,6 +162,9 @@ pub struct PlanInput {
     pub hold: PotHold,
     /// One partner dies at a chosen year: the survivor's plan from then on (see `survivor`).
     pub survivor: Option<crate::survivor::Survivor>,
+    /// A separation or divorce at a chosen year: one person's plan from then on (see
+    /// `separation`).
+    pub separation: Option<crate::separation::Separation>,
 }
 
 /// The earliest age (of the primary person) each kind of account may be drawn on.
@@ -275,6 +278,11 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
         .survivor
         .as_ref()
         .filter(|s| s.deceased < input.people.len());
+    // A separation never removes the first person: the plan is theirs.
+    let sep = input
+        .separation
+        .as_ref()
+        .filter(|s| s.partner > 0 && s.partner < input.people.len());
     let survivor_idx = sv.and_then(|s| {
         (0..input.people.len()).find(|&k| k != s.deceased && !input.people[k].is_dependent)
     });
@@ -303,6 +311,7 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
         let year = input.start_year + i as i32;
         let r = real_return(i);
         let filing = sv.map_or(input.filing, |s| s.filing(input.filing, year));
+        let filing = sep.map_or(filing, |s| s.filing(filing, year));
         // Someone who has died is left out of everything that counts adults (ages, Medicare,
         // the 65+ deduction): marking them as a dependent does exactly that.
         let people_now: Vec<Person> = input
@@ -311,7 +320,7 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
             .enumerate()
             .map(|(k, p)| {
                 let mut p = p.clone();
-                if sv.is_some_and(|s| s.gone(k, year)) {
+                if sv.is_some_and(|s| s.gone(k, year)) || sep.is_some_and(|s| s.gone(k, year)) {
                     p.is_dependent = true;
                 }
                 p
@@ -324,6 +333,24 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
             if s.after(year) {
                 shares[k] += shares[s.deceased];
                 shares[s.deceased] = 0.0;
+            }
+        }
+        // After a separation the pre-tax money you keep is yours alone.
+        if sep.is_some_and(|s| s.after(year)) {
+            shares = vec![0.0; shares.len()];
+            if let Some(first) = shares.first_mut() {
+                *first = 1.0;
+            }
+        }
+        if let Some(s) = sep {
+            if s.after(year) && (year == s.year || i == 0) {
+                // The accounts are divided and you spend for one household.
+                let keep = s.keep.clamp(0.0, 1.0);
+                acc.cash = acc.cash.mul_rate(keep);
+                acc.taxable = acc.taxable.mul_rate(keep);
+                acc.traditional = acc.traditional.mul_rate(keep);
+                acc.roth = acc.roth.mul_rate(keep);
+                spend_now = spend_now.mul_rate(s.spending_share);
             }
         }
         // The person whose age drives age rules for the household: the survivor once the
@@ -369,6 +396,10 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
         for s in &input.streams {
             if year >= s.start_year && year <= s.end_year {
                 let mut slot = s.person.min(people.len().saturating_sub(1));
+                if sep.is_some_and(|d| d.gone(slot, year)) {
+                    // A former partner's income is theirs.
+                    continue;
+                }
                 let mut s = std::borrow::Cow::Borrowed(s);
                 if let Some(d) = sv.filter(|d| d.gone(slot, year)) {
                     // Wages stop; a pension pays its survivor share and rent keeps coming, both
@@ -416,7 +447,9 @@ pub fn project(input: &PlanInput, real_return: &dyn Fn(usize) -> f64) -> Project
         let mut ss = Money::ZERO;
         let mut own_ss = vec![Money::ZERO; people.len()];
         for b in &input.social_security {
-            if sv.is_some_and(|d| d.gone(b.person, year)) {
+            if sv.is_some_and(|d| d.gone(b.person, year))
+                || sep.is_some_and(|d| d.gone(b.person, year))
+            {
                 continue;
             }
             let age = people[b.person].age_on(chrono_start(year));
@@ -1044,6 +1077,7 @@ pub(crate) mod fixtures {
             moved_to: None,
             hold: PotHold::default(),
             survivor: None,
+            separation: None,
         }
     }
 }

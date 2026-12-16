@@ -1,6 +1,7 @@
 <script lang="ts">
   import { familyTimeline, getHousehold, householdIsSaved, saveHousehold, type Invoke, type LifeEvent } from "./api";
   import { fromForm, newChild, newPerson, removePerson, toForm, type Form } from "./household";
+  import Separation from "./Separation.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
   let f = $state<Form | null>(null);
@@ -178,6 +179,10 @@
       <p class="hint">Ages that change with the law (Social Security, required withdrawals) follow each person's birth year. The planned Social Security claim age comes from Retirement assumptions.</p>
     {/if}
   </section>
+
+  {#if !example && f.people.length > 1}
+    {#key f.people.length}<Separation {invoke} people={f.people} onsaved={load} />{/key}
+  {/if}
 {/if}
 
 <style>

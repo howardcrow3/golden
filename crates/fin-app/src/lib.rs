@@ -82,6 +82,7 @@ pub mod returns;
 pub mod saved_views;
 pub mod scenarios;
 pub mod schedule_c;
+pub mod separation;
 pub mod setup;
 pub mod smart_rules;
 pub mod split_rules;
