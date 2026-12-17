@@ -36,8 +36,11 @@ pub struct CategoryRow {
     /// Transactions and split parts filed here.
     pub lines: i64,
     pub hidden: bool,
-    /// The group it is shown under, if any.
+    /// Its parent category, if it is a subcategory. Kept as `group` too for older screens.
     pub group: Option<String>,
+    pub parent: Option<String>,
+    /// Its subcategories, when it is a parent.
+    pub children: Vec<String>,
     /// Golden's own (Transfer): it can't be renamed, merged or hidden.
     pub locked: bool,
 }
@@ -134,12 +137,27 @@ impl App {
     /// Every category the ledger or the rules know, with how much uses it.
     pub fn category_list(&self) -> Result<Vec<CategoryRow>, String> {
         let hidden = self.hidden_categories();
-        let groups: BTreeMap<String, String> = self.json_setting(GROUPS_KEY);
+        let parents = self.category_parents();
         let mut by_name: BTreeMap<String, (String, i64)> = BTreeMap::new();
+        let income = self.rules.income_categories();
+        let net: BTreeMap<String, i64> = self
+            .db
+            .category_net()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .collect();
         for (n, k, c) in self.db.category_usage().map_err(|e| e.to_string())? {
+            // Filing a line makes an "expense" category; income rules or money that came in
+            // say otherwise.
+            let k = if k == "expense"
+                && (income.contains(&n) || net.get(&n).copied().unwrap_or(0) > 0)
+            {
+                "income".to_string()
+            } else {
+                k
+            };
             by_name.insert(n, (k, c));
         }
-        let income = self.rules.income_categories();
         for n in self.rules.category_names() {
             by_name.entry(n.clone()).or_insert_with(|| {
                 let kind = if income.contains(&n) {
@@ -150,14 +168,28 @@ impl App {
                 (kind.to_string(), 0)
             });
         }
+        // A parent saved before it had a ledger row (older "groups") still shows, with its
+        // children's kind.
+        for (child, parent) in &parents {
+            let kind = by_name.get(child).map(|(k, _)| k.clone());
+            if let Some(kind) = kind {
+                by_name.entry(parent.clone()).or_insert((kind, 0));
+            }
+        }
         by_name
             .entry(crate::transfers::CATEGORY.to_string())
             .or_insert(("transfer".into(), 0));
+        let mut children: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (c, p) in &parents {
+            children.entry(p.clone()).or_default().push(c.clone());
+        }
         Ok(by_name
             .into_iter()
             .map(|(name, (kind, lines))| CategoryRow {
                 hidden: hidden.contains(&name),
-                group: groups.get(&name).cloned(),
+                group: parents.get(&name).cloned(),
+                parent: parents.get(&name).cloned(),
+                children: children.remove(&name).unwrap_or_default(),
                 locked: locked(&name),
                 name,
                 kind,
@@ -166,7 +198,8 @@ impl App {
             .collect())
     }
 
-    /// Add a category so it can be picked before any transaction uses it.
+    /// Add a category so it can be picked before any transaction uses it, optionally as a
+    /// subcategory of `group` (its parent).
     pub fn add_category(&self, name: &str, kind: &str, group: Option<&str>) -> Result<(), String> {
         let name = name.trim();
         if name.is_empty() {
@@ -178,8 +211,8 @@ impl App {
         self.db
             .add_category(name, kind)
             .map_err(|e| e.to_string())?;
-        if let Some(g) = group {
-            self.set_category_group(name, Some(g))?;
+        if let Some(g) = group.map(str::trim).filter(|g| !g.is_empty()) {
+            self.set_category_parent(name, Some(g))?;
         }
         Ok(())
     }
@@ -196,7 +229,12 @@ impl App {
         if locked(old) || locked(new) {
             return Err("Transfer is Golden's own category and can't be renamed.".into());
         }
-        if self.category_list()?.iter().any(|c| c.name == new) {
+        // A starter parent nothing is filed in yet (like Food) can take a child's name.
+        let real = self.db.category_names().map_err(|e| e.to_string())?;
+        let ruled = self.rules.category_names();
+        if self.category_list()?.iter().any(|c| {
+            c.name == new && (c.lines > 0 || real.contains(&c.name) || ruled.contains(&c.name))
+        }) {
             return Err(format!(
                 "{new} is already a category. Merge the two instead."
             ));
@@ -248,6 +286,21 @@ impl App {
             rename_in(&mut v, old, new);
             self.put_json(key, &v)?;
         }
+        // Children follow their parent's new name.
+        let mut parents: BTreeMap<String, String> = self.json_setting(GROUPS_KEY);
+        let mut moved = false;
+        for p in parents.values_mut() {
+            if p == old {
+                *p = new.to_string();
+                moved = true;
+            }
+        }
+        // A category can't be its own parent after a merge into its parent.
+        let before = parents.len();
+        parents.retain(|c, p| c != p);
+        if moved || parents.len() != before {
+            self.put_json(GROUPS_KEY, &parents)?;
+        }
         let mut aliases: Vec<(String, String)> = self.json_setting(ALIASES_KEY);
         aliases.push((old.to_string(), new.to_string()));
         self.put_json(ALIASES_KEY, &aliases)?;
@@ -272,20 +325,186 @@ impl App {
         self.put_json(HIDDEN_KEY, &list)
     }
 
-    /// Put a category in a group (like "Home" or "Fun"), or none.
+    /// Older name for `set_category_parent`: groups became parent categories.
     pub fn set_category_group(&self, name: &str, group: Option<&str>) -> Result<(), String> {
-        let mut groups: BTreeMap<String, String> = self.json_setting(GROUPS_KEY);
-        match group.map(str::trim).filter(|g| !g.is_empty()) {
-            Some(g) => groups.insert(name.to_string(), g.to_string()),
-            None => groups.remove(name),
-        };
-        self.put_json(GROUPS_KEY, &groups)
+        self.set_category_parent(name, group)
     }
+
+    /// Every subcategory with its parent. Two levels only: a link whose parent is itself a
+    /// subcategory, or that points a category at itself, is left out, so totals never climb
+    /// more than one step and nothing is counted twice.
+    pub fn category_parents(&self) -> BTreeMap<String, String> {
+        effective_parents(&self.raw_parents())
+    }
+
+    /// Golden's starter parents with the person's choices on top ("" = top level by choice).
+    fn raw_parents(&self) -> BTreeMap<String, String> {
+        let mut raw: BTreeMap<String, String> = DEFAULT_PARENTS
+            .iter()
+            .map(|(c, p)| (c.to_string(), p.to_string()))
+            .collect();
+        let mine: BTreeMap<String, String> = self.json_setting(GROUPS_KEY);
+        // A parent of the person's own wins over a starter link that would make it three levels.
+        for p in mine.values() {
+            if !p.is_empty() && !mine.contains_key(p) {
+                raw.remove(p);
+            }
+        }
+        raw.extend(mine);
+        raw
+    }
+
+    /// Make `name` a subcategory of `parent`, or a top-level category with None. The parent
+    /// becomes a category of the same kind when it is new. Refused for Transfer, for a parent
+    /// that is itself a subcategory, for a category that already has subcategories, and for an
+    /// income category under an expense one (or the other way round).
+    pub fn set_category_parent(&self, name: &str, parent: Option<&str>) -> Result<(), String> {
+        self.require_edit()?;
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("Choose a category.".into());
+        }
+        let mut mine: BTreeMap<String, String> = self.json_setting(GROUPS_KEY);
+        let Some(parent) = parent.map(str::trim).filter(|p| !p.is_empty()) else {
+            // "" keeps a starter category at the top level once the person moves it there.
+            if DEFAULT_PARENTS.iter().any(|(c, _)| *c == name) {
+                mine.insert(name.to_string(), String::new());
+            } else {
+                mine.remove(name);
+            }
+            return self.put_json(GROUPS_KEY, &mine);
+        };
+        if parent == name {
+            return Err("A category can't be its own parent.".into());
+        }
+        if locked(name) || locked(parent) {
+            return Err("Transfer is Golden's own category and has no subcategories.".into());
+        }
+        let current = self.category_parents();
+        if let Some(gp) = current.get(parent) {
+            return Err(format!(
+                "{parent} is already a subcategory of {gp}. Golden keeps two levels: pick a top-level category."
+            ));
+        }
+        if current.values().any(|p| p == name) {
+            return Err(format!(
+                "{name} has its own subcategories, so it can't go under another category."
+            ));
+        }
+        let kinds: BTreeMap<String, String> = self
+            .category_list()?
+            .into_iter()
+            .map(|c| (c.name, c.kind))
+            .collect();
+        let kind = kinds.get(name).cloned().unwrap_or_else(|| "expense".into());
+        match kinds.get(parent) {
+            Some(pk) if *pk != kind && kind != "transfer" => {
+                return Err(format!(
+                    "{name} is {kind} and {parent} is {pk}: a subcategory has its parent's kind."
+                ));
+            }
+            Some(_) => {}
+            None => self
+                .db
+                .add_category(parent, &kind)
+                .map_err(|e| e.to_string())?,
+        }
+        mine.insert(name.to_string(), parent.to_string());
+        self.put_json(GROUPS_KEY, &mine)
+    }
+}
+
+/// Parents Golden starts with for its own categories, so totals roll up with no setup.
+/// The person can move or clear any of them.
+pub const DEFAULT_PARENTS: [(&str, &str); 11] = [
+    ("Groceries", "Food"),
+    ("Dining out", "Food"),
+    ("Housing", "Home"),
+    ("Utilities", "Home"),
+    ("Phone and internet", "Home"),
+    ("Gas", "Transportation"),
+    ("Transport", "Transportation"),
+    ("Insurance", "Bills"),
+    ("Subscriptions", "Bills"),
+    ("Travel", "Fun"),
+    ("Gifts", "Fun"),
+];
+
+/// Keep only links that make a two-level tree: no self links, and no parent that is itself
+/// someone's child.
+pub fn effective_parents(raw: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    raw.iter()
+        .filter(|(c, p)| {
+            c != p && !p.trim().is_empty() && !raw.contains_key(p.as_str()) && !locked(c)
+        })
+        .map(|(c, p)| (c.clone(), p.clone()))
+        .collect()
+}
+
+/// Totals with each parent's subcategories added into it. Children keep their own amounts,
+/// so sum only top-level rows (`top_level`) to get a grand total that counts each dollar once.
+pub fn roll_up(
+    totals: &BTreeMap<String, i64>,
+    parents: &BTreeMap<String, String>,
+) -> BTreeMap<String, i64> {
+    let mut out = totals.clone();
+    for (cat, cents) in totals {
+        if let Some(p) = parents.get(cat) {
+            *out.entry(p.clone()).or_insert(0) += cents;
+        }
+    }
+    out
+}
+
+/// The category a total rolls up into: its parent, or itself.
+pub fn top_of<'a>(cat: &'a str, parents: &'a BTreeMap<String, String>) -> &'a str {
+    parents.get(cat).map(String::as_str).unwrap_or(cat)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::rename_in;
+    use super::{effective_parents, rename_in, roll_up, top_of};
+    use std::collections::BTreeMap;
+
+    fn m(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn effective_parents_keep_two_levels() {
+        let raw = m(&[
+            ("Groceries", "Food"),
+            ("Food", "Living"),
+            ("X", "X"),
+            ("Transfer", "Food"),
+        ]);
+        // Food has a parent, so Groceries under Food would be a third level: dropped.
+        assert_eq!(effective_parents(&raw), m(&[("Food", "Living")]));
+    }
+
+    #[test]
+    fn roll_up_adds_children_once() {
+        let parents = m(&[("Groceries", "Food"), ("Dining", "Food")]);
+        let totals: BTreeMap<String, i64> =
+            [("Groceries", 100), ("Dining", 50), ("Food", 7), ("Gas", 30)]
+                .iter()
+                .map(|(a, b)| (a.to_string(), *b))
+                .collect();
+        let r = roll_up(&totals, &parents);
+        assert_eq!(r["Food"], 157);
+        assert_eq!(r["Groceries"], 100);
+        let grand: i64 = r
+            .iter()
+            .filter(|(k, _)| !parents.contains_key(*k))
+            .map(|(_, v)| v)
+            .sum();
+        assert_eq!(grand, 187);
+        assert_eq!(top_of("Dining", &parents), "Food");
+        assert_eq!(top_of("Gas", &parents), "Gas");
+    }
     use serde_json::json;
 
     #[test]

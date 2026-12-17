@@ -2988,7 +2988,12 @@ export interface CategoryInfo {
   kind: "income" | "expense" | "transfer";
   lines: number;
   hidden: boolean;
+  /** Same as `parent` (older name). */
   group: string | null;
+  /** Its parent category when it is a subcategory. Two levels at most. */
+  parent?: string | null;
+  /** Its subcategories, when it is a parent. */
+  children?: string[];
   /** Golden's own (Transfer): it can't be renamed, merged or hidden. */
   locked: boolean;
 }
@@ -3016,6 +3021,40 @@ export async function setCategoryHidden(name: string, hidden: boolean, invoke?: 
 }
 export async function setCategoryGroup(name: string, group: string | null, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("set_category_group", { name, group });
+}
+/** Make a category a subcategory of `parent`, or top level with null. */
+export async function setCategoryParent(name: string, parent: string | null, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_category_parent", { name, parent });
+}
+/** Subcategory -> parent, for every subcategory (starter parents included). */
+export async function categoryParents(invoke?: Invoke): Promise<Record<string, string>> {
+  return (await (await resolve(invoke))("category_parents")) as Record<string, string>;
+}
+export interface CategoryNode {
+  name: string;
+  kind: "income" | "expense" | "transfer";
+  /** Spent or earned in the period, subcategories included. */
+  cents: number;
+  /** Filed on this category itself. */
+  ownCents: number;
+  budgetCents: number | null;
+  /** The budget shown is its subcategories' sum. */
+  budgetFromChildren: boolean;
+  hidden: boolean;
+  children: CategoryNode[];
+}
+export interface CategoryOverview {
+  period: string;
+  spentCents: number;
+  budgetCents: number;
+  incomeCents: number;
+  expense: CategoryNode[];
+  income: CategoryNode[];
+  excluded: CategoryNode[];
+}
+/** The category tree with spending and budgets for the period containing `day`. */
+export async function categoryOverview(day: string, grain: string, invoke?: Invoke, side?: SideFilter): Promise<CategoryOverview> {
+  return (await (await resolve(invoke))("category_overview", withSide({ day, grain }, side))) as CategoryOverview;
 }
 
 export interface ChangeBatch {

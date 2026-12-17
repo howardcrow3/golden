@@ -19,6 +19,7 @@ pub mod budget_plan;
 pub mod business;
 mod card_signs;
 pub mod categories;
+pub mod category_tree;
 pub mod chat;
 pub mod close;
 pub mod company_logos;

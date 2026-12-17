@@ -744,6 +744,20 @@ impl Db {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
+    /// Net amount filed in each category over all time (split parts included). A category made
+    /// by filing a line is stored as an expense; a positive net says it is really income.
+    pub fn category_net(&self) -> Result<Vec<(String, i64)>> {
+        let mut st = self.conn.prepare(
+            "SELECT c.name, sum(x.cents) FROM (
+               SELECT t.category_id AS cid, t.cents AS cents FROM txn t
+                WHERE t.category_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM split s WHERE s.txn_id=t.id)
+               UNION ALL SELECT s.category_id, s.cents FROM split s
+             ) x JOIN category c ON c.id = x.cid GROUP BY c.name",
+        )?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
     /// Add a category ("income", "expense" or "transfer"). An existing one keeps its lines and
     /// takes the new kind.
     pub fn add_category(&self, name: &str, kind: &str) -> Result<()> {

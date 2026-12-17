@@ -9,7 +9,6 @@ use crate::budget::{convert_monthly, TOTAL};
 use crate::App;
 use chrono::Datelike;
 use fin_core::{Grain, PeriodKey};
-use fin_db::ledger::Metric;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -132,15 +131,8 @@ impl App {
         let budgets = self.side_budgets(side)?;
         let chosen = self.budget_kinds()?;
         let this_month = PeriodKey::containing(Grain::Month, today);
-        let spent_in = |p: PeriodKey| -> Result<BTreeMap<String, i64>, String> {
-            Ok(self
-                .db
-                .side_category_totals(p, Metric::Spending, spend_side)
-                .map_err(|e| e.to_string())?
-                .into_iter()
-                .map(|(c, m)| (c, m.cents()))
-                .collect())
-        };
+        // A budget on a parent covers its subcategories.
+        let spent_in = |p: PeriodKey| self.rolled_spending(p, spend_side);
         // Whole months before this one, back to the first month with history.
         let first = self.db.first_txn_day().map_err(|e| e.to_string())?;
         let mut past: Vec<BTreeMap<String, i64>> = vec![];
