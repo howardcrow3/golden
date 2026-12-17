@@ -53,10 +53,10 @@
 </section>
 
 <style>
-  .widget { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px 16px 16px; min-width: 0; }
+  .widget { background: linear-gradient(180deg, var(--raised-2), var(--raised) 80px); border-radius: 18px; box-shadow: var(--sheen), var(--elev-1); padding: 18px 20px; min-width: 0; }
   header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
   .titles { min-width: 0; }
-  h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); letter-spacing: -0.01em; text-transform: none; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--ink); letter-spacing: -0.01em; text-transform: none; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
   .open { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: baseline; border-radius: var(--r-sm); }
   .open span { color: var(--muted); transition: transform 0.12s ease-out; }
   .open:hover span { transform: translateX(2px); color: var(--ink); }
@@ -65,5 +65,5 @@
   .sub { margin: 2px 0 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .sub.up { color: var(--ok); }
   .sub.down { color: var(--danger); }
-  select { height: 26px; font-size: 12px; flex: none; }
+  select { height: 28px; font-size: 12px; flex: none; border: none; border-radius: 9px; padding: 0 8px; background: var(--sunken); box-shadow: var(--well); color: var(--ink); }
 </style>

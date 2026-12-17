@@ -18,6 +18,8 @@
   import RecurringWidget from "./RecurringWidget.svelte";
   import Allocate from "./Allocate.svelte";
   import CustomizeDashboard from "./CustomizeDashboard.svelte";
+  import StatTiles from "./StatTiles.svelte";
+  import TbIcon from "../turtlebox/TbIcon.svelte";
   import { businessEnabled, type Invoke, type SideFilter } from "./api";
   import { loadSideView, saveSideView } from "./sideView";
   import { FOCI, loadFocus, saveFocus } from "./focus";
@@ -54,22 +56,26 @@
   });
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const today = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
   let both = $derived(columnOf(layout, 0).length > 0 && columnOf(layout, 1).length > 0);
 </script>
 
+<div class="ov2">
 <div class="top">
   <div>
     <h1>Overview</h1>
-    <p class="sub">{greeting}. Here is where your money stands.</p>
+    <p class="sub">{greeting}. {today}. Here is where your money stands.</p>
   </div>
   <div class="actions">
     {#if business}<SideSwitch bind:value={side} onchange={saveSideView} />{/if}
     <button type="button" class="customize" onclick={() => (customizing = true)} aria-haspopup="dialog" data-testid="customize-open">
-      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 4h7M12 4h2M2 12h2M7 12h7M9 2v4M4 10v4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+      <TbIcon name="sliders-horizontal" size={15} />
       Customize
     </button>
   </div>
 </div>
+
+<StatTiles {invoke} {onnavigate} />
 
 {#if focus && onnavigate}
   <section class="tb-section focus" data-testid="focus-card" aria-label="Your question">
@@ -82,15 +88,15 @@
 
 {#if onnavigate}
   <nav class="quick" aria-label="Quick actions">
-    <button type="button" onclick={() => onnavigate("Ask")}>Ask about your money</button>
-    <button type="button" onclick={() => onnavigate("What if")}>Try a what if</button>
-    <button type="button" onclick={() => onnavigate("Documents")}>Import a statement</button>
+    <button type="button" onclick={() => onnavigate("Ask")}><TbIcon name="chat-centered-text" weight="duotone" size={15} />Ask about your money</button>
+    <button type="button" onclick={() => onnavigate("What if")}><TbIcon name="magic-wand" weight="duotone" size={15} />Try a what if</button>
+    <button type="button" onclick={() => onnavigate("Documents")}><TbIcon name="upload-simple" weight="duotone" size={15} />Import a statement</button>
   </nav>
 {/if}
 {#if saveError}<p class="tb-notice" role="alert">{saveError}</p>{/if}
 
 {#snippet widget(k: string)}
-  {#if k === "recap"}<WeeklyRecap {invoke} {onnavigate} />
+  {#if k === "recap"}<div class="frame"><WeeklyRecap {invoke} {onnavigate} /></div>
   {:else if k === "spending"}<SpendingWidget {invoke} {onnavigate} compare={setting(layout, k, "compare")} />
   {:else if k === "investments"}<InvestmentsWidget {invoke} {onnavigate} />
   {:else if k === "net-worth"}<NetWorthWidget {invoke} {onnavigate} range={setting(layout, k, "range")} onrange={(r) => update(setSetting(layout, k, "range", r))} />
@@ -136,16 +142,27 @@
 {#if customizing}
   <CustomizeDashboard {layout} onchange={update} onclose={() => (customizing = false)} />
 {/if}
+</div>
 
 <style>
+  /* Design 2.0: the screen sits on the canvas, panels are raised with no outlines. */
+  :global(main:has(> .ov2)) { background: var(--canvas); }
+  .ov2 { display: block; }
   .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+  .top h1 { letter-spacing: -0.02em; }
   .actions { display: flex; gap: 8px; align-items: center; }
-  .customize { display: inline-flex; gap: 6px; align-items: center; }
-  .sub { color: var(--muted); margin: 0 0 16px; }
-  .quick { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
-  .board { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+  .customize, .quick button {
+    all: unset; box-sizing: border-box; display: inline-flex; gap: 7px; align-items: center; height: 34px; padding: 0 14px; border-radius: 12px; cursor: pointer;
+    font-size: 12.5px; font-weight: 500; color: var(--ink); background: var(--raised); box-shadow: var(--sheen), var(--elev-1); transition: box-shadow 0.15s ease, transform 0.15s ease;
+  }
+  .customize:hover, .quick button:hover { box-shadow: var(--sheen), var(--elev-2); transform: translateY(-1px); }
+  .customize:focus-visible, .quick button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .quick button :global(.tb-icon) { color: var(--accent); }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  .quick { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+  .board { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 18px; align-items: start; }
   .board.one { grid-template-columns: minmax(0, 1fr); }
-  .column { display: grid; gap: 16px; min-width: 0; align-content: start; }
+  .column { display: grid; gap: 18px; min-width: 0; align-content: start; }
   .slot { min-width: 0; }
   .slot:empty { display: none; }
   /* Older cards bring their own spacing; inside the grid the gap does that job. */
@@ -153,9 +170,11 @@
   .legacy { display: grid; gap: 12px; }
   /* Older cards are plain sections; on the dashboard they sit in the same frame as the rest,
      and a card that has nothing to say (such as Getting started when done) takes no room. */
-  .frame { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px 16px 16px; min-width: 0; }
+  .frame { background: linear-gradient(180deg, var(--raised-2), var(--raised) 80px); border-radius: 18px; box-shadow: var(--sheen), var(--elev-1); padding: 18px 20px; min-width: 0; }
+  .frame :global(h2) { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; text-transform: none; color: var(--ink); }
   .frame:not(:has(section, div, p, table, ul)) { display: none; }
   .frame :global(section) { margin-bottom: 0; }
+  .frame :global(.tb-section), .frame :global(.card) { border: 0; padding: 0; background: none; box-shadow: none; }
   .none { color: var(--muted); }
   .link { border: none; background: none; padding: 0; text-decoration: underline; cursor: pointer; color: inherit; font: inherit; }
   @media (max-width: 980px) { .board { grid-template-columns: minmax(0, 1fr); } }
