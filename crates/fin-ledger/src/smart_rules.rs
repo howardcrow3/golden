@@ -83,6 +83,10 @@ pub struct Actions {
     pub side: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub split: Vec<Share>,
+    /// Count the line toward this goal (the goal's id). The only action a rule can also take
+    /// on transfer lines, since it changes no category or amount.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub goal: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -122,6 +126,7 @@ pub struct Outcome {
     pub hide: bool,
     pub side: Option<String>,
     pub split: Vec<Share>,
+    pub goal: Option<String>,
     /// Ids of the rules that matched, in order.
     pub rules: Vec<i64>,
 }
@@ -202,6 +207,7 @@ impl Actions {
             && !self.hide
             && self.side.is_none()
             && self.split.is_empty()
+            && self.goal.is_none()
     }
 }
 
@@ -238,6 +244,9 @@ impl SmartRule {
             .is_some_and(|c| c.trim().is_empty())
         {
             return Some("Give the new merchant name.".into());
+        }
+        if self.then.goal.as_ref().is_some_and(|g| g.trim().is_empty()) {
+            return Some("Pick a goal.".into());
         }
         if let Some(s) = &self.then.side {
             if s != "personal" && s != "business" {
@@ -328,6 +337,9 @@ impl SmartRule {
         if self.then.hide {
             then.push("hide from totals".into());
         }
+        if self.then.goal.is_some() {
+            then.push("count toward a goal".into());
+        }
         format!("When {}: {}", when.join(", "), then.join(", "))
     }
 }
@@ -380,6 +392,9 @@ pub fn evaluate(rules: &[SmartRule], f: &Facts) -> Option<Outcome> {
             out.split = a.split.clone();
             out.category = None;
         }
+        if let Some(g) = &a.goal {
+            out.goal = Some(g.trim().to_string());
+        }
     }
     (!out.rules.is_empty()).then_some(out)
 }
@@ -428,6 +443,31 @@ mod tests {
             category: Some(c.into()),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_rule_can_count_lines_toward_a_goal() {
+        let r = rule(
+            1,
+            merchant(TextMatch::Contains, "ally"),
+            Actions {
+                goal: Some("abc123abc123".into()),
+                ..Default::default()
+            },
+        );
+        assert!(r.problem().is_none());
+        assert!(r.describe().contains("count toward a goal"));
+        let o = evaluate(&[r], &line("ALLY BANK TRANSFER", -50_000)).unwrap();
+        assert_eq!(o.goal.as_deref(), Some("abc123abc123"));
+        let blank = rule(
+            2,
+            merchant(TextMatch::Contains, "x"),
+            Actions {
+                goal: Some(" ".into()),
+                ..Default::default()
+            },
+        );
+        assert_eq!(blank.problem().as_deref(), Some("Pick a goal."));
     }
 
     #[test]

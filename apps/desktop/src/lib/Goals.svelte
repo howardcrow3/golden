@@ -96,7 +96,7 @@
               </div>
               <div class="line2">
                 {#if g.status === "done"}<span class="chip ok">✓ Reached</span>{:else if st.label}<span class={`chip ${st.tone}`} data-status={g.status}>{st.label}</span>{/if}
-                <span class="muted">{goalMeta(g)}{#if g.linkedAccounts?.length}{" · from "}{g.linkedAccounts.join(", ")}{/if}</span>
+                <span class="muted">{goalMeta(g)}{#if g.linkedAccounts?.length}{" · from "}{g.linkedAccounts.join(", ")}{/if}{#if g.ruleLines}{` · ${g.ruleLines} linked by rules`}{/if}</span>
                 <span class="of muted num">{pct}% of {formatCents(g.targetCents)}</span>
               </div>
               <div class={`meter ${st.tone}`} role="progressbar" aria-label={`${g.name} progress`} aria-valuenow={Math.min(100, pct)} aria-valuemin="0" aria-valuemax="100">

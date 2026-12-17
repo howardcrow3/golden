@@ -291,3 +291,107 @@ fn backup_keeps_rules_names_and_hidden_lines() {
     // Restored rules wait for new lines; they don't sweep the restored ones.
     assert_eq!(find(&fresh, "COSTCO", -4_500).merchant, None);
 }
+
+#[test]
+fn a_rule_counts_transfers_toward_a_goal_once() {
+    use fin_app::goals::Goal;
+    let mut a = App::in_memory().unwrap().with_clock(|| d(2026, 11, 16));
+    a.import_statement(
+        "Date,Description,Amount\n10/01/2026,ACME PAYROLL,5000.00\n10/02/2026,ALLY BANK TRANSFER,-500.00\n11/02/2026,ALLY BANK TRANSFER,-500.00\n10/20/2026,MAUI AIRLINES,-200.00\n"
+            .as_bytes(),
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    a.set_goal(Goal {
+        name: "Trip".into(),
+        target_cents: 500_000,
+        ..Default::default()
+    })
+    .unwrap();
+    let id = a.goals().unwrap()[0].id.clone();
+    let mut r = rule(
+        merchant("ally bank"),
+        Actions {
+            goal: Some(id.clone()),
+            ..Default::default()
+        },
+    );
+    // Transfer lines are open to a goal link even though other actions leave them alone.
+    for t in rows(&a).iter().filter(|t| t.payee.contains("ALLY")) {
+        a.set_category(t.id, "Transfer", false).unwrap();
+    }
+    let p = a.preview_smart_rule(&r).unwrap();
+    assert_eq!(p.would_change, 2);
+    assert_eq!(p.lines[0].changes, ["Counts toward a goal"]);
+    let saved = a.save_smart_rule(r.clone()).unwrap();
+    assert_eq!(a.apply_smart_rule(saved.rule.id).unwrap(), 2);
+    let g = &a.goals().unwrap()[0];
+    assert_eq!(
+        (g.saved_cents, g.rule_lines, g.rule_cents),
+        (100_000, 2, 100_000)
+    );
+    // Spending counted toward the goal lowers it, unless spending doesn't count.
+    r.when = merchant("maui");
+    let s2 = a.save_smart_rule(r).unwrap();
+    a.apply_smart_rule(s2.rule.id).unwrap();
+    assert_eq!(a.goals().unwrap()[0].saved_cents, 80_000);
+    a.set_goal(Goal {
+        name: "Trip".into(),
+        target_cents: 500_000,
+        spending_reduces: false,
+        ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(a.goals().unwrap()[0].saved_cents, 100_000);
+    // Applying again changes nothing; a rule for a goal that doesn't exist is refused.
+    assert_eq!(a.apply_smart_rule(saved.rule.id).unwrap(), 0);
+    assert!(a
+        .save_smart_rule(rule(
+            merchant("x"),
+            Actions {
+                goal: Some("ffffffffffff".into()),
+                ..Default::default()
+            }
+        ))
+        .unwrap_err()
+        .contains("no longer exists"));
+}
+
+#[test]
+fn both_sides_of_one_transfer_count_once() {
+    use fin_app::goals::Goal;
+    let mut a = App::in_memory().unwrap().with_clock(|| d(2026, 11, 16));
+    a.import_statement(
+        "Date,Description,Amount\n10/02/2026,TO ALLY SAVINGS,-500.00\n".as_bytes(),
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    a.import_statement(
+        "Date,Description,Amount\n10/03/2026,FROM CHECKING ALLY,500.00\n".as_bytes(),
+        "Ally",
+        "savings",
+    )
+    .unwrap();
+    a.set_goal(Goal {
+        name: "Fund".into(),
+        target_cents: 1_000_000,
+        ..Default::default()
+    })
+    .unwrap();
+    let id = a.goals().unwrap()[0].id.clone();
+    let s = a
+        .save_smart_rule(rule(
+            merchant("ally"),
+            Actions {
+                goal: Some(id),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+    a.apply_smart_rule(s.rule.id).unwrap();
+    let g = &a.goals().unwrap()[0];
+    assert_eq!(g.rule_lines, 2);
+    assert_eq!(g.saved_cents, 50_000, "one $500 move, not $1,000");
+}
