@@ -7,9 +7,9 @@
 <script lang="ts" generics="T">
   import { tick, type Snippet } from 'svelte';
   import {
-    ROW_HEIGHT, VIRTUAL_THRESHOLD, ariaSort, cellText, columnValue, countText, keyAction, listState, moveIndex, nextSort,
+    ROW_HEIGHT, VIRTUAL_THRESHOLD, ariaSort, cellText, columnValue, countText, groupActive, groupRuns, keyAction, listState, moveIndex, nextSort,
     plural, pruneSelection, scrollToIndex, selectRange, sortRows, selectedText, selectionState, toggleAll, toggleKey, viewRows, windowRange,
-    type Column, type Density, type Key, type Sort,
+    type Column, type Density, type Group, type Key, type Sort,
   } from './tb-list.js';
 
   type Noun = string | { one: string; many: string };
@@ -24,6 +24,7 @@
     search = true,
     filter,
     match,
+    group,
     selectable = false,
     selected = $bindable(new Set<Key>()),
     open = $bindable(null),
@@ -62,6 +63,8 @@
     filter?: (row: T) => boolean;
     /** The app's own search, in place of the built-in one: true when a row matches the query. */
     match?: (row: T, query: string) => boolean;
+    /** Show rows under group headers (such as days) while sorted by nothing or by group.sortBy. Turns off the virtual window. */
+    group?: Group<T>;
     selectable?: boolean;
     selected?: Set<Key>;
     open?: Key | null;
@@ -108,7 +111,20 @@
   const editable = $derived(cols.some((c) => c.edit) && !!onedit);
   const openable = $derived(!!detail || !!onopen);
   const rowH = $derived(ROW_HEIGHT[density] ?? ROW_HEIGHT.compact);
-  const virtualOn = $derived((virtual === true || (virtual === 'auto' && shown.length > VIRTUAL_THRESHOLD)) && expanded == null);
+  const grouped = $derived(groupActive(group, sort));
+  /** Index of each group's first row, with its header text. */
+  const heads = $derived.by(() => {
+    const m = new Map<number, { key: string; label: string; total: string }>();
+    if (!grouped || !group) return m;
+    for (const g of groupRuns(shown, group.by)) m.set(g.start, { key: g.key, label: group.label ? group.label(g.key, g.rows) : g.key, total: group.total ? group.total(g.key, g.rows) : '' });
+    return m;
+  });
+  /** Cell index (counting the pick column) the group total lines up under, or -1. */
+  const totalAt = $derived.by(() => {
+    const i = group?.totalColumn ? cols.findIndex((c) => c.id === group.totalColumn) : -1;
+    return i < 0 ? -1 : i + (selectable ? 1 : 0);
+  });
+  const virtualOn = $derived((virtual === true || (virtual === 'auto' && shown.length > VIRTUAL_THRESHOLD)) && expanded == null && !grouped);
   const range = $derived(virtualOn ? windowRange({ count: shown.length, rowHeight: rowH, scrollTop: Math.max(0, scrollTop - 28), viewport }) : { start: 0, end: shown.length, top: 0, bottom: 0 });
   const visible = $derived(shown.slice(range.start, range.end));
   const span = $derived(cols.length + (selectable ? 1 : 0) + (actions ? 1 : 0));
@@ -368,6 +384,18 @@
             {#each visible as row, i (key(row))}
               {@const k = key(row)}
               {@const idx = range.start + i}
+              {@const head = heads.get(idx)}
+              {#if head}
+                <tr class="tb-list-group" data-group={head.key}>
+                  {#if head.total && totalAt >= 0}
+                    <th scope="rowgroup" colspan={totalAt}><span class="tb-list-group-label">{head.label}</span></th>
+                    <td class="tb-list-group-total tb-list-r">{head.total}</td>
+                    {#if span - totalAt - 1 > 0}<td colspan={span - totalAt - 1}></td>{/if}
+                  {:else}
+                    <th scope="rowgroup" colspan={span}><span class="tb-list-group-label">{head.label}</span>{#if head.total}<span class="tb-list-group-total tb-list-float">{head.total}</span>{/if}</th>
+                  {/if}
+                </tr>
+              {/if}
               <tr
                 class={['tb-list-row', rowClass?.(row)]}
                 data-key={str(k)}

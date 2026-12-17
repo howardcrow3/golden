@@ -21,7 +21,7 @@
   import { accountGroups, filterByAccounts, filterBySide, filterTxns, groupByCategory, sumTxns } from "./txnFilter";
   import TbList from "../turtlebox/TbList.svelte";
   import ScreenTiles from "./ScreenTiles.svelte";
-  import { rangeText, txnTiles } from "./txnTiles";
+  import { dayHeading, dayTotal, rangeText, txnTiles } from "./txnTiles";
   import type { Column, Key } from "../turtlebox/tb-list";
 
   let { invoke, today = localToday(), search = "", openView = "" }: { invoke?: Invoke; today?: Date; search?: string; openView?: string } = $props();
@@ -590,6 +590,7 @@
     search={false}
     bind:query
     match={(r, q) => filterTxns([r], q, parents).length > 0}
+    group={{ by: (r) => r.day, label: (d) => dayHeading(d, iso(today)), total: (_d, rs) => dayTotal(rs), totalColumn: "amountCents", sortBy: "day" }}
     filter={(r) => inViewIds.has(r.id)}
     onclearfilters={clearFilters}
     selectable

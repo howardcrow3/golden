@@ -36,3 +36,19 @@ export function txnTiles(shown: TxnRow[], todo: number, review?: () => void): Sc
       : { key: "top", icon: "chart-pie-slice", tone: "info", value: "—", label: "Most went to", note: "File some spending to see" },
   ];
 }
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** A day header: "Today · Wed, Dec 16", "Yesterday · Tue, Dec 15", "Sun, Dec 13", with the year when it isn't this year's. */
+export function dayHeading(day: string, today: string): string {
+  const t = Date.parse(`${day}T00:00:00Z`);
+  if (Number.isNaN(t)) return day;
+  const d = new Date(t);
+  const ago = Math.round((Date.parse(`${today}T00:00:00Z`) - t) / 86_400_000);
+  const name = `${WEEKDAYS[d.getUTCDay()]}, ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}${day.slice(0, 4) === today.slice(0, 4) ? "" : `, ${day.slice(0, 4)}`}`;
+  return ago === 0 ? `Today · ${name}` : ago === 1 ? `Yesterday · ${name}` : name;
+}
+/** A day's net, signed: "+$4,052.11", "-$92.79". Hidden lines don't count. */
+export function dayTotal(rows: TxnRow[]): string {
+  const n = rows.filter((r) => !r.hidden).reduce((s, r) => s + r.amountCents, 0);
+  return `${n > 0 ? "+" : ""}${formatCents(n)}`;
+}

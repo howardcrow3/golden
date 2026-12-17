@@ -465,7 +465,8 @@ describe("Transactions", () => {
     render(Transactions, { invoke: fake([]), today: new Date("2026-11-16T00:00:00Z") });
     expect(await screen.findByText("ACME PAYROLL")).toBeTruthy();
     expect(screen.getByText("$5,000.00")).toBeTruthy();
-    expect(screen.getByText("-$10.00")).toBeTruthy();
+    // The amount in its row; a day with one line also shows it as the day total in the header.
+    expect(screen.getAllByText("-$10.00").some((e) => e.closest("td"))).toBe(true);
     expect((screen.getByLabelText("Category for ACME PAYROLL on 2026-10-01") as HTMLInputElement).value).toBe("Salary");
   });
   it("marks a purchase and its refund so it is clear why they don't count", async () => {
