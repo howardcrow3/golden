@@ -661,12 +661,13 @@ describe("Budgets", async () => {
     const invoke = async (cmd: string) =>
       cmd === "budget_status" ? [row("Total", 100000, 10648), row("Subscriptions", 2000, 2648)] : ["Food", "Subscriptions"];
     render(Budgets, { grain: "month", today, invoke });
-    const rows = await screen.findAllByTestId("budget-row");
-    expect(rows).toHaveLength(2);
-    expect(rows[1].textContent).toContain("$26 of $20");
-    expect(rows[1].textContent).toContain("$6 over");
-    expect(rows[0].textContent).toContain("$894 left");
-    expect(screen.getByRole("progressbar", { name: "Subscriptions used" }).getAttribute("aria-valuenow")).toBe("100");
+    // The Total row is the headline tiles; each category is a card.
+    const rows = await screen.findAllByRole("listitem");
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain("$26 of $20");
+    expect(rows[0].textContent).toContain("$6 over");
+    expect(rows[0].textContent).toContain("Over");
+    expect(screen.getByRole("progressbar", { name: "Subscriptions progress" }).getAttribute("aria-valuenow")).toBe("100");
   });
 
   it("saves a monthly budget in cents and reloads", async () => {

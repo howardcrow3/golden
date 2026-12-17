@@ -1,6 +1,6 @@
 <script lang="ts">
   import { categoryParents } from "./api";
-  import { loadParents, nestRows, type Parents } from "./categoryTree";
+  import { loadParents, type Parents } from "./categoryTree";
   import { localToday } from "./localDate";
   import { budgetStatus, categories, getRecurring, categoryChoices, saveReport, setBudget, setBudgetRollover, sideCategories, TOTAL_BUDGET, type BudgetRow, type Invoke, type SideFilter } from "./api";
   import { type Grain } from "./grain";
@@ -12,8 +12,14 @@
   import { monthEnd } from "./spendToday";
   import { upcoming } from "./upcoming";
   import { STARTER } from "./budgetGrid";
+  import { budgetGroups, budgetTiles, type BudgetCard } from "./budgetView";
+  import type { ScreenTile } from "./ScreenTiles.svelte";
+  import TbCardList from "../turtlebox/TbCardList.svelte";
+  import TbIcon from "../turtlebox/TbIcon.svelte";
+  import { iconFor } from "../turtlebox/tb-icon";
+  import { hue } from "../turtlebox/tb-cards";
 
-  let { grain, side = "all", today = localToday(), invoke }: { grain: Grain; side?: SideFilter; today?: Date; invoke?: Invoke } = $props();
+  let { grain, side = "all", today = localToday(), invoke, tiles = $bindable([]) }: { grain: Grain; side?: SideFilter; today?: Date; invoke?: Invoke; tiles?: ScreenTile[] } = $props();
   let rows = $state<BudgetRow[]>([]);
   let parents = $state<Parents>({});
   $effect(() => {
@@ -38,6 +44,14 @@
   function setGrouped(on: boolean) {
     grouped = on;
     try { localStorage.setItem(GROUPED_KEY, on ? "1" : "0"); } catch { /* ignore */ }
+  }
+  let open = $state<string | number | null>(null);
+  let groups = $derived(budgetGroups(rows, parents, grain));
+  $effect(() => {
+    tiles = available ? budgetTiles(rows, parents, grain, iso(today), incomeCents) : [];
+  });
+  async function setOne(cat: string, text: string) {
+    await setStarter(cat, text);
   }
   let assign = $derived(incomeCents === null ? null : leftToAssign(incomeCents, rows, parents));
 
@@ -140,9 +154,26 @@
   }
 </script>
 
+{#snippet lead(item: BudgetCard)}
+  <span class="b-lead" style={`--h:${hue(item.title)}`}><TbIcon name={iconFor(item.title, "tag")} weight="duotone" /></span>
+{/snippet}
+{#snippet detail(item: BudgetCard)}
+  <div class="b-detail" data-testid="budget-detail">
+    <label>Budget per month
+      <input class="per" aria-label={`${item.title} budget per month`} placeholder={formatCents(item.row.budgetCents, { whole: true })} inputmode="decimal" onchange={(e) => setOne(item.title, e.currentTarget.value)} onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+    </label>
+    {#if grain === "month"}
+      <label class="roll"><input type="checkbox" checked={!!item.row.rolls} onchange={(e) => toggleRoll(item.row, e.currentTarget.checked)} aria-label={`Roll over ${item.title}`} /> Roll what's left into next month</label>
+    {/if}
+  </div>
+{/snippet}
+
 {#if available}
-  <section class="tb-section" data-testid="budgets">
-    <h2>{side === "business" ? "Business budgets" : side === "personal" ? "Personal budgets" : "Budgets"} this {grain}</h2>
+  <section class="b-wrap" data-testid="budgets">
+    <header class="b-head">
+      <h2>{side === "business" ? "Business budgets" : side === "personal" ? "Personal budgets" : "Budgets"} this {grain}</h2>
+      {#if !filling}<button type="button" onclick={() => { filled = ""; filling = true; }}>Fill from my spending</button>{/if}
+    </header>
     {#if rows.length === 0}
       <p class="muted" data-testid="budgets-starter">Starter categories at $0, so you can see how this will look. Type a monthly amount next to any of them, or start from your average spending.</p>
       {#each starterRows as c}
@@ -159,8 +190,6 @@
     {/if}
     {#if filling}
       <BudgetFill day={iso(today)} {side} {invoke} oncancel={() => (filling = false)} ondone={(n) => { filling = false; filled = `${n} ${n === 1 ? "budget" : "budgets"} set from your spending.`; version += 1; }} />
-    {:else}
-      <p><button type="button" onclick={() => { filled = ""; filling = true; }}>Fill from my spending</button></p>
     {/if}
     {#if filled}<p role="status" class="muted small">{filled}</p>{/if}
     {#if assign && rows.some((r) => r.category !== "Total")}
@@ -178,31 +207,10 @@
     {#if grouped && grain === "month" && rows.some((r) => r.category !== "Total")}
       <BudgetGroups day={iso(today)} {side} {version} {invoke} />
     {:else}
-    {#each nestRows(rows, parents) as r}
-      <div class="row" class:sub={r.depth === 1} data-testid="budget-row">
-        <div class="head">
-          <span>{#if r.depth === 1}<span class="muted">↳ </span>{/if}{r.category}{#if r.depth === 0 && Object.values(parents).includes(r.category)}<span class="muted small"> · covers its subcategories</span>{/if}</span>
-          <span class="num" class:over={r.remainingCents < 0}>
-            {formatCents(r.spentCents, { whole: true })} of {formatCents(r.budgetCents, { whole: true })}
-          </span>
-        </div>
-        <div class="bar" role="progressbar" aria-label={`${r.category} used`} aria-valuenow={usedPercent(r)} aria-valuemin="0" aria-valuemax="100">
-          <div class="fill" class:over={r.remainingCents < 0} style:width={`${usedPercent(r)}%`}></div>
-        </div>
-        <div class="muted small">
-          {r.remainingCents < 0
-            ? `${formatCents(-r.remainingCents, { whole: true })} over`
-            : `${formatCents(r.remainingCents, { whole: true })} left`}
-          {#if (r.rolloverCents ?? 0) !== 0}
-            · includes {formatCents(r.rolloverCents ?? 0, { whole: true })} rolled over
-          {/if}
-          {#if grain === "month"}
-            <label class="roll"><input type="checkbox" checked={!!r.rolls} onchange={(e) => toggleRoll(r, e.currentTarget.checked)} aria-label={`Roll over ${r.category}`} /> Roll over</label>
-          {/if}
-        </div>
-      </div>
-    {/each}
+    <TbCardList {groups} label={`Budgets this ${grain}`} noun={{ one: "category", many: "categories" }} {lead} {detail} bind:open storageKey="golden.budgets.groups" />
     {/if}
+    <div class="tb-section b-set">
+    <h3>Set a budget</h3>
     <form
       class="set"
       onsubmit={(e) => {
@@ -228,12 +236,19 @@
     {/if}
     {#if savedTo}<p class="muted small" data-testid="budget-saved">Saved to {savedTo}</p>{/if}
     {#if error}<p role="alert" class="err">{error}</p>{/if}
+    </div>
   </section>
 {/if}
 
 <style>
-  .row.sub { margin-left: 18px; }
-  section { margin-top: 16px; }
+  .b-wrap { margin-top: 16px; display: grid; gap: 12px; }
+  .b-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .b-head h2 { margin: 0; }
+  .b-set h3 { margin: 0 0 4px; font-size: 14px; }
+  .b-lead { width: 100%; height: 100%; display: grid; place-items: center; color: #fff; background: linear-gradient(155deg, hsl(var(--h) 55% 62%), hsl(var(--h) 48% 42%)); }
+  .b-lead :global(.tb-icon) { width: 55%; height: 55%; --tb-icon-duo: #fff; }
+  .b-detail { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--body); padding: 4px 0; }
+  .b-detail label { display: inline-flex; gap: 8px; align-items: center; }
   .row { padding: 8px 0; border-bottom: 1px solid var(--line); }
   .assign { margin: 4px 0 8px; color: var(--muted); }
   .assign.over { color: var(--bad); }

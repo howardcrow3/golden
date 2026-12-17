@@ -111,7 +111,7 @@
   const over = (r: GridRow, i: number) => r.group !== "income" && r.cells[i].plannedCents > 0 && r.cells[i].actualCents > r.cells[i].plannedCents;
 </script>
 
-<section class="grid-wrap" data-testid="budget-grid">
+<section class="grid-wrap tb-section" data-testid="budget-grid">
   <header class="gbar">
     <div class="title" role="heading" aria-level="2">{grid ? rangeTitle(grid.periods) : "Budget"}</div>
     <div class="steps">
