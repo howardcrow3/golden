@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getNetWorthSeries, planSummary, spendingPace, type Invoke, type NetWorthSeries, type PlanSummary, type SpendingPace } from "./api";
-  import { localToday } from "./localDate";
+  import { localIso } from "./localDate";
   import { statTiles } from "./statTiles";
   import TbIcon from "../turtlebox/TbIcon.svelte";
 
@@ -14,7 +14,7 @@
   $effect(() => {
     Promise.all([
       getNetWorthSeries("month", 12, null, "all", invoke).then((s) => (s && Array.isArray(s.periods) ? s : null)).catch(() => null),
-      spendingPace(localToday(), invoke).catch(() => null),
+      spendingPace(localIso(), invoke).catch(() => null),
       planSummary(invoke).catch(() => null),
     ]).then(([a, b, c]) => {
       nw = a;
