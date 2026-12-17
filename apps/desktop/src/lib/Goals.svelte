@@ -1,8 +1,9 @@
 <script lang="ts">
   import { track } from "./dataChanges.svelte";
   // Goals: Save up (things to save for) and Pay down (every card and loan, cleared over time).
-  // With nothing set up yet, example goals and example debts show how it works, marked as
-  // examples; opening one makes a real goal from it. Rows use the shared card list.
+  // With nothing set up yet the screen shows an empty state and no figures at all: no example
+  // goals or debts, and no headline tiles, so nothing can read as the person's own money.
+  // Rows use the shared card list.
   import "./goals.css";
   import GoalArt from "./GoalArt.svelte";
   import GoalDialog from "./GoalDialog.svelte";
@@ -11,11 +12,10 @@
   import TbCardList from "../turtlebox/TbCardList.svelte";
   import TbIcon from "../turtlebox/TbIcon.svelte";
   import type { CardGroup, CardItem } from "../turtlebox/tb-cards";
-  import { exampleGoals, goalChip, goalMeta, monthYear, percentOf } from "./goalStatus";
+  import { GOAL_IDEAS, goalFromIdea, goalChip, goalMeta, monthYear, percentOf } from "./goalStatus";
   import { getGoals, itemStates, listAccounts, viewedPlan, type AccountRow, type GoalKind, type GoalRow, type Invoke } from "./api";
   import { formatCents } from "./money";
-  import { localToday } from "./localDate";
-
+  
   let { invoke, tab = $bindable("save") }: { invoke?: Invoke; tab?: GoalKind } = $props();
   let rows = $state<GoalRow[]>([]);
   let available = $state(false);
@@ -57,8 +57,7 @@
   });
 
   let saves = $derived(rows.filter((g) => g.kind !== "pay_down"));
-  let examples = $derived(saves.length ? [] : exampleGoals(localToday()));
-  let shown = $derived(saves.length ? saves : examples);
+  let shown = $derived(saves);
   let byName = $derived(new Map(shown.map((g) => [g.name, g])));
   let saved = $derived(shown.reduce((n, g) => n + g.savedCents, 0));
   let target = $derived(shown.reduce((n, g) => n + g.targetCents, 0));
@@ -74,7 +73,7 @@
   let groups = $derived<CardGroup[]>([
     {
       key: "save",
-      title: examples.length ? "Example goals" : "Saving up",
+      title: "Saving up",
       color: "var(--ok)",
       total: `${whole(saved)} of ${whole(target)}`,
       progress: { value: target ? saved / target : 0, label: `${target ? Math.round((saved * 100) / target) : 0}%` },
@@ -87,7 +86,6 @@
         return {
           key: g.name,
           title: g.name,
-          badge: examples.length ? "Example" : undefined,
           chip,
           details: [g.status === "done" && g.byDate ? `Reached by ${monthYear(g.byDate)}` : goalMeta(g), plan, from, rules],
           amount: whole(g.savedCents),
@@ -109,7 +107,7 @@
 {/snippet}
 {#snippet actions(item: CardItem)}
   {@const g = byName.get(String(item.key))}
-  {#if g && !examples.length && viewing.id !== null}
+  {#if g && viewing.id !== null}
     <PlanTag {invoke} plan={viewing.id} {states} onbase={load} key="goals" list="" id={g.id ?? ""} label={g.name} />
   {/if}
 {/snippet}
@@ -136,7 +134,20 @@
       <p class="gl-note-box" role="status"><TbIcon name="info" size={16} /><span>Viewing <b>{viewing.name}</b>. Goals you add, change or remove here change this plan only.</span></p>
     {/if}
 
-    {#if tab === "save"}
+    {#if tab === "save" && !shown.length}
+      <div class="gl-empty" data-testid="goals-empty">
+        <span class="tb-icon-tile" data-tone="accent"><TbIcon name="target" weight="duotone" /></span>
+        <h2>No goals yet</h2>
+        <p>Add something you're saving for, like a trip or a rainy-day fund. Golden tracks it from your own accounts and shows when you'll get there.</p>
+        <button class="gl-primary" onclick={() => openGoal(null)} data-testid="goals-empty-add"><TbIcon name="plus" size={14} />Add a goal</button>
+        <div class="gl-ideas" aria-label="Start from an idea">
+          <span>Or start from an idea:</span>
+          {#each GOAL_IDEAS as idea (idea.name)}
+            <button class="gl-idea" onclick={() => openGoal(goalFromIdea(idea), true)} data-testid="goal-idea"><GoalArt image={idea.image} name={idea.name} size={24} />{idea.name}</button>
+          {/each}
+        </div>
+      </div>
+    {:else if tab === "save"}
       <div class="gl-hero">
         <article class="gl-tile gl-inverse">
           <span class="tb-icon-tile" data-tone="accent"><TbIcon name="target" weight="duotone" /></span>
@@ -164,14 +175,8 @@
         </article>
       </div>
 
-      {#if examples.length}
-        <div class="gl-note-box" role="note" data-testid="goal-examples-note">
-          <TbIcon name="sparkle" size={16} />
-          <span><b>These are examples.</b> They show how goals work. Open one to make it yours, or add your own; the examples go away once you have a goal.</span>
-        </div>
-      {/if}
       <div data-testid="goal-list">
-        <TbCardList {groups} label="Save up goals" noun="goal" size="large" collapsible={false} {lead} {actions} onopen={(item) => openGoal(byName.get(String(item.key)) ?? null, examples.length > 0)} />
+        <TbCardList {groups} label="Save up goals" noun="goal" size="large" collapsible={false} {lead} {actions} onopen={(item) => openGoal(byName.get(String(item.key)) ?? null)} />
       </div>
       <p class="gl-foot">Estimates from your own numbers, not advice. Projected dates depend on what you plan to put in each month, or on what you have been keeping.</p>
     {:else}

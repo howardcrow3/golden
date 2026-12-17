@@ -57,3 +57,13 @@
 @media (max-width: 1000px) {
   .gl-hero { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Empty state: shown instead of tiles and lists when there is nothing of the person's own yet.
+   It holds no figures. */
+.gl-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 48px 24px; border-radius: 18px; background: linear-gradient(180deg, var(--raised-2), var(--raised)); box-shadow: var(--sheen), var(--elev-1); }
+.gl-empty h2 { margin: 6px 0 0; font-size: 18px; color: var(--ink); font-weight: 600; }
+.gl-empty p { margin: 0 0 6px; max-width: 48ch; color: var(--muted); font-size: 13px; }
+.gl-ideas { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin-top: 14px; color: var(--muted); font-size: 12.5px; }
+.gl-idea { all: unset; display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px 4px 4px; border-radius: 999px; background: var(--sunken); box-shadow: var(--well); color: var(--body); font: 500 12.5px var(--sans); cursor: pointer; }
+.gl-idea:hover { color: var(--ink); background: var(--raised-2); box-shadow: var(--sheen), var(--elev-1); }
+.gl-idea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

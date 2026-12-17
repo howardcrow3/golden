@@ -11,7 +11,7 @@ const debtRows = () => [...document.querySelectorAll<HTMLElement>('[data-testid=
 const openCard = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name},`) });
 import { afterEach, describe, expect, it } from "vitest";
 import Goals from "./Goals.svelte";
-import { exampleGoals, goalMeta } from "./goalStatus";
+import { GOAL_IDEAS, goalFromIdea, goalMeta } from "./goalStatus";
 import { suggestPicture } from "./goalArt";
 import { highest, perYear, stackedAreas, thin, ticks } from "./payDownChart";
 import type { GoalRow, PayDown } from "./api";
@@ -35,7 +35,6 @@ const row: GoalRow = {
 };
 
 const payDown: PayDown = {
-  example: false,
   debts: [
     { accountId: 7, name: "Visa", group: "Credit card", balanceCents: 300000, aprBp: 2199, paymentCents: 9000, assumed: false, excluded: false, paidOff: "2029-11", goal: null, image: "", byDate: "" },
     { accountId: 8, name: "Car", group: "Auto loan", balanceCents: 900000, aprBp: 750, paymentCents: 20000, assumed: true, excluded: false, paidOff: "2030-08", goal: null, image: "", byDate: "", startCents: 1500000 },
@@ -77,24 +76,39 @@ describe("Goals", () => {
     expect(goalRows()[0].querySelector('[data-art="trip"]')).not.toBeNull();
     expect(within(goalRows()[0]).getByRole("progressbar").getAttribute("aria-valuenow")).toBe("20");
     expect(screen.getByTestId("goals-saved").textContent).toBe("$1,000");
-    expect(screen.queryByTestId("goal-examples-note")).toBeNull();
+    expect(screen.queryByTestId("goals-empty")).toBeNull();
   });
 
-  it("shows marked examples before any goal is set, and opening one makes it real", async () => {
+  it("shows an empty state with no figures before any goal is set", async () => {
     const calls: [string, unknown][] = [];
     render(Goals, { invoke: fake(calls, []) });
-    await waitFor(() => expect(screen.getByTestId("goal-examples-note")).toBeTruthy());
-    const rows = goalRows();
-    expect(rows.length).toBe(4);
-    expect(rows.every((r) => r.textContent!.includes("Example"))).toBe(true);
-    await fireEvent.click(openCard("Emergency fund"));
+    const empty = await screen.findByTestId("goals-empty");
+    // Nothing that could read as the person's own money: no tiles, no list, no dollar amounts.
+    expect(screen.queryByTestId("goals-saved")).toBeNull();
+    expect(screen.queryByTestId("goal-list")).toBeNull();
+    expect(screen.getByTestId("goals").textContent).not.toMatch(/\$\d|\d+ of \d+|\d+%/);
+    expect(empty.textContent).toContain("No goals yet");
+    expect(screen.queryByText("Example")).toBeNull();
+  });
+
+  it("starts a goal from an idea with only its name and picture", async () => {
+    const calls: [string, unknown][] = [];
+    render(Goals, { invoke: fake(calls, []) });
+    await screen.findByTestId("goals-empty");
+    await fireEvent.click(screen.getAllByTestId("goal-idea")[0]);
     const dlg = await screen.findByTestId("goal-dialog");
-    expect(dlg.textContent).toContain("Make this goal yours");
+    expect(dlg.textContent).toContain("New goal");
     expect((screen.getByLabelText("Goal name") as HTMLInputElement).value).toBe("Emergency fund");
+    expect((screen.getByLabelText("Goal target") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("Planned each month") as HTMLInputElement).value).toBe("");
+    // Nothing is saved until the person enters an amount.
+    await fireEvent.click(screen.getByTestId("goal-save"));
+    expect(calls.some(([c]) => c === "set_goal")).toBe(false);
+    await fireEvent.input(screen.getByLabelText("Goal target"), { target: { value: "8000" } });
     await fireEvent.click(screen.getByTestId("goal-save"));
     await waitFor(() => expect(calls.some(([c]) => c === "set_goal")).toBe(true));
     const g = (calls.find(([c]) => c === "set_goal")![1] as { goal: Record<string, unknown> }).goal;
-    expect(g).toMatchObject({ name: "Emergency fund", kind: "save", targetCents: 2000000, savedCents: 450000, image: "umbrella", monthlyCents: 175000 });
+    expect(g).toMatchObject({ name: "Emergency fund", kind: "save", targetCents: 800000, savedCents: 0, image: "umbrella" });
   });
 
   it("adds a goal in cents with an optional month and year", async () => {
@@ -207,15 +221,20 @@ describe("Goals", () => {
     expect(screen.queryAllByTestId("mortgage-details").length).toBeLessThanOrEqual(1);
   });
 
-  it("shows example debts, marked, when there are none and saves nothing", async () => {
+  it("shows an empty state, not example debts, when there are none", async () => {
     const calls: [string, unknown][] = [];
-    render(Goals, { invoke: fake(calls, [row], [], { ...payDown, example: true }), tab: "pay_down" });
-    await waitFor(() => expect(screen.getByTestId("paydown-examples-note")).toBeTruthy());
-    expect(debtRows().every((d) => within(d).queryByText("Example"))).toBe(true);
-    expect(screen.queryByText("Leave out")).toBeNull();
-    await fireEvent.click(screen.getByTestId("way-snowball"));
-    await waitFor(() => expect(calls.filter(([c]) => c === "pay_down").length).toBe(2));
-    expect(calls.some(([c]) => c === "set_pay_down_settings")).toBe(false);
+    const none = { ...payDown, debts: [], included: [], principalCents: 0, timeline: [] };
+    render(Goals, { invoke: fake(calls, [row], [], none), tab: "pay_down" });
+    const empty = await screen.findByTestId("paydown-empty");
+    expect(empty.textContent).toContain("No debts to pay down");
+    expect(screen.queryByTestId("pay-down")).toBeNull();
+    expect(screen.getByTestId("goals").textContent).not.toMatch(/\$\d/);
+    const went: string[] = [];
+    const on = (e: Event) => went.push(String((e as CustomEvent).detail));
+    window.addEventListener("golden:navigate", on);
+    await fireEvent.click(screen.getByTestId("paydown-empty-loans"));
+    window.removeEventListener("golden:navigate", on);
+    expect(went).toEqual(["Loans"]);
   });
 
   it("is hidden in a plain browser", async () => {
@@ -242,10 +261,12 @@ describe("goal helpers", () => {
     expect(goalMeta({ ...row, status: "unknown", monthsAhead: null })).toContain("import a few months");
   });
 
-  it("dates examples from today", () => {
-    const ex = exampleGoals(new Date(Date.UTC(2026, 11, 17)));
-    expect(ex[0].byDate).toBe("2028-01-01");
-    expect(ex[3].percentRaw).toBe(105);
+  it("offers ideas with no amounts or dates", () => {
+    for (const idea of GOAL_IDEAS) {
+      const g = goalFromIdea(idea);
+      expect(g).toMatchObject({ targetCents: 0, savedCents: 0, byDate: "", percent: 0 });
+      expect(g.monthlyCents ?? 0).toBe(0);
+    }
   });
 
   it("suggests pictures from names and debt kinds", () => {

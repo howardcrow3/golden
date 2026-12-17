@@ -79,31 +79,31 @@ export function barTone(g: GoalRow): Tone {
   return STATUS[g.status].tone;
 }
 
-const ex = (r: Partial<GoalRow> & Pick<GoalRow, "name" | "targetCents" | "savedCents" | "byDate" | "status">): GoalRow => ({
-  kind: "save",
-  image: "",
-  monthsLeft: 0,
-  monthlyNeededCents: 0,
-  percent: Math.min(100, Math.floor((r.savedCents * 100) / r.targetCents)),
-  percentRaw: Math.floor((r.savedCents * 100) / r.targetCents),
-  typicalMonthlyCents: null,
-  spendingReduces: true,
-  ...r,
-});
+/** Starting points offered on an empty Goals screen: a name and a picture only. They carry no
+ *  amounts or dates, so nothing on the screen can be mistaken for the person's own figures;
+ *  opening one starts a new goal with just the name and picture filled in. */
+export const GOAL_IDEAS: ReadonlyArray<{ name: string; image: string }> = [
+  { name: "Emergency fund", image: "umbrella" },
+  { name: "Trip", image: "trip" },
+  { name: "Next car", image: "car" },
+  { name: "Home project", image: "tools" },
+];
 
-/** Example save-up goals shown before any are set, so the screen shows how it works. Dates are
- *  set relative to `today` so they always read sensibly. */
-export function exampleGoals(today: Date): GoalRow[] {
-  const y = today.getUTCFullYear();
-  const m = today.getUTCMonth() + 1;
-  const at = (ahead: number) => {
-    const i = y * 12 + m - 1 + ahead;
-    return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
-  };
-  return [
-    ex({ name: "Emergency fund", image: "umbrella", targetCents: 2_000_000, savedCents: 450_000, byDate: `${at(13)}-01`, status: "ahead", monthsAhead: 4, projected: at(9), monthlyCents: 175_000 }),
-    ex({ name: "Summer trip", image: "trip", targetCents: 500_000, savedCents: 236_000, byDate: `${at(6)}-01`, status: "behind", monthsAhead: -2, projected: at(8), monthlyCents: 33_000 }),
-    ex({ name: "Next car", image: "car", targetCents: 1_000_000, savedCents: 500_000, byDate: "", status: "no_date", projected: at(20), monthlyCents: 25_000 }),
-    ex({ name: "Kitchen redo", image: "tools", targetCents: 1_200_000, savedCents: 1_260_000, byDate: `${at(-1)}-01`, status: "done" }),
-  ];
+/** A blank new goal from an idea: name and picture, every amount zero, no date. */
+export function goalFromIdea(idea: { name: string; image: string }): GoalRow {
+  return {
+    kind: "save",
+    name: idea.name,
+    image: idea.image,
+    targetCents: 0,
+    savedCents: 0,
+    byDate: "",
+    status: "unknown",
+    monthsLeft: 0,
+    monthlyNeededCents: 0,
+    percent: 0,
+    percentRaw: 0,
+    typicalMonthlyCents: null,
+    spendingReduces: true,
+  } as GoalRow;
 }

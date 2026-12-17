@@ -1,7 +1,7 @@
 <script lang="ts">
   // Goal settings: picture, name, target, optional date, what goes in each month, where the
   // money is counted from, and whether spending lowers progress. One dialog for new goals,
-  // edits and turning an example into a real goal.
+  // edits and new goals started from an idea (name and picture only).
   import GoalArt from "./GoalArt.svelte";
   import { PICTURES, isPhoto, shrinkImage, suggestPicture } from "./goalArt";
   import { STATUS, goalMeta, monthYear } from "./goalStatus";
@@ -20,7 +20,7 @@
     onsaved,
   }: {
     invoke?: Invoke;
-    /** The goal being edited, or an example to make real; null for a new goal. */
+    /** The goal being edited, or an idea to start from (with `example`); null for a new goal. */
     goal?: GoalRow | null;
     kind?: GoalKind;
     example?: boolean;
@@ -193,7 +193,7 @@
 <div class="tb-scrim" use:toBody role="presentation" onclick={(e) => e.target === e.currentTarget && onclose()}>
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="goal-dlg-title" data-testid="goal-dialog">
     <header>
-      <h2 id="goal-dlg-title">{editing ? "Goal settings" : example ? "Make this goal yours" : "New goal"}</h2>
+      <h2 id="goal-dlg-title">{editing ? "Goal settings" : "New goal"}</h2>
       <button class="x" type="button" aria-label="Close" onclick={onclose}>×</button>
     </header>
 

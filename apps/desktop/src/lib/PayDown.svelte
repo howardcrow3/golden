@@ -3,7 +3,7 @@
   // The Pay down tab: every card and loan, without setting anything up. A debt-free date and
   // totals, a payoff timeline, a strategy panel comparing ways to pay, and the debts as cards in
   // payoff order. Rates and payments that are typical figures (not the person's own) are
-  // marked, and example debts stand in when there are none yet.
+  // marked. With no debts the tab shows an empty state and no figures; nothing is invented.
   import { untrack } from "svelte";
   import GoalArt from "./GoalArt.svelte";
   import MortgageForm from "./MortgageForm.svelte";
@@ -55,18 +55,16 @@
   async function remember(next: { mode?: PayMode; excluded?: number[]; extraCents?: number }) {
     if (!p) return;
     const s = { mode: next.mode ?? p.mode, extraCents: next.extraCents ?? p.extraCents, excluded: next.excluded ?? p.debts.filter((d) => d.excluded).map((d) => d.accountId) };
-    if (!p.example) {
-      try {
-        await setPayDownSettings(s, invoke);
-      } catch (e) {
-        error = e instanceof Error ? e.message : String(e);
-      }
+    try {
+      await setPayDownSettings(s, invoke);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
     }
     await load(s.mode, s.extraCents);
   }
 
   function toggleOut(d: PayDownDebt) {
-    if (!p || p.example) return;
+    if (!p) return;
     const out = new Set(p.debts.filter((x) => x.excluded).map((x) => x.accountId));
     if (out.has(d.accountId)) out.delete(d.accountId);
     else out.add(d.accountId);
@@ -119,7 +117,7 @@
     return {
       key: d.name,
       title: d.name,
-      badge: p?.example ? "Example" : d.assumed ? "assumed" : undefined,
+      badge: d.assumed ? "assumed" : undefined,
       chip: order === null ? undefined : { label: ordinal(order), tone },
       details: [`${pct(d.aprBp)} APR`, `${whole(d.paymentCents)} a month`, goal ? `Goal: ${goal.name}` : ""],
       amount: whole(d.balanceCents),
@@ -171,24 +169,27 @@
 {#snippet detail(item: CardItem)}
   {@const d = byName.get(String(item.key))!}
   {@const goal = goalFor(d)}
-  {#if p?.example}
-    <p class="dt-note">An example with a typical rate. Add a card or loan on Loans, or import a statement, and your own debts show here instead.</p>
-  {:else}
-    <div class="dt">
-      <label>Rate % <input bind:value={rate} aria-label={`Rate for ${d.name}`} inputmode="decimal" /></label>
-      <label>Payment $ <input bind:value={pay} aria-label={`Payment for ${d.name}`} inputmode="decimal" /></label>
-      <button class="mini primary" onclick={() => saveTerms(d)}>Save</button>
-      <span class="sp"></span>
-      {#if d.group === "Mortgage"}<button class="mini" onclick={() => (mortgage = d)} data-testid="mortgage-details">Mortgage details</button>{/if}
-      <button class="mini" onclick={() => onopen?.(goal, d.accountId)}>{goal ? "Goal settings" : "Set a goal"}</button>
-      <button class="mini" onclick={() => toggleOut(d)}>{d.excluded ? "Include" : "Leave out"}</button>
-    </div>
-    {#if d.assumed}<p class="dt-note">The rate and payment are typical for a {d.group.toLowerCase()}. Set your own for a truer date.</p>{/if}
-    {#if error}<p class="err" role="alert">{error}</p>{/if}
-  {/if}
+  <div class="dt">
+    <label>Rate % <input bind:value={rate} aria-label={`Rate for ${d.name}`} inputmode="decimal" /></label>
+    <label>Payment $ <input bind:value={pay} aria-label={`Payment for ${d.name}`} inputmode="decimal" /></label>
+    <button class="mini primary" onclick={() => saveTerms(d)}>Save</button>
+    <span class="sp"></span>
+    {#if d.group === "Mortgage"}<button class="mini" onclick={() => (mortgage = d)} data-testid="mortgage-details">Mortgage details</button>{/if}
+    <button class="mini" onclick={() => onopen?.(goal, d.accountId)}>{goal ? "Goal settings" : "Set a goal"}</button>
+    <button class="mini" onclick={() => toggleOut(d)}>{d.excluded ? "Include" : "Leave out"}</button>
+  </div>
+  {#if d.assumed}<p class="dt-note">The rate and payment are typical for a {d.group.toLowerCase()}. Set your own for a truer date.</p>{/if}
+  {#if error}<p class="err" role="alert">{error}</p>{/if}
 {/snippet}
 
-{#if p}
+{#if p && !p.debts.length}
+  <div class="gl-empty" data-testid="paydown-empty">
+    <span class="tb-icon-tile" data-tone="ok"><TbIcon name="trend-down" weight="duotone" /></span>
+    <h2>No debts to pay down</h2>
+    <p>Cards and loans you add on Loans, or bring in from a statement, show here on their own with a debt-free date and the order to pay them off.</p>
+    <button class="gl-primary" onclick={() => window.dispatchEvent(new CustomEvent("golden:navigate", { detail: "Loans" }))} data-testid="paydown-empty-loans"><TbIcon name="plus" size={14} />Add a card or loan</button>
+  </div>
+{:else if p}
   <div class="pd" data-testid="pay-down">
     <div class="gl-hero">
       <article class="gl-tile gl-inverse">
@@ -223,12 +224,6 @@
       </article>
     </div>
 
-    {#if p.example}
-      <div class="gl-note-box" role="note" data-testid="paydown-examples-note">
-        <TbIcon name="sparkle" size={16} />
-        <span><b>These are example debts</b> with typical rates. Add a card or loan on Loans, or import a statement, and every debt you owe shows here on its own.</span>
-      </div>
-    {/if}
 
     <div class="split">
       {#if p.included.length}

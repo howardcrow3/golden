@@ -6,6 +6,10 @@
 //! 3. Totals reconcile: net worth = the accounts = the balance sheet; cash flow = the
 //!    transactions = the net worth series' flows; the estate's parts add up to its gross.
 //! 4. Nothing is counted twice: re-importing a statement changes no total anywhere.
+//!
+//! empty_screens.rs covers every screen's load commands on an empty database, and the desktop
+//! app's noInventedFigures.test.ts renders every screen from those answers and fails on any
+//! dollar figure, so a screen's own hard-coded examples are caught too.
 use fin_app::household::{HomeRow, Household};
 use fin_app::App;
 use fin_core::NaiveDate;
@@ -111,6 +115,14 @@ fn an_empty_database_shows_zero_or_nothing_on_every_real_data_view() {
     let pace = a.spending_pace(today()).unwrap();
     assert_eq!((pace.this_total, pace.last_total), (0, 0));
     assert!(a.recurring("2026-01-01", "2026-12-31").unwrap().is_empty());
+    // Goals: no goals and no debts to pay down; nothing stands in for them.
+    assert!(a.goals().unwrap().is_empty());
+    let p = a.pay_down(None, None).unwrap();
+    assert!(p.debts.is_empty() && p.included.is_empty());
+    assert_eq!(p.principal_cents, 0);
+    assert!(p.ways.iter().all(|w| w.interest_cents == 0));
+    // Every other screen's load commands: see empty_screens.rs, and the desktop app's
+    // noInventedFigures.test.ts, which renders every screen from them.
 }
 
 // ---------------------------------------------------------------- 2. no invented plan figures

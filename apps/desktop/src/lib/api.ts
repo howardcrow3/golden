@@ -1753,7 +1753,6 @@ export async function removeGoal(name: string, invoke?: Invoke): Promise<void> {
 
 export type PayMode = "planned" | "avalanche" | "snowball";
 export interface PayDownDebt {
-  /** 0 for an example debt. */
   accountId: number;
   name: string;
   group: string;
@@ -1786,7 +1785,6 @@ export interface PayDownPoint {
   principalCents: number;
 }
 export interface PayDown {
-  example: boolean;
   debts: PayDownDebt[];
   included: string[];
   principalCents: number;
