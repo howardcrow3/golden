@@ -1447,6 +1447,7 @@ pub struct AssumptionRow {
 
 impl App {
     pub fn household(&self) -> Result<Household, String> {
+        self.share_birth_dates_once()?;
         match self.db.get_setting(KEY).map_err(|e| e.to_string())? {
             Some(json) => {
                 let mut h = Household::from_json(&json)?;

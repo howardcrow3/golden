@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import Family from "./Family.svelte";
 import Settings from "./Settings.svelte";
 import { queueFamilyPerson } from "./familyPrefill";
@@ -70,8 +70,9 @@ describe("Family settings", () => {
     await fireEvent.input(screen.getByLabelText("Dependent 2 name"), { target: { value: "Lee" } });
     await fireEvent.input(screen.getByLabelText("Dependent 2 birth date"), { target: { value: "2020-01-05" } });
     await fireEvent.input(screen.getByLabelText("Dependent 2 college start age"), { target: { value: "19" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByRole("status");
+    // No Save button: it saves on its own a moment after typing stops.
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    await screen.findByTestId("family-saved", {}, { timeout: 3000 });
     window.removeEventListener("golden:household-saved", on);
     const saved = calls.find(([c]) => c === "save_household")?.[1]?.household as Household;
     expect(saved.children?.[1]).toMatchObject({ name: "Lee", birthYear: 2020, birthDate: "2020-01-05", collegeAge: 19 });
@@ -86,8 +87,7 @@ describe("Family settings", () => {
     render(Family, { invoke });
     await screen.findByTestId("family-timeline");
     await fireEvent.input(screen.getByLabelText("Dependent 1 college years"), { target: { value: "20" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/Kim years of college/);
+    expect((await screen.findByTestId("family-waiting", {}, { timeout: 3000 })).textContent).toMatch(/Kim years of college/);
     expect(calls.some(([c]) => c === "save_household")).toBe(false);
   });
 
@@ -100,16 +100,36 @@ describe("Family settings", () => {
     expect((screen.getByLabelText("Adult 2 name") as HTMLInputElement).value).toBe("Jordan Sample");
     expect((screen.getByLabelText("Dependent 2 name") as HTMLInputElement).value).toBe("Sam Sample");
     // A birth year is needed before it saves.
-    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/Sam Sample birth year/);
+    expect((await screen.findByTestId("family-waiting", {}, { timeout: 3000 })).textContent).toMatch(/Sam Sample birth year/);
     expect(calls.some(([c]) => c === "save_household")).toBe(false);
     await fireEvent.input(screen.getByLabelText("Dependent 2 birth year"), { target: { value: "2015" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText(/Saved\./);
+    await screen.findByTestId("family-saved", {}, { timeout: 3000 });
     const saved = calls.find(([c]) => c === "save_household")?.[1]?.household as Household;
     expect(saved.people.map((p) => p.name)).toEqual(["Alex", "Jordan Sample"]);
     expect(saved.children?.[1]).toMatchObject({ name: "Sam Sample", birthYear: 2015 });
     expect(screen.queryByTestId("family-added")).toBeNull();
+  });
+
+  it("saves a typed birth date without a Save button, sending what it read so nothing newer is undone", async () => {
+    const { invoke, calls } = fake();
+    render(Family, { invoke });
+    await screen.findByTestId("family-timeline");
+    await fireEvent.input(screen.getByLabelText("Adult 1 birth date"), { target: { value: "1962-04-02" } });
+    await waitFor(() => expect(calls.some(([c]) => c === "save_household")).toBe(true), { timeout: 3000 });
+    const args = calls.find(([c]) => c === "save_household")?.[1] as { household: Household; loaded: Household };
+    expect(args.household.people[0].birthDate).toBe("1962-04-02");
+    expect(args.loaded.people[0].birthDate).toBe("1965-03-10");
+  });
+
+  it("saves straight away when Settings closes mid-typing", async () => {
+    const { invoke, calls } = fake();
+    const r = render(Family, { invoke });
+    await screen.findByTestId("family-timeline");
+    await fireEvent.input(screen.getByLabelText("Adult 1 birth date"), { target: { value: "1963-05-06" } });
+    r.unmount();
+    await waitFor(() => expect(calls.some(([c]) => c === "save_household")).toBe(true));
+    const args = calls.find(([c]) => c === "save_household")?.[1] as { household: Household };
+    expect(args.household.people[0].birthDate).toBe("1963-05-06");
   });
 
   it("is the first Settings tab", () => {

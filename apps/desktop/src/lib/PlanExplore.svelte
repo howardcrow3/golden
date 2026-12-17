@@ -20,19 +20,26 @@
   let filing = $state<Household["filing"] | null>(null);
   let error = $state("");
 
+  async function load() {
+    try {
+      const [r, saved] = await Promise.all([runPlan(RUNS, invoke), householdIsSaved(invoke).catch(() => true)]);
+      plan = r;
+      example = !saved;
+      error = "";
+      const h = await getHousehold(invoke).catch(() => null);
+      people = h?.people ?? [];
+      filing = h?.filing ?? null;
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  // A birth date or anything else changed in Settings > Family redraws the map and charts.
   $effect(() => {
-    (async () => {
-      try {
-        const [r, saved] = await Promise.all([runPlan(RUNS, invoke), householdIsSaved(invoke).catch(() => true)]);
-        plan = r;
-        example = !saved;
-        const h = await getHousehold(invoke).catch(() => null);
-        people = h?.people ?? [];
-        filing = h?.filing ?? null;
-      } catch (e) {
-        error = e instanceof Error ? e.message : String(e);
-      }
-    })();
+    void load();
+    const again = () => void load();
+    window.addEventListener("golden:household-saved", again);
+    return () => window.removeEventListener("golden:household-saved", again);
   });
 </script>
 

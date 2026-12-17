@@ -484,3 +484,115 @@ fn budget_plan_cells_can_differ_by_plan() {
     );
     assert_eq!(a.plan_setting(None, "budget.plan").unwrap(), None);
 }
+
+#[test]
+fn a_birth_date_typed_in_an_alternate_reaches_every_plan() {
+    let a = app();
+    let p = a.new_plan("Retire at 60").unwrap();
+    a.set_active_plan(Some(p.id)).unwrap();
+    let mut h = a.viewed_household().unwrap();
+    h.people[0].birth_date = "1970-02-28".into();
+    h.people[0].retire_age = 60;
+    a.save_viewed_household(&h).unwrap();
+
+    assert_eq!(
+        a.household().unwrap().people[0].birth_date,
+        "1970-02-28",
+        "Base has it"
+    );
+    assert_ne!(
+        a.household().unwrap().people[0].retire_age,
+        60,
+        "plan choices stay in the plan"
+    );
+    let alt = a.household_for(Some(p.id)).unwrap();
+    assert_eq!(alt.people[0].birth_date, "1970-02-28");
+    assert_eq!(alt.people[0].retire_age, 60);
+    // A later Base change reaches the alternate too: it holds no birth date of its own.
+    let mut base = a.household().unwrap();
+    base.people[0].birth_date = "1971-03-01".into();
+    a.save_household(&base).unwrap();
+    assert_eq!(
+        a.household_for(Some(p.id)).unwrap().people[0].birth_date,
+        "1971-03-01"
+    );
+}
+
+#[test]
+fn an_old_copy_never_puts_back_an_older_birth_date() {
+    let a = app();
+    // A screen (Retirement) reads the household and is left open.
+    let stale = a.household().unwrap();
+    // Meanwhile the birth date is typed in Settings > Family.
+    let mut fam = a.household().unwrap();
+    fam.people[0].birth_date = "1972-07-04".into();
+    a.save_household_edit(&fam, Some(&stale)).unwrap();
+    // The open screen saves its own change from its older copy.
+    let mut edited = stale.clone();
+    edited.spending_cents = 5_500_000;
+    a.save_household_edit(&edited, Some(&stale)).unwrap();
+
+    let now = a.household().unwrap();
+    assert_eq!(
+        now.people[0].birth_date, "1972-07-04",
+        "the typed birth date stays"
+    );
+    assert_eq!(
+        now.spending_cents, 5_500_000,
+        "the other screen's change is saved too"
+    );
+    assert_eq!(
+        now.streams.len(),
+        stale.streams.len(),
+        "no item doubled or lost"
+    );
+}
+
+#[test]
+fn a_merged_save_keeps_added_and_removed_items() {
+    let a = app();
+    let loaded = a.household().unwrap();
+    let mut other = loaded.clone();
+    other.spending_cents = 4_000_000;
+    a.save_household(&other).unwrap();
+
+    let mut edited = loaded.clone();
+    edited.events.clear();
+    edited.children.push(fin_app::household::ChildRow {
+        name: "Kim".into(),
+        birth_year: 2015,
+        ..Default::default()
+    });
+    a.save_household_edit(&edited, Some(&loaded)).unwrap();
+    let now = a.household().unwrap();
+    assert!(now.events.is_empty());
+    assert_eq!(now.children.iter().filter(|c| c.name == "Kim").count(), 1);
+    assert_eq!(now.spending_cents, 4_000_000);
+}
+
+#[test]
+fn birth_dates_saved_in_alternates_before_the_fix_move_to_base() {
+    let a = app();
+    let p = a.new_plan("Retire at 60").unwrap();
+    // How 0.8.0 stored a birth date typed while viewing an alternate.
+    let mut list = a.list_scenarios().unwrap();
+    let id = a.household().unwrap().people[0].id.clone();
+    let diff: fin_app::overlay::SettingDiff = serde_json::from_value(serde_json::json!({
+        "lists": {"people": [[id, {"kind": "changed", "patch": {"birthDate": "1969-12-01", "retireAge": 60}}]]}
+    }))
+    .unwrap();
+    list.iter_mut()
+        .find(|s| s.id == p.id)
+        .unwrap()
+        .diffs
+        .insert("household".into(), diff);
+    a.db()
+        .set_setting("scenarios", &serde_json::to_string(&list).unwrap())
+        .unwrap();
+    let _ = a.db().delete_setting("plans.birth_dates_shared");
+
+    assert_eq!(a.household().unwrap().people[0].birth_date, "1969-12-01");
+    let alt = a.household_for(Some(p.id)).unwrap();
+    assert_eq!(alt.people[0].birth_date, "1969-12-01");
+    assert_eq!(alt.people[0].retire_age, 60, "the plan's own choice stays");
+}

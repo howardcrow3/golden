@@ -679,8 +679,12 @@ export interface AssumptionRow {
 export async function getHousehold(invoke?: Invoke): Promise<Household> {
   return (await (await resolve(invoke))("household")) as Household;
 }
-export async function saveHousehold(household: Household, invoke?: Invoke): Promise<void> {
-  await (await resolve(invoke))("save_household", { household });
+/**
+ * Save the household. Pass `loaded`, the household as the screen read it, so only what the
+ * screen changed is saved: an older copy never overwrites details saved elsewhere since.
+ */
+export async function saveHousehold(household: Household, invoke?: Invoke, loaded?: Household | null): Promise<void> {
+  await (await resolve(invoke))("save_household", loaded ? { household, loaded } : { household });
 }
 /** The plan with both partners and with each one dying at the chosen age. */
 export async function survivorOutlook(invoke?: Invoke): Promise<SurvivorOutlook> {

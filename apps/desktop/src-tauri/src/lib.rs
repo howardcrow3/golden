@@ -666,8 +666,10 @@ fn household(state: Shared) -> Result<Household, String> {
 }
 
 #[tauri::command]
-fn save_household(state: Shared, household: Household) -> Result<(), String> {
-    lock(&state)?.save_viewed_household(&household)
+fn save_household(state: Shared, household: Household, loaded: Option<Household>) -> Result<(), String> {
+    // `loaded` is the household as the screen read it: only what the screen changed is saved,
+    // so an older copy never overwrites newer details (such as a birth date typed elsewhere).
+    lock(&state)?.save_household_edit(&household, loaded.as_ref())
 }
 
 /// The student loans in the plan being viewed, each with its schedule and every plan side by side.
