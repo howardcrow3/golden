@@ -3,8 +3,8 @@
 //! figure for its kind, marked as assumed), and the whole set is projected month by month
 //! three ways: planned payments only, avalanche and snowball.
 //!
-//! With no debts at all, three example debts stand in so the screen shows how it works; the
-//! result says so (`example`), and nothing about them is saved.
+//! With no debts at all the result is empty: no example debts stand in, so nothing on the
+//! screen can read as money the person owes.
 use crate::goals::PAY_DOWN;
 use crate::App;
 use chrono::Datelike;
@@ -29,7 +29,6 @@ pub struct PayDownSettings {
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PayDownDebt {
-    /// 0 for an example debt.
     pub account_id: i64,
     pub name: String,
     /// Mortgage, Line of credit, Credit card, Student loan, Auto loan or Loan.
@@ -78,8 +77,6 @@ pub struct PayDownPoint {
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PayDown {
-    /// True when these are example debts because none are known yet.
-    pub example: bool,
     pub debts: Vec<PayDownDebt>,
     /// Names of the debts in the plan, in the order `timeline` balances are given.
     pub included: Vec<String>,
@@ -302,51 +299,6 @@ impl App {
                     .max(bal),
             });
         }
-        let example = debts.is_empty();
-        if example {
-            for (name, group, bal, apr, pay, start) in [
-                (
-                    "Example card",
-                    "Credit card",
-                    420_000,
-                    2_299,
-                    12_600,
-                    640_000,
-                ),
-                (
-                    "Example car loan",
-                    "Auto loan",
-                    1_480_000,
-                    690,
-                    38_900,
-                    3_200_000,
-                ),
-                (
-                    "Example student loan",
-                    "Student loan",
-                    2_150_000,
-                    550,
-                    24_500,
-                    2_600_000,
-                ),
-            ] {
-                debts.push(PayDownDebt {
-                    account_id: 0,
-                    name: name.into(),
-                    group: group.into(),
-                    balance_cents: bal,
-                    apr_bp: apr,
-                    payment_cents: pay,
-                    assumed: true,
-                    excluded: false,
-                    paid_off: None,
-                    goal: None,
-                    image: String::new(),
-                    by_date: String::new(),
-                    start_cents: start,
-                });
-            }
-        }
         let inputs: Vec<Debt> = debts
             .iter()
             .filter(|d| !d.excluded)
@@ -400,7 +352,6 @@ impl App {
             principal_cents: m.principal_cents,
         }));
         Ok(PayDown {
-            example,
             principal_cents: inputs.iter().map(|d| d.balance_cents).sum(),
             included: inputs.into_iter().map(|d| d.name).collect(),
             debts,

@@ -123,7 +123,7 @@
     <p class="hint">None yet. Add a common one below; the costs are typical prices you can change.</p>
   {/if}
   {#if unused.length > 0}
-    <div class="presets" aria-label="Common recurring purchases">
+    <div class="presets" aria-label="Common recurring purchases" data-reference>
       {#each unused as p (p.key)}
         <button type="button" class="chip" onclick={() => addPreset(p)} aria-label={`Add ${p.label}`}>
           + {p.label} <span class="muted">{money(p.cents)} {everyText(p.everyYears)}</span>

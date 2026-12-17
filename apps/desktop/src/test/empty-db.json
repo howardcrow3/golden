@@ -1,0 +1,2116 @@
+{
+  "accounts": [],
+  "all_transactions": [],
+  "assumptions": [
+    {
+      "active": "Age 95",
+      "key": "horizon_age",
+      "options": [
+        {
+          "label": "Age 90",
+          "likelihood": 0.4,
+          "probability": 0.4,
+          "source": "Typical planning",
+          "value": 90.0
+        },
+        {
+          "label": "Age 95",
+          "likelihood": 0.45,
+          "probability": 0.45,
+          "source": "Conservative for couples",
+          "value": 95.0
+        },
+        {
+          "label": "Age 100",
+          "likelihood": 0.15,
+          "probability": 0.15,
+          "source": "Very conservative",
+          "value": 100.0
+        }
+      ],
+      "picked": false
+    },
+    {
+      "active": "Historical",
+      "key": "real_return",
+      "options": [
+        {
+          "label": "Cautious",
+          "likelihood": 0.25,
+          "probability": 0.25,
+          "source": "Bond-heavy, low valuations",
+          "value": 0.02
+        },
+        {
+          "label": "Historical",
+          "likelihood": 0.5,
+          "probability": 0.5,
+          "source": "Long-run balanced portfolio, after inflation",
+          "value": 0.04
+        },
+        {
+          "label": "Optimistic",
+          "likelihood": 0.25,
+          "probability": 0.25,
+          "source": "All-equity long-run average",
+          "value": 0.06
+        }
+      ],
+      "picked": false
+    },
+    {
+      "active": "Balanced",
+      "key": "return_volatility",
+      "options": [
+        {
+          "label": "Balanced",
+          "likelihood": 0.5,
+          "probability": 0.5,
+          "source": "60/40 portfolio",
+          "value": 0.11
+        },
+        {
+          "label": "Aggressive",
+          "likelihood": 0.3,
+          "probability": 0.3,
+          "source": "90/10",
+          "value": 0.16
+        },
+        {
+          "label": "Gentle",
+          "likelihood": 0.2,
+          "probability": 0.2,
+          "source": "30/70",
+          "value": 0.07
+        }
+      ],
+      "picked": false
+    },
+    {
+      "active": "Flat",
+      "key": "spending_change",
+      "options": [
+        {
+          "label": "Flat",
+          "likelihood": 0.5,
+          "probability": 0.5,
+          "source": "Real spending constant",
+          "value": 0.0
+        },
+        {
+          "label": "Declines",
+          "likelihood": 0.3,
+          "probability": 0.3,
+          "source": "Retiree spending typically falls ~1%/yr",
+          "value": -0.01
+        },
+        {
+          "label": "Rises",
+          "likelihood": 0.2,
+          "probability": 0.2,
+          "source": "Healthcare-driven",
+          "value": 0.01
+        }
+      ],
+      "picked": false
+    },
+    {
+      "active": "Age 67",
+      "key": "ss_claim_age",
+      "options": [
+        {
+          "label": "Age 62",
+          "likelihood": 0.2,
+          "probability": 0.2,
+          "source": "Earliest claim",
+          "value": 62.0
+        },
+        {
+          "label": "Age 67",
+          "likelihood": 0.55,
+          "probability": 0.55,
+          "source": "Full retirement age",
+          "value": 67.0
+        },
+        {
+          "label": "Age 70",
+          "likelihood": 0.25,
+          "probability": 0.25,
+          "source": "Maximum benefit",
+          "value": 70.0
+        }
+      ],
+      "picked": false
+    }
+  ],
+  "balance_sheet": {
+    "assets": [],
+    "assetsCents": 0,
+    "debts": [],
+    "debtsCents": 0,
+    "groups": [],
+    "netWorthCents": 0
+  },
+  "bank_items": [],
+  "budget_grid": {
+    "current": 0,
+    "grain": "month",
+    "periods": [
+      "2026-12",
+      "2027-01",
+      "2027-02",
+      "2027-03",
+      "2027-04",
+      "2027-05"
+    ],
+    "rows": []
+  },
+  "budget_status": [],
+  "business_enabled": false,
+  "cancel_marks": [],
+  "cash_flow": [
+    {
+      "count": 0,
+      "incomeCents": 0,
+      "netCents": 0,
+      "period": "2026-01",
+      "spendingCents": 0
+    },
+    {
+      "count": 0,
+      "incomeCents": 0,
+      "netCents": 0,
+      "period": "2026-02",
+      "spendingCents": 0
+    },
+    {
+      "count": 0,
+      "incomeCents": 0,
+      "netCents": 0,
+      "period": "2026-03",
+      "spendingCents": 0
+    },
+    {
+      "count": 0,
+      "incomeCents": 0,
+      "netCents": 0,
+      "period": "2026-04",
+      "spendingCents": 0
+    },
+    {
+      "count": 0,
+      "incomeCents": 0,
+      "netCents": 0,
+      "period": "2026-05",
+      "spendingCents": 0
+    },
+    {
+      "count": 0,
+      "incomeCents": 0,
+      "netCents": 0,
+      "period": "2026-06",
+      "spendingCents": 0
+    },
+    {
+      "count": 0,
+      "incomeCents": 0,
+      "netCents": 0,
+      "period": "2026-07",
+      "spendingCents": 0
+    },
+    {
+      "count": 0,
+      "incomeCents": 0,
+      "netCents": 0,
+      "period": "2026-08",
+      "spendingCents": 0
+    },
+    {
+      "count": 0,
+      "incomeCents": 0,
+      "netCents": 0,
+      "period": "2026-09",
+      "spendingCents": 0
+    },
+    {
+      "count": 0,
+      "incomeCents": 0,
+      "netCents": 0,
+      "period": "2026-10",
+      "spendingCents": 0
+    },
+    {
+      "count": 0,
+      "incomeCents": 0,
+      "netCents": 0,
+      "period": "2026-11",
+      "spendingCents": 0
+    },
+    {
+      "count": 0,
+      "incomeCents": 0,
+      "netCents": 0,
+      "period": "2026-12",
+      "spendingCents": 0
+    }
+  ],
+  "categories": [],
+  "category_choices": [
+    "Bills",
+    "Dining out",
+    "Food",
+    "Fun",
+    "Gas",
+    "Groceries",
+    "Health",
+    "Home",
+    "Housing",
+    "Insurance",
+    "Interest",
+    "Phone and internet",
+    "Salary",
+    "Shopping",
+    "Subscriptions",
+    "Taxes",
+    "Transfer",
+    "Transportation",
+    "Utilities"
+  ],
+  "category_overview": {
+    "budgetCents": 0,
+    "excluded": [
+      {
+        "budgetCents": null,
+        "budgetFromChildren": false,
+        "cents": 0,
+        "children": [],
+        "hidden": true,
+        "kind": "transfer",
+        "name": "Transfer",
+        "ownCents": 0
+      }
+    ],
+    "expense": [
+      {
+        "budgetCents": null,
+        "budgetFromChildren": false,
+        "cents": 0,
+        "children": [
+          {
+            "budgetCents": null,
+            "budgetFromChildren": false,
+            "cents": 0,
+            "children": [],
+            "hidden": false,
+            "kind": "expense",
+            "name": "Insurance",
+            "ownCents": 0
+          },
+          {
+            "budgetCents": null,
+            "budgetFromChildren": false,
+            "cents": 0,
+            "children": [],
+            "hidden": false,
+            "kind": "expense",
+            "name": "Subscriptions",
+            "ownCents": 0
+          }
+        ],
+        "hidden": false,
+        "kind": "expense",
+        "name": "Bills",
+        "ownCents": 0
+      },
+      {
+        "budgetCents": null,
+        "budgetFromChildren": false,
+        "cents": 0,
+        "children": [
+          {
+            "budgetCents": null,
+            "budgetFromChildren": false,
+            "cents": 0,
+            "children": [],
+            "hidden": false,
+            "kind": "expense",
+            "name": "Dining out",
+            "ownCents": 0
+          },
+          {
+            "budgetCents": null,
+            "budgetFromChildren": false,
+            "cents": 0,
+            "children": [],
+            "hidden": false,
+            "kind": "expense",
+            "name": "Groceries",
+            "ownCents": 0
+          }
+        ],
+        "hidden": false,
+        "kind": "expense",
+        "name": "Food",
+        "ownCents": 0
+      },
+      {
+        "budgetCents": null,
+        "budgetFromChildren": false,
+        "cents": 0,
+        "children": [
+          {
+            "budgetCents": null,
+            "budgetFromChildren": false,
+            "cents": 0,
+            "children": [],
+            "hidden": false,
+            "kind": "expense",
+            "name": "Gifts",
+            "ownCents": 0
+          },
+          {
+            "budgetCents": null,
+            "budgetFromChildren": false,
+            "cents": 0,
+            "children": [],
+            "hidden": false,
+            "kind": "expense",
+            "name": "Travel",
+            "ownCents": 0
+          }
+        ],
+        "hidden": false,
+        "kind": "expense",
+        "name": "Fun",
+        "ownCents": 0
+      },
+      {
+        "budgetCents": null,
+        "budgetFromChildren": false,
+        "cents": 0,
+        "children": [
+          {
+            "budgetCents": null,
+            "budgetFromChildren": false,
+            "cents": 0,
+            "children": [],
+            "hidden": false,
+            "kind": "expense",
+            "name": "Housing",
+            "ownCents": 0
+          },
+          {
+            "budgetCents": null,
+            "budgetFromChildren": false,
+            "cents": 0,
+            "children": [],
+            "hidden": false,
+            "kind": "expense",
+            "name": "Phone and internet",
+            "ownCents": 0
+          },
+          {
+            "budgetCents": null,
+            "budgetFromChildren": false,
+            "cents": 0,
+            "children": [],
+            "hidden": false,
+            "kind": "expense",
+            "name": "Utilities",
+            "ownCents": 0
+          }
+        ],
+        "hidden": false,
+        "kind": "expense",
+        "name": "Home",
+        "ownCents": 0
+      },
+      {
+        "budgetCents": null,
+        "budgetFromChildren": false,
+        "cents": 0,
+        "children": [
+          {
+            "budgetCents": null,
+            "budgetFromChildren": false,
+            "cents": 0,
+            "children": [],
+            "hidden": false,
+            "kind": "expense",
+            "name": "Gas",
+            "ownCents": 0
+          },
+          {
+            "budgetCents": null,
+            "budgetFromChildren": false,
+            "cents": 0,
+            "children": [],
+            "hidden": false,
+            "kind": "expense",
+            "name": "Transport",
+            "ownCents": 0
+          }
+        ],
+        "hidden": false,
+        "kind": "expense",
+        "name": "Transportation",
+        "ownCents": 0
+      },
+      {
+        "budgetCents": null,
+        "budgetFromChildren": false,
+        "cents": 0,
+        "children": [],
+        "hidden": false,
+        "kind": "expense",
+        "name": "Health",
+        "ownCents": 0
+      },
+      {
+        "budgetCents": null,
+        "budgetFromChildren": false,
+        "cents": 0,
+        "children": [],
+        "hidden": false,
+        "kind": "expense",
+        "name": "Shopping",
+        "ownCents": 0
+      },
+      {
+        "budgetCents": null,
+        "budgetFromChildren": false,
+        "cents": 0,
+        "children": [],
+        "hidden": false,
+        "kind": "expense",
+        "name": "Taxes",
+        "ownCents": 0
+      }
+    ],
+    "income": [
+      {
+        "budgetCents": null,
+        "budgetFromChildren": false,
+        "cents": 0,
+        "children": [],
+        "hidden": false,
+        "kind": "income",
+        "name": "Interest",
+        "ownCents": 0
+      },
+      {
+        "budgetCents": null,
+        "budgetFromChildren": false,
+        "cents": 0,
+        "children": [],
+        "hidden": false,
+        "kind": "income",
+        "name": "Salary",
+        "ownCents": 0
+      }
+    ],
+    "incomeCents": 0,
+    "period": "2026-12",
+    "spentCents": 0
+  },
+  "category_parents": {
+    "Dining out": "Food",
+    "Gas": "Transportation",
+    "Gifts": "Fun",
+    "Groceries": "Food",
+    "Housing": "Home",
+    "Insurance": "Bills",
+    "Phone and internet": "Home",
+    "Subscriptions": "Bills",
+    "Transport": "Transportation",
+    "Travel": "Fun",
+    "Utilities": "Home"
+  },
+  "dashboard_layout": {
+    "version": 0,
+    "widgets": []
+  },
+  "debt_plan": {
+    "avalanche": null,
+    "debts": [],
+    "extraCents": 0,
+    "minimumsOnly": null,
+    "snowball": null
+  },
+  "estate_documents": {
+    "docs": [],
+    "wills": []
+  },
+  "estate_report": {
+    "age": 95,
+    "children": [],
+    "couple": false,
+    "firstAge": 45,
+    "firstYear": 2026,
+    "hasHome": false,
+    "heirsFromFamily": true,
+    "lastYear": 2076,
+    "needsSetup": true,
+    "report": {
+      "adminCents": 0,
+      "assets": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "charityCents": 0,
+      "charityFromDeferredCents": 0,
+      "debtsCents": 0,
+      "dragCents": 0,
+      "federalExemptionCents": 3000000000,
+      "federalTaxCents": 0,
+      "finalReturnCents": 0,
+      "givingTaxSavedCents": 0,
+      "grossCents": 0,
+      "heirIncomeTaxCents": 0,
+      "heirs": [
+        {
+          "incomeTaxCents": 0,
+          "inheritanceTaxCents": 0,
+          "inheritedCents": 0,
+          "iraPerYearCents": 0,
+          "name": "Heirs",
+          "netCents": 0,
+          "shareBp": 10000
+        }
+      ],
+      "heirsCents": 0,
+      "heirsShareOfIntended": 0.0,
+      "inheritanceTaxCents": 0,
+      "links": [],
+      "netLegacyCents": 0,
+      "notes": [],
+      "rothToHeirsCents": 0,
+      "sellingCents": 0,
+      "state": "TX",
+      "stateCliff": false,
+      "stateTaxCents": 0,
+      "stepUpGainCents": 0,
+      "year": 2076
+    },
+    "settings": {
+      "charityBp": 0,
+      "heirs": [],
+      "keepHome": false
+    },
+    "year": 2076
+  },
+  "filing_log": [],
+  "forecast": {
+    "__error": "Import at least one full month of statements to see a projection."
+  },
+  "gains_from_documents": {
+    "forms": [],
+    "longTermCents": 0,
+    "shortTermCents": 0,
+    "year": 2026
+  },
+  "glide_path": {
+    "assumed": true,
+    "classes": {
+      "bondReturn": 0.015,
+      "bondVolatility": 0.06,
+      "correlation": 0.1,
+      "stockReturn": 0.05,
+      "stockVolatility": 0.17
+    },
+    "example": true,
+    "fixed": {
+      "depletedYear": 2046,
+      "finalCents": 0,
+      "lifetimeTaxesCents": 0,
+      "p50Cents": 0,
+      "successRate": 0.0
+    },
+    "glide": {
+      "endAge": 72,
+      "endStockBp": 4000,
+      "on": false,
+      "startAge": 42,
+      "startStockBp": 9000
+    },
+    "glided": {
+      "depletedYear": 2046,
+      "finalCents": 0,
+      "lifetimeTaxesCents": 0,
+      "p50Cents": 0,
+      "successRate": 0.0
+    },
+    "planReturn": 0.04,
+    "planVolatility": 0.11,
+    "years": [
+      {
+        "age": 45,
+        "expectedReturn": 0.04875000000000001,
+        "stockShare": 0.85,
+        "volatility": 0.1496253065271763,
+        "year": 2026
+      },
+      {
+        "age": 46,
+        "expectedReturn": 0.04816666666666667,
+        "stockShare": 0.8333333333333334,
+        "volatility": 0.146890834768461,
+        "year": 2027
+      },
+      {
+        "age": 47,
+        "expectedReturn": 0.047583333333333346,
+        "stockShare": 0.8166666666666667,
+        "volatility": 0.1441664130009946,
+        "year": 2028
+      },
+      {
+        "age": 48,
+        "expectedReturn": 0.04700000000000002,
+        "stockShare": 0.8,
+        "volatility": 0.1414526219238992,
+        "year": 2029
+      },
+      {
+        "age": 49,
+        "expectedReturn": 0.04641666666666667,
+        "stockShare": 0.7833333333333333,
+        "volatility": 0.1387500853105756,
+        "year": 2030
+      },
+      {
+        "age": 50,
+        "expectedReturn": 0.045833333333333344,
+        "stockShare": 0.7666666666666667,
+        "volatility": 0.136059473801763,
+        "year": 2031
+      },
+      {
+        "age": 51,
+        "expectedReturn": 0.04525000000000002,
+        "stockShare": 0.75,
+        "volatility": 0.1333815090696888,
+        "year": 2032
+      },
+      {
+        "age": 52,
+        "expectedReturn": 0.04466666666666667,
+        "stockShare": 0.7333333333333334,
+        "volatility": 0.13071696839039879,
+        "year": 2033
+      },
+      {
+        "age": 53,
+        "expectedReturn": 0.04408333333333334,
+        "stockShare": 0.7166666666666667,
+        "volatility": 0.12806668966448592,
+        "year": 2034
+      },
+      {
+        "age": 54,
+        "expectedReturn": 0.04349999999999999,
+        "stockShare": 0.7,
+        "volatility": 0.1254315769295642,
+        "year": 2035
+      },
+      {
+        "age": 55,
+        "expectedReturn": 0.042916666666666665,
+        "stockShare": 0.6833333333333333,
+        "volatility": 0.12281260641086002,
+        "year": 2036
+      },
+      {
+        "age": 56,
+        "expectedReturn": 0.04233333333333334,
+        "stockShare": 0.6666666666666667,
+        "volatility": 0.12021083315905706,
+        "year": 2037
+      },
+      {
+        "age": 57,
+        "expectedReturn": 0.04175,
+        "stockShare": 0.65,
+        "volatility": 0.11762739832681283,
+        "year": 2038
+      },
+      {
+        "age": 58,
+        "expectedReturn": 0.041166666666666664,
+        "stockShare": 0.6333333333333333,
+        "volatility": 0.11506353713687463,
+        "year": 2039
+      },
+      {
+        "age": 59,
+        "expectedReturn": 0.04058333333333334,
+        "stockShare": 0.6166666666666667,
+        "volatility": 0.11252058759505909,
+        "year": 2040
+      },
+      {
+        "age": 60,
+        "expectedReturn": 0.040000000000000015,
+        "stockShare": 0.6000000000000001,
+        "volatility": 0.11000000000000003,
+        "year": 2041
+      },
+      {
+        "age": 61,
+        "expectedReturn": 0.039416666666666676,
+        "stockShare": 0.5833333333333334,
+        "volatility": 0.1075033472978253,
+        "year": 2042
+      },
+      {
+        "age": 62,
+        "expectedReturn": 0.03883333333333334,
+        "stockShare": 0.5666666666666667,
+        "volatility": 0.10503233632290523,
+        "year": 2043
+      },
+      {
+        "age": 63,
+        "expectedReturn": 0.03825000000000001,
+        "stockShare": 0.55,
+        "volatility": 0.1025888199543845,
+        "year": 2044
+      },
+      {
+        "age": 64,
+        "expectedReturn": 0.037666666666666675,
+        "stockShare": 0.5333333333333334,
+        "volatility": 0.10017481020093105,
+        "year": 2045
+      },
+      {
+        "age": 65,
+        "expectedReturn": 0.037083333333333336,
+        "stockShare": 0.5166666666666666,
+        "volatility": 0.09779249220122267,
+        "year": 2046
+      },
+      {
+        "age": 66,
+        "expectedReturn": 0.03650000000000001,
+        "stockShare": 0.5,
+        "volatility": 0.09544423909295961,
+        "year": 2047
+      },
+      {
+        "age": 67,
+        "expectedReturn": 0.03591666666666667,
+        "stockShare": 0.48333333333333334,
+        "volatility": 0.09313262765602655,
+        "year": 2048
+      },
+      {
+        "age": 68,
+        "expectedReturn": 0.035333333333333335,
+        "stockShare": 0.4666666666666667,
+        "volatility": 0.09086045457278057,
+        "year": 2049
+      },
+      {
+        "age": 69,
+        "expectedReturn": 0.03475000000000001,
+        "stockShare": 0.45,
+        "volatility": 0.08863075306688284,
+        "year": 2050
+      },
+      {
+        "age": 70,
+        "expectedReturn": 0.03416666666666667,
+        "stockShare": 0.43333333333333335,
+        "volatility": 0.08644680957795613,
+        "year": 2051
+      },
+      {
+        "age": 71,
+        "expectedReturn": 0.03358333333333333,
+        "stockShare": 0.4166666666666667,
+        "volatility": 0.08431217999901466,
+        "year": 2052
+      },
+      {
+        "age": 72,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2053
+      },
+      {
+        "age": 73,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2054
+      },
+      {
+        "age": 74,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2055
+      },
+      {
+        "age": 75,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2056
+      },
+      {
+        "age": 76,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2057
+      },
+      {
+        "age": 77,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2058
+      },
+      {
+        "age": 78,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2059
+      },
+      {
+        "age": 79,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2060
+      },
+      {
+        "age": 80,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2061
+      },
+      {
+        "age": 81,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2062
+      },
+      {
+        "age": 82,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2063
+      },
+      {
+        "age": 83,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2064
+      },
+      {
+        "age": 84,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2065
+      },
+      {
+        "age": 85,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2066
+      },
+      {
+        "age": 86,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2067
+      },
+      {
+        "age": 87,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2068
+      },
+      {
+        "age": 88,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2069
+      },
+      {
+        "age": 89,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2070
+      },
+      {
+        "age": 90,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2071
+      },
+      {
+        "age": 91,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2072
+      },
+      {
+        "age": 92,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2073
+      },
+      {
+        "age": 93,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2074
+      },
+      {
+        "age": 94,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2075
+      },
+      {
+        "age": 95,
+        "expectedReturn": 0.03300000000000001,
+        "stockShare": 0.4,
+        "volatility": 0.08223070484398932,
+        "year": 2076
+      }
+    ]
+  },
+  "goals": [],
+  "holdings": [],
+  "household": {
+    "cashCents": 0,
+    "children": [],
+    "events": [],
+    "filing": "married_joint",
+    "givingCents": 0,
+    "health": false,
+    "healthDetail": null,
+    "home": null,
+    "locality": null,
+    "medicare": true,
+    "people": [
+      {
+        "birthDate": "1981-06-15",
+        "id": "",
+        "name": "You",
+        "retireAge": 62,
+        "ssAnnualCents": 0
+      }
+    ],
+    "picks": {},
+    "rothCents": 0,
+    "spendingCents": 0,
+    "spendingRule": "fixed",
+    "state": "TX",
+    "streams": [],
+    "taxableCents": 0,
+    "traditionalCents": 0,
+    "traditionalFirstBp": null,
+    "withdrawalOrder": "standard"
+  },
+  "household_is_saved": false,
+  "household_status": {
+    "folder": null,
+    "last": null,
+    "paired": false,
+    "partners": [],
+    "partnersGone": [],
+    "phrase": null
+  },
+  "insights": [],
+  "match_bills": {
+    "autoLinked": 0,
+    "bills": []
+  },
+  "match_receipts": {
+    "autoLinked": 0,
+    "items": []
+  },
+  "mine_yours_ours": {
+    "from": "2026-01-01",
+    "months": 12,
+    "owners": [
+      {
+        "budgets": [],
+        "byCategory": {},
+        "holdsCents": 0,
+        "id": "",
+        "incomeCents": 0,
+        "label": "You",
+        "owesCents": 0,
+        "spendingCents": 0
+      },
+      {
+        "budgets": [],
+        "byCategory": {},
+        "holdsCents": 0,
+        "id": "joint",
+        "incomeCents": 0,
+        "label": "Joint",
+        "owesCents": 0,
+        "spendingCents": 0
+      }
+    ],
+    "to": "2026-12-31"
+  },
+  "mortgage_tax_year": {
+    "deductibleInterestCents": 0,
+    "interestCents": 0,
+    "mortgages": 0,
+    "pmiCents": 0,
+    "propertyTaxCents": 0
+  },
+  "net_worth_history": [
+    {
+      "month": "2026-01",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-02",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-03",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-04",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-05",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-06",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-07",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-08",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-09",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-10",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-11",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-12",
+      "netWorthCents": 0
+    }
+  ],
+  "net_worth_series": {
+    "accounts": [],
+    "assetClasses": [
+      "Cash",
+      "Taxable investments",
+      "Tax-deferred",
+      "Tax-free",
+      "Home and property",
+      "Other assets"
+    ],
+    "business": false,
+    "debtClasses": [
+      "Credit cards",
+      "Mortgage",
+      "Loans and other debts"
+    ],
+    "firstDay": null,
+    "grain": "month",
+    "owners": [
+      {
+        "id": "",
+        "label": "You"
+      },
+      {
+        "id": "joint",
+        "label": "Joint"
+      }
+    ],
+    "periods": [
+      {
+        "assets": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "assetsCents": 0,
+        "changeCents": 0,
+        "debts": [
+          0,
+          0,
+          0
+        ],
+        "debtsCents": 0,
+        "end": "2026-01-31",
+        "incomeCents": 0,
+        "netWorthCents": 0,
+        "period": "2026-01",
+        "spendingCents": 0
+      },
+      {
+        "assets": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "assetsCents": 0,
+        "changeCents": 0,
+        "debts": [
+          0,
+          0,
+          0
+        ],
+        "debtsCents": 0,
+        "end": "2026-02-28",
+        "incomeCents": 0,
+        "netWorthCents": 0,
+        "period": "2026-02",
+        "spendingCents": 0
+      },
+      {
+        "assets": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "assetsCents": 0,
+        "changeCents": 0,
+        "debts": [
+          0,
+          0,
+          0
+        ],
+        "debtsCents": 0,
+        "end": "2026-03-31",
+        "incomeCents": 0,
+        "netWorthCents": 0,
+        "period": "2026-03",
+        "spendingCents": 0
+      },
+      {
+        "assets": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "assetsCents": 0,
+        "changeCents": 0,
+        "debts": [
+          0,
+          0,
+          0
+        ],
+        "debtsCents": 0,
+        "end": "2026-04-30",
+        "incomeCents": 0,
+        "netWorthCents": 0,
+        "period": "2026-04",
+        "spendingCents": 0
+      },
+      {
+        "assets": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "assetsCents": 0,
+        "changeCents": 0,
+        "debts": [
+          0,
+          0,
+          0
+        ],
+        "debtsCents": 0,
+        "end": "2026-05-31",
+        "incomeCents": 0,
+        "netWorthCents": 0,
+        "period": "2026-05",
+        "spendingCents": 0
+      },
+      {
+        "assets": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "assetsCents": 0,
+        "changeCents": 0,
+        "debts": [
+          0,
+          0,
+          0
+        ],
+        "debtsCents": 0,
+        "end": "2026-06-30",
+        "incomeCents": 0,
+        "netWorthCents": 0,
+        "period": "2026-06",
+        "spendingCents": 0
+      },
+      {
+        "assets": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "assetsCents": 0,
+        "changeCents": 0,
+        "debts": [
+          0,
+          0,
+          0
+        ],
+        "debtsCents": 0,
+        "end": "2026-07-31",
+        "incomeCents": 0,
+        "netWorthCents": 0,
+        "period": "2026-07",
+        "spendingCents": 0
+      },
+      {
+        "assets": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "assetsCents": 0,
+        "changeCents": 0,
+        "debts": [
+          0,
+          0,
+          0
+        ],
+        "debtsCents": 0,
+        "end": "2026-08-31",
+        "incomeCents": 0,
+        "netWorthCents": 0,
+        "period": "2026-08",
+        "spendingCents": 0
+      },
+      {
+        "assets": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "assetsCents": 0,
+        "changeCents": 0,
+        "debts": [
+          0,
+          0,
+          0
+        ],
+        "debtsCents": 0,
+        "end": "2026-09-30",
+        "incomeCents": 0,
+        "netWorthCents": 0,
+        "period": "2026-09",
+        "spendingCents": 0
+      },
+      {
+        "assets": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "assetsCents": 0,
+        "changeCents": 0,
+        "debts": [
+          0,
+          0,
+          0
+        ],
+        "debtsCents": 0,
+        "end": "2026-10-31",
+        "incomeCents": 0,
+        "netWorthCents": 0,
+        "period": "2026-10",
+        "spendingCents": 0
+      },
+      {
+        "assets": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "assetsCents": 0,
+        "changeCents": 0,
+        "debts": [
+          0,
+          0,
+          0
+        ],
+        "debtsCents": 0,
+        "end": "2026-11-30",
+        "incomeCents": 0,
+        "netWorthCents": 0,
+        "period": "2026-11",
+        "spendingCents": 0
+      },
+      {
+        "assets": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "assetsCents": 0,
+        "changeCents": 0,
+        "debts": [
+          0,
+          0,
+          0
+        ],
+        "debtsCents": 0,
+        "end": "2026-12-16",
+        "incomeCents": 0,
+        "netWorthCents": 0,
+        "period": "2026-12",
+        "spendingCents": 0
+      }
+    ]
+  },
+  "option_grants": [],
+  "options_summary": {
+    "amt": null,
+    "grants": []
+  },
+  "owner_choices": [
+    {
+      "id": "",
+      "label": "You"
+    },
+    {
+      "id": "joint",
+      "label": "Joint"
+    }
+  ],
+  "pay_down": {
+    "debts": [],
+    "extraCents": 0,
+    "included": [],
+    "mode": "planned",
+    "principalCents": 0,
+    "timeline": [
+      {
+        "balances": [],
+        "interestCents": 0,
+        "month": "2026-12",
+        "principalCents": 0
+      }
+    ],
+    "ways": [
+      {
+        "debtFree": null,
+        "feasible": true,
+        "interestCents": 0,
+        "mode": "planned",
+        "months": 0,
+        "totalCents": 0
+      },
+      {
+        "debtFree": null,
+        "feasible": true,
+        "interestCents": 0,
+        "mode": "avalanche",
+        "months": 0,
+        "totalCents": 0
+      },
+      {
+        "debtFree": null,
+        "feasible": true,
+        "interestCents": 0,
+        "mode": "snowball",
+        "months": 0,
+        "totalCents": 0
+      }
+    ]
+  },
+  "plan_cards": [
+    {
+      "id": null,
+      "name": "Base plan",
+      "problem": null,
+      "successRate": 0.0,
+      "updated": "",
+      "viewing": true
+    }
+  ],
+  "plan_from_books": {
+    "business": false,
+    "businessProfitCents": null,
+    "from": "2025-12-01",
+    "monthsWithData": 0,
+    "planBusinessCents": null,
+    "planSpendingCents": 0,
+    "spendingCents": null,
+    "to": "2026-11-30"
+  },
+  "plan_needs_setup": true,
+  "plan_summary": {
+    "example": true,
+    "horizonAge": 95,
+    "monthlySpendingCents": 0,
+    "retireAge": 62,
+    "sentence": "Your plan isn't set up yet. Enter your ages, savings, income and spending on the Retirement page to see when you can retire.",
+    "successRate": 0.0,
+    "tone": "ok"
+  },
+  "progress": null,
+  "receipt_folder": null,
+  "recurring": [],
+  "refine_plan": {
+    "example": true,
+    "items": [
+      {
+        "area": "retirement",
+        "key": "assumption:horizon_age",
+        "label": "Plan until age",
+        "pickKey": "horizon_age",
+        "status": "assumed",
+        "value": "Age 95 (Conservative for couples)",
+        "why": "Planning for a longer life needs more savings but guards against running out."
+      },
+      {
+        "area": "market",
+        "key": "assumption:real_return",
+        "label": "Investment return after inflation",
+        "pickKey": "real_return",
+        "status": "assumed",
+        "value": "Historical (Long-run balanced portfolio, after inflation)",
+        "why": "The biggest single driver of how long the money lasts."
+      },
+      {
+        "area": "market",
+        "key": "assumption:return_volatility",
+        "label": "How much markets swing",
+        "pickKey": "return_volatility",
+        "status": "assumed",
+        "value": "Balanced (60/40 portfolio)",
+        "why": "Bigger swings early in retirement can cut the chance of success."
+      },
+      {
+        "area": "spending",
+        "key": "assumption:spending_change",
+        "label": "Spending in retirement",
+        "pickKey": "spending_change",
+        "status": "assumed",
+        "value": "Flat (Real spending constant)",
+        "why": "Many retirees spend a little less each year; healthcare can push the other way."
+      },
+      {
+        "area": "income",
+        "key": "assumption:ss_claim_age",
+        "label": "Claim Social Security at",
+        "pickKey": "ss_claim_age",
+        "status": "assumed",
+        "value": "Age 67 (Full retirement age)",
+        "why": "Claiming later pays more each month for the rest of your life."
+      },
+      {
+        "area": "spending",
+        "key": "spending_rule",
+        "label": "How spending follows markets",
+        "status": "assumed",
+        "value": "The same amount every year, whatever markets do",
+        "why": "Spending that bends with markets can make savings last much longer."
+      },
+      {
+        "area": "retirement",
+        "key": "leftover",
+        "label": "Money left over each year",
+        "status": "assumed",
+        "value": "Invested in a taxable account",
+        "why": "Pay that isn't spent or put in a retirement account keeps growing for you."
+      },
+      {
+        "area": "retirement",
+        "key": "withdrawal_order",
+        "label": "Which accounts to spend from first",
+        "status": "assumed",
+        "value": "Cash and taxable first, then pre-tax, then Roth",
+        "why": "The order changes how much tax you pay over retirement."
+      },
+      {
+        "area": "health",
+        "key": "health",
+        "label": "Healthcare costs",
+        "status": "assumed",
+        "value": "Not included (only Medicare premiums from 65)",
+        "why": "Healthcare is one of the largest costs in retirement for most people."
+      },
+      {
+        "area": "health",
+        "key": "medicare",
+        "label": "Medicare premiums from 65",
+        "status": "assumed",
+        "value": "Included, with the higher-income surcharge (IRMAA)",
+        "why": "Premiums rise with income, so big withdrawals can cost more than tax."
+      },
+      {
+        "area": "income",
+        "key": "ss:",
+        "label": "You's Social Security",
+        "status": "assumed",
+        "value": "$0 a year in today's dollars",
+        "why": "Read your SSA statement on the Documents page to use your real figure."
+      },
+      {
+        "area": "retirement",
+        "key": "retire:",
+        "label": "You retires at",
+        "status": "assumed",
+        "value": "Age 62",
+        "why": "A year or two either way changes the plan more than almost anything else."
+      }
+    ],
+    "toReview": 12
+  },
+  "saved_views": [],
+  "setup_progress": {
+    "complete": false,
+    "done": 0,
+    "steps": [
+      {
+        "done": false,
+        "key": "import",
+        "page": "Documents",
+        "title": "Import a bank or card statement"
+      },
+      {
+        "done": false,
+        "key": "categories",
+        "page": "Transactions",
+        "title": "Give every transaction a category"
+      },
+      {
+        "done": false,
+        "key": "household",
+        "page": "Retirement",
+        "title": "Tell Golden about your household for the retirement plan"
+      },
+      {
+        "done": false,
+        "key": "budget",
+        "page": "Overview",
+        "title": "Set a monthly budget for a category"
+      },
+      {
+        "done": false,
+        "key": "goal",
+        "page": "Overview",
+        "title": "Add a savings goal"
+      }
+    ]
+  },
+  "spending_pace": {
+    "lastDays": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "lastMonth": "2026-11-01",
+    "lastSameDay": 0,
+    "lastTotal": 0,
+    "thisDays": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "thisMonth": "2026-12-01",
+    "thisTotal": 0
+  },
+  "student_loan_candidates": [],
+  "student_loans_view": [],
+  "tax_law": {
+    "assumed": true,
+    "changedLaw": {
+      "depletedYear": 2046,
+      "finalCents": 0,
+      "lifetimeTaxesCents": 0,
+      "p50Cents": 0,
+      "successRate": 0.0
+    },
+    "changedRates": [
+      0.11000000000000001,
+      0.132,
+      0.24200000000000002,
+      0.264,
+      0.35200000000000004,
+      0.385,
+      0.40700000000000003
+    ],
+    "example": true,
+    "presets": [
+      {
+        "detail": "Every federal bracket's rate is a tenth higher (22% becomes 24.2%) from 2030.",
+        "key": "higher",
+        "label": "Rates 10% higher",
+        "law": {
+          "deductionChange": 0.0,
+          "fromYear": 2030,
+          "pre2018Rates": false,
+          "rateChange": 0.1
+        }
+      },
+      {
+        "detail": "Rates of 10, 15, 25, 28, 33, 35 and 39.6% and a smaller standard deduction (about 15% less once personal exemptions return) from 2030, like the 2017 tax cuts expiring. An approximation: today's bracket widths are kept.",
+        "key": "pre2018",
+        "label": "Back to pre-2018 rates",
+        "law": {
+          "deductionChange": -0.15,
+          "fromYear": 2030,
+          "pre2018Rates": true,
+          "rateChange": 0.0
+        }
+      },
+      {
+        "detail": "Every federal bracket's rate is a tenth lower from 2030.",
+        "key": "lower",
+        "label": "Rates 10% lower",
+        "law": {
+          "deductionChange": 0.0,
+          "fromYear": 2030,
+          "pre2018Rates": false,
+          "rateChange": -0.1
+        }
+      }
+    ],
+    "taxLaw": {
+      "deductionChangeBp": 0,
+      "fromYear": 2030,
+      "on": false,
+      "pre2018Rates": false,
+      "preset": "higher",
+      "rateChangeBp": 1000
+    },
+    "todayLaw": {
+      "depletedYear": 2046,
+      "finalCents": 0,
+      "lifetimeTaxesCents": 0,
+      "p50Cents": 0,
+      "successRate": 0.0
+    },
+    "todayRates": [
+      0.1,
+      0.12,
+      0.22,
+      0.24,
+      0.32,
+      0.35,
+      0.37
+    ],
+    "years": [
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2026
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2027
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2028
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2029
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2030
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2031
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2032
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2033
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2034
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2035
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2036
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2037
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2038
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2039
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2040
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2041
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2042
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2043
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2044
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2045
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2046
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2047
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2048
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2049
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2050
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2051
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2052
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2053
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2054
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2055
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2056
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2057
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2058
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2059
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2060
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2061
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2062
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2063
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2064
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2065
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2066
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2067
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2068
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2069
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2070
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2071
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2072
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2073
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2074
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2075
+      },
+      {
+        "changedLawCents": 0,
+        "todayLawCents": 0,
+        "year": 2076
+      }
+    ]
+  },
+  "transactions": [],
+  "vault_list": [],
+  "viewed_plan": {
+    "id": null,
+    "name": "Base plan"
+  },
+  "watch_lists": [],
+  "watched_folders": [],
+  "weekly_recap": {
+    "bills": [],
+    "budget": null,
+    "moves": [],
+    "priorWeekCents": 0,
+    "seen": false,
+    "spentCents": 0,
+    "weekOf": "2026-12-07"
+  },
+  "withholding_check": {
+    "federal": {
+      "differenceCents": 0,
+      "estimatedCents": 0,
+      "withheldCents": 0
+    },
+    "missing": [],
+    "state": {
+      "differenceCents": 0,
+      "estimatedCents": 0,
+      "withheldCents": 0
+    },
+    "stateIsEstimate": false,
+    "taxableWagesCents": 0
+  },
+  "yearly_returns": {
+    "dataThrough": 2025,
+    "sp500Total": null,
+    "years": [],
+    "yoursTotal": null
+  }
+}

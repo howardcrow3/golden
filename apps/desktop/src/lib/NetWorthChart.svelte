@@ -41,6 +41,9 @@
     }
     return out;
   });
+  /** Nothing to draw: every period is zero. Only the $0 line shows, so the axis can't suggest an
+   *  amount the person never entered. */
+  let blank = $derived(rows.every((r) => !r.netWorthCents && !sum(r.assets) && !sum(r.debts) && !r.highCents && !r.lowCents));
   let range = $derived.by(() => {
     let lo = 0;
     let hi = 0;
@@ -143,7 +146,7 @@
     onkeydown={key}
   >
     <defs><clipPath id="nw-plot"><rect x={PL} y={PT - 8} width={plotW} height={plotH + 8} /></clipPath></defs>
-    {#each range.ticks as t}
+    {#each blank ? [0] : range.ticks as t}
       <line x1={PL} x2={width - PR} y1={y(t)} y2={y(t)} class="grid" class:zero={t === 0} />
       <text x={PL - 8} y={y(t) + 4} class="ylab">{shortDollars(t)}</text>
     {/each}

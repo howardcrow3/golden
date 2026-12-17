@@ -252,7 +252,7 @@
       <li>SAVE has ended. PAYE and ICR close on July 1, 2028; Golden moves those loans to RAP then, keeping the payments made.</li>
       <li>PSLF forgives what is left after 120 qualifying payments, tax-free. Tiered Standard payments don't count.</li>
       <li>Forgiveness at the end of RAP, IBR, PAYE or ICR is taxable federal income from 2026 (the 2021-2025 exclusion ended). Some states tax it too.</li>
-      <li>Poverty line: HHS 2026 guideline ($15,960 for one, $5,680 per extra person). Sources: Federal Student Aid, IRS Taxpayer Advocate (March 2026), Federal Register.</li>
+      <li data-reference>Poverty line: HHS 2026 guideline ($15,960 for one, $5,680 per extra person). Sources: Federal Student Aid, IRS Taxpayer Advocate (March 2026), Federal Register.</li>
     </ul>
   </details>
 </section>

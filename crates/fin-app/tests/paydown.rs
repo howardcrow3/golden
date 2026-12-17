@@ -25,18 +25,16 @@ fn debt(a: &App, name: &str, kind: &str, owed: i64, apr: i64, pay: i64) -> i64 {
 }
 
 #[test]
-fn with_no_debts_examples_show_how_it_works() {
+fn with_no_debts_nothing_is_invented() {
     let p = app().pay_down(None, None).unwrap();
-    assert!(p.example);
-    assert_eq!(p.debts.len(), 3);
+    assert!(p.debts.is_empty());
+    assert!(p.included.is_empty());
+    assert_eq!(p.principal_cents, 0);
+    assert!(p.ways.iter().all(|w| w.interest_cents == 0));
     assert!(p
-        .debts
+        .timeline
         .iter()
-        .all(|d| d.assumed && d.name.starts_with("Example")));
-    assert_eq!(p.ways.len(), 3);
-    assert!(p.ways.iter().all(|w| w.feasible && w.debt_free.is_some()));
-    assert_eq!(p.timeline[0].month, "2026-12");
-    assert_eq!(p.timeline.last().unwrap().balances, vec![0, 0, 0]);
+        .all(|t| t.balances.iter().all(|&b| b == 0)));
 }
 
 #[test]
@@ -51,7 +49,6 @@ fn every_debt_is_listed_without_setting_anything_up() {
     )
     .unwrap();
     let p = a.pay_down(None, None).unwrap();
-    assert!(!p.example);
     let by = |n: &str| p.debts.iter().find(|d| d.name == n).unwrap();
     assert_eq!(by("Visa").group, "Credit card");
     assert!(!by("Visa").assumed);
@@ -156,7 +153,4 @@ fn start_is_the_most_owed_so_paid_share_can_show() {
     let d = p.debts.iter().find(|d| d.name == "Chase Freedom").unwrap();
     assert_eq!(d.balance_cents, 55_000);
     assert_eq!(d.start_cents, 80_000);
-    // Examples carry a start too, above what is owed now.
-    let e = app().pay_down(None, None).unwrap();
-    assert!(e.debts.iter().all(|d| d.start_cents > d.balance_cents));
 }
