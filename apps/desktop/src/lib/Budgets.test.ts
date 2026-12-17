@@ -34,14 +34,16 @@ describe("budget export", () => {
     const invoke = vi.fn(async (cmd: string) => (cmd === "budget_status" ? [rolled] : cmd === "category_choices" ? ["Food"] : undefined));
     render(Budgets, { grain: "month", today, invoke });
     expect((await screen.findByText(/rolled over/)).textContent).toContain("$50");
-    await fireEvent.click(screen.getByLabelText("Roll over Food"));
+    await fireEvent.click(screen.getByRole("button", { name: /^Food,/ }));
+    await fireEvent.click(await screen.findByLabelText("Roll over Food"));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("set_budget_rollover", { category: "Food", on: false }));
   });
 
   it("offers no rollover in the year view", async () => {
     const invoke = vi.fn(async (cmd: string) => (cmd === "budget_status" ? [food] : cmd === "category_choices" ? ["Food"] : undefined));
     render(Budgets, { grain: "year", today, invoke });
-    await screen.findByTestId("budget-row");
+    await fireEvent.click(await screen.findByRole("button", { name: /^Food,/ }));
+    await screen.findByTestId("budget-detail");
     expect(screen.queryByLabelText("Roll over Food")).toBeNull();
   });
 
