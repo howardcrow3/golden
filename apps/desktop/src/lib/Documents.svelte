@@ -536,7 +536,7 @@
   .muted { color: var(--muted); }
   .small { font-size: 12px; margin: 6px 0 0; }
   .add { display: grid; gap: 10px; margin-bottom: 12px; }
-  .drop { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px; border: 1px dashed var(--control); border-radius: var(--r-md); }
+  .drop { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 18px 20px; border: 1.5px dashed color-mix(in srgb, var(--muted) 35%, transparent); border-radius: 14px; background: var(--sunken); box-shadow: var(--well); }
   .dragging .drop { border-color: var(--accent); background: var(--accent-soft); }
   .drop .muted { flex: 1; min-width: 200px; font-size: 12.5px; }
   .hidden { display: none; }
@@ -549,7 +549,8 @@
   .report { margin-bottom: 8px; }
   .ok { color: var(--ok); }
   .warn { color: var(--ink); border-left: 3px solid var(--accent); padding-left: 6px; }
-  .block { margin: 20px 0; }
+  /* Design 2.0: each list is a raised panel on the canvas. */
+  .block { margin: 0 0 18px; padding: 18px 20px; border-radius: 18px; background: linear-gradient(180deg, var(--raised-2), var(--raised) 80px); box-shadow: var(--sheen), var(--elev-1); }
   .bar { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin-bottom: 6px; }
   h2 { margin: 0; font-size: 15px; }
   .search { width: min(320px, 50%); }
@@ -577,6 +578,6 @@
   .tip-scrim { z-index: 200; }
   .tip p { margin: 0; }
   .end { justify-content: flex-end; }
-  .more { margin: 12px 0; border-top: 1px solid var(--line); padding-top: 10px; }
+  .more { margin: 0 0 12px; padding: 14px 20px; border-radius: 16px; background: var(--raised); box-shadow: var(--sheen), var(--elev-1); }
   .more summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
 </style>
