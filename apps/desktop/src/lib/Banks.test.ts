@@ -36,7 +36,7 @@ describe("Banks", () => {
   it("lists linked banks with their status", async () => {
     const { invoke } = make({ items: [item(), item({ itemId: "i2", institution: "Ally", status: "paused" })] });
     render(Banks, { invoke });
-    const rows = await screen.findAllByTestId("bank-item");
+    const rows = await screen.findAllByRole("listitem");
     expect(rows.length).toBe(2);
     expect(rows[0].textContent).toMatch(/Chase/);
     expect(rows[0].textContent).toMatch(/Syncing/);
@@ -100,7 +100,7 @@ describe("Banks", () => {
   it("shows errors and tells a signed-out bank to relink", async () => {
     const m = make({ items: [item({ status: "login_required" })], fail: { bank_sync_all: "no network" } });
     render(Banks, { invoke: m.invoke });
-    const row = await screen.findByTestId("bank-item");
+    const row = await screen.findByRole("listitem");
     expect(row.textContent).toMatch(/sign in again/i);
     expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
     await fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
@@ -110,7 +110,7 @@ describe("Banks", () => {
   it("shows each bank's health and offers to sign in again", async () => {
     const { invoke, calls } = make({ items: [item({ lastSynced: "2026-11-20" }), item({ itemId: "i2", institution: "Ally", status: "login_required", lastSynced: "2026-12-01" })] });
     render(Banks, { invoke, today: new Date("2026-12-09T12:00:00Z") });
-    const health = await screen.findAllByTestId("bank-health");
+    const health = await screen.findAllByRole("listitem");
     expect(health[0].textContent).toContain("19 days ago");
     expect(health[1].textContent).toContain("sign in again");
     await fireEvent.click(screen.getByRole("button", { name: "Sign in to Ally again" }));
