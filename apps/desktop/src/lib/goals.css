@@ -1,0 +1,59 @@
+/* Goals and Pay down: the page head, the segmented switch, the gold primary button, the row of
+   summary tiles (one dark accent tile first) and the raised panels. Built on the Design 2.0
+   depth tokens (--raised, --raised-2, --sunken, --sheen, --well, --elev-*, --inverse). */
+.gl-top { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin: 0 0 18px; }
+.gl-top h1 { margin: 0; }
+.gl-top p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.gl-tools { display: flex; gap: 10px; align-items: center; }
+
+.gl-seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 12px; background: var(--sunken); box-shadow: var(--well); }
+.gl-seg button {
+  all: unset; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 14px;
+  font: 500 13px var(--sans); border-radius: 9px; color: var(--muted); cursor: pointer; transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.gl-seg button:hover { color: var(--ink); }
+.gl-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.gl-seg button:is([aria-selected="true"], [aria-checked="true"]) { background: var(--raised-2); color: var(--ink); font-weight: 600; box-shadow: var(--sheen), var(--elev-1); }
+.gl-seg.gl-full { display: flex; }
+.gl-seg.gl-full button { flex: 1; padding: 7px 8px; }
+.gl-seg.gl-small button { padding: 4px 10px; font-size: 12px; }
+
+.gl-primary {
+  all: unset; display: inline-flex; align-items: center; gap: 6px; padding: 9px 16px; border-radius: 12px; cursor: pointer;
+  font: 600 13px var(--sans); color: var(--on-accent, #1c1812);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 80%, #fff), var(--accent));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 2px 6px -1px color-mix(in srgb, var(--accent) 60%, transparent), 0 8px 18px -8px color-mix(in srgb, var(--accent) 80%, transparent);
+  transition: transform 0.15s ease-out, box-shadow 0.15s ease-out;
+}
+.gl-primary:hover { transform: translateY(-1px); }
+.gl-primary:active { transform: translateY(0); }
+.gl-primary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.gl-hero { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 16px; margin-bottom: 18px; }
+.gl-tile { background: linear-gradient(180deg, var(--raised-2), var(--raised)); border-radius: 18px; padding: 18px; box-shadow: var(--sheen), var(--elev-1); display: grid; gap: 4px; align-content: start; min-width: 0; }
+.gl-tile .gl-val { font-size: 24px; font-weight: 650; color: var(--ink); letter-spacing: -0.02em; margin-top: 10px; font-variant-numeric: tabular-nums; }
+.gl-tile .gl-lbl { font-size: 13px; color: var(--body); font-weight: 500; }
+.gl-tile .gl-note { font-size: 12px; color: var(--muted); }
+.gl-tile .gl-note.gl-ok { color: var(--ok); }
+.gl-tile.gl-inverse {
+  background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--inverse) 82%, #fff), var(--inverse));
+  --ink: var(--on-inverse); --body: var(--on-inverse); --muted: color-mix(in srgb, var(--on-inverse) 65%, var(--inverse));
+  box-shadow: var(--elev-2);
+}
+.gl-tile.gl-inverse .gl-lbl { margin-top: 10px; }
+.gl-tile.gl-inverse .gl-val { font-size: 30px; margin-top: 0; }
+.gl-tile.gl-inverse .tb-icon-tile { background: color-mix(in srgb, var(--accent) 22%, var(--inverse)); box-shadow: none; }
+
+.gl-panel { position: relative; background: linear-gradient(180deg, var(--raised-2), var(--raised) 80px); border-radius: 18px; padding: 18px 20px; box-shadow: var(--sheen), var(--elev-1); min-width: 0; }
+.gl-panel > header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 12px; flex-wrap: wrap; }
+.gl-panel h2, .gl-panel h3 { margin: 0; font-size: 15px; color: var(--ink); font-weight: 600; text-transform: none; letter-spacing: -0.01em; }
+
+.gl-note-box { padding: 12px 16px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 10%, var(--raised)); box-shadow: var(--sheen), var(--elev-1); color: var(--body); font-size: 13px; margin-bottom: 16px; display: flex; gap: 10px; align-items: center; }
+.gl-note-box b { color: var(--ink); }
+.gl-note-box .tb-icon { color: var(--accent); flex: none; }
+.gl-foot { margin: 14px 0 0; font-size: 11.5px; color: var(--muted); }
+.gl-lead { display: block; width: 100%; height: 100%; }
+
+@media (max-width: 1000px) {
+  .gl-hero { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

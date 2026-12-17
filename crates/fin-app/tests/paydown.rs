@@ -141,3 +141,22 @@ fn groups_and_payments() {
     // $200,000 at 6% over 30 years is $1,199.10 a month.
     assert_eq!(amortized(20_000_000, 600, 360), 119_911);
 }
+
+#[test]
+fn start_is_the_most_owed_so_paid_share_can_show() {
+    let mut a = app();
+    a.import_statement(
+        "Date,Description,Amount\n11/01/2026,STORE,-800.00\n11/20/2026,PAYMENT,300.00\n12/01/2026,CAFE,-50.00\n"
+            .as_bytes(),
+        "Chase Freedom",
+        "credit",
+    )
+    .unwrap();
+    let p = a.pay_down(None, None).unwrap();
+    let d = p.debts.iter().find(|d| d.name == "Chase Freedom").unwrap();
+    assert_eq!(d.balance_cents, 55_000);
+    assert_eq!(d.start_cents, 80_000);
+    // Examples carry a start too, above what is owed now.
+    let e = app().pay_down(None, None).unwrap();
+    assert!(e.debts.iter().all(|d| d.start_cents > d.balance_cents));
+}

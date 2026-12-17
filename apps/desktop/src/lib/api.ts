@@ -1625,6 +1625,8 @@ export interface PayDownDebt {
   goal: string | null;
   image: string;
   byDate: string;
+  /** What was owed when paying it down began; with the balance, gives the share paid. */
+  startCents?: number;
 }
 export interface PayDownWay {
   mode: PayMode;
