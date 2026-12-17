@@ -2,7 +2,7 @@
   import PanelHead from "./PanelHead.svelte";
   import TbIcon from "../turtlebox/TbIcon.svelte";
   // Reports > Estate: what the estate would hold in a year of the plan being viewed, and where it goes.
-  import { estateReport, saveEstate, type EstateHeir, type EstateSettings, type EstateView, type Invoke } from "./api";
+  import { estateReport, householdIsSaved, saveEstate, type EstateHeir, type EstateSettings, type EstateView, type Invoke } from "./api";
   import { formatCents, formatPercent } from "./money";
   import EstateFlow from "./EstateFlow.svelte";
   import { ASSET_KEYS, ASSET_LABELS, COLORS, insights, shortMoney } from "./estateFlow";
@@ -10,6 +10,8 @@
   let { invoke }: { invoke?: Invoke } = $props();
   let view = $state<EstateView | null>(null);
   let error = $state("");
+  // Until the person saves their own household the app only has a made-up example: show no estate for it.
+  let notSet = $state(false);
   let year = $state<number | null>(null);
   let editing = $state(false);
   let draft = $state<EstateSettings | null>(null);
@@ -18,6 +20,13 @@
 
   async function load() {
     try {
+      if (!(await householdIsSaved(invoke).catch(() => true))) {
+        notSet = true;
+        view = null;
+        error = "";
+        return;
+      }
+      notSet = false;
       view = await estateReport(year, invoke);
       error = "";
     } catch (e) {
@@ -81,7 +90,9 @@
   };
 </script>
 
-{#if error}
+{#if notSet}
+  <div class="tb-empty" data-testid="estate-not-set"><p>There is no estate to show yet. Set up your plan first: add the people in your household and what you save on the Retirement screen, and the estate report will fill in from that.</p></div>
+{:else if error}
   <div class="tb-empty" data-testid="estate-error"><p>{error}</p></div>
 {:else if !view || !r}
   <p class="note">Working out the estate…</p>

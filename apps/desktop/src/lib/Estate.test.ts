@@ -6,7 +6,7 @@ import { sampleEstate } from "./estateFixture";
 
 afterEach(cleanup);
 
-function fake() {
+function fake(saved = true) {
   const calls: [string, Record<string, unknown> | undefined][] = [];
   const invoke = async (cmd: string, args?: Record<string, unknown>) => {
     calls.push([cmd, args]);
@@ -18,6 +18,7 @@ function fake() {
       }
       return v;
     }
+    if (cmd === "household_is_saved") return saved;
     if (cmd === "save_estate") return null;
     return [];
   };
@@ -25,6 +26,15 @@ function fake() {
 }
 
 describe("estate report", () => {
+  it("shows no numbers until the person has saved their own household", async () => {
+    const { calls, invoke } = fake(false);
+    render(Estate, { invoke });
+    await screen.findByTestId("estate-not-set");
+    expect(screen.queryByTestId("estate-gross")).toBeNull();
+    expect(screen.queryByTestId("estate-tiles")).toBeNull();
+    expect(calls.some(([c]) => c === "estate_report")).toBe(false);
+  });
+
   it("shows the tiles, the flow, the insights and each heir", async () => {
     const { invoke } = fake();
     render(Estate, { invoke });

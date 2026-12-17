@@ -140,3 +140,10 @@ fn a_counted_death_makes_it_the_survivors_estate() {
     // The plan runs on to Sam's horizon.
     assert_eq!(v.last_year, 1983 + 95);
 }
+
+#[test]
+fn an_unsaved_household_gets_no_estate_instead_of_the_sample_one() {
+    let a = App::in_memory().unwrap().with_clock(today);
+    let err = a.estate_report(None, today()).unwrap_err();
+    assert_eq!(err, fin_app::estate::NOT_SET_UP);
+}

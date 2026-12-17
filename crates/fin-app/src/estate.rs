@@ -169,9 +169,18 @@ pub fn validate(row: &EstateRow) -> Result<(), String> {
     Ok(())
 }
 
+/// What the estate report says when the person has not set up a household yet.
+pub const NOT_SET_UP: &str =
+    "There is no estate to show yet. Set up your plan first: add your household and what you save, and this report fills in from that.";
+
 impl App {
     /// The estate report for the plan being viewed, in `year` (the plan's last year if None).
     pub fn estate_report(&self, year: Option<i32>, today: NaiveDate) -> Result<EstateView, String> {
+        // Until the person saves their own household, `household()` hands back a made-up example.
+        // An estate worked out from it would be invented numbers shown as theirs.
+        if !self.household_is_saved()? {
+            return Err(NOT_SET_UP.into());
+        }
         let h = self.viewed_household()?;
         let base = h.plan_input(today)?;
         let picks = h.picks.clone();
