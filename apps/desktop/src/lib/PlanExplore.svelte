@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PLAN, track } from "./dataChanges.svelte";
   // Explore the plan: build charts from any figure, look at one year in detail, or see a whole life mapped out.
   // Works before anything is entered: the example household stands in, and says so.
   import { getHousehold, householdIsSaved, runPlan, type Household, type Invoke, type PersonRow, type QuickPlanResult } from "./api";
@@ -36,10 +37,8 @@
 
   // A birth date or anything else changed in Settings > Family redraws the map and charts.
   $effect(() => {
+    track(...PLAN);
     void load();
-    const again = () => void load();
-    window.addEventListener("golden:household-saved", again);
-    return () => window.removeEventListener("golden:household-saved", again);
   });
 </script>
 
