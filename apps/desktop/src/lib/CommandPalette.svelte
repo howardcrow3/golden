@@ -95,7 +95,7 @@
 
 <style>
   .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 50; }
-  .palette { position: fixed; top: 12vh; left: 50%; transform: translateX(-50%); width: min(560px, 92vw); z-index: 51; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); padding: 10px; }
+  .palette { position: fixed; top: 12vh; left: 50%; transform: translateX(-50%); width: min(560px, 92vw); z-index: 51; background: var(--raised); color: var(--ink); border: 0; border-radius: 18px; box-shadow: var(--sheen), var(--elev-3); padding: 12px; }
   .palette input { width: 100%; font-size: 15px; padding: 8px 10px; box-sizing: border-box; }
   ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 50vh; overflow: auto; }
   li button { width: 100%; text-align: left; border: 0; background: transparent; color: var(--ink); padding: 7px 8px; border-radius: 6px; font-size: 13.5px; height: auto; white-space: normal; display: flex; gap: 8px; align-items: baseline; }
