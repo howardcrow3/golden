@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { activateLicense, DEFAULT_PRICING, getPricing, licenseStatus, openCheckout, type Invoke, type LicenseStatus, type Pricing } from "./api";
   import { formatCents } from "./money";
 
@@ -26,6 +27,7 @@
   }
 
   $effect(() => {
+    track("license");
     getPricing(invoke).then((p) => (pricing = p));
     licenseStatus(invoke).then((s) => (status = s)).catch(() => (status = null));
   });

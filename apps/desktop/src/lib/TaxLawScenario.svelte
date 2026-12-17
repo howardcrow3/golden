@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDataChange, PLAN } from "./dataChanges.svelte";
   import { saveTaxLaw, taxLaw, type Invoke, type TaxLawRow, type TaxLawView } from "./api";
   import { columnsChart } from "./tbchart";
   import { formatCents, formatPercent } from "./money";
@@ -58,6 +59,12 @@
       if (!view) error = "";
     });
   });
+  // Changes made anywhere show at once, unless a change is being previewed here.
+  $effect(() =>
+    onDataChange(PLAN, () => {
+      if (!edited) void load(null);
+    }),
+  );
 
   /** Picking a ready-made change fills in its figures and shows it. */
   function pick(key: string) {

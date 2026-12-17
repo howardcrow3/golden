@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   // Documents: one place to bring statements, bills, tax forms and receipts into Golden (drop or
   // choose files, scan, take a photo, or let the Inbox and watched folders pick them up), see
   // what happened to each lately, and find everything already filed.
@@ -85,6 +86,7 @@
     await Promise.all([loadDocs(), loadRecent()]);
   }
   $effect(() => {
+    track("documents", "transactions");
     refresh();
     inboxFolder(invoke).then((p) => (inbox = p)).catch(() => (inbox = null));
     watchedFolders(invoke).then((w) => (watched = w)).catch(() => (watched = []));

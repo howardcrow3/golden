@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   // One plain sentence when Turtle AI cloud couldn't answer (or credits are running low). The work
   // itself was already answered on this computer, so nothing the person typed is lost.
   import { aiNotice, type AiNotice, type Invoke } from "./api";
@@ -6,6 +7,7 @@
   let { invoke, refresh = 0 }: { invoke?: Invoke; refresh?: number } = $props();
   let notice = $state<AiNotice | null>(null);
   $effect(() => {
+    track("settings");
     void refresh;
     aiNotice(invoke)
       .then((n) => (notice = n && typeof n.kind === "string" && typeof n.message === "string" ? n : null))

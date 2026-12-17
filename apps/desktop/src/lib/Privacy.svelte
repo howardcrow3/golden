@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { companyLogoImages, connections, eraseAllData, setCompanyLogos, type Connections, type Invoke } from "./api";
   import { setCompanyLogos as showCompanyLogos } from "./logoImages.svelte";
   import AiActivity from "./AiActivity.svelte";
@@ -29,6 +30,7 @@
     }
   }
   $effect(() => {
+    track("settings", "accounts");
     connections(invoke)
       .then((d) => (data = d))
       .catch((e) => (error = e instanceof Error ? e.message : String(e)));

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDataChange, PLAN } from "./dataChanges.svelte";
   import { retireWhen, type Invoke, type RetireWhen } from "./api";
   import { formatPercent } from "./money";
 
@@ -12,6 +13,12 @@
     refresh;
     result = null;
   });
+  // A result on screen is worked out again when the plan's data changes anywhere.
+  $effect(() =>
+    onDataChange(PLAN, () => {
+      if (result) void solve();
+    }),
+  );
 
   async function solve() {
     busy = true;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import StatementCorrections from "./StatementCorrections.svelte";
   // Settings, Folders: where Golden files documents (the Golden folder and its Inbox), and the
   // folders it watches, such as Downloads. Each watched folder can copy or move what it files,
@@ -49,6 +50,7 @@
     loaded = true;
   }
   $effect(() => {
+    track("documents");
     load();
   });
 

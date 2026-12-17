@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { itemPlans, setItemPlans, type Invoke, type ItemInPlan } from "./api";
 
   /**
@@ -12,6 +13,7 @@
   let error = $state("");
 
   $effect(() => {
+    track("plans");
     if (!id) return;
     itemPlans(key, list, id, invoke)
       .then((r) => (rows = Array.isArray(r) ? r : []))

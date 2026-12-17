@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PLAN, track } from "./dataChanges.svelte";
   // Income by tax rate: a heatmap of how much income lands in each federal bracket, year by year.
   import { taxByRate, type Household, type Invoke, type YearByRate, type YearPoint } from "./api";
   import { formatCents, formatPercent } from "./money";
@@ -15,6 +16,7 @@
   let picked = $state<YearByRate | null>(null);
 
   $effect(() => {
+    track(...PLAN);
     const f = fs;
     const ys = years.map((y) => ({ year: y.year, agiCents: y.agiCents ?? 0 }));
     (async () => {

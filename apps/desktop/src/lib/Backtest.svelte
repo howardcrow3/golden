@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDataChange, PLAN } from "./dataChanges.svelte";
   import { backtest, backtestCompare, bootstrap, type BacktestResult, type MixRow, type BootstrapResult, type Invoke } from "./api";
   import { formatCents, formatPercent } from "./money";
 
@@ -16,6 +17,13 @@
     boot = null;
     mixes = null;
   });
+  // A result on screen is worked out again when the plan's data changes anywhere.
+  $effect(() =>
+    onDataChange(PLAN, () => {
+      if (data) void run();
+      if (mixes) void compare();
+    }),
+  );
 
   async function run() {
     busy = true;
