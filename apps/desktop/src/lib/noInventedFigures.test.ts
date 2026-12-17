@@ -37,6 +37,13 @@ const SETTINGS: Record<string, unknown> = {
   recap_notice: null,
 };
 
+// jsdom has no ResizeObserver; charts measure their width with one.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
 const answers = empty as Record<string, unknown>;
 const missing = new Set<string>();
 (window as unknown as { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = {
