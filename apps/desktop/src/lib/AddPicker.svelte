@@ -330,13 +330,13 @@
 <style>
   .add-scrim { z-index: 55; }
   .add { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; width: min(820px, 100%); height: auto; max-height: 100%; overflow: auto; padding: 0 22px 18px; }
-  header { display: flex; align-items: center; gap: 10px; padding: 18px 0 12px; position: sticky; top: 0; background: var(--surface); z-index: 1; }
+  header { display: flex; align-items: center; gap: 10px; padding: 18px 0 12px; position: sticky; top: 0; background: var(--raised); z-index: 1; }
   h2 { margin: 0; font-size: 20px; flex: 1; color: var(--ink); text-transform: none; letter-spacing: 0; font-weight: 650; }
   .ghost { background: none; border: none; color: var(--muted); cursor: pointer; padding: 4px 6px; border-radius: var(--r-sm); }
   .ghost:hover { background: var(--hover); color: var(--ink); }
   .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-  .tile { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-height: 148px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--paper); transition: border-color 0.12s, background 0.12s, transform 0.12s; }
-  .tile:hover { border-color: var(--accent); background: var(--surface); transform: translateY(-1px); }
+  .tile { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-height: 148px; padding: 16px; border-radius: 16px; background: linear-gradient(180deg, var(--raised-2), var(--raised)); box-shadow: var(--sheen), var(--elev-1); transition: box-shadow 0.15s, transform 0.15s; }
+  .tile:hover { box-shadow: var(--sheen), var(--elev-2), 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); transform: translateY(-2px); }
   .tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .tile.wide { grid-column: span 2; flex-direction: row; align-items: stretch; }
   .tile.wide .words { align-self: flex-start; max-width: 70%; }
@@ -345,11 +345,11 @@
   .words { display: grid; gap: 4px; align-content: start; }
   .words b { font-size: 14px; color: var(--ink); }
   .blurb { font-size: 12.5px; color: var(--body); line-height: 1.35; }
-  .tag { justify-self: start; font-size: 11px; padding: 1px 7px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--on-accent); margin-top: 2px; }
-  .tag.online { background: var(--hover); color: var(--body); border: 1px dashed var(--control); }
+  .tag { justify-self: start; font-size: 11px; padding: 1px 7px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--ink); font-weight: 600; margin-top: 2px; }
+  .tag.online { background: var(--sunken); color: var(--body); box-shadow: var(--well); }
   .foot { font-size: 12.5px; color: var(--muted); margin: 14px 0 0; }
   .link { all: unset; cursor: pointer; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
-  .done { margin: 0 0 12px; padding: 8px 12px; border-radius: var(--r-md); background: var(--ok-soft); color: var(--ok); font-size: 13px; }
+  .done { margin: 0 0 12px; padding: 8px 12px; border-radius: var(--r-md); background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); font-size: 13px; }
   .form { display: grid; gap: 12px; max-width: 560px; padding-bottom: 6px; }
   .form label { display: grid; gap: 4px; font-size: 12.5px; color: var(--body); }
   .form label.check { display: flex; align-items: center; gap: 6px; align-self: end; padding-bottom: 6px; }
@@ -358,7 +358,7 @@
   .small { font-size: 12.5px; }
   .sum { margin: 0; font-size: 13px; color: var(--ink); }
   .btns { display: flex; gap: 8px; flex-wrap: wrap; }
-  .estimate { border: 1px solid var(--accent); background: var(--paper); border-radius: var(--r-md); padding: 12px; display: grid; gap: 8px; }
+  .estimate { background: var(--sunken); box-shadow: var(--well); border-radius: 14px; padding: 12px; display: grid; gap: 8px; }
   .estimate p { margin: 0; font-size: 13px; color: var(--ink); }
   .err { color: var(--danger); margin: 0; font-size: 13px; }
   @media (max-width: 720px) { .grid { grid-template-columns: repeat(2, 1fr); } }
