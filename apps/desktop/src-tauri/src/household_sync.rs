@@ -107,7 +107,14 @@ pub fn start(app: &tauri::App) {
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(60));
         loop {
-            match core(&handle).sync_now(now_ms()) {
+            let synced = core(&handle).sync_now(now_ms());
+            // A partner's changes arrived: refresh every open screen.
+            if let Ok(Some(r)) = &synced {
+                if r.merge.applied > 0 || r.merge.conflicts > 0 {
+                    crate::data_changes::emit(&handle, crate::data_changes::ALL);
+                }
+            }
+            match synced {
                 Ok(Some(r)) if !r.problems.is_empty() => {
                     log::warn!(target: "household", "Household sync: {} file(s) not merged", r.problems.len())
                 }

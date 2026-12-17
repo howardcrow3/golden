@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import Logo from "./Logo.svelte";
   import { addHolding, getBalanceSheet, setAccountGroup, HOLDING_KINDS, getNetWorthHistory, listAccounts, setAmountsReversed, setOpeningBalance, type AccountRow, type BalanceSheet, type NetWorthPoint, type Invoke } from "./api";
   import { formatCents, parseDollars } from "./money";
@@ -33,6 +34,7 @@
     }
   }
   $effect(() => {
+    track("accounts", "transactions");
     load();
   });
   $effect(() => onAdded(() => load()));

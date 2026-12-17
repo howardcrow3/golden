@@ -98,7 +98,8 @@ fn lock<'a>(s: &'a tauri::State<'_, Mutex<Core>>) -> Result<std::sync::MutexGuar
 
 /// The daily background sync: every active bank, quietly. Errors (no network, licence lapsed,
 /// a bank needing sign-in) are left for the Banks page, which shows them when the person syncs.
-pub fn sync_quietly(core: &mut Core) {
+/// True when a sync ran (so balances and transactions may have changed).
+pub fn sync_quietly(core: &mut Core) -> bool {
     if core.bank_items().map(|i| i.iter().any(|b| b.status == "active")).unwrap_or(false) {
         match core.bank_sync_all(&Https, &Keychain) {
             Ok(outcomes) => {
@@ -110,7 +111,9 @@ pub fn sync_quietly(core: &mut Core) {
             }
             Err(e) => log::warn!(target: "bank", "daily bank sync failed: {e}"),
         }
+        return true;
     }
+    false
 }
 
 #[tauri::command]

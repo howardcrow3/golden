@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MONEY, track } from "./dataChanges.svelte";
   import { categories, closeMonth, monthCloseCheck, reopenMonth, savePdf, type CloseReport, type Invoke } from "./api";
   import { monthPdf } from "./pdfDocs";
 
@@ -16,6 +17,7 @@
   let busy = $state(false);
 
   $effect(() => {
+    track(...MONEY);
     monthCloseCheck(month ?? lastFullMonth(), invoke)
       .then((r) => (report = r.count > 0 || r.closed ? r : null))
       .catch(() => (report = null));

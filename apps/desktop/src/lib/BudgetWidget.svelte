@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MONEY, track } from "./dataChanges.svelte";
   import { categoryParents } from "./api";
   import { loadParents, onceEach } from "./categoryTree";
   import { budgetStatus, categories, getGoals, getRecurring, type BudgetRow, type GoalRow, type Invoke } from "./api";
@@ -16,6 +17,7 @@
   const iso = (d: Date) => d.toISOString().slice(0, 10);
 
   $effect(() => {
+    track(...MONEY, "goals", "plans");
     (async () => {
       const day = iso(today);
       const out: Row[] = [];

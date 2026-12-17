@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PLAN, track } from "./dataChanges.svelte";
   import PanelHead from "./PanelHead.svelte";
   import TbIcon from "../turtlebox/TbIcon.svelte";
   import { getInsights, type Insight, type Invoke } from "./api";
@@ -9,6 +10,7 @@
   const TONE: Record<string, string> = { savings: "ok", category_up: "warn", overspent: "danger", needs_category: "accent" };
 
   $effect(() => {
+    track(...PLAN, "categories");
     getInsights(invoke)
       .then((r) => (items = r))
       .catch(() => (items = []));

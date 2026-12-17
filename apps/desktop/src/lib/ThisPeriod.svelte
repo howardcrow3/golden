@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MONEY, track } from "./dataChanges.svelte";
   import { localToday } from "./localDate";
   import { cashFlow, sideCashFlow, type Invoke, type PeriodRow, type SideFilter } from "./api";
   import type { Grain } from "./grain";
@@ -10,6 +11,7 @@
   const iso = (d: Date) => d.toISOString().slice(0, 10);
 
   $effect(() => {
+    track(...MONEY);
     const g = grain;
     const sd = side;
     (async () => {

@@ -17,6 +17,7 @@ export interface TaxEstimate {
 }
 
 import { shellReporter, wrapInvoke } from "./clientLog";
+import { notifying } from "./dataChanges.svelte";
 
 export type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
 
@@ -28,8 +29,9 @@ export function inTauri(): boolean {
 async function tauriInvoke(): Promise<Invoke> {
   const mod = await import("@tauri-apps/api/core");
   const raw = mod.invoke as Invoke;
-  // Failed commands land in Golden's local log (command name and error text only).
-  return wrapInvoke(raw, shellReporter(raw));
+  // Failed commands land in Golden's local log (command name and error text only), and every
+  // successful write tells the open screens what changed so they refresh at once.
+  return notifying(wrapInvoke(raw, shellReporter(raw)));
 }
 
 export async function estimateTax(req: TaxRequest, invoke?: Invoke): Promise<TaxEstimate> {
@@ -183,7 +185,7 @@ export interface CategoryRow {
 }
 
 async function resolve(invoke?: Invoke): Promise<Invoke> {
-  const call = invoke ?? (inTauri() ? await tauriInvoke() : null);
+  const call = invoke ? notifying(invoke) : inTauri() ? await tauriInvoke() : null;
   if (!call) throw new Error("Your data lives in the Golden desktop app.");
   return call;
 }

@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { PLAN, track } from "./dataChanges.svelte";
   import { planSummary, type Invoke, type PlanSummary } from "./api";
 
   let { invoke, onnavigate }: { invoke?: Invoke; onnavigate?: (page: string) => void } = $props();
   let s = $state<PlanSummary | null>(null);
 
   $effect(() => {
+    track(...PLAN);
     planSummary(invoke)
       .then((r) => (s = r && typeof r.sentence === "string" ? r : null))
       // A plan that can't run yet (missing birthdates, say) shows nothing here.
