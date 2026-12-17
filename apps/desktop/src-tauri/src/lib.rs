@@ -1726,6 +1726,51 @@ fn add_debt(state: Shared, debt: fin_app::add_accounts::NewDebt) -> Result<i64, 
     lock(&state)?.add_debt(&debt)
 }
 
+#[tauri::command]
+fn add_mortgage(state: Shared, mortgage: fin_app::mortgage::NewMortgage) -> Result<i64, String> {
+    lock(&state)?.add_mortgage(&mortgage)
+}
+
+#[tauri::command]
+fn mortgage_details(state: Shared, account_id: i64) -> Result<fin_app::mortgage::MortgageDetails, String> {
+    lock(&state)?.mortgage_details(account_id)
+}
+
+#[tauri::command]
+fn mortgage_summary(state: Shared, account_id: i64) -> Result<fin_app::mortgage::MortgageSummary, String> {
+    lock(&state)?.mortgage_summary(account_id)
+}
+
+#[tauri::command]
+fn preview_mortgage(
+    state: Shared,
+    details: fin_app::mortgage::MortgageDetails,
+    owed_cents: Option<i64>,
+    home_value_cents: Option<i64>,
+) -> Result<fin_app::mortgage::MortgageSummary, String> {
+    lock(&state)?.preview_mortgage(&details, owed_cents, home_value_cents)
+}
+
+#[tauri::command]
+fn set_mortgage(
+    state: Shared,
+    account_id: i64,
+    details: fin_app::mortgage::MortgageDetails,
+    owed_cents: Option<i64>,
+) -> Result<fin_app::mortgage::MortgageSummary, String> {
+    lock(&state)?.set_mortgage(account_id, &details, owed_cents)
+}
+
+#[tauri::command]
+fn mortgage_homes(state: Shared) -> Result<Vec<(i64, String, i64)>, String> {
+    lock(&state)?.homes()
+}
+
+#[tauri::command]
+fn mortgage_tax_year(state: Shared) -> Result<fin_app::mortgage::MortgageTax, String> {
+    lock(&state)?.mortgage_tax_year()
+}
+
 /// Rough AI value of something the person owns. Off the async runtime, since a model can take
 /// seconds; nothing is saved.
 #[tauri::command]
@@ -2784,6 +2829,13 @@ pub fn run() {
             add_holding,
             add_manual_account,
             add_debt,
+            add_mortgage,
+            mortgage_details,
+            mortgage_summary,
+            preview_mortgage,
+            set_mortgage,
+            mortgage_homes,
+            mortgage_tax_year,
             estimate_value,
             cancel_marks,
             set_cancel_mark,
