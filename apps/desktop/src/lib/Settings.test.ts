@@ -41,9 +41,19 @@ describe("Chat dock", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Hide chat" }));
     expect(screen.queryByRole("complementary", { name: "Chat" })).toBeNull();
     expect(localStorage.getItem("golden.chatDock")).toBe("0");
-    await fireEvent.click(screen.getByRole("button", { name: "Chat pane" }));
+    const sw = screen.getByRole("switch", { name: "Chat pane" });
+    expect(sw.getAttribute("aria-checked")).toBe("false");
+    await fireEvent.click(sw);
     expect(screen.getByRole("complementary", { name: "Chat" })).toBeTruthy();
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+    await fireEvent.click(sw);
+    expect(screen.queryByRole("complementary", { name: "Chat" })).toBeNull();
+    expect(localStorage.getItem("golden.chatDock")).toBe("0");
+    await fireEvent.click(sw);
     await fireEvent.click(screen.getAllByRole("button", { name: "Ask" })[0]);
     expect(screen.queryByRole("complementary", { name: "Chat" })).toBeNull();
+    // On Ask the switch says why it cannot open a pane, instead of doing nothing.
+    expect((screen.getByRole("switch", { name: "Chat pane" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("switch", { name: "Chat pane" }).getAttribute("title")).toMatch(/is a chat already/);
   });
 });

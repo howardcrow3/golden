@@ -28,3 +28,11 @@ export function parseDollars(input: string): number | null {
 export function formatPercent(rate: number, digits = 1): string {
   return `${(rate * 100).toFixed(digits)}%`;
 }
+
+/** A dollar figure inside text, such as "$1,234", "-$12.50", "$1.2M" or "$85K". */
+const AMOUNT_IN_TEXT = /-?\$\s?\d[\d,]*(?:\.\d+)?(?:\s?[KkMB]\b)?/g;
+
+/** Text with every dollar figure replaced by dots, for sentences the app did not format itself. */
+export function maskAmountText(text: string): string {
+  return text.replace(AMOUNT_IN_TEXT, "$•••••");
+}

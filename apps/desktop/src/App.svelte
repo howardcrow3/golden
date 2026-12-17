@@ -42,6 +42,7 @@
 
   let { invoke }: { invoke?: Invoke } = $props();
   import { setHideAmounts } from "./lib/money";
+  import { maskAmounts } from "./lib/maskAmounts";
 
   const pages = PAGES;
   let page = $state<Page>("Overview");
@@ -112,7 +113,8 @@
     }
   }
   /** Ask and What if are chats themselves, so they do not get the dock beside them. */
-  let showDock = $derived(dockOpen && page !== "Ask" && page !== "What if");
+  let chatScreen = $derived(page === "Ask" || page === "What if");
+  let showDock = $derived(dockOpen && !chatScreen);
 
   const KEY = "golden.hideAmounts";
   let remembered = false;
@@ -196,17 +198,21 @@
 
 <svelte:window onkeydown={paletteKey} />
 
-<div class="shell" class:hide inert={gate !== null || aiSetup}>
+<div class="shell" class:hide use:maskAmounts={hide} inert={gate !== null || aiSetup}>
   <nav class="side" aria-label="Main">
     <div class="wm"><svg class="wm-icon" viewBox="103 103 818 818" aria-hidden="true" data-testid="app-icon"><rect x="103" y="103" width="818" height="818" rx="182" fill="#D4A853"/><path d="M252 660H772" fill="none" stroke="#1C1C1C" stroke-width="64" stroke-linecap="round"/><path d="M312 560A200 200 0 0 1 712 560" fill="none" stroke="#1C1C1C" stroke-width="64" stroke-linecap="round"/><circle cx="512" cy="516" r="46" fill="#F0E8D8"/></svg>Golden</div>
     <div class="scroll">
     <SideNav {page} {tab} ongo={go} />
     <div class="grow"></div>
-    <button class="nav" onclick={() => (palette = true)} title="Jump anywhere, find a payee, run an action or ask (Ctrl/⌘K)">Search ⌘K</button>
-    <button class="nav" aria-pressed={dockOpen} onclick={() => setDock(!dockOpen)} title="Ask about your numbers beside any screen">Chat pane</button>
-    <button class="nav" aria-pressed={hide} onclick={toggleHide} title="Hide dollar amounts, for screen sharing">{hide ? "Show amounts" : "Hide amounts"}</button>
     </div>
     <div class="acct-foot">
+      <button class="nav" onclick={() => (palette = true)} title="Jump anywhere, find a payee, run an action or ask (Ctrl/⌘K)">Search ⌘K</button>
+      <button class="nav tog" role="switch" aria-checked={dockOpen} disabled={chatScreen} onclick={() => setDock(!dockOpen)}
+        title={chatScreen ? `${page} is a chat already, so the chat pane shows on the other screens` : dockOpen ? "Close the chat pane beside each screen" : "Open a chat pane beside each screen"}
+        >Chat pane<span class="sw" aria-hidden="true"></span></button>
+      <button class="nav tog" role="switch" aria-checked={hide} onclick={toggleHide}
+        title={hide ? "Amounts are hidden. Click to show them again" : "Hide dollar amounts, for screen sharing"}
+        >Hide amounts<span class="sw" aria-hidden="true"></span></button>
       <PrivacyBadge onclick={() => (settings = "Privacy")} />
       <AccountMenu {lic} {canFeedback} tabs={SETTINGS_TABS} onsettings={(t) => (settings = t)} />
     </div>
@@ -216,6 +222,7 @@
     <UpdateBanner />
     <SuggestionBanner onreview={() => (settings = "Assistants")} />
     {#if paletteNote}<p class="palette-note" role="status">{paletteNote}</p>{/if}
+    {#if hide}<p class="hidden-note" role="status">Amounts are hidden for screen sharing. <button onclick={toggleHide}>Show amounts</button></p>{/if}
     {#key hide}
     {#if page === "Overview"}<Overview onnavigate={goPage} />
     {:else if page === "Net worth"}<NetWorth onnavigate={goPage} />
@@ -260,7 +267,15 @@
   nav.side .scroll > :global(*) { flex-shrink: 0; }
   nav.side .nav { border-color: transparent; background: transparent; height: 28px; padding: 0 8px; font-weight: 450; }
   nav.side .nav:hover:not(:disabled) { background: var(--hover); }
-  nav.side .nav[aria-pressed="true"] { background: var(--selected); border-color: transparent; color: var(--ink); }
+  /* Chat pane and Hide amounts are on/off switches: the pill shows which way they are set. */
+  nav.side .tog { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  nav.side .tog[aria-checked="true"] { color: var(--ink); }
+  nav.side .tog:disabled { opacity: .55; cursor: default; }
+  .sw { position: relative; flex: none; width: 26px; height: 15px; border-radius: 999px; background: var(--line); transition: background .15s; }
+  .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--surface, #fff); box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .15s; }
+  .tog[aria-checked="true"] .sw { background: var(--accent); }
+  .tog[aria-checked="true"] .sw::after { transform: translateX(11px); }
+  .hidden-note { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 6px 10px; border-radius: var(--r-md, 8px); background: var(--selected); color: var(--ink); font-size: 13px; }
   .acct-foot { display: flex; flex-direction: column; gap: 2px; }
   /* Hide amounts masks typed text that could be money. Dates, files, search and checkboxes are not money,
      and data-plain marks a text box that never holds an amount (a category, a note). */
