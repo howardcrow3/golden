@@ -115,7 +115,14 @@ impl App {
                 None => missing.push(s.label.clone()),
             }
         }
+        // Your mortgages' interest, PMI and property tax itemize when they beat the standard
+        // deduction.
+        let home = self.mortgage_tax_year().unwrap_or_default();
         let est = estimate(&TaxRequest {
+            mortgage_interest_cents: home.deductible_interest_cents,
+            pmi_cents: home.pmi_cents,
+            property_tax_cents: home.property_tax_cents,
+            other_itemized_cents: 0,
             wages_cents: wages,
             filing: serde_json::from_value(serde_json::Value::String(h.filing.clone()))
                 .map_err(|_| "Choose a filing status.".to_string())?,

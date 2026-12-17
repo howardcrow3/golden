@@ -3,6 +3,7 @@
   // parent, set its budget and rollover, see a 12-month trend, its subcategories, the rules
   // that file into it and its latest lines, and hide or merge it.
   import TbIcon from "../turtlebox/TbIcon.svelte";
+  import { MONEY, onDataChange } from "./dataChanges.svelte";
   import {
     budgetStatus, listAllTransactions, listSmartRules, mergeCategory, renameCategory, setBudget, setBudgetRollover,
     setCategoryHidden, setCategoryParent, type CategoryNode, type Invoke, type SmartRuleRow, type TxnRow,
@@ -53,6 +54,9 @@
     budget = node.budgetCents != null && !node.budgetFromChildren ? String(Math.round(node.budgetCents / 100)) : "";
     void load(node.name);
   });
+  // Lines, rules and rollover follow changes made anywhere; the name and budget fields don't, so
+  // nothing replaces what is being typed.
+  $effect(() => onDataChange(MONEY, () => void load(node.name)));
 
   function monthsBack(n: number): string[] {
     const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)) - 1;

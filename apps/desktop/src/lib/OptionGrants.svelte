@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { addOptionsToPlan, deleteOptionGrant, optionGrants, optionsSummary, saveOptionGrant, type Invoke, type OptionKind, type OptionsSummary, type StoredGrant } from "./api";
   import { formatCents, parseDollars } from "./money";
 
@@ -22,6 +23,7 @@
     }
   }
   $effect(() => {
+    track("accounts", "household");
     load();
   });
 

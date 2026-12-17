@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   // Settings, AI: the permanent home of the choice made at setup, a Local/Cloud switch per
   // feature, keeping personal details out of what is sent, and the shared credit meter.
   import AiChoice from "./AiChoice.svelte";
@@ -42,6 +43,7 @@
     getPricing(invoke).then((p) => (pricing = p));
   });
   $effect(() => {
+    track("settings");
     if (s?.mode === "cloud") loadCloud();
   });
 

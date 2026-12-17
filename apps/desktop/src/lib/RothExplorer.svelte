@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDataChange, PLAN } from "./dataChanges.svelte";
   import { rothExplore, type Invoke, type RothRow } from "./api";
   import { formatCents, formatPercent } from "./money";
 
@@ -12,6 +13,12 @@
     refresh;
     rows = null;
   });
+  // A result on screen is worked out again when the plan's data changes anywhere.
+  $effect(() =>
+    onDataChange(PLAN, () => {
+      if (rows) void run();
+    }),
+  );
 
   async function run() {
     busy = true;

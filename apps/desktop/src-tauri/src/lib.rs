@@ -1767,6 +1767,18 @@ fn set_mortgage(
     lock(&state)?.set_mortgage(account_id, &details, owed_cents)
 }
 
+/// Read a mortgage statement for the form. Off the async runtime, since a scan is read by OCR.
+#[tauri::command]
+async fn read_mortgage_statement(app: tauri::AppHandle, bytes: Vec<u8>) -> Result<fin_app::mortgage::StatementFill, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<Core>>();
+        let core = lock(&state)?;
+        core.read_mortgage_statement(&bytes)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn mortgage_homes(state: Shared) -> Result<Vec<(i64, String, i64)>, String> {
     lock(&state)?.homes()
@@ -2841,6 +2853,7 @@ pub fn run() {
             preview_mortgage,
             set_mortgage,
             mortgage_homes,
+            read_mortgage_statement,
             mortgage_tax_year,
             estimate_value,
             cancel_marks,

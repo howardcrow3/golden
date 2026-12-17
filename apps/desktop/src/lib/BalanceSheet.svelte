@@ -4,7 +4,6 @@
   import { addHolding, getBalanceSheet, setAccountGroup, HOLDING_KINDS, getNetWorthHistory, listAccounts, setAmountsReversed, setOpeningBalance, type AccountRow, type BalanceSheet, type NetWorthPoint, type Invoke } from "./api";
   import { formatCents, parseDollars } from "./money";
   import AccountOwners from "./AccountOwners.svelte";
-  import { onAdded } from "./addPickerState.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
   let data = $state<BalanceSheet | null>(null);
@@ -37,7 +36,6 @@
     track("accounts", "transactions");
     load();
   });
-  $effect(() => onAdded(() => load()));
 
   /** Points for a 300 x 50 trend line of month-end net worth. */
   export function trend(points: NetWorthPoint[]): string {

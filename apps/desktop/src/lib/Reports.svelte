@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MONEY, track } from "./dataChanges.svelte";
   import ScreenTiles, { type ScreenTile } from "./ScreenTiles.svelte";
   import PanelHead from "./PanelHead.svelte";
   // Reports: summary tiles for a period, then spending or income by category, or a map of money in and out.
@@ -28,6 +29,7 @@
   let txns = $state<TxnRow[]>([]);
   let parents = $state<Parents>({});
   $effect(() => {
+    track("categories");
     loadParents(() => categoryParents(invoke)).then((p) => (parents = p));
   });
   let ready = $state(false);
@@ -37,6 +39,7 @@
   let label = $derived(periodLabel(bounds.from, bounds.to, grain));
 
   $effect(() => {
+    track(...MONEY);
     const { day, from, to } = bounds;
     const g = grain;
     const sd = side;

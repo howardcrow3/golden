@@ -28,6 +28,7 @@
 </script>
 
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import BackupTransfer from "./BackupTransfer.svelte";
   // Settings, Backups: an encrypted copy of the database on a schedule (weekly on Sunday at
   // 2 AM by default, keeping 10), when it last ran and whether it worked, and Back up now.
@@ -40,6 +41,7 @@
   let busy = $state(false);
 
   $effect(() => {
+    track("settings");
     backupOverview(invoke)
       .then((v) => (o = v))
       .catch((e) => (error = String(e instanceof Error ? e.message : e)));

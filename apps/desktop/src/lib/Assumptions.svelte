@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { getAssumptions, setPick, type AssumptionRow, type Invoke } from "./api";
   import { assumptionName, optionText } from "./assumptions";
   import AssumptionSuggest from "./AssumptionSuggest.svelte";
@@ -16,6 +17,7 @@
     }
   }
   $effect(() => {
+    track("household", "plans");
     load();
   });
 

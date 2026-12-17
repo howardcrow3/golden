@@ -68,7 +68,7 @@ fn read_pictures(ocr: &dyn Ocr, pictures: &[&[u8]]) -> String {
         .join("\n")
 }
 
-fn text_of(bytes: &[u8], ocr: Option<&dyn Ocr>) -> String {
+pub(crate) fn text_of(bytes: &[u8], ocr: Option<&dyn Ocr>) -> String {
     if bytes.starts_with(b"%PDF") {
         if let Ok(text) = fin_ingest::pdf::extract_text(bytes) {
             return text;

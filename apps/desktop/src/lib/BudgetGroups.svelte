@@ -1,11 +1,11 @@
 <script lang="ts">
+  import { MONEY, track } from "./dataChanges.svelte";
   import { budgetGroups, setBudgetKind, type BudgetGroup, type BudgetKind, type Invoke, type SideFilter } from "./api";
   import { formatCents } from "./money";
 
   let { day, side = "all", version = 0, invoke }: { day: string; side?: SideFilter; version?: number; invoke?: Invoke } = $props();
   let groups = $state<BudgetGroup[]>([]);
   let error = $state("");
-  let bump = $state(0);
 
   const KINDS: { kind: BudgetKind; label: string }[] = [
     { kind: "fixed", label: "Fixed" },
@@ -19,10 +19,10 @@
   };
 
   $effect(() => {
+    track(...MONEY);
     const d = day;
     const s = side;
     void version;
-    void bump;
     (async () => {
       try {
         const g = await budgetGroups(d, invoke, s);
@@ -38,7 +38,6 @@
     error = "";
     try {
       await setBudgetKind(category, kind as BudgetKind | "", invoke);
-      bump += 1;
     } catch (e) {
       error = String(e);
     }

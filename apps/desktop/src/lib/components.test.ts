@@ -41,6 +41,22 @@ describe("TaxCalculator", () => {
     expect(req.shortTermGainsCents).toBe(135_000);
     expect(req.longTermGainsCents).toBe(1_200_000);
   });
+  it("fills mortgage interest, property tax and PMI from Loans and shows itemizing", async () => {
+    const calls: [string, unknown][] = [];
+    const invoke = async (cmd: string, args?: Record<string, unknown>) => {
+      calls.push([cmd, args]);
+      if (cmd === "mortgage_tax_year") return { mortgages: 1, interestCents: 1_800_000, deductibleInterestCents: 1_800_000, pmiCents: 150_000, propertyTaxCents: 480_000 };
+      if (cmd === "estimate_tax") return { federalCents: 1, stateCents: 0, ficaCents: 0, totalCents: 1, effectiveRate: 0.1, marginalRate: 0.22, stateIsEstimate: false, itemizedCents: 2_430_000, itemizes: false };
+      return null;
+    };
+    render(TaxCalculator, { invoke });
+    await screen.findByTestId("tax-from-mortgage");
+    expect((screen.getByLabelText("Mortgage interest") as HTMLInputElement).value).toBe("18000");
+    await fireEvent.click(screen.getByRole("button", { name: "Estimate" }));
+    expect((await screen.findByTestId("tax-itemized")).textContent).toContain("standard deduction is bigger");
+    const req = (calls.find(([c]) => c === "estimate_tax")![1] as { req: Record<string, number> }).req;
+    expect(req).toMatchObject({ mortgageInterestCents: 1_800_000, propertyTaxCents: 480_000, pmiCents: 150_000 });
+  });
   it("explains that the engine lives in the desktop app when run in a browser", async () => {
     render(TaxCalculator);
     await fireEvent.click(screen.getByRole("button", { name: "Estimate" }));

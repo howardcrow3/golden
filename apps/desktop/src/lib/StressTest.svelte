@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PLAN, track } from "./dataChanges.svelte";
   import { stressTest, type Invoke, type StressResult } from "./api";
   import { formatCents } from "./money";
 
@@ -7,6 +8,7 @@
   let error = $state("");
 
   $effect(() => {
+    track(...PLAN);
     void refresh;
     (async () => {
       try {

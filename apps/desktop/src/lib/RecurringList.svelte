@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MONEY, track } from "./dataChanges.svelte";
   import Logo from "./Logo.svelte";
   import { localToday } from "./localDate";
   import { getCancelMarks, getRecurring, setCancelMark, type Invoke, type Recurring } from "./api";
@@ -13,6 +14,7 @@
   const iso = (d: Date) => d.toISOString().slice(0, 10);
 
   $effect(() => {
+    track(...MONEY);
     const from = new Date(today);
     from.setFullYear(from.getFullYear() - 1);
     getRecurring(iso(from), iso(today), invoke)
@@ -23,6 +25,7 @@
   let marks = $state<string[]>([]);
   let error = $state("");
   $effect(() => {
+    track("transactions");
     getCancelMarks(invoke)
       .then((m) => (marks = Array.isArray(m) ? m : []))
       .catch(() => (marks = []));

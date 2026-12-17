@@ -612,3 +612,138 @@ pub struct MortgageTax {
     pub pmi_cents: i64,
     pub property_tax_cents: i64,
 }
+
+/// What a mortgage statement filled in, for the form.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatementFill {
+    /// A name to suggest: the lender, else the property address.
+    pub name: String,
+    pub owed_cents: Option<i64>,
+    pub details: MortgageDetails,
+    /// Plain names of what was read, such as "rate" and "escrow".
+    pub found: Vec<String>,
+    pub notes: Vec<String>,
+}
+
+/// Turns a read statement into form details. `today` places months left when only the
+/// maturity date is printed.
+pub fn fill_from_statement(
+    st: &fin_ingest::mortgage_statement::MortgageStatement,
+    today: NaiveDate,
+) -> StatementFill {
+    use fin_ingest::mortgage_statement::term_months;
+    let mut f = StatementFill {
+        details: MortgageDetails {
+            escrowed: st.escrow_cents.is_some(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut found = |what: &str, ok: bool| {
+        if ok {
+            f.found.push(what.to_string());
+        }
+    };
+    let d = &mut f.details;
+    f.owed_cents = st.balance_cents;
+    found("balance", st.balance_cents.is_some());
+    d.apr_bp = st.apr_bp;
+    found("rate", st.apr_bp.is_some());
+    d.payment_cents = st.principal_and_interest().filter(|p| *p > 0);
+    found("principal and interest", d.payment_cents.is_some());
+    d.original_cents = st.original_cents;
+    found("amount borrowed", st.original_cents.is_some());
+    match (st.first_payment, st.maturity) {
+        (Some(first), Some(end)) => {
+            d.first_payment = Some(month_text(first));
+            d.term_months = term_months(first, end);
+        }
+        (None, Some(end)) => {
+            let next = add_months(
+                NaiveDate::from_ymd_opt(today.year(), today.month(), 1).unwrap_or(today),
+                1,
+            );
+            d.months_left = term_months(next, end);
+        }
+        (Some(first), None) => d.first_payment = Some(month_text(first)),
+        _ => {}
+    }
+    found("maturity date", st.maturity.is_some());
+    // Tax and insurance: the year-to-date figures scaled to a year when the statement is late
+    // enough in the year to say; else the monthly escrow, all as tax until split by hand.
+    let month = st.statement_date.unwrap_or(today).month() as i64;
+    match (st.ytd_taxes_cents, st.ytd_insurance_cents) {
+        (Some(t), Some(i)) if month >= 6 => {
+            d.property_tax_cents = t * 12 / month / 12;
+            d.insurance_cents = i * 12 / month / 12;
+            f.found.push("taxes and insurance".into());
+        }
+        _ => {
+            if let Some(e) = st.escrow_cents {
+                d.property_tax_cents = e;
+                f.found.push("escrow".into());
+                f.notes.push("The statement shows escrow as one amount, so it's all under property tax. Split it if you know the insurance part.".into());
+            }
+        }
+    }
+    if let Some(p) = st.pmi_cents {
+        d.pmi_cents = p;
+        f.found.push("PMI".into());
+    }
+    if let Some(until) = st.rate_until {
+        let fixed = match st.first_payment {
+            Some(first) => term_months(first, until).map(|m| m - 1).unwrap_or(60),
+            None => 60,
+        };
+        let rate = st.apr_bp.unwrap_or(0);
+        d.arm = Some(Arm {
+            fixed_months: fixed.max(0),
+            adjust_every_months: 12,
+            expected_bp: rate,
+            first_cap_bp: 200,
+            periodic_cap_bp: 100,
+            lifetime_cap_bp: rate + 500,
+        });
+        f.notes.push(format!(
+            "The rate can change from {}. Check the caps and the rate you expect under Advanced.",
+            month_text(until)
+        ));
+    }
+    f.name = st
+        .lender
+        .clone()
+        .map(|l| format!("{l} mortgage"))
+        .or_else(|| {
+            st.property_address
+                .clone()
+                .map(|a| format!("Mortgage on {a}"))
+        })
+        .unwrap_or_else(|| "Mortgage".into());
+    if f.found.is_empty() {
+        f.notes
+            .push("No mortgage numbers could be read from that file. Type them in instead.".into());
+    }
+    f
+}
+
+impl App {
+    /// Reads a mortgage statement (PDF, scan or photo) and returns what it fills in. Nothing is
+    /// saved: the form shows the numbers for the person to check.
+    pub fn read_mortgage_statement(&self, bytes: &[u8]) -> Result<StatementFill, String> {
+        let text = crate::vault::text_of(bytes, self.ocr.as_deref());
+        if text.trim().is_empty() {
+            return Err(
+                "No text could be read from that file. Try a PDF from your lender's website."
+                    .into(),
+            );
+        }
+        let st = fin_ingest::mortgage_statement::read(&text);
+        let mut fill = fill_from_statement(&st, (self.clock)());
+        if !fin_ingest::mortgage_statement::looks_like_mortgage(&text) && st.found() < 3 {
+            fill.notes
+                .insert(0, "That doesn't look like a mortgage statement.".into());
+        }
+        Ok(fill)
+    }
+}

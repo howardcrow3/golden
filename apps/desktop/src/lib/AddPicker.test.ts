@@ -103,18 +103,32 @@ describe("AddPicker", () => {
     await waitFor(() => expect(screen.getByTestId("add-error").textContent).toContain("No model"));
   });
 
-  it("adds a mortgage with rate, payment worked out from months left", async () => {
+  it("adds a loan with rate, payment worked out from months left", async () => {
     const { calls } = setup("debt", { add_debt: 3 });
     expect(screen.getByText("Add a debt")).toBeTruthy();
-    await fireEvent.click(screen.getByTestId("tile-mortgage"));
-    await type("f-name", "Home mortgage");
+    await fireEvent.click(screen.getByTestId("tile-personal"));
+    await type("f-name", "Credit union loan");
     await type("f-amount", "200000");
     await type("f-rate", "6");
     await type("f-months", "360");
     expect(screen.getByTestId("debt-preview").textContent).toContain("$1,199.11");
     await fireEvent.click(screen.getByTestId("f-save"));
     await waitFor(() => expect(screen.getByTestId("add-done").textContent).toContain("Loans"));
-    expect(calls.find((x) => x.c === "add_debt")!.a.debt).toEqual({ name: "Home mortgage", kind: "Mortgage", owedCents: 20000000, aprBp: 600, paymentCents: 0, termMonths: 360 });
+    expect(calls.find((x) => x.c === "add_debt")!.a.debt).toEqual({ name: "Credit union loan", kind: "Personal loan", owedCents: 20000000, aprBp: 600, paymentCents: 0, termMonths: 360 });
+  });
+
+  it("opens the full mortgage form from the mortgage tile", async () => {
+    setup("debt", { mortgage_homes: [], preview_mortgage: { complete: false, notes: [], workedOut: [] } });
+    await fireEvent.click(screen.getByTestId("tile-mortgage"));
+    expect(screen.getByTestId("mortgage-form")).toBeTruthy();
+  });
+
+  it("uses placeholders that can't be mistaken for amounts", async () => {
+    setup("debt");
+    await fireEvent.click(screen.getByTestId("tile-card"));
+    for (const id of ["f-amount", "f-rate", "f-payment", "f-months"]) {
+      expect((screen.getByTestId(id) as HTMLInputElement).placeholder).not.toMatch(/\d/);
+    }
   });
 
   it("warns when a payment doesn't cover the interest", async () => {

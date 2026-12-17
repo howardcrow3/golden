@@ -8,6 +8,7 @@ export type TileAction =
   | { form: "balance" | "ticker" | "estimate" }
   | { form: "value"; kind: string }
   | { form: "debt"; kind: string }
+  | { form: "mortgage" }
   | { go: "Banks" | "Documents" }
   | { form: "connected" };
 
@@ -37,7 +38,7 @@ export const ASSET_TILES: Tile[] = [
 ];
 
 export const DEBT_TILES: Tile[] = [
-  { id: "mortgage", title: "Mortgage", blurb: "Home loan, with its rate and years left.", art: "mortgage", size: "wide", action: { form: "debt", kind: "Mortgage" } },
+  { id: "mortgage", title: "Mortgage", blurb: "Home loan: payment, escrow, the home it's on. Fill it from a statement.", art: "mortgage", size: "wide", action: { form: "mortgage" } },
   { id: "card", title: "Credit card", blurb: "A balance you carry month to month.", art: "card", action: { form: "debt", kind: "Credit card" } },
   { id: "auto", title: "Auto loan", blurb: "Car, truck or boat financing.", art: "vehicle", action: { form: "debt", kind: "Auto loan" } },
   { id: "student", title: "Student loan", blurb: "Federal or private.", art: "student", action: { form: "debt", kind: "Student loan" } },

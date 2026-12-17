@@ -3,6 +3,7 @@
   // in the same window. Only the bank tile goes online, and only through Banks, where Plaid is
   // opt-in. The AI estimate runs on the model chosen in Settings, AI (local unless Turtle AI).
   import AddArt from "./AddArt.svelte";
+  import MortgageForm from "./MortgageForm.svelte";
   import { ASSET_TILES, DEBT_TILES, amortizedPayment, cleanTicker, monthsText, monthsToClear, parseRate, parseShares, type PickerKind, type Tile } from "./addTiles";
   import { ACCOUNT_KINDS, addDebt, addHolding, addManualAccount, estimateValue, getHoldings, saveHoldings, type AssetClass, type Invoke, type ValueEstimate } from "./api";
   import { formatCents, parseDollars } from "./money";
@@ -243,21 +244,21 @@
         You can change any value later on Net worth.
       </p>
     {:else}
-      <form class="form" onsubmit={(e) => e.preventDefault()}>
+      <form class="form" class:wide={form === "mortgage"} onsubmit={(e) => e.preventDefault()}>
         {#if form === "balance"}
           <p class="muted">For an account with no statements in Golden. Its balance counts on Net worth now; update it any time on Net worth. If you later import its statements, use the same name.</p>
           <label>Name <input bind:value={name} placeholder="Credit union savings" data-plain data-testid="f-name" /></label>
           <label>Kind
             <select bind:value={accountKind} data-testid="f-account-kind">{#each ACCOUNT_KINDS as k}<option value={k}>{k}</option>{/each}</select>
           </label>
-          <label>Balance now <input bind:value={amount} inputmode="decimal" placeholder="12000" data-testid="f-amount" /></label>
+          <label>Balance now <input bind:value={amount} inputmode="decimal" placeholder="Dollars" data-testid="f-amount" /></label>
           <div class="btns"><button type="button" class="primary" disabled={busy} onclick={saveBalance} data-testid="f-save">Add account</button></div>
         {:else if form === "ticker"}
           <p class="muted">Golden doesn't look up prices, so type today's price. Holdings show on Investments for the fee and mix check-up. Net worth counts the account's balance, so also add the account under Account balance if it isn't there yet.</p>
           <div class="pair">
             <label>Ticker <input bind:value={ticker} placeholder="VTI" data-plain data-testid="f-ticker" /></label>
-            <label>Shares <input bind:value={shares} inputmode="decimal" placeholder="12" data-plain data-testid="f-shares" /></label>
-            <label>Price per share <input bind:value={price} inputmode="decimal" placeholder="245.10" data-testid="f-price" /></label>
+            <label>Shares <input bind:value={shares} inputmode="decimal" placeholder="Number" data-plain data-testid="f-shares" /></label>
+            <label>Price per share <input bind:value={price} inputmode="decimal" placeholder="Dollars" data-testid="f-price" /></label>
           </div>
           <div class="pair">
             <label>Mostly
@@ -294,7 +295,7 @@
           {/if}
           {#if form === "value" || estimate}
             <label>Name <input bind:value={name} placeholder={placeholders[valueKind] ?? ""} data-plain data-testid="f-name" /></label>
-            <label>Value now <input bind:value={amount} inputmode="decimal" placeholder="25000" data-testid="f-amount" /></label>
+            <label>Value now <input bind:value={amount} inputmode="decimal" placeholder="Dollars" data-testid="f-amount" /></label>
             {#if form === "value"}
               <p class="muted small">Not sure? <button type="button" class="link" onclick={toEstimate} data-testid="to-estimate">Get an AI estimate</button>.</p>
             {/if}
@@ -304,15 +305,17 @@
           <p class="muted">What you owe now, with its rate and payment, so Loans can plan the payoff. Leave the payment blank and give months left to work it out.</p>
           <label>Name <input bind:value={name} placeholder={placeholders[valueKind] ?? ""} data-plain data-testid="f-name" /></label>
           <div class="pair">
-            <label>Owed now <input bind:value={amount} inputmode="decimal" placeholder="18500" data-testid="f-amount" /></label>
-            <label>Interest rate % <input bind:value={rate} inputmode="decimal" placeholder="6.5" data-plain data-testid="f-rate" /></label>
+            <label>Owed now <input bind:value={amount} inputmode="decimal" placeholder="Dollars" data-testid="f-amount" /></label>
+            <label>Interest rate % <input bind:value={rate} inputmode="decimal" placeholder="Percent" data-plain data-testid="f-rate" /></label>
           </div>
           <div class="pair">
-            <label>Monthly payment <input bind:value={payment} inputmode="decimal" placeholder="450" data-testid="f-payment" /></label>
-            <label>Months left <input bind:value={months} inputmode="numeric" placeholder="48" data-plain data-testid="f-months" /></label>
+            <label>Monthly payment <input bind:value={payment} inputmode="decimal" placeholder="Dollars" data-testid="f-payment" /></label>
+            <label>Months left <input bind:value={months} inputmode="numeric" placeholder="Months" data-plain data-testid="f-months" /></label>
           </div>
           {#if debtPreview}<p class="sum" data-testid="debt-preview">{debtPreview}</p>{/if}
           <div class="btns"><button type="button" class="primary" disabled={busy} onclick={saveDebt} data-testid="f-save">Add debt</button></div>
+        {:else if form === "mortgage"}
+          <MortgageForm {invoke} onadded={(msg) => { done = msg; tile = null; onadded?.(); }} />
         {:else if form === "connected"}
           <p class="muted">Cards and loans from a linked bank or an imported statement are added for you, with their balances kept up to date. Then set each one's rate and payment on Loans.</p>
           <div class="btns">
@@ -351,6 +354,7 @@
   .link { all: unset; cursor: pointer; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
   .done { margin: 0 0 12px; padding: 8px 12px; border-radius: var(--r-md); background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); font-size: 13px; }
   .form { display: grid; gap: 12px; max-width: 560px; padding-bottom: 6px; }
+  .form.wide { max-width: none; }
   .form label { display: grid; gap: 4px; font-size: 12.5px; color: var(--body); }
   .form label.check { display: flex; align-items: center; gap: 6px; align-self: end; padding-bottom: 6px; }
   .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }

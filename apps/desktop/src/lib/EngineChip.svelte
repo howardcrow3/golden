@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   // The composer's chip: where the next answer comes from, switched in one click. Shown only when
   // Turtle AI cloud is turned on; it flips the Ask and What if switch in Settings, AI.
   import { aiSettings, setAiSettings, type AiSettings, type Invoke } from "./api";
@@ -8,6 +9,7 @@
   let s = $state<AiSettings | null>(null);
   let open = $state(false);
   $effect(() => {
+    track("settings");
     aiSettings(invoke)
       .then((v) => (s = v && typeof v.mode === "string" && Array.isArray(v.features) ? v : null))
       .catch(() => (s = null));

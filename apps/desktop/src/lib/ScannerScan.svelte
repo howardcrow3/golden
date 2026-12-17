@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { listScanners, scannerChoice, scanWithScanner, type FiledDoc, type Invoke, type ScanOptions, type Scanner } from "./api";
 
   let {
@@ -38,6 +39,7 @@
     }
   }
   $effect(() => {
+    track("settings");
     remembered();
   });
 

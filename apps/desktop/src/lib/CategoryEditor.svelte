@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { addCategory, categoryList, mergeCategory, renameCategory, setCategoryGroup, setCategoryHidden, type CategoryInfo, type Invoke } from "./api";
 
   /** Add, rename, merge, hide and group categories. `onchange` runs after any change. */
@@ -35,6 +36,7 @@
     }
   }
   $effect(() => {
+    track("categories");
     void load();
   });
 

@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   // The Pay down tab: every card and loan, without setting anything up. A debt-free date and
   // totals, a payoff timeline, a strategy panel comparing ways to pay, and the debts as cards in
   // payoff order. Rates and payments that are typical figures (not the person's own) are
   // marked, and example debts stand in when there are none yet.
   import { untrack } from "svelte";
   import GoalArt from "./GoalArt.svelte";
+  import MortgageForm from "./MortgageForm.svelte";
   import TbCardList from "../turtlebox/TbCardList.svelte";
   import TbIcon from "../turtlebox/TbIcon.svelte";
   import type { CardGroup, CardItem, Tone } from "../turtlebox/tb-cards";
@@ -23,6 +25,8 @@
   let rate = $state("");
   let pay = $state("");
   let error = $state("");
+  /** The mortgage whose full details are open. */
+  let mortgage = $state<PayDownDebt | null>(null);
 
   async function load(mode?: PayMode, extraCents?: number) {
     try {
@@ -34,6 +38,7 @@
     }
   }
   $effect(() => {
+    track("accounts", "goals");
     load();
   });
   // Opening a debt fills its rate and payment for editing.
@@ -174,6 +179,7 @@
       <label>Payment $ <input bind:value={pay} aria-label={`Payment for ${d.name}`} inputmode="decimal" /></label>
       <button class="mini primary" onclick={() => saveTerms(d)}>Save</button>
       <span class="sp"></span>
+      {#if d.group === "Mortgage"}<button class="mini" onclick={() => (mortgage = d)} data-testid="mortgage-details">Mortgage details</button>{/if}
       <button class="mini" onclick={() => onopen?.(goal, d.accountId)}>{goal ? "Goal settings" : "Set a goal"}</button>
       <button class="mini" onclick={() => toggleOut(d)}>{d.excluded ? "Include" : "Leave out"}</button>
     </div>
@@ -323,6 +329,20 @@
   <p class="muted">Pay down isn't available right now.</p>
 {/if}
 
+{#if mortgage}
+  {@const md = mortgage}
+  <div class="tb-scrim md-scrim" role="presentation" onclick={(e) => e.target === e.currentTarget && ((mortgage = null), load(p?.mode, p?.extraCents))}>
+    <div class="tb-modal md" role="dialog" aria-modal="true" aria-labelledby="md-title" data-testid="mortgage-dialog">
+      <header>
+        <h2 id="md-title">{md.name}</h2>
+        <span class="md-note">Changes save as you type.</span>
+        <button type="button" class="md-close" aria-label="Close" onclick={() => { mortgage = null; load(p?.mode, p?.extraCents); }}>✕</button>
+      </header>
+      <MortgageForm {invoke} accountId={md.accountId} owedCents={md.balanceCents} name={md.name} />
+    </div>
+  </div>
+{/if}
+
 <style>
   .pd { display: grid; gap: 0; }
   .split { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: 18px; margin-bottom: 18px; align-items: stretch; }
@@ -376,4 +396,10 @@
   @media (max-width: 1000px) {
     .split { grid-template-columns: 1fr; }
   }
+  .md-scrim { z-index: 55; }
+  .md { grid-template-columns: 1fr; grid-template-rows: auto 1fr; width: min(860px, 100%); height: auto; max-height: 100%; overflow: auto; padding: 0 22px 18px; }
+  .md header { display: flex; align-items: center; gap: 10px; padding: 18px 0 12px; position: sticky; top: 0; background: var(--raised); z-index: 1; }
+  .md h2 { margin: 0; font-size: 20px; color: var(--ink); text-transform: none; letter-spacing: 0; font-weight: 650; }
+  .md-note { flex: 1; font-size: 12px; color: var(--muted); }
+  .md-close { background: none; border: none; color: var(--muted); cursor: pointer; padding: 4px 6px; border-radius: var(--r-sm); }
 </style>

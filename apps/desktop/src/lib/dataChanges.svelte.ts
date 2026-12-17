@@ -83,6 +83,8 @@ export const WRITES: Record<string, Domain[]> = {
   set_account_side: ["accounts", "transactions"],
   set_account_visibility: ["accounts", "transactions"],
   set_debt_terms: ["accounts"],
+  add_mortgage: ["accounts", "household", "tax"],
+  set_mortgage: ["accounts", "household", "tax"],
   import_past_balances: ["accounts"],
   remove_past_balance: ["accounts"],
   set_portfolio_year: ["accounts"],
@@ -253,7 +255,7 @@ export const READS = new Set<string>(
   glide_path goals harvest_plan holdings household household_conflicts household_is_saved plan_needs_setup household_pending
   household_status inbox_folder insights interview_prefill investment_checkup item_plans item_states library_folder
   license_status list_scanners list_scenarios log_folder log_tail match_bills match_receipts merchant_lookalikes
-  mine_yours_ours model_progress model_settings model_status month_close_check mortgage_offset needs_wants
+  mine_yours_ours model_progress model_settings model_status month_close_check mortgage_offset needs_wants read_mortgage_statement
   net_worth_history net_worth_series options_summary option_grants owner_choices parse_holdings past_balances pay_down
   pending_suggestions pending_update plan_cards plan_check plan_from_books plan_summary plan_vs_actual
   preview_household preview_smart_rule pricing prior_year_tax progress quarterly_estimate quick_plan read_paystub
@@ -263,7 +265,8 @@ export const READS = new Set<string>(
   stress_test student_loan_candidates student_loans_view suggest_allocation suggest_assumptions suggest_categories
   suggested_added survivor_outlook tax_by_rate tax_law tax_plan_search terms_acceptance transaction_history
   transactions undo_history undoable_plan update_settings vault_list viewed_plan watch_lists watch_tip_due
-  watched_folder watched_folders weekly_recap whatif withholding_check yearly_returns`
+  watched_folder watched_folders weekly_recap whatif withholding_check yearly_returns
+  mortgage_details mortgage_summary preview_mortgage mortgage_homes mortgage_tax_year`
     .split(/\s+/)
     .filter(Boolean),
 );
