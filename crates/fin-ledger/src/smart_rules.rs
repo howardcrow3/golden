@@ -115,6 +115,9 @@ pub struct Facts<'a> {
     pub account: i64,
     pub owner: &'a str,
     pub category: Option<&'a str>,
+    /// The parent of the line's category, when it is a subcategory: a rule on a parent
+    /// category matches its subcategories too.
+    pub parent: Option<&'a str>,
 }
 
 /// The combined effect of every rule that matched a line.
@@ -191,7 +194,9 @@ impl Conditions {
         }
         if !self.categories.is_empty() {
             let now = f.category.unwrap_or("");
-            if !self.categories.iter().any(|c| c.eq_ignore_ascii_case(now)) {
+            if !self.categories.iter().any(|c| {
+                c.eq_ignore_ascii_case(now) || f.parent.is_some_and(|p| c.eq_ignore_ascii_case(p))
+            }) {
                 return false;
             }
         }
@@ -415,6 +420,7 @@ mod tests {
             account: 1,
             owner: "joint",
             category: None,
+            parent: None,
         }
     }
 
@@ -513,6 +519,22 @@ mod tests {
         assert!(c.matches(&line("x", 2_000)));
         assert!(!c.matches(&line("x", -999)));
         assert!(!c.matches(&line("x", 2_001)));
+    }
+
+    #[test]
+    fn a_parent_category_matches_its_subcategories() {
+        let c = Conditions {
+            categories: vec!["Food".into()],
+            ..Default::default()
+        };
+        let mut f = line("x", -500);
+        f.category = Some("Groceries");
+        assert!(!c.matches(&f), "not a subcategory of Food");
+        f.parent = Some("Food");
+        assert!(c.matches(&f), "Groceries sits under Food");
+        f.category = Some("Food");
+        f.parent = None;
+        assert!(c.matches(&f), "Food itself");
     }
 
     #[test]

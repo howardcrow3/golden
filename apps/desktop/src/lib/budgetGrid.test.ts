@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
-import { ordinal, rangeTitle, STARTER, sum, when, windowStart, withStarter } from "./budgetGrid";
+import { nestGrid, ordinal, rangeTitle, STARTER, sum, sumOnce, when, windowStart, withStarter } from "./budgetGrid";
 import BudgetGrid from "./BudgetGrid.svelte";
-import type { BudgetGridData, GridCell } from "./api";
+import type { BudgetGridData, GridCell, GridRow } from "./api";
 
 afterEach(cleanup);
 
@@ -103,5 +103,41 @@ describe("starter categories", () => {
     pay.value = "6000";
     await fireEvent.change(pay);
     await vi.waitFor(() => expect(calls).toContainEqual(["set_planned_income", { category: "Salary", monthlyCents: 600000 }]));
+  });
+});
+
+describe("parents in the grid", () => {
+  const row = (category: string, actual: number, planned: number): GridRow => ({ category, group: "flexible", dueDay: null, budgeted: true, cells: [{ actualCents: actual, plannedCents: planned, source: "budget" }] as GridRow["cells"] });
+  const parents = { Groceries: "Food", "Dining out": "Food" };
+
+  it("puts subcategories under their parent, with a subtotal line when the parent has no row", () => {
+    const items = nestGrid([row("Groceries", 1, 1), row("Pets", 1, 1), row("Dining out", 1, 1)], parents);
+    expect(items.map((x) => (x.kind === "row" ? `${x.depth}:${x.row.category}` : `P:${x.name}:${x.head ? "own" : "sub"}`))).toEqual(["P:Food:sub", "1:Groceries", "1:Dining out", "0:Pets"]);
+  });
+
+  it("adds actuals once and lets a parent's plan cover its children", () => {
+    const rows = [row("Food", 0, 50000), row("Groceries", 30000, 40000), row("Dining out", 10000, 15000), row("Pets", 500, 1000)];
+    expect(sumOnce(rows, 0, -1, parents)).toBe(40500);
+    expect(sumOnce(rows, 0, 1, parents)).toBe(51000);
+    expect(sumOnce(rows.slice(1), 0, 1, parents)).toBe(56000);
+  });
+});
+
+describe("budget grid with subcategories", () => {
+  it("shows a parent subtotal above its subcategories", async () => {
+    const cell = (a: number, p: number): GridCell => ({ actualCents: a, plannedCents: p, source: "budget" });
+    const g: BudgetGridData = {
+      grain: "month", periods: ["2026-11", "2026-12", "2027-01"], current: 1,
+      rows: [
+        { category: "Groceries", group: "flexible", dueDay: null, budgeted: true, cells: [cell(40000, 45000), cell(39400, 45000), cell(0, 45000)] },
+        { category: "Dining out", group: "flexible", dueDay: null, budgeted: true, cells: [cell(9000, 10000), cell(11400, 10000), cell(0, 10000)] },
+      ],
+    };
+    const invoke = vi.fn(async (cmd: string) => (cmd === "budget_grid" ? g : cmd === "category_parents" ? { Groceries: "Food", "Dining out": "Food" } : undefined));
+    render(BudgetGrid, { invoke, today: new Date(2026, 11, 16) });
+    const food = (await screen.findByText("Food")).closest("tr")!;
+    expect(food.textContent).toContain("$490");
+    expect(food.textContent).toContain("$550");
+    expect(screen.getByText("Groceries").closest("tr")!.classList.contains("kid")).toBe(true);
   });
 });
