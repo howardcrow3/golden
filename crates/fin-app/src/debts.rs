@@ -45,7 +45,7 @@ pub struct DebtPlan {
 }
 
 impl App {
-    fn saved_terms(&self) -> Result<BTreeMap<String, Terms>, String> {
+    pub(crate) fn saved_terms(&self) -> Result<BTreeMap<String, Terms>, String> {
         match self.db.get_setting(KEY).map_err(|e| e.to_string())? {
             Some(s) => serde_json::from_str(&s)
                 .map_err(|e| format!("saved debt terms are unreadable: {e}")),

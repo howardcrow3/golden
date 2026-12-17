@@ -248,7 +248,7 @@ fn a_change_that_no_longer_works_is_marked_failed() {
                     target_cents: 5,
                     saved_cents: 0,
                     by_date: "2027-01-01".into(),
-                    links: vec![],
+                    ..Default::default()
                 },
             },
             "r",

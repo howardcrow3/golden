@@ -178,7 +178,7 @@ fn goals_can_differ_by_plan() {
         target_cents: target,
         saved_cents: 0,
         by_date: "2030-01-01".into(),
-        links: vec![],
+        ..Default::default()
     };
     a.set_goal(goal("Car", 3_000_000)).unwrap();
     a.set_goal(goal("Boat", 5_000_000)).unwrap();
@@ -205,7 +205,7 @@ fn goals_screen_follows_the_viewed_plan() {
         target_cents: target,
         saved_cents: 0,
         by_date: "2030-01-01".into(),
-        links: vec![],
+        ..Default::default()
     };
     a.set_goal(goal("Car", 3_000_000)).unwrap();
     a.set_goal(goal("Boat", 5_000_000)).unwrap();
