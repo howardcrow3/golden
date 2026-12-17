@@ -159,6 +159,27 @@ describe("MortgageForm", () => {
     expect((last.details as Record<string, unknown>).extraCents).toBe(10000);
   });
 
+  it("fills the form from an uploaded statement", async () => {
+    const details = { ...emptyMortgage(), aprBp: 650, paymentCents: 189621, monthsLeft: 300, propertyTaxCents: 40000, insuranceCents: 15000, pmiCents: 12500 };
+    const { calls } = setup({}, {
+      mortgage_homes: [[3, "Home", 42000000]],
+      preview_mortgage: summary(),
+      read_mortgage_statement: { name: "Lakeside Bank mortgage", owedCents: 28083325, details, found: ["balance", "rate", "PMI"], notes: ["Split it if you know the insurance part."] },
+    });
+    const file = new File([new Uint8Array([37, 80, 68, 70])], "statement.pdf", { type: "application/pdf" });
+    Object.defineProperty(file, "arrayBuffer", { value: async () => new Uint8Array([37, 80, 68, 70]).buffer });
+    await fireEvent.change(screen.getByTestId("m-file"), { target: { files: [file] } });
+    await waitFor(() => expect(screen.getByTestId("m-filled").textContent).toContain("balance, rate, PMI"));
+    expect((screen.getByTestId("m-name") as HTMLInputElement).value).toBe("Lakeside Bank mortgage");
+    expect((screen.getByTestId("m-owed") as HTMLInputElement).value).toBe("280833.25");
+    expect((screen.getByTestId("m-tax") as HTMLInputElement).value).toBe("4800");
+    // PMI was read, so the advanced part opens; the home picked before stays.
+    expect((screen.getByTestId("m-pmi") as HTMLInputElement).value).toBe("125");
+    expect((screen.getByTestId("m-home") as HTMLSelectElement).value).toBe("3");
+    expect(screen.getByTestId("m-fill-note").textContent).toContain("insurance part");
+    expect(calls.find((x) => x.c === "read_mortgage_statement")!.a.bytes).toEqual([37, 80, 68, 70]);
+  });
+
   it("shows notes from the summary", async () => {
     setup({}, { mortgage_homes: [], preview_mortgage: summary({ notes: ["Check the rate, start and term."] }) });
     await type("m-rate", "6.5");

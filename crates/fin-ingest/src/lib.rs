@@ -8,6 +8,7 @@ pub mod dates;
 pub mod docclass;
 pub mod form1099b;
 pub mod holdings;
+pub mod mortgage_statement;
 pub mod ocr;
 pub mod ofx;
 pub mod paystub;

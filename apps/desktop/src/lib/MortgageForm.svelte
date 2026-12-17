@@ -5,7 +5,7 @@
   // and escrow, and the home. Advanced adds PMI, an adjustable rate, extra payments and the tax
   // deduction. Any three of owed, rate, payment and months left give the fourth, and the
   // original amount, first payment and term give the rest, so blanks are worked out.
-  import { addMortgage, getMortgageDetails, getMortgageHomes, previewMortgage, setMortgage, type Invoke, type MortgageSummary } from "./api";
+  import { addMortgage, getMortgageDetails, getMortgageHomes, previewMortgage, readMortgageStatement, setMortgage, type Invoke, type MortgageSummary } from "./api";
   import { TERM_CHOICES, blankFields, fieldsFrom, monthName, parseFields, type MortgageFields } from "./mortgageFields";
   import { formatCents } from "./money";
   import { monthsText } from "./addTiles";
@@ -28,6 +28,37 @@
   let ready = $state(false);
   // svelte-ignore state_referenced_locally
   const editing = accountId != null;
+  let fileInput = $state<HTMLInputElement | null>(null);
+  let reading = $state(false);
+  let filled = $state("");
+  let fillNotes = $state<string[]>([]);
+
+  /** Fill the form from a statement: the person checks the numbers; nothing is saved until then. */
+  async function onFile(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    error = "";
+    filled = "";
+    fillNotes = [];
+    reading = true;
+    try {
+      const fill = await readMortgageStatement(new Uint8Array(await file.arrayBuffer()), invoke);
+      const next = fieldsFrom(fill.details, fill.owedCents, f.name.trim() || fill.name);
+      next.home = f.home;
+      next.homeValue = f.homeValue;
+      if (!fill.details.homePriceCents) next.homePrice = f.homePrice;
+      f = next;
+      if (fill.details.arm || fill.details.pmiCents) advanced = true;
+      filled = fill.found.join(", ");
+      fillNotes = fill.notes;
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+    } finally {
+      reading = false;
+    }
+  }
 
   // Load the homes, and the saved details when editing.
   $effect(() => {
@@ -104,8 +135,15 @@
 
 <div class="mf" data-testid="mortgage-form">
   <div class="fields">
+    <div class="upload">
+      <button type="button" disabled={reading} onclick={() => fileInput?.click()} data-testid="m-upload">{reading ? "Reading…" : editing ? "Update from a statement" : "Upload mortgage statement"}</button>
+      <span class="hint">A PDF, scan or photo of your latest statement. It's read on this computer; check what it fills in.</span>
+      <input type="file" accept=".pdf,application/pdf,image/*" hidden bind:this={fileInput} onchange={onFile} data-testid="m-file" />
+    </div>
+    {#if filled}<p class="filled" data-testid="m-filled">Filled in from the statement: {filled}.</p>{/if}
+    {#each fillNotes as n}<p class="note" data-testid="m-fill-note">{n}</p>{/each}
     {#if !editing}
-      <p class="muted">Fill in what you know. Any one of owed now, rate, payment and months left is worked out from the other three, and the amount, first payment and term fill in the rest. Your latest statement has most of these.</p>
+      <p class="muted">Or fill in what you know. Any one of owed now, rate, payment and months left is worked out from the other three, and the amount, first payment and term fill in the rest. Your latest statement has most of these.</p>
       <label>Name <input bind:value={f.name} placeholder="Lender or address" data-plain data-testid="m-name" /></label>
     {/if}
 
@@ -271,6 +309,10 @@
   .hint { color: var(--muted); font-size: 12px; margin: 0; line-height: 1.4; }
   .err { color: var(--danger); margin: 0; font-size: 12.5px; }
   .btns { display: flex; gap: 8px; }
+  .upload { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px; border-radius: 14px; background: var(--sunken); box-shadow: var(--well); }
+  .upload button { flex: none; }
+  .upload .hint { flex: 1; min-width: 200px; }
+  .filled { margin: 0; font-size: 12.5px; color: var(--ok); }
   .adv-row { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--body); padding: 4px 0; }
   .switch { padding: 0; flex: none; width: 38px; height: 22px; border-radius: 11px; border: 0; background: var(--control); position: relative; cursor: pointer; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2); }
   .switch[aria-checked="true"] { background: var(--accent); }
