@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   // Shown at the top of every page when an AI assistant has suggested changes that wait for the
   // person's OK. Checks every 15 seconds while Golden is open; Review opens Settings, Assistants.
   import { pendingSuggestions, type Invoke } from "./api";
@@ -7,6 +8,7 @@
   let count = $state(0);
 
   $effect(() => {
+    track("settings");
     const check = () => pendingSuggestions(invoke).then((n) => (count = n)).catch(() => {});
     check();
     const t = setInterval(check, every);

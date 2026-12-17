@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PLAN, track } from "./dataChanges.svelte";
   import {
     compareScenarios,
     deleteScenario,
@@ -39,6 +40,7 @@
     }
   }
   $effect(() => {
+    track(...PLAN);
     refresh;
     void load();
   });

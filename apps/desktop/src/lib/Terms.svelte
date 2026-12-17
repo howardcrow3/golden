@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   // Settings > Terms: the terms of use, and when this computer accepted them.
   import TermsText from "./TermsText.svelte";
   import { TERMS_VERSION } from "./terms";
@@ -7,6 +8,7 @@
   let { invoke }: { invoke?: Invoke } = $props();
   let accepted = $state<TermsAcceptance | null>(null);
   $effect(() => {
+    track("license");
     termsAcceptance(invoke).then((a) => (accepted = a)).catch(() => (accepted = null));
   });
 </script>

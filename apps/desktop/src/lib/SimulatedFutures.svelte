@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PLAN, track } from "./dataChanges.svelte";
   import { simulatedFuture, simulatedFutures, type FutureDetail, type Invoke, type SimulatedFutures } from "./api";
   import { amountsHidden, formatCents, formatPercent } from "./money";
   import ScreenTiles, { type ScreenTile } from "./ScreenTiles.svelte";
@@ -86,10 +87,8 @@
 
   // Birth dates and other details saved in Settings > Family redraw this screen.
   $effect(() => {
+    track(...PLAN);
     load();
-    const again = () => void load();
-    window.addEventListener("golden:household-saved", again);
-    return () => window.removeEventListener("golden:household-saved", again);
   });
 
   const BAR_H = 120;

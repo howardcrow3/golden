@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { listTransactions, type Invoke, type TxnRow } from "./api";
   import { buildCommands, type Command, type PaletteContext } from "./paletteCommands";
   import { localToday } from "./localDate";
@@ -30,6 +31,7 @@
   });
   // The last year of lines, so a payee can be found by name; the list is capped by the app.
   $effect(() => {
+    track("transactions", "accounts");
     const to = localToday();
     const from = new Date(to);
     from.setUTCFullYear(to.getUTCFullYear() - 1);

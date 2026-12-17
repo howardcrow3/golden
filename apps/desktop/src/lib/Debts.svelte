@@ -1,7 +1,7 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { getDebtPlan, setDebtTerms, type DebtPlan, type DebtRow, type Invoke, type Payoff } from "./api";
   import { formatCents, parseDollars } from "./money";
-  import { onAdded } from "./addPickerState.svelte";
   import { markFor } from "./logos";
   import Logo from "./Logo.svelte";
   import TbCardList from "../turtlebox/TbCardList.svelte";
@@ -40,9 +40,9 @@
     }
   }
   $effect(() => {
+    track("accounts", "goals");
     load();
   });
-  $effect(() => onAdded(() => load()));
 
   async function save(name: string) {
     error = "";

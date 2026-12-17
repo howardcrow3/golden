@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { transactionHistory, undoHistory, type HistoryEntry, type Invoke } from "./api";
 
   /** One line's history, newest first, with Undo on changes that can still be put back. */
@@ -15,6 +16,7 @@
     }
   }
   $effect(() => {
+    track("transactions");
     load();
   });
 

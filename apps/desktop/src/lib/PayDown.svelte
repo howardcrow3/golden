@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   // The Pay down tab: every card and loan, without setting anything up. A debt-free date and
   // totals, a payoff timeline, a strategy panel comparing ways to pay, and the debts as cards in
   // payoff order. Rates and payments that are typical figures (not the person's own) are
@@ -34,6 +35,7 @@
     }
   }
   $effect(() => {
+    track("accounts", "goals");
     load();
   });
   // Opening a debt fills its rate and payment for editing.

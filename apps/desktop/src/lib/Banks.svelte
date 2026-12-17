@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import AddButtons from "./AddButtons.svelte";
   import Logo from "./Logo.svelte";
   import { setBankLogos } from "./logoImages.svelte";
@@ -126,6 +127,7 @@
   }
 
   $effect(() => {
+    track("accounts", "settings", "license");
     licenseStatus(invoke)
       .then((s) => (allowed = s.plaidActive))
       .catch(() => (allowed = false));

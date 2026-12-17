@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { applySmartRule, deleteSmartRule, getGoals, listAccounts, listSmartRules, moveSmartRule, ownerChoices, previewSmartRule, saveSmartRule, type AccountRow, type GoalRow, type Invoke, type OwnerChoice, type RulePreview, type Side, type SmartRule, type SmartRuleRow, type TextMatch } from "./api";
   import { formatCents, parseDollars } from "./money";
 
@@ -49,6 +50,7 @@
     }
   }
   $effect(() => {
+    track("categories", "accounts", "household", "goals");
     load();
   });
 

@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { connections, type Invoke } from "./api";
 
   let { invoke, onclick }: { invoke?: Invoke; onclick?: () => void } = $props();
   /** null while loading or outside the desktop app. */
   let isPrivate = $state<boolean | null>(null);
   $effect(() => {
+    track("settings", "accounts");
     connections(invoke)
       .then((c) => (isPrivate = c.private))
       .catch(() => (isPrivate = null));

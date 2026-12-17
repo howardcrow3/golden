@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   // Goals: Save up (things to save for) and Pay down (every card and loan, cleared over time).
   // With nothing set up yet, example goals and example debts show how it works, marked as
   // examples; opening one makes a real goal from it. Rows use the shared card list.
@@ -48,6 +49,7 @@
     payKey++;
   }
   $effect(() => {
+    track("goals", "accounts", "plans");
     load();
     listAccounts(invoke)
       .then((a) => (accounts = Array.isArray(a) ? a : []))

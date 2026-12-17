@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDataChange, PLAN, track } from "./dataChanges.svelte";
   import { fade } from "svelte/transition";
   import {
     getHousehold,
@@ -21,7 +22,6 @@
   import BalanceSheet from "./BalanceSheet.svelte";
   import PastBalances from "./PastBalances.svelte";
   import AddButtons from "./AddButtons.svelte";
-  import { onAdded } from "./addPickerState.svelte";
   import {
     ASSET_COLORS,
     DEBT_COLORS,
@@ -59,6 +59,7 @@
   let filtered = $derived(owner !== "all" || side !== "all");
 
   $effect(() => {
+    track("accounts", "transactions");
     const g = view === "lifetime" ? "year" : grain;
     const n = view === "lifetime" || all ? 0 : DEFAULT_PERIODS[g];
     const o = owner;
@@ -77,21 +78,16 @@
       .finally(() => (loading = false));
   });
 
-  // The Add pickers add accounts and debts: read the series again.
-  $effect(() => onAdded(() => (version += 1)));
 
   let planAsked = $state(false);
-  // Settings > Family (and the plan) change ages and milestones: read everything again.
-  $effect(() => {
-    const again = () => {
+  // Settings > Family, the plan, balances and goals change ages, milestones and the projection:
+  // run it again (the series above follows accounts and transactions on its own).
+  $effect(() =>
+    onDataChange(PLAN, () => {
       planAsked = false;
-      plan = null;
       planNote = "";
-      version += 1;
-    };
-    window.addEventListener("golden:household-saved", again);
-    return () => window.removeEventListener("golden:household-saved", again);
-  });
+    }),
+  );
   $effect(() => {
     if (view !== "lifetime" || planAsked) return;
     planAsked = true;

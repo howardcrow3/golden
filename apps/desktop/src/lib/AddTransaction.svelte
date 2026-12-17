@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { addTransaction, listAccounts, type AccountRow, type Invoke } from "./api";
   import { localToday } from "./localDate";
 
@@ -21,6 +22,7 @@
   let done = $state("");
 
   $effect(() => {
+    track("accounts");
     listAccounts(invoke)
       .then((a) => {
         accounts = a ?? [];

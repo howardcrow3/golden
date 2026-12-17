@@ -3724,6 +3724,8 @@ export interface EstateView {
   couple: boolean;
   /** The plan counts one partner's death: the report is the survivor's estate. */
   firstDeath?: { who: string; year: number; survivor: string };
+  /** No plan of the person's own yet: show the plan-setup prompt, never figures. */
+  needsSetup?: boolean;
 }
 
 /** The estate report for the plan being viewed, in a year (the plan's last year by default). */
