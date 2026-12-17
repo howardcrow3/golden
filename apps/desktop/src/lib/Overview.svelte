@@ -146,7 +146,6 @@
 
 <style>
   /* Design 2.0: the screen sits on the canvas, panels are raised with no outlines. */
-  :global(main:has(> .ov2)) { background: var(--canvas); }
   .ov2 { display: block; }
   .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
   .top h1 { letter-spacing: -0.02em; }

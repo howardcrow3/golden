@@ -258,8 +258,13 @@
 {#if gate}<TermsGate updated={gate === "updated"} {invoke} onaccepted={() => (gate = null)} />{/if}
 
 <style>
-  .shell { display: flex; height: 100vh; }
+  /* Design 2.0: the screen sits on the canvas and the sidebar floats on it as a raised panel. */
+  .shell { display: flex; height: 100vh; background: var(--canvas); }
   .shell > nav { width: 216px; flex: none; }
+  nav.side { margin: 12px 0 12px 12px; border: 0; border-radius: 18px; background: linear-gradient(180deg, var(--raised-2), var(--raised) 120px); box-shadow: var(--sheen), var(--elev-1); padding: 14px 10px 10px; }
+  nav.side :global(.nav) { height: 30px; border-radius: 10px; gap: 10px; }
+  nav.side :global(.nav[aria-current="page"]) { background: var(--raised-2); color: var(--ink); font-weight: 600; box-shadow: var(--sheen), var(--elev-1); }
+  nav.side :global(.acct-foot) { border-top: 0; margin-top: 6px; padding: 6px; border-radius: 12px; background: var(--sunken); box-shadow: var(--well); }
   .shell > main { flex: 1; }
   /* .side, .wm and .nav come from the framework; the nav buttons here are plain buttons, so reset the bare-control look. */
   nav.side { overflow: visible; }
