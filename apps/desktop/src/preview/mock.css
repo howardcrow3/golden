@@ -1,0 +1,40 @@
+/* Shared Design 2.0 mock pieces (dev-only mockups). These become real components as screens move over. */
+.m-top { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 20px; gap: 16px; }
+.m-top h1 { margin: 0; font-size: 22px; color: var(--ink); letter-spacing: -0.02em; }
+.m-top p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.m-tools { display: flex; gap: 10px; align-items: center; }
+.m-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 18px; }
+.m-tile { display: grid; gap: 4px; align-content: start; padding: 18px; border-radius: 18px; background: linear-gradient(180deg, var(--raised-2), var(--raised)); box-shadow: var(--sheen), var(--elev-1); }
+.m-tile .v { font-size: 24px; font-weight: 600; color: var(--ink); letter-spacing: -0.02em; margin-top: 10px; font-variant-numeric: tabular-nums; }
+.m-tile .l { font-size: 13px; color: var(--body); font-weight: 500; }
+.m-tile .n { font-size: 12px; color: var(--muted); }
+.m-tile .n.ok { color: var(--ok); } .m-tile .n.bad { color: var(--danger); } .m-tile .n.warn { color: var(--warn); }
+.m-tile.inverse { background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--inverse) 82%, #fff), var(--inverse)); --ink: var(--on-inverse); --body: var(--on-inverse); --muted: color-mix(in srgb, var(--on-inverse) 65%, var(--inverse)); box-shadow: var(--elev-2); }
+.m-tile.inverse .tb-icon-tile { background: color-mix(in srgb, var(--accent) 22%, var(--inverse)); box-shadow: none; }
+.m-panel { position: relative; background: linear-gradient(180deg, var(--raised-2), var(--raised) 80px); border-radius: 18px; padding: 18px 20px; box-shadow: var(--sheen), var(--elev-1); min-width: 0; }
+.m-panel > header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 12px; }
+.m-panel h2 { margin: 0; font-size: 15px; color: var(--ink); font-weight: 600; text-transform: none; letter-spacing: -0.01em; }
+.m-panel header a, .m-link { color: var(--muted); font-size: 12.5px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+.m-grid { display: grid; gap: 18px; align-items: start; margin-bottom: 18px; }
+.m-seg { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--sunken); box-shadow: var(--well); }
+.m-seg button { all: unset; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font: 500 12.5px var(--sans); border-radius: 9px; color: var(--muted); cursor: pointer; }
+.m-seg button.on { background: var(--raised-2); color: var(--ink); font-weight: 600; box-shadow: var(--sheen), var(--elev-1); }
+.m-ghost { all: unset; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border-radius: 12px; font: 500 12.5px var(--sans); color: var(--ink); background: var(--raised); box-shadow: var(--sheen), var(--elev-1); cursor: pointer; }
+.m-primary { all: unset; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 16px; border-radius: 12px; font: 600 13px var(--sans); color: var(--on-accent); cursor: pointer;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 80%, #fff), var(--accent)); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 2px 6px -1px color-mix(in srgb, var(--accent) 60%, transparent), 0 8px 18px -8px color-mix(in srgb, var(--accent) 80%, transparent); }
+.m-well { background: var(--sunken); box-shadow: var(--well); border-radius: 12px; }
+.m-muted { color: var(--muted); font-size: 12.5px; }
+.m-num { font-variant-numeric: tabular-nums; }
+.m-ok, .m-row b.m-ok { color: var(--ok); } .m-bad, .m-row b.m-bad { color: var(--danger); }
+.m-chart { width: 100%; display: block; overflow: visible; }
+.m-chart .gl { stroke: var(--grid); stroke-dasharray: 3 5; }
+.m-chart .ax { fill: var(--muted); font-size: 11px; font-family: var(--sans); }
+.m-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.m-legend span { display: inline-flex; align-items: center; gap: 6px; } .m-legend i { width: 9px; height: 9px; border-radius: 3px; }
+.m-row { display: grid; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 12px; transition: background .15s, box-shadow .15s; }
+.m-row:hover { background: var(--raised-2); box-shadow: var(--sheen), var(--elev-1); }
+.m-row b { color: var(--ink); font-weight: 550; font-size: 13px; } .m-row small { color: var(--muted); font-size: 11.5px; }
+.m-stack { display: grid; } 
+.m-lead { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: #fff;
+  background: linear-gradient(155deg, hsl(var(--h, 40) 55% 62%), hsl(var(--h, 40) 48% 42%)); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 1px 2px rgba(0,0,0,.16), 0 3px 8px -3px hsl(var(--h, 40) 50% 30% / .45); }
+.m-lead .tb-icon { width: 55%; height: 55%; --tb-icon-duo: #fff; filter: drop-shadow(0 1px 1px rgba(0,0,0,.2)); } .m-lead .tb-icon-duo { opacity: .35; }

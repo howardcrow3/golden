@@ -6,13 +6,6 @@ import Icon from "../turtlebox/TbIcon.svelte";
 import type { CardGroup } from "../turtlebox/tb-cards";
 import { iconFor } from "../turtlebox/tb-icon";
 
-// jsdom has no Web Animations, which Svelte's slide and flip use: finish them at once.
-Element.prototype.animate ??= function () {
-  const a = { onfinish: null as null | (() => void), cancel() {}, finish() {}, play() {}, pause() {}, currentTime: 0, finished: Promise.resolve() };
-  queueMicrotask(() => a.onfinish?.());
-  return a as unknown as Animation;
-};
-
 afterEach(() => {
   cleanup();
   localStorage.clear();

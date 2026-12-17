@@ -90,4 +90,14 @@ describe("Debts", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByTestId("debts")).toBeNull();
   });
+
+  it("lists each debt on a card and switches the payoff order", async () => {
+    render(Debts, { invoke: async () => planWith() });
+    await waitFor(() => screen.getByTestId("payoff"));
+    expect(screen.getByRole("region", { name: "Debts" }).textContent).toContain("Visa");
+    const snowball = screen.getByRole("radio", { name: /Smallest balance first/ });
+    await fireEvent.click(snowball);
+    expect(snowball.getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText("smallest balance first")).toBeTruthy();
+  });
 });

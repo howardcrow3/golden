@@ -69,8 +69,8 @@ describe("NetWorth", () => {
     expect(calls[0]).toEqual(["net_worth_series", { grain: "month", periods: 24, owner: null, side: null }]);
     expect(screen.getByText("October 2026")).toBeTruthy();
     expect(screen.getByText("Investable assets")).toBeTruthy();
-    expect(screen.getByTestId("nw-group-a0")).toBeTruthy();
-    expect(screen.getByTestId("nw-group-d0")).toBeTruthy();
+    expect(document.querySelector('[data-group="a0"]')).toBeTruthy();
+    expect(document.querySelector('[data-group="d0"]')).toBeTruthy();
     expect(screen.getAllByText("Checking").length).toBeGreaterThan(0);
   });
 
@@ -120,8 +120,8 @@ describe("NetWorth", () => {
 
   it("collapses a group and remembers it", async () => {
     render(NetWorth, { invoke: fake([]) });
-    await waitFor(() => expect(screen.getByTestId("nw-group-a0")).toBeTruthy());
-    const head = screen.getByTestId("nw-group-a0").querySelector("button.head") as HTMLButtonElement;
+    await waitFor(() => expect(document.querySelector('[data-group="a0"]')).toBeTruthy());
+    const head = document.querySelector('[data-group="a0"] button.tb-cards-toggle') as HTMLButtonElement;
     expect(head.getAttribute("aria-expanded")).toBe("true");
     await fireEvent.click(head);
     expect(head.getAttribute("aria-expanded")).toBe("false");
