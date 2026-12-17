@@ -19,6 +19,10 @@ main .tb-section, main .card, .tb-panel, .tb-mpanel .tb-section, .tb-mpanel .car
   min-width: 0;
 }
 main .tb-section { margin: 0 0 18px; }
+/* Stacked blocks on a screen never touch: every top-level panel, empty state or notice keeps an 18px gap
+   (also through one wrapper div, such as a screen body). Margins collapse, so a section's own 18px is not doubled. */
+main > :is(section, .card, .tb-panel, .tb-empty, .tb-notice, table),
+main > div > :is(section, .card, .tb-panel, .tb-empty, .tb-notice, table) { margin-bottom: 18px; }
 /* A panel inside a panel stays flat: one level of lift per screen region. */
 main :is(.tb-section, .card, .tb-panel) :is(.tb-section, .card, .tb-panel) {
   background: transparent; box-shadow: none; padding: 0; border-radius: 0;
@@ -99,7 +103,7 @@ tbody tr:hover td { background: color-mix(in srgb, var(--raised-2) 70%, var(--su
 .tb-badge.accent { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--ink); }
 .tb-badge.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
 .tb-badge.danger { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
-.tb-empty { border: 1.5px dashed color-mix(in srgb, var(--muted) 35%, transparent); border-radius: 16px; background: var(--sunken); box-shadow: var(--well); padding: 22px; }
+.tb-empty { border: 0; border-radius: 16px; background: var(--sunken); box-shadow: var(--well); padding: 22px; }
 .tb-progress { height: 8px; background: var(--sunken); box-shadow: var(--well); }
 .tb-progress > i { border-radius: inherit; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 75%, #fff), var(--accent)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); }
 
