@@ -1,5 +1,6 @@
 //! In-app updates. Golden asks its channel's feed (`<GOLDEN_UPDATE_URL>/<channel>/latest.json`)
-//! whether a newer version exists: when it opens and every few hours, unless the person turned
+//! whether a newer version exists: the moment it opens, every hour, when it is brought to the
+//! front after a while, unless the person turned
 //! automatic checks off, and whenever they press "Check for updates". An update is offered in a
 //! banner and installed only when the person presses Install. The download is checked against
 //! the updater public key built into the app before anything is replaced.
@@ -7,6 +8,7 @@
 //! The address and key are baked in by the release build (GOLDEN_UPDATE_URL and
 //! GOLDEN_UPDATER_PUBKEY). Builds without them (local and pull-request builds) never check.
 //! What is offered to whom (channel, staged rollout, pause) is decided in `fin_app::updates`.
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -127,27 +129,67 @@ async fn check(app: &AppHandle, on_request: bool) -> Result<Option<UpdateInfo>, 
     Ok(out)
 }
 
-/// Starts the automatic checks: shortly after opening, then every few hours while Golden is open,
-/// sooner after a check that failed, and soon after the computer wakes from sleep.
+/// Wakes the automatic-check thread when Golden's window comes to the front.
+#[derive(Default)]
+pub struct Nudge(Mutex<Option<Sender<()>>>);
+
+/// Called when a Golden window gains focus: checks again if the last check is old enough.
+pub fn focused(app: &AppHandle) {
+    if let Some(n) = app.try_state::<Nudge>() {
+        if let Some(tx) = n.0.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            let _ = tx.send(());
+        }
+    }
+}
+
+/// Starts the automatic checks: right when Golden opens, then every hour while it is open, a few
+/// minutes after a check that failed, when the window comes back to the front after a while, and
+/// soon after the computer wakes from sleep.
 pub fn start(app: &tauri::App) {
     app.manage(Found::default());
+    app.manage(Nudge::default());
     if !built_in() {
         return;
     }
+    let (tx, rx) = mpsc::channel::<()>();
+    *app.state::<Nudge>()
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some(tx);
     let handle = app.handle().clone();
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(60));
         let mut schedule = rules::CheckSchedule::default();
+        // The first pass runs at once: the launch check.
+        let mut woke = Ok(());
         loop {
             let now = std::time::SystemTime::now();
-            if schedule.due(now) && settings(&handle).map(|s| s.auto_check).unwrap_or(false) {
+            let due = match woke {
+                Ok(()) => schedule.due_on_focus(now),
+                Err(_) => schedule.due(now),
+            };
+            if due && settings(&handle).map(|s| s.auto_check).unwrap_or(false) {
                 let result = tauri::async_runtime::block_on(check(&handle, false));
-                if let Err(e) = &result {
-                    log::info!("automatic update check: {e}");
+                match &result {
+                    Ok(found) => log::info!(
+                        "automatic update check: {}",
+                        found.as_ref().map_or("up to date".to_string(), |u| format!(
+                            "{} available",
+                            u.version
+                        ))
+                    ),
+                    Err(e) => log::info!("automatic update check: {e}"),
                 }
                 schedule.record(now, result.is_ok());
             }
-            std::thread::sleep(Duration::from_secs(rules::TICK_MINUTES * 60));
+            woke = match rx.recv_timeout(Duration::from_secs(rules::TICK_MINUTES * 60)) {
+                Ok(()) => {
+                    // Focus events come in bursts; one check covers them all.
+                    while rx.try_recv().is_ok() {}
+                    Ok(())
+                }
+                Err(RecvTimeoutError::Timeout) => Err(()),
+                Err(RecvTimeoutError::Disconnected) => return,
+            };
         }
     });
 }
