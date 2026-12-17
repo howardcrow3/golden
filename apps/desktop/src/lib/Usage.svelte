@@ -330,7 +330,7 @@
   .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
   .tile, .panel {
     background: var(--raised, var(--surface));
-    box-shadow: var(--sheen, none), var(--elev-1, 0 1px 2px rgba(0, 0, 0, 0.06));
+    box-shadow: var(--sheen, none), var(--elev-1, 0 0 0 transparent);
     border-radius: 16px;
   }
   .tile { display: grid; gap: 2px; padding: 12px 14px; min-width: 0; }
