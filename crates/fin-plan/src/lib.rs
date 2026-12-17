@@ -20,6 +20,7 @@ pub mod local;
 pub mod medicare;
 pub mod milestones;
 pub mod montecarlo;
+pub mod mortgage;
 pub mod options;
 pub mod params;
 pub mod projection;
