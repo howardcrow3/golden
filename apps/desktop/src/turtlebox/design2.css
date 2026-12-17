@@ -12,7 +12,7 @@ main h3 { font-size: 14px; font-weight: 600; color: var(--ink); letter-spacing: 
 main h1 { font-size: 22px; letter-spacing: -0.02em; color: var(--ink); }
 
 /* ---------- Panels: a section or card is a raised panel on the canvas ---------- */
-main .tb-section, main .card, .tb-panel {
+main .tb-section, main .card, .tb-panel, .tb-mpanel .tb-section, .tb-mpanel .card {
   background: linear-gradient(180deg, var(--raised-2), var(--raised) 80px);
   border: 0; border-radius: 18px; padding: 18px 20px;
   box-shadow: var(--sheen), var(--elev-1);
@@ -44,6 +44,12 @@ button.primary, button.tb-primary {
 button.primary:hover:not(:disabled), button.tb-primary:hover:not(:disabled) {
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 70%, #fff), var(--accent)); filter: none;
 }
+/* Navigation, menu items, tabs and switches stay flat: only real actions are lifted. */
+:is(.nav, nav button, .pop button, .tb-mtabs button, .tb-xbtn, .tb-card-hit, .tb-cards-toggle,
+  [role="menuitem"], [role="tab"], [role="option"], [role="switch"], [role="treeitem"], summary button) {
+  box-shadow: none;
+}
+:is(.nav, nav button, .pop button, [role="menuitem"], [role="tab"], [role="option"]):hover:not(:disabled) { box-shadow: none; }
 /* Text-style buttons stay flat. */
 button.link, button.tb-link {
   height: auto; padding: 0; background: transparent; box-shadow: none; color: var(--accent); text-decoration: underline; text-underline-offset: 2px;
@@ -99,7 +105,9 @@ tbody tr:hover td { background: color-mix(in srgb, var(--raised-2) 70%, var(--su
 
 /* ---------- Dialogs, menus, chat ---------- */
 .tb-scrim { background: color-mix(in srgb, var(--inverse) 35%, transparent); backdrop-filter: blur(3px); }
-.tb-modal { border: 0; border-radius: 20px; background: var(--raised); box-shadow: var(--sheen), var(--elev-3); }
+.tb-modal { width: min(920px, 100%); height: min(640px, 100%); border: 0; border-radius: 20px; background: var(--raised); box-shadow: var(--sheen), var(--elev-3); }
+.tb-mpanel { padding: 4px 22px 20px; }
+.tb-mpanel .tb-section { margin: 0 0 14px; }
 .tb-mtabs { background: var(--canvas); border-right: 0; padding: 14px 10px; }
 .tb-mtabs button { height: 30px; border-radius: 10px; box-shadow: none; background: transparent; }
 .tb-mtabs button:hover:not(:disabled) { background: var(--hover); box-shadow: none; }
