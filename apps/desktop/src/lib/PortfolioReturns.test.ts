@@ -35,7 +35,7 @@ describe("PortfolioReturns", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Fill added from transfers" }));
     await waitFor(() => expect((screen.getByLabelText("Money added") as HTMLInputElement).value).toBe("6000.00"));
     await fireEvent.input(screen.getByLabelText("End value"), { target: { value: "150000" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save year" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Add year" }));
     expect(invoke).toHaveBeenCalledWith("set_portfolio_year", { year: { year: 2025, startCents: null, endCents: 15_000_000, addedCents: 600_000 } });
     await waitFor(() => expect(screen.getAllByTestId("return-row")).toHaveLength(3));
   });
@@ -45,7 +45,7 @@ describe("PortfolioReturns", () => {
     render(PortfolioReturns, { invoke, today: new Date(2026, 5, 1) });
     await screen.findByTestId("portfolio-returns");
     await fireEvent.input(screen.getByLabelText("End value"), { target: { value: "150000" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save year" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Add year" }));
     expect(screen.getByRole("alert").textContent).toContain("January 1, 2025");
     expect(invoke).not.toHaveBeenCalledWith("set_portfolio_year", expect.anything());
   });

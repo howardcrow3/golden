@@ -68,8 +68,9 @@ describe("Surviving partner", () => {
     render(Survivor, { invoke });
     await waitFor(() => screen.getByLabelText("Age at death"));
     await fireEvent.input(screen.getByLabelText("Age at death"), { target: { value: "78" } });
-    await fireEvent.click(screen.getByText("Save and recalculate"));
-    await waitFor(() => expect(calls.some(([c]) => c === "save_survivor")).toBe(true));
+    // No Save button: it saves on its own.
+    expect(screen.queryByText("Save and recalculate")).toBeNull();
+    await waitFor(() => expect(calls.some(([c]) => c === "save_survivor")).toBe(true), { timeout: 3000 });
     const row = calls.find(([c]) => c === "save_survivor")![1]!.row as SurvivorRow;
     expect(row).toEqual({ person: 0, deathAge: 78 });
   });
@@ -80,8 +81,8 @@ describe("Surviving partner", () => {
     await waitFor(() => screen.getByLabelText("Who dies"));
     await fireEvent.change(screen.getByLabelText("Who dies"), { target: { value: "1" } });
     await fireEvent.click(screen.getByLabelText("Count the death in the plan being viewed"));
-    await waitFor(() => expect(calls.some(([c]) => c === "save_survivor")).toBe(true));
-    expect(calls.find(([c]) => c === "save_survivor")![1]!.row).toEqual({ person: 1, on: true });
+    await waitFor(() => expect(calls.some(([c, a]) => c === "save_survivor" && (a?.row as SurvivorRow)?.on)).toBe(true));
+    expect(calls.find(([c, a]) => c === "save_survivor" && (a?.row as SurvivorRow)?.on)![1]!.row).toEqual({ person: 1, on: true });
   });
 
   it("refuses a bad age", async () => {
@@ -89,7 +90,6 @@ describe("Surviving partner", () => {
     render(Survivor, { invoke });
     await waitFor(() => screen.getByLabelText("Age at death"));
     await fireEvent.input(screen.getByLabelText("Age at death"), { target: { value: "5" } });
-    await fireEvent.click(screen.getByText("Save and recalculate"));
-    expect(screen.getByRole("alert").textContent).toContain("between 18 and 120");
+    await waitFor(() => expect(screen.getByTestId("survivor-status").textContent).toContain("between 18 and 120"), { timeout: 3000 });
   });
 });

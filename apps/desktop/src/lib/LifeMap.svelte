@@ -28,11 +28,22 @@
 
   function startEdit() {
     draft = chapters.map((c) => ({ ...c }));
+    opened = JSON.stringify(tidy(draft));
     editing = true;
   }
+  /** The chapters as the editor opened, so opening it alone saves nothing. */
+  let opened = "";
+  // Chapter edits apply and save as they are typed; "Done" closes the editor.
+  $effect(() => {
+    if (!editing) return;
+    const next = tidy($state.snapshot(draft) as Chapter[]);
+    const text = JSON.stringify(next);
+    if (text === opened || text === JSON.stringify($state.snapshot(own))) return;
+    opened = "";
+    own = next;
+    saveChapters(next);
+  });
   function keep() {
-    own = tidy(draft);
-    saveChapters(own);
     editing = false;
   }
   function reset() {
@@ -73,9 +84,8 @@
       {/each}
       <div class="row">
         <button type="button" onclick={() => (draft = [...draft, { name: "New chapter", start: Math.min(120, (draft.at(-1)?.start ?? 0) + 5) }])}>Add a chapter</button>
-        <button type="button" onclick={keep}>Save chapters</button>
+        <button type="button" onclick={keep}>Done</button>
         <button type="button" class="link" onclick={reset}>Use the plan's chapters</button>
-        <button type="button" class="link" onclick={() => (editing = false)}>Cancel</button>
       </div>
     </div>
   {/if}

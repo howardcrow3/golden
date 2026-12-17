@@ -1,6 +1,7 @@
 <script lang="ts">
   import Explain from "./Explain.svelte";
   import { getHousehold, LOCALITIES, runPlan, saveHousehold, type Household, type Invoke, type QuickPlanResult } from "./api";
+  import { Autosave } from "./autosave.svelte";
   import { verdict } from "./chart";
   import { formatCents, formatPercent, parseDollars } from "./money";
   import { ageAtYearEnd, limitHint, matchFromFormula } from "./limits";
@@ -95,6 +96,7 @@
       .then((h: Household) => {
         loaded = h;
         f = toForm(h);
+        auto.loaded();
       })
       .catch((e) => (error = e instanceof Error ? e.message : String(e)));
   });
@@ -106,6 +108,7 @@
       getHousehold(invoke)
         .then((h: Household) => {
           if (!f) return;
+          const wasDirty = auto.dirty;
           const fresh = toForm(h);
           // What was taken counts as read, so saving here keeps it and only adds this screen's edits.
           if (loaded) loaded = { ...loaded, people: h.people, children: h.children, streams: h.streams, studentLoans: h.studentLoans };
@@ -113,6 +116,7 @@
           f.children = fresh.children;
           f.streams = fresh.streams;
           f.studentLoans = fresh.studentLoans;
+          if (!wasDirty) auto.loaded();
         })
         .catch(() => {});
     };
@@ -125,6 +129,7 @@
     try {
       loaded = await getHousehold(invoke);
       f = toForm(loaded);
+      auto.loaded();
       result = null;
       previous = null;
     } catch (e) {
@@ -132,14 +137,29 @@
     }
   }
 
-  async function run() {
-    if (!f) return;
-    busy = true;
-    error = "";
-    try {
+  // Every change saves itself a moment after typing stops (no Save button), and the result
+  // below follows along once the plan has been run.
+  let running = false;
+  const auto = new Autosave(
+    () => (f ? JSON.stringify(f) : null),
+    async () => {
+      if (!f) return;
       await saveHousehold(fromForm(f), invoke, loaded);
       loaded = await getHousehold(invoke);
       saved += 1;
+      if (result && !running) await rerun();
+    },
+    800,
+  );
+
+  async function run() {
+    if (!f) return;
+    busy = true;
+    running = true;
+    error = "";
+    try {
+      await auto.flush();
+      if (auto.status === "waiting") throw new Error(auto.message);
       const before = result;
       result = await runPlan(trials, invoke);
       previous = before;
@@ -148,6 +168,7 @@
       previous = null;
       error = e instanceof Error ? e.message : String(e);
     } finally {
+      running = false;
       busy = false;
     }
   }
@@ -183,7 +204,7 @@
     const out: ScreenTile[] = [
       result && v
         ? { key: "chance", icon: "island", inverse: true, value: formatPercent(result.successRate, 0), label: `Chance the money lasts to ${result.horizonAge}`, note: v.label }
-        : { key: "chance", icon: "island", inverse: true, value: "—", label: "Chance the money lasts", note: "Save and run the plan to see it" },
+        : { key: "chance", icon: "island", inverse: true, value: "—", label: "Chance the money lasts", note: "Run the plan to see it" },
       { key: "retire", icon: "calendar-check", tone: "accent", value: retireAge ? String(retireAge) : "—", label: "Retire at",
         note: p?.name ? (years !== null && years > 0 ? `${p.name}, in ${years} ${years === 1 ? "year" : "years"}` : years !== null && years <= 0 ? `${p.name}, retired` : p.name) : "" },
       { key: "spend", icon: "wallet", tone: "info", value: spend ? formatCents(Math.round(spend / 12), { whole: true }) : "—", label: "Spending a month", note: "in today's dollars" },
@@ -195,7 +216,7 @@
 </script>
 
 <h1>Retirement</h1>
-<p class="sub">Can you retire when you want, and spend what you want? Change a number, then run the plan.</p>
+<p class="sub">Can you retire when you want, and spend what you want? Changes save as you type; run the plan to see the chance your money lasts.</p>
 <ScreenTiles tiles={tiles} label="Retirement at a glance" testid="retire-tiles" />
 
 <div class="plan-layout">
@@ -207,7 +228,7 @@
 />
 <div class="plan-main">
 {#if viewing.id !== null}
-  <p class="viewing-note" role="status">Viewing <strong>{viewing.name}</strong>. Changes you save here change this plan only; your Base plan stays as it is.</p>
+  <p class="viewing-note" role="status">Viewing <strong>{viewing.name}</strong>. Changes here change this plan only; your Base plan stays as it is.</p>
 {/if}
 
 {#if interviewing}
@@ -438,7 +459,12 @@
       <CareCostPicker region={f.state} onuse={(d) => { if (f) f.healthDetail.ltcAnnual = d; }} {invoke} />
       <p class="hint">Change these to match your area and plan. Set the start age to 0 to leave long-term care out. Costs differ a lot by state: care often runs $80,000 to $150,000 a year.</p>
     {/if}
-    <button type="submit" disabled={busy}>{busy ? "Running…" : "Save and run plan"}</button>
+    <p class="actions" aria-live="polite">
+      <button type="submit" disabled={busy}>{busy ? "Running…" : result ? "Run again" : "Run plan"}</button>
+      {#if auto.status === "saving"}<span class="muted" data-testid="retire-saving">Saving…</span>
+      {:else if auto.status === "waiting"}<span class="muted" data-testid="retire-waiting">Not saved yet: {auto.message}</span>
+      {:else if auto.status === "saved"}<span class="muted" data-testid="retire-saved">Saved</span>{/if}
+    </p>
   </section>
 </form>
 {/if}
@@ -517,4 +543,5 @@
   .good { color: var(--good); } .ok { color: var(--muted); } .bad { color: var(--bad); }
   .range, .assumptions { color: var(--muted); font-size: 13px; }
   .err { color: var(--bad); }
+  .actions { display: flex; gap: 12px; align-items: center; }
 </style>

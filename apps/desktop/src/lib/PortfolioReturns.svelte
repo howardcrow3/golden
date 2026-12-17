@@ -93,7 +93,7 @@
       <label>Added (less taken out) <input aria-label="Money added" bind:value={added} inputmode="decimal" placeholder="0" /></label>
       <label>Dec 31 value <input aria-label="End value" bind:value={end} inputmode="decimal" placeholder="112000" /></label>
       <button type="button" class="link" onclick={fillAdded}>Fill added from transfers</button>
-      <button type="button" onclick={save}>Save year</button>
+      <button type="button" onclick={save}>Add year</button>
     </div>
     {#if error}<p class="err" role="alert">{error}</p>{/if}
   </div>
