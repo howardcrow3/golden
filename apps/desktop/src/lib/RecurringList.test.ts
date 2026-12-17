@@ -18,7 +18,7 @@ describe("RecurringList", () => {
       invoke: async (c: string, a?: unknown) => (c === "cancel_marks" ? [] : (seen.push([c, a]), rows)),
       today: new Date("2026-11-16T12:00:00Z"),
     });
-    await waitFor(() => expect(screen.getAllByTestId("recurring-row")).toHaveLength(3));
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(3));
     expect(seen).toEqual([["recurring", { from: "2025-11-16", to: "2026-11-16" }]]);
     // 18,000.00 + 185.88 = 18,185.88 out per year; the paycheck is not counted.
     expect(screen.getByTestId("recurring-total").textContent).toContain("18,186");
@@ -37,7 +37,7 @@ describe("RecurringList", () => {
   it("shows the yearly cost and what marking payments to cancel would save", async () => {
     const invoke = vi.fn(async (c: string) => (c === "cancel_marks" ? [] : c === "set_cancel_mark" ? ["NETFLIX"] : rows));
     render(RecurringList, { invoke, today: new Date("2026-11-16T12:00:00Z") });
-    await waitFor(() => expect(screen.getAllByTestId("recurring-row")).toHaveLength(3));
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(3));
     expect(screen.queryByTestId("recurring-savings")).toBeNull();
     expect(screen.queryByLabelText("Mark ACME PAYROLL to cancel")).toBeNull(); // income can't be cancelled
     await fireEvent.click(screen.getByLabelText("Mark NETFLIX to cancel"));
