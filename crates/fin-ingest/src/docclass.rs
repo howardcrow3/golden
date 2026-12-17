@@ -239,6 +239,26 @@ pub fn recognise(text: &str) -> Recognised {
             });
         }
     }
+    // A 1099-B, or a consolidated 1099 with a 1099-B part: its gains, short- and long-term.
+    if matches!(
+        kind,
+        Kind::Form1099B | Kind::Form1099Div | Kind::Form1099Int
+    ) {
+        if let Some(g) = crate::form1099b::summary(text) {
+            fields.retain(|f| f.label != "Proceeds" && f.label != "Cost basis");
+            for (label, cents) in [
+                ("Proceeds", g.proceeds),
+                ("Cost basis", g.cost),
+                ("Short-term gain", g.short_term),
+                ("Long-term gain", g.long_term),
+            ] {
+                fields.push(Field {
+                    label,
+                    amount: Money::from_cents(cents),
+                });
+            }
+        }
+    }
     let mut year = year(text);
     if matches!(kind, Kind::Bill | Kind::CreditCardStatement) {
         let b = crate::bill::parse_bill(text);
@@ -257,6 +277,24 @@ mod tests {
     use super::*;
 
     const W2: &str = "Form W-2 Wage and Tax Statement 2025\nWages, tips, other compensation 85,000.00\nFederal income tax withheld\n12,345.67\nSocial Security wages 85,000.00\n";
+
+    #[test]
+    fn a_1099b_gives_its_short_and_long_term_gains() {
+        let t = "Form 1099-B 2025 Proceeds From Broker and Barter Exchange Transactions\nShort-term transactions for which basis is reported to the IRS 12,000.00 10,500.00 0.00 250.00 1,750.00 0.00\nLong-term transactions for which basis is reported to the IRS 30,000.00 18,000.00 0.00 0.00 12,000.00 0.00\n";
+        let r = recognise(t);
+        assert_eq!(r.kind, Kind::Form1099B);
+        assert_eq!(r.year, Some(2025));
+        let get = |l: &str| {
+            r.fields
+                .iter()
+                .find(|f| f.label == l)
+                .map(|f| f.amount.cents())
+        };
+        assert_eq!(get("Short-term gain"), Some(175_000));
+        assert_eq!(get("Long-term gain"), Some(1_200_000));
+        assert_eq!(get("Proceeds"), Some(4_200_000));
+        assert_eq!(r.fields.iter().filter(|f| f.label == "Proceeds").count(), 1);
+    }
 
     #[test]
     fn recognises_a_w2_and_reads_its_boxes() {

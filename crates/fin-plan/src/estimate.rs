@@ -9,6 +9,34 @@ pub struct TaxRequest {
     pub wages_cents: i64,
     pub filing: FilingStatus,
     pub state: String,
+    /// Net short-term and long-term capital gains (a loss is negative), as a 1099-B shows them.
+    #[serde(default)]
+    pub short_term_gains_cents: i64,
+    #[serde(default)]
+    pub long_term_gains_cents: i64,
+}
+
+/// Net short- and long-term gains the way Schedule D does: a loss in one offsets a gain in the
+/// other, and a net loss comes off ordinary income only up to $3,000 ($1,500 married filing
+/// separately). Returns (ordinary income change, long-term gains taxed at the lower rates).
+pub fn net_gains(short: i64, long: i64, filing: FilingStatus) -> (i64, i64) {
+    let total = short + long;
+    if total < 0 {
+        let cap = if filing == FilingStatus::MarriedSeparate {
+            150_000
+        } else {
+            300_000
+        };
+        return (total.max(-cap), 0);
+    }
+    if long <= 0 {
+        // Short-term gain left after the long-term loss.
+        return (total, 0);
+    }
+    if short < 0 {
+        return (0, total);
+    }
+    (short, long)
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -27,13 +55,23 @@ pub fn estimate(req: &TaxRequest) -> Result<TaxEstimate, String> {
     let wages = Money::from_cents(req.wages_cents);
     let fed = FederalTaxYear::y2026();
     let states = StateTaxYear::y2026();
+    let (ordinary_gains, long_term) = net_gains(
+        req.short_term_gains_cents,
+        req.long_term_gains_cents,
+        req.filing,
+    );
+    let gains = Money::from_cents(ordinary_gains.max(0) + long_term);
     let r = fed.income_tax(
         req.filing,
         FederalInput {
-            ordinary_income: wages,
+            ordinary_income: wages + Money::from_cents(ordinary_gains),
+            long_term_gains: Money::from_cents(long_term),
+            wages,
+            other_investment_income: Money::from_cents(ordinary_gains.max(0)),
             ..Default::default()
         },
     );
+    let income = wages + gains;
     let state = states
         .income_tax(&req.state, req.filing, r.agi)
         .ok_or_else(|| format!("unknown state {}", req.state))?;
@@ -44,10 +82,10 @@ pub fn estimate(req: &TaxRequest) -> Result<TaxEstimate, String> {
         state_cents: state.cents(),
         fica_cents: fica.cents(),
         total_cents: total.cents(),
-        effective_rate: if wages.is_zero() {
+        effective_rate: if income.cents() <= 0 {
             0.0
         } else {
-            total.cents() as f64 / wages.cents() as f64
+            total.cents() as f64 / income.cents() as f64
         },
         marginal_rate: r.marginal_rate,
         state_is_estimate: states
@@ -66,7 +104,37 @@ mod tests {
             wages_cents: c,
             filing: fs,
             state: s.into(),
+            short_term_gains_cents: 0,
+            long_term_gains_cents: 0,
         }
+    }
+
+    #[test]
+    fn gains_net_like_schedule_d() {
+        let s = FilingStatus::Single;
+        assert_eq!(net_gains(100_000, 500_000, s), (100_000, 500_000));
+        assert_eq!(net_gains(-100_000, 500_000, s), (0, 400_000));
+        assert_eq!(net_gains(500_000, -100_000, s), (400_000, 0));
+        assert_eq!(net_gains(-1_000_000, 200_000, s), (-300_000, 0));
+        assert_eq!(
+            net_gains(-1_000_000, 0, FilingStatus::MarriedSeparate),
+            (-150_000, 0)
+        );
+    }
+
+    #[test]
+    fn long_term_gains_are_taxed_at_the_lower_rates() {
+        let wages = estimate(&req(10_000_000, FilingStatus::Single, "TX")).unwrap();
+        let mut r = req(10_000_000, FilingStatus::Single, "TX");
+        r.long_term_gains_cents = 1_000_000;
+        let lt = estimate(&r).unwrap();
+        // $10,000 of long-term gain at 15%, and no FICA on it.
+        assert_eq!(lt.federal_cents - wages.federal_cents, 150_000);
+        assert_eq!(lt.fica_cents, wages.fica_cents);
+        let mut r = req(10_000_000, FilingStatus::Single, "TX");
+        r.short_term_gains_cents = 1_000_000;
+        let st = estimate(&r).unwrap();
+        assert_eq!(st.federal_cents - wages.federal_cents, 220_000);
     }
 
     #[test]

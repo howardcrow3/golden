@@ -120,6 +120,8 @@ impl App {
             filing: serde_json::from_value(serde_json::Value::String(h.filing.clone()))
                 .map_err(|_| "Choose a filing status.".to_string())?,
             state: h.state.clone(),
+            short_term_gains_cents: 0,
+            long_term_gains_cents: 0,
         })?;
         let gap = |estimated: i64, withheld: i64| Gap {
             estimated_cents: estimated,
