@@ -26,18 +26,18 @@ describe("ModelSetup", () => {
     await new Promise((r) => setTimeout(r, 5)); // let the saved settings load first
     await fireEvent.input(screen.getByLabelText("Model address"), { target: { value: "http://127.0.0.1:11434/api/generate" } });
     await fireEvent.input(screen.getByLabelText("Model name"), { target: { value: "llama3.2" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await fireEvent.change(screen.getByLabelText("Model name"));
     expect((await screen.findByRole("status")).textContent).toMatch(/asks that model first/);
     expect(log.find(([c]) => c === "set_model")![1]).toEqual({ endpoint: "http://127.0.0.1:11434/api/generate", name: "llama3.2" });
   });
   it("says it is turned off when the address is cleared", async () => {
     render(ModelSetup, { invoke: fake([]) });
-    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await fireEvent.change(screen.getByLabelText("Model address"));
     expect((await screen.findByRole("status")).textContent).toMatch(/Turned off/);
   });
   it("shows why an address was refused", async () => {
     render(ModelSetup, { invoke: fake([], { endpoint: "", name: "" }, "Golden only talks to a model running on this computer") });
-    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await fireEvent.change(screen.getByLabelText("Model address"));
     expect((await screen.findByRole("alert")).textContent).toMatch(/only talks to a model running on this computer/);
   });
 });

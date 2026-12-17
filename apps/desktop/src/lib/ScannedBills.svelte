@@ -63,13 +63,14 @@
           {#if b.kind === "Bill"}
             {#if fixing === b.documentId}
               <span class="fix">
-                <input bind:value={draft} aria-label="Company name" />
-                <button type="button" onclick={() => act(async () => {
-                  const n = await renameBiller(b.documentId, draft, invoke);
-                  note = `Renamed ${n} ${n === 1 ? "bill" : "bills"}. Later bills from ${draft.trim()} will be named this way too.`;
-                  fixing = null;
-                })}>Save name</button>
-                <button type="button" class="link" onclick={() => (fixing = null)}>Cancel</button>
+                <!-- Saves on Enter or when the field is left; Escape keeps the old name. -->
+                <input bind:value={draft} aria-label="Company name"
+                  onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); else if (e.key === "Escape") fixing = null; }}
+                  onblur={() => { if (fixing !== b.documentId || !draft.trim()) return void (fixing = null); act(async () => {
+                    const n = await renameBiller(b.documentId, draft, invoke);
+                    note = `Renamed ${n} ${n === 1 ? "bill" : "bills"}. Later bills from ${draft.trim()} will be named this way too.`;
+                    fixing = null;
+                  }); }} />
               </span>
             {:else}
               <button type="button" class="link" aria-label={`Fix the name ${b.biller || b.name}`} onclick={() => { fixing = b.documentId; draft = b.biller; note = ""; }}>Fix name</button>

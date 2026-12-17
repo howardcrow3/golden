@@ -85,7 +85,7 @@ describe("Scenarios", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Rename Retire at 67" }));
     const box = screen.getByLabelText("New name for Retire at 67") as HTMLInputElement;
     await fireEvent.input(box, { target: { value: "Later" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+    await fireEvent.blur(box);
     await waitFor(() => expect(calls.find(([c]) => c === "rename_scenario")?.[1]).toEqual({ id: 2, name: "Later" }));
     await fireEvent.click(screen.getByRole("button", { name: "Duplicate Spend less" }));
     await waitFor(() => expect(calls.find(([c]) => c === "duplicate_scenario")?.[1]).toEqual({ id: 3 }));

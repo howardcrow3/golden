@@ -65,7 +65,7 @@ describe("BalanceSheet", () => {
     await waitFor(() => screen.getByText("Set starting balances and groups"));
     await fireEvent.click(screen.getByText("Set starting balances and groups"));
     await fireEvent.input(screen.getByLabelText("Starting balance for Checking"), { target: { value: "10000" } });
-    await fireEvent.click(screen.getByText("Save starting balances"));
+    await fireEvent.click(screen.getByText("Done"));
     await waitFor(() => expect(screen.queryByTestId("opening-editor")).toBeNull());
     const sets = calls.filter(([c]) => c === "set_opening_balance");
     expect(sets).toEqual([["set_opening_balance", { accountId: 1, cents: 1000000 }]]);
@@ -79,7 +79,7 @@ describe("BalanceSheet", () => {
     // Only the card account has the choice.
     expect(screen.queryByLabelText("CSV amounts for Checking")).toBeNull();
     await fireEvent.change(screen.getByLabelText("CSV amounts for Visa"), { target: { value: "reversed" } });
-    await fireEvent.click(screen.getByText("Save starting balances"));
+    await fireEvent.click(screen.getByText("Done"));
     await waitFor(() => expect(screen.queryByTestId("opening-editor")).toBeNull());
     const sets = calls.filter(([c]) => c === "set_amounts_reversed");
     expect(sets).toEqual([["set_amounts_reversed", { accountId: 2, reversed: true }]]);
@@ -92,7 +92,7 @@ describe("BalanceSheet", () => {
     await waitFor(() => screen.getByText("Set starting balances and groups"));
     await fireEvent.click(screen.getByText("Set starting balances and groups"));
     await fireEvent.input(screen.getByLabelText("Group for Visa"), { target: { value: " Everyday " } });
-    await fireEvent.click(screen.getByText("Save starting balances"));
+    await fireEvent.click(screen.getByText("Done"));
     await waitFor(() => expect(screen.queryByTestId("opening-editor")).toBeNull());
     expect(calls.filter(([c]) => c === "set_account_group")).toEqual([["set_account_group", { accountId: 2, group: "Everyday" }]]);
   });
@@ -114,7 +114,7 @@ describe("BalanceSheet", () => {
     await waitFor(() => screen.getByText("Set starting balances and groups"));
     await fireEvent.click(screen.getByText("Set starting balances and groups"));
     await fireEvent.input(screen.getByLabelText("Starting balance for Visa"), { target: { value: "lots" } });
-    await fireEvent.click(screen.getByText("Save starting balances"));
+    await fireEvent.click(screen.getByText("Done"));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Visa"));
     expect(screen.getByTestId("opening-editor")).toBeTruthy();
     expect(calls.some(([c]) => c === "set_opening_balance")).toBe(false);

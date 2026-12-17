@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Autosave } from "./autosave.svelte";
   import Logo from "./Logo.svelte";
   import { addHolding, getBalanceSheet, setAccountGroup, HOLDING_KINDS, getNetWorthHistory, listAccounts, setAmountsReversed, setOpeningBalance, type AccountRow, type BalanceSheet, type NetWorthPoint, type Invoke } from "./api";
   import { formatCents, parseDollars } from "./money";
@@ -73,11 +74,13 @@
     groupDrafts = Object.fromEntries(accounts.map((a) => [a.id, a.group ?? ""]));
     error = "";
     editing = true;
+    auto.loaded();
   }
 
-  async function save() {
-    error = "";
-    try {
+  // Balances, groups and CSV signs save as they are typed; "Done" closes the editor.
+  const auto = new Autosave(
+    () => (editing ? JSON.stringify([drafts, signDrafts, groupDrafts]) : null),
+    async () => {
       for (const a of accounts) {
         const cents = parseDollars(drafts[a.id] ?? "");
         if (cents === null) throw new Error(`Enter ${a.name}'s starting balance as a number, like 1250.00.`);
@@ -89,12 +92,17 @@
         const group = (groupDrafts[a.id] ?? "").trim();
         if (group !== (a.group ?? "")) await setAccountGroup(a.id, group || null, invoke);
       }
-      editing = false;
       await load();
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    }
+    },
+  );
+
+  async function save() {
+    error = "";
+    await auto.flush();
+    if (auto.status === "waiting") return void (error = auto.message);
+    editing = false;
   }
+
 </script>
 
 {#if available && data && (data.assets.length || data.debts.length)}
@@ -161,9 +169,9 @@
             </label>
           {/if}
         {/each}
-        {#if error}<p class="err" role="alert">{error}</p>{/if}
-        <button onclick={save}>Save starting balances</button>
-        <button onclick={() => (editing = false)}>Cancel</button>
+        {#if error}<p class="err" role="alert">{error}</p>{:else if auto.status === "waiting"}<p class="err" role="alert">{auto.message}</p>{/if}
+        <p class="muted">{auto.status === "saving" ? "Saving…" : auto.status === "saved" ? "Saved" : "Changes save as you type."}</p>
+        <button onclick={save}>Done</button>
       </div>
     {:else}
       <p class="muted">Based on activity you've imported plus any starting balances. <button class="link" onclick={startEditing}>Set starting balances and groups</button></p>

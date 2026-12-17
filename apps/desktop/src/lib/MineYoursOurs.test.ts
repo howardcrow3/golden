@@ -41,7 +41,7 @@ describe("MineYoursOurs", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Add a budget for Ben" }));
     await fireEvent.input(screen.getByLabelText("Category"), { target: { value: "Golf" } });
     await fireEvent.input(screen.getByLabelText("Monthly amount"), { target: { value: "$75" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Add" }));
     expect(invoke).toHaveBeenCalledWith("set_owner_budget", { owner: "b2", category: "Golf", monthlyCents: 7500 });
     await fireEvent.change(screen.getByLabelText("Period"), { target: { value: "last" } });
     expect(invoke).toHaveBeenCalledWith("mine_yours_ours", { from: "2026-11-01", to: "2026-11-30" });

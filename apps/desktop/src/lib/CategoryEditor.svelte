@@ -67,8 +67,9 @@
       return;
     }
     if (mode === "rename") {
-      await act(() => renameCategory(name, v, invoke), `Renamed ${name} to ${v}.`);
+      // Close first, so Enter then the blur that follows can't rename twice.
       editing = null;
+      await act(() => renameCategory(name, v, invoke), `Renamed ${name} to ${v}.`);
     } else {
       asking = { from: name, into: v };
       editing = null;
@@ -118,8 +119,8 @@
       {#each list as c (c.name)}
         <li data-testid="category-row" class:hidden={c.hidden}>
           {#if editing?.name === c.name && editing.mode === "rename"}
-            <input bind:value={editing.value} aria-label={`New name for ${c.name}`} onkeydown={(e) => { if (e.key === "Enter") void finishEdit(); }} />
-            <button type="button" onclick={finishEdit}>Save</button>
+            <!-- Saves on Enter or when the field is left; Escape keeps the old name. -->
+            <input bind:value={editing.value} aria-label={`New name for ${c.name}`} onkeydown={(e) => { if (e.key === "Enter") void finishEdit(); else if (e.key === "Escape") editing = null; }} onblur={() => { if (editing?.mode === "rename") void finishEdit(); }} />
           {:else if editing?.name === c.name && editing.mode === "merge"}
             Merge {c.name} into
             <select bind:value={editing.value} aria-label={`Merge ${c.name} into`}>
