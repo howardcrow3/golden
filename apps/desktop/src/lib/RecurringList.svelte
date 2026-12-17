@@ -3,6 +3,9 @@
   import { localToday } from "./localDate";
   import { getCancelMarks, getRecurring, setCancelMark, type Invoke, type Recurring } from "./api";
   import { formatCents } from "./money";
+  import ScreenTiles from "./ScreenTiles.svelte";
+  import { recurringGroups, recurringTiles, type RecurringCard } from "./recurringView";
+  import TbCardList from "../turtlebox/TbCardList.svelte";
 
   let { invoke, today = localToday() }: { invoke?: Invoke; today?: Date } = $props();
   let rows = $state<Recurring[]>([]);
@@ -13,7 +16,7 @@
     const from = new Date(today);
     from.setFullYear(from.getFullYear() - 1);
     getRecurring(iso(from), iso(today), invoke)
-      .then((r) => (rows = r))
+      .then((r) => (rows = Array.isArray(r) ? r : []))
       .catch(() => (rows = []));
   });
 
@@ -21,7 +24,7 @@
   let error = $state("");
   $effect(() => {
     getCancelMarks(invoke)
-      .then((m) => (marks = m))
+      .then((m) => (marks = Array.isArray(m) ? m : []))
       .catch(() => (marks = []));
   });
   async function mark(payee: string, on: boolean) {
@@ -37,50 +40,41 @@
 
   let out = $derived(rows.filter((r) => r.typicalCents < 0));
   let yearlyOut = $derived(out.reduce((s, r) => s + -r.yearlyCents, 0));
+  let tiles = $derived(recurringTiles(rows, marks, iso(today)));
+  let groups = $derived(recurringGroups(rows, marks));
 </script>
 
+{#snippet lead(item: RecurringCard)}
+  <Logo name={item.title} size={30} />
+{/snippet}
+{#snippet actions(item: RecurringCard)}
+  {#if item.row.typicalCents < 0}
+    <label class="cancel" title="Mark it to cancel and see what that saves">
+      <input type="checkbox" checked={marks.includes(item.title)} aria-label={`Mark ${item.title} to cancel`} onchange={(e) => mark(item.title, e.currentTarget.checked)} />
+      Cancel
+    </label>
+  {/if}
+{/snippet}
+
 {#if rows.length}
-  <section class="tb-section" data-testid="recurring">
-    <h2>What repeats</h2>
+  <ScreenTiles {tiles} label="Recurring at a glance" testid="recurring-tiles" />
+  <section class="r-wrap" data-testid="recurring">
     <p class="muted" data-testid="recurring-total">
       Regular payments add up to <b class="num">{formatCents(yearlyOut, { whole: true })}</b> a year, from the last 12 months of statements.
+      {#if cancelling.length}
+        <span data-testid="recurring-savings">Cancelling {cancelling.length === 1 ? "the one you marked" : `the ${cancelling.length} you marked`} would save <b class="num">{formatCents(savings, { whole: true })}</b> a year.</span>
+      {/if}
     </p>
-    {#if cancelling.length}
-      <p data-testid="recurring-savings">
-        Cancelling {cancelling.length === 1 ? "the one you marked" : `the ${cancelling.length} you marked`} would save <b class="num">{formatCents(savings, { whole: true })}</b> a year.
-      </p>
-    {/if}
     {#if error}<p class="err" role="alert">{error}</p>{/if}
-    <table>
-      <thead><tr><th>Who</th><th>How often</th><th class="r">Amount</th><th class="r">A year</th><th class="r">Next</th><th>To cancel</th></tr></thead>
-      <tbody>
-        {#each rows as r}
-          <tr data-testid="recurring-row">
-            <td><span class="who"><Logo name={r.payee} size={24} />{r.payee}</span></td>
-            <td>{r.cadence}</td>
-            <td class="r num" class:neg={r.typicalCents < 0}>{formatCents(r.typicalCents)}</td>
-            <td class="r num">{formatCents(-r.yearlyCents, { whole: true })}</td>
-            <td class="r">{r.nextExpected}</td>
-            <td>
-              {#if r.typicalCents < 0}
-                <input type="checkbox" checked={marks.includes(r.payee)} aria-label={`Mark ${r.payee} to cancel`} onchange={(e) => mark(r.payee, e.currentTarget.checked)} />
-              {/if}
-            </td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
+    <TbCardList {groups} label="What repeats" noun={{ one: "item", many: "items" }} {lead} {actions} storageKey="golden.recurring.groups" />
   </section>
 {/if}
 
 <style>
-  .who { display: inline-flex; align-items: center; gap: 10px; }
-  section { margin-top: 16px; }
-  .muted { color: var(--muted); margin: 0 0 8px; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { padding: 6px 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: normal; }
-  th { color: var(--muted); font-size: 12px; }
-  .r { text-align: right; }
-  .err { color: var(--bad); }
-  .neg { color: var(--bad); }
+  .r-wrap { margin: 0 0 18px; display: grid; gap: 10px; }
+  .muted { color: var(--muted); margin: 0; font-size: 13px; }
+  .muted b { color: var(--ink); }
+  .cancel { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; position: relative; z-index: 1; }
+  .err { color: var(--bad); margin: 0; }
+  .num { font-variant-numeric: tabular-nums; }
 </style>
