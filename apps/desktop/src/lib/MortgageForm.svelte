@@ -219,7 +219,7 @@
         <div class="pair">
           <label>PMI a month <input bind:value={f.pmi} inputmode="decimal" placeholder="Dollars" data-testid="m-pmi" /></label>
           <label>Price you paid for the home <input bind:value={f.homePrice} inputmode="decimal" placeholder="Dollars" data-testid="m-price" /></label>
-          <label>Last PMI payment, if the lender says <input type="month" bind:value={f.pmiUntil} data-testid="m-pmi-until" /></label>
+          <label>Lender's PMI end date <input type="month" bind:value={f.pmiUntil} data-testid="m-pmi-until" /></label>
         </div>
         <p class="hint">PMI must stop once you owe 78% of the price you paid. A lender's date wins if you give one.</p>
       </section>
@@ -302,7 +302,9 @@
   .fields { display: grid; gap: 14px; }
   section { display: grid; gap: 8px; }
   h3 { margin: 0; font-size: 13px; font-weight: 650; color: var(--ink); text-transform: none; letter-spacing: 0; }
-  label { display: grid; gap: 4px; font-size: 12.5px; color: var(--body); }
+  label { display: grid; gap: 4px; font-size: 12.5px; color: var(--body); align-content: end; min-width: 0; }
+  label input, label select { min-width: 0; width: 100%; box-sizing: border-box; }
+  label.check input { width: auto; }
   label.check { display: flex; align-items: center; gap: 6px; }
   .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
   .muted { color: var(--muted); font-size: 13px; margin: 0; line-height: 1.45; }
