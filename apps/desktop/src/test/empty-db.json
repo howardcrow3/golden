@@ -143,6 +143,14 @@
       "picked": false
     }
   ],
+  "balance_sheet": {
+    "assets": [],
+    "assetsCents": 0,
+    "debts": [],
+    "debtsCents": 0,
+    "groups": [],
+    "netWorthCents": 0
+  },
   "bank_items": [],
   "budget_grid": {
     "current": 0,
@@ -1082,6 +1090,56 @@
     "pmiCents": 0,
     "propertyTaxCents": 0
   },
+  "net_worth_history": [
+    {
+      "month": "2026-01",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-02",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-03",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-04",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-05",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-06",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-07",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-08",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-09",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-10",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-11",
+      "netWorthCents": 0
+    },
+    {
+      "month": "2026-12",
+      "netWorthCents": 0
+    }
+  ],
   "net_worth_series": {
     "accounts": [],
     "assetClasses": [

@@ -37,6 +37,7 @@ fn responses(a: &App) -> Map<String, Value> {
     put("accounts", v(a.accounts()));
     put("all_transactions", v(a.all_transactions(from, to)));
     put("assumptions", v(a.assumptions()));
+    put("balance_sheet", v(a.balance_sheet()));
     put("bank_items", v(a.bank_items()));
     put(
         "budget_grid",
@@ -77,6 +78,7 @@ fn responses(a: &App) -> Map<String, Value> {
     put("match_receipts", v(a.match_receipts()));
     put("mine_yours_ours", v(a.mine_yours_ours(from, to)));
     put("mortgage_tax_year", v(a.mortgage_tax_year()));
+    put("net_worth_history", v(a.net_worth_history(12)));
     put(
         "net_worth_series",
         v(a.net_worth_series_str("month", 12, None, None)),
