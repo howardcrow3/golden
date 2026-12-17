@@ -47,7 +47,13 @@
       error = e instanceof Error ? e.message : String(e);
     }
   }
-  load();
+  // Birth dates and other details saved in Settings > Family redraw this screen.
+  $effect(() => {
+    load();
+    const again = () => void load();
+    window.addEventListener("golden:household-saved", again);
+    return () => window.removeEventListener("golden:household-saved", again);
+  });
 
   const isAssumed = (k: string) => o?.assumed.includes(k) ?? false;
 

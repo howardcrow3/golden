@@ -75,6 +75,8 @@
     await reloadHousehold();
   }
   let f = $state<Form | null>(null);
+  /** The household as this screen last read it, so saving only writes what was changed here. */
+  let loaded: Household | null = null;
   let result = $state<QuickPlanResult | null>(null);
   let error = $state("");
   let busy = $state(false);
@@ -90,7 +92,10 @@
 
   $effect(() => {
     getHousehold(invoke)
-      .then((h: Household) => (f = toForm(h)))
+      .then((h: Household) => {
+        loaded = h;
+        f = toForm(h);
+      })
       .catch((e) => (error = e instanceof Error ? e.message : String(e)));
   });
 
@@ -102,6 +107,8 @@
         .then((h: Household) => {
           if (!f) return;
           const fresh = toForm(h);
+          // What was taken counts as read, so saving here keeps it and only adds this screen's edits.
+          if (loaded) loaded = { ...loaded, people: h.people, children: h.children, streams: h.streams, studentLoans: h.studentLoans };
           f.people = fresh.people;
           f.children = fresh.children;
           f.streams = fresh.streams;
@@ -116,7 +123,8 @@
   /** After a plan file replaces the saved household, show the new one and clear the old result. */
   async function reloadHousehold() {
     try {
-      f = toForm(await getHousehold(invoke));
+      loaded = await getHousehold(invoke);
+      f = toForm(loaded);
       result = null;
       previous = null;
     } catch (e) {
@@ -129,7 +137,8 @@
     busy = true;
     error = "";
     try {
-      await saveHousehold(fromForm(f), invoke);
+      await saveHousehold(fromForm(f), invoke, loaded);
+      loaded = await getHousehold(invoke);
       saved += 1;
       const before = result;
       result = await runPlan(trials, invoke);
