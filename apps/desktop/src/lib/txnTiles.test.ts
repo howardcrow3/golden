@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { rangeText, txnTiles } from "./txnTiles";
+import { dayHeading, dayTotal, rangeText, txnTiles } from "./txnTiles";
 import type { TxnRow } from "./api";
 
 const r = (id: number, cents: number, category: string | null, extra: Partial<TxnRow> = {}): TxnRow =>
@@ -28,4 +28,17 @@ describe("txnTiles", () => {
 
 describe("rangeText", () => {
   it("names the dates and the count", () => expect(rangeText("2025-12-17", "2026-12-17", 1)).toBe("Dec 17, 2025 to Dec 17, 2026 · 1 transaction"));
+});
+
+describe("day headers", () => {
+  it("names today, yesterday and older days", () => {
+    expect(dayHeading("2026-12-16", "2026-12-16")).toBe("Today · Wed, Dec 16");
+    expect(dayHeading("2026-12-15", "2026-12-16")).toBe("Yesterday · Tue, Dec 15");
+    expect(dayHeading("2026-12-13", "2026-12-16")).toBe("Sun, Dec 13");
+    expect(dayHeading("2025-12-13", "2026-12-16")).toBe("Sat, Dec 13, 2025");
+  });
+  it("totals a day without hidden lines", () => {
+    expect(dayTotal([r(1, 412500, "Salary"), r(2, -8634, "Groceries"), r(3, -50000, "Transfer", { hidden: true })])).toBe("+$4,038.66");
+    expect(dayTotal([r(1, -645, null)])).toBe("-$6.45");
+  });
 });

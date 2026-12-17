@@ -195,3 +195,41 @@ describe("TbList", () => {
     expect(document.querySelector(".tb-list")?.getAttribute("data-density")).toBe("comfortable");
   });
 });
+
+describe("TbList grouping", () => {
+  type Day = { id: number; day: string; payee: string; amount: number };
+  const days: Day[] = [
+    { id: 1, day: "2026-12-16", payee: "Whole Foods", amount: -8634 },
+    { id: 2, day: "2026-12-16", payee: "Blue Bottle", amount: -645 },
+    { id: 3, day: "2026-12-15", payee: "Payroll", amount: 412500 },
+  ];
+  const cols: Column<Day>[] = [{ id: "day", label: "Date", kind: "date" }, { id: "payee", label: "Payee" }, { id: "amount", label: "Amount" }];
+  const group = { by: (r: Day) => r.day, label: (k: string) => `Day ${k}`, total: (_k: string, rs: Day[]) => String(rs.reduce((s, r) => s + r.amount, 0)), sortBy: "day" };
+  const heads = () => [...document.querySelectorAll(".tb-list-group")].map((h) => h.textContent?.replace(/\s+/g, " ").trim());
+
+  it("puts a header with a total above each day", () => {
+    render(TbList, { rows: days, columns: cols, label: "Transactions", group });
+    expect(heads()).toEqual(["Day 2026-12-16-9279", "Day 2026-12-15412500"]);
+    expect(document.querySelector(".tb-list-group th")?.getAttribute("scope")).toBe("rowgroup");
+  });
+
+  it("lines the total up under a chosen column", () => {
+    render(TbList, { rows: days, columns: cols, label: "Transactions", group: { ...group, totalColumn: "amount" } });
+    const cells = [...document.querySelectorAll(".tb-list-group")][0].children;
+    expect(cells[0].getAttribute("colspan")).toBe("2");
+    expect(cells[1].textContent).toBe("-9279");
+  });
+
+  it("keeps groups when sorted by date and goes flat when sorted by anything else", async () => {
+    render(TbList, { rows: days, columns: cols, label: "Transactions", group, sort: { by: "day", dir: "asc" } });
+    expect(heads()[0]).toMatch(/^Day 2026-12-15/);
+    cleanup();
+    render(TbList, { rows: days, columns: cols, label: "Transactions", group, sort: { by: "payee", dir: "asc" } });
+    expect(heads()).toEqual([]);
+  });
+
+  it("groups only what the search leaves", async () => {
+    render(TbList, { rows: days, columns: cols, label: "Transactions", group, query: "payroll" });
+    expect(heads()).toEqual(["Day 2026-12-15412500"]);
+  });
+});
