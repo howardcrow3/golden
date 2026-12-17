@@ -1064,6 +1064,8 @@ export interface RuleActions {
   side?: Side;
   /** Shares in hundredths of a percent; they add up to 10000. */
   split?: { category: string; basisPoints: number; side?: Side }[];
+  /** Count matching lines (transfers too) toward this goal, by its id. */
+  goal?: string;
 }
 export interface SmartRule {
   /** 0 for a new rule. */
@@ -1592,6 +1594,9 @@ export interface GoalRow extends Goal {
   monthsAhead?: number | null;
   spendingReduces: boolean;
   owedCents?: number | null;
+  /** What lines linked by a rule add, and how many there are. */
+  ruleCents?: number;
+  ruleLines?: number;
 }
 export async function getGoals(invoke?: Invoke): Promise<GoalRow[]> {
   return (await (await resolve(invoke))("goals")) as GoalRow[];

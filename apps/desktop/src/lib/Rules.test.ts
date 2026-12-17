@@ -119,3 +119,26 @@ describe("Rules", () => {
     expect((screen.getByLabelText("File under category") as HTMLInputElement).value).toBe("Household");
   });
 });
+
+describe("Rules and goals", () => {
+  it("can count matching lines toward a save-up goal", async () => {
+    const invoke = fake({
+      goals: () => [
+        { id: "aaaaaaaaaaaa", name: "Trip", kind: "save" },
+        { id: "bbbbbbbbbbbb", name: "Visa", kind: "pay_down" },
+      ],
+    });
+    render(Rules, { invoke });
+    await fireEvent.click(await screen.findByText("New rule"));
+    await fireEvent.input(screen.getByLabelText("Merchant text"), { target: { value: "ally" } });
+    const pick = (await screen.findByLabelText("Count toward goal")) as HTMLSelectElement;
+    expect([...pick.options].map((o) => o.textContent)).toEqual(["no goal", "Trip"]);
+    await fireEvent.change(pick, { target: { value: "aaaaaaaaaaaa" } });
+    await fireEvent.click(screen.getByText("Check what it changes"));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("preview_smart_rule", {
+        rule: { id: 0, name: "", enabled: true, when: { merchant: { how: "contains", text: "ally" } }, then: { goal: "aaaaaaaaaaaa" } },
+      }),
+    );
+  });
+});

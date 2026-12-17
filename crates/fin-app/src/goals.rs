@@ -128,6 +128,9 @@ pub struct GoalRow {
     /// Months the projection beats the date by (negative: late).
     pub months_ahead: Option<i64>,
     pub spending_reduces: bool,
+    /// What lines linked by a rule add (or take away), and how many there are.
+    pub rule_cents: i64,
+    pub rule_lines: i64,
     /// A pay-down goal: what the debt owes now, and owed when the goal began.
     pub owed_cents: Option<i64>,
     pub start_cents: Option<i64>,
@@ -381,6 +384,7 @@ impl App {
                 .map_err(|e| e.to_string())?,
             _ => vec![],
         };
+        let linked = self.rule_linked_lines()?;
         let mut out: Vec<GoalRow> = saved
             .into_iter()
             .map(|mut g| {
@@ -413,6 +417,18 @@ impl App {
                         }
                     }
                     g.saved_cents = got;
+                }
+                // Lines a rule counts toward this goal, unless their account already fills it.
+                let (mut rule_cents, mut rule_lines) = (0, 0);
+                if !pay_down && !g.id.is_empty() {
+                    let own: Vec<i64> = g.links.iter().map(|l| l.account_id).collect();
+                    let mine: Vec<&RuleLine> = linked
+                        .iter()
+                        .filter(|l| l.goal.eq_ignore_ascii_case(&g.id) && !own.contains(&l.account))
+                        .collect();
+                    rule_lines = mine.len() as i64;
+                    rule_cents = contribution(&mine, g.spending_reduces);
+                    g.saved_cents = (g.saved_cents + rule_cents).max(0);
                 }
                 let due = (!g.by_date.is_empty())
                     .then(|| parse_day(&g.by_date).ok())
@@ -490,6 +506,8 @@ impl App {
                     projected,
                     months_ahead,
                     spending_reduces: g.spending_reduces,
+                    rule_cents,
+                    rule_lines,
                     owed_cents: owed,
                     start_cents: g.start_cents,
                     started: g.started,
@@ -505,5 +523,89 @@ impl App {
             ))
         });
         Ok(out)
+    }
+}
+
+/// A line a rule counted toward a goal.
+#[derive(Debug, Clone)]
+pub(crate) struct RuleLine {
+    pub goal: String,
+    pub account: i64,
+    pub day: NaiveDate,
+    pub cents: i64,
+    pub transfer: bool,
+}
+
+/// What a goal's rule-linked lines add up to. Money in counts; money moved out as a transfer
+/// counts (it went toward the goal); spending lowers the goal when `spending_reduces`. Both
+/// sides of one transfer (same amount, within five days) count once.
+pub(crate) fn contribution(lines: &[&RuleLine], spending_reduces: bool) -> i64 {
+    let mut used = vec![false; lines.len()];
+    let mut total = 0;
+    for i in 0..lines.len() {
+        if used[i] {
+            continue;
+        }
+        let l = lines[i];
+        if l.transfer {
+            // Its other side, if that is linked too.
+            if let Some(j) = (0..lines.len()).find(|&j| {
+                j != i
+                    && !used[j]
+                    && lines[j].transfer
+                    && lines[j].cents == -l.cents
+                    && (lines[j].day - l.day).num_days().abs() <= 5
+            }) {
+                used[j] = true;
+            }
+            total += l.cents.abs();
+        } else if l.cents > 0 || spending_reduces {
+            // Money in adds; spending takes away when it counts against the goal.
+            total += l.cents;
+        }
+        used[i] = true;
+    }
+    total
+}
+
+impl App {
+    /// Every line a rule has counted toward a goal.
+    pub(crate) fn rule_linked_lines(&self) -> Result<Vec<RuleLine>, String> {
+        let e = |e: fin_db::DbError| e.to_string();
+        let extras = self.db.txn_extras().map_err(e)?;
+        let goals: std::collections::HashMap<i64, String> = extras
+            .into_iter()
+            .filter_map(|(id, (_, tags))| {
+                tags.split(',')
+                    .map(|t| t.trim().to_lowercase())
+                    .find_map(|t| {
+                        t.strip_prefix(crate::smart_rules::GOAL_TAG)
+                            .map(str::to_string)
+                    })
+                    .map(|g| (id, g))
+            })
+            .collect();
+        if goals.is_empty() {
+            return Ok(vec![]);
+        }
+        let netted: std::collections::HashSet<i64> =
+            self.db.netted_ids().map_err(e)?.into_iter().collect();
+        let lines = self
+            .db
+            .txns_between(crate::business::far_past(), crate::business::far_future())
+            .map_err(e)?;
+        Ok(lines
+            .into_iter()
+            .filter_map(|t| {
+                goals.get(&t.id).map(|g| RuleLine {
+                    goal: g.clone(),
+                    account: t.account.0,
+                    day: t.day,
+                    cents: t.amount.cents(),
+                    transfer: netted.contains(&t.id)
+                        || t.category.as_deref() == Some(crate::transfers::CATEGORY),
+                })
+            })
+            .collect())
     }
 }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { applySmartRule, deleteSmartRule, listAccounts, listSmartRules, moveSmartRule, ownerChoices, previewSmartRule, saveSmartRule, type AccountRow, type Invoke, type OwnerChoice, type RulePreview, type Side, type SmartRule, type SmartRuleRow, type TextMatch } from "./api";
+  import { applySmartRule, deleteSmartRule, getGoals, listAccounts, listSmartRules, moveSmartRule, ownerChoices, previewSmartRule, saveSmartRule, type AccountRow, type GoalRow, type Invoke, type OwnerChoice, type RulePreview, type Side, type SmartRule, type SmartRuleRow, type TextMatch } from "./api";
   import { formatCents, parseDollars } from "./money";
 
   let { invoke, categories = [], business = false, onchange }: { invoke?: Invoke; categories?: string[]; business?: boolean; onchange?: () => void } = $props();
@@ -33,12 +33,17 @@
   let splitPct = $state("50");
   let splitA = $state("");
   let splitB = $state("");
+  let goal = $state("");
+  let goals = $state<GoalRow[]>([]);
 
   async function load() {
     try {
       rules = await listSmartRules(invoke);
       accounts = await listAccounts(invoke).catch(() => [] as AccountRow[]);
       owners = await ownerChoices(invoke).catch(() => [] as OwnerChoice[]);
+      goals = await getGoals(invoke)
+        .then((g) => (Array.isArray(g) ? g.filter((x) => x.kind !== "pay_down" && x.id) : []))
+        .catch(() => [] as GoalRow[]);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
@@ -49,7 +54,7 @@
 
   function reset() {
     id = 0;
-    name = text = minText = maxText = account = owner = category = rename = tags = splitA = splitB = "";
+    name = text = minText = maxText = account = owner = category = rename = tags = splitA = splitB = goal = "";
     how = "contains";
     direction = side = "";
     onlyUncategorized = hide = splitOn = false;
@@ -80,6 +85,7 @@
     tags = (r.then.addTags ?? []).join(", ");
     hide = !!r.then.hide;
     side = r.then.side ?? "";
+    goal = r.then.goal ?? "";
     if (r.then.split?.length === 2) {
       splitOn = true;
       splitPct = String(r.then.split[0].basisPoints / 100);
@@ -110,6 +116,7 @@
     if (t.length) rule.then.addTags = t;
     if (hide) rule.then.hide = true;
     if (side) rule.then.side = side;
+    if (goal) rule.then.goal = goal;
     if (splitOn) {
       const pct = Number(splitPct);
       if (!(pct > 0 && pct < 100)) return "The split share must be between 0% and 100%.";
@@ -261,6 +268,14 @@
           </label>
         {/if}
         <label class="check"><input type="checkbox" bind:checked={hide} /> Hide from spending, income and budgets</label>
+        {#if goals.length}
+          <label>Count toward goal
+            <select bind:value={goal} aria-label="Count toward goal">
+              <option value="">no goal</option>
+              {#each goals as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
+            </select>
+          </label>
+        {/if}
         <label class="check"><input type="checkbox" bind:checked={splitOn} /> Split it</label>
         {#if splitOn}
           <div class="part">

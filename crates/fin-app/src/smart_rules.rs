@@ -16,6 +16,8 @@ use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
 pub const SMART_RULES_KEY: &str = "smart_rules";
+/// The tag that counts a line toward a goal: `goal:` and the goal's id.
+pub const GOAL_TAG: &str = "goal:";
 /// Lines with an id above this are new to the rules.
 const LAST_SEEN_KEY: &str = "smart_rules_last_id";
 const PREVIEW_ROWS: usize = 200;
@@ -124,7 +126,26 @@ fn changes(l: &LineState, o: &Outcome) -> Vec<String> {
     if o.hide && !l.hidden {
         out.push("Hidden from totals".into());
     }
+    if let Some(g) = &o.goal {
+        if !l.tags.contains(&format!("{GOAL_TAG}{g}")) {
+            out.push("Counts toward a goal".into());
+        }
+    }
     out
+}
+
+/// The outcome to use on a line: all of it on a line rules may change, only the goal link on a
+/// transfer or matched pair (which changes no category or amount, so nothing counts twice).
+fn outcome_for(l: &LineState, netted: &HashSet<i64>, rules: &[SmartRule]) -> Option<Outcome> {
+    let o = evaluate(rules, &facts(l))?;
+    if eligible(l, netted, rules) {
+        return Some(o);
+    }
+    o.goal.is_some().then(|| Outcome {
+        goal: o.goal,
+        rules: o.rules,
+        ..Default::default()
+    })
 }
 
 fn shares(o: &Outcome) -> Vec<SplitShare> {
@@ -211,6 +232,15 @@ impl App {
         }
         for s in &rule.then.split {
             side_filter(s.side.as_deref())?;
+        }
+        if let Some(g) = &rule.then.goal {
+            if !self
+                .goals()?
+                .iter()
+                .any(|x| x.id.eq_ignore_ascii_case(g.trim()))
+            {
+                return Err("That goal no longer exists.".into());
+            }
         }
         rule.name = rule.name.trim().to_string();
         let mut rules = self.load_smart_rules()?;
@@ -331,10 +361,7 @@ impl App {
         let mut closed = 0;
         let mut lines = vec![];
         for l in state.lines.iter().rev() {
-            if !eligible(l, &netted, one) {
-                continue;
-            }
-            let Some(o) = evaluate(one, &facts(l)) else {
+            let Some(o) = outcome_for(l, &netted, one) else {
                 continue;
             };
             matched += 1;
@@ -419,10 +446,7 @@ impl App {
         let e = |e: fin_db::DbError| e.to_string();
         let mut changed = 0;
         for l in lines {
-            if !eligible(l, &netted, rules) {
-                continue;
-            }
-            let Some(o) = evaluate(rules, &facts(l)) else {
+            let Some(o) = outcome_for(l, &netted, rules) else {
                 continue;
             };
             if changes(l, &o).is_empty() || self.is_month_closed(l.day)? {
@@ -445,8 +469,17 @@ impl App {
                     db.set_sided_splits(l.id, &list).map_err(e)?;
                 }
             }
-            if !o.add_tags.is_empty() {
+            let goal_tag = o
+                .goal
+                .as_ref()
+                .map(|g| format!("{GOAL_TAG}{}", g.to_lowercase()));
+            if !o.add_tags.is_empty() || goal_tag.is_some() {
                 let mut tags = l.tags.clone();
+                if let Some(gt) = &goal_tag {
+                    // A line counts toward one goal: a newer link replaces an older one.
+                    tags.retain(|t| !t.starts_with(GOAL_TAG));
+                    tags.push(gt.clone());
+                }
                 for t in &o.add_tags {
                     let t = t.to_lowercase();
                     if !tags.contains(&t) {
