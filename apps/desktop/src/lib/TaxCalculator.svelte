@@ -1,6 +1,8 @@
 <script lang="ts">
   import { estimateTax, gainsFromDocuments, savePdf, type Invoke, type TaxEstimate, type TaxRequest, type YearGains } from "./api";
   import { taxPdf } from "./pdfDocs";
+  import HeadTiles, { type HeadTile } from "./HeadTiles.svelte";
+  import PanelHead from "./PanelHead.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
   import { formatCents, formatPercent, parseDollars } from "./money";
@@ -53,6 +55,17 @@
     }
   }
 
+  let tiles = $derived.by((): HeadTile[] => {
+    if (!result) return [];
+    const m = (c: number) => formatCents(c, { whole: true });
+    return [
+      { key: "total", icon: "receipt", inverse: true, value: m(result.totalCents), label: "Total tax", note: `an effective rate of ${formatPercent(result.effectiveRate)}` },
+      { key: "federal", icon: "bank", tone: "accent", value: m(result.federalCents), label: "Federal income tax" },
+      { key: "state", icon: "map-pin", tone: "info", value: m(result.stateCents), label: `State income tax${result.stateIsEstimate ? " (estimate)" : ""}`, note: asked?.state ?? "" },
+      { key: "fica", icon: "shield-check", tone: "ok", value: m(result.ficaCents), label: "Social Security and Medicare" },
+    ];
+  });
+
   async function saveTaxPdf() {
     if (!result || !asked) return;
     error = "";
@@ -68,7 +81,10 @@
 <h1>Tax estimate</h1>
 <p class="sub">2026 federal and state income tax plus FICA on wages, with capital gains taxed the way Schedule D nets them.</p>
 
+{#if result}<HeadTiles {tiles} label="Tax at a glance" testid="tax-tiles" />{/if}
+
 <form class="card" onsubmit={(e) => { e.preventDefault(); run(); }}>
+  <PanelHead icon="calculator" title="Your income this year" sub="Change any figure, then estimate." />
   <label>Wages <input bind:value={wages} aria-label="Wages" /></label>
   <label>Filing
     <select bind:value={filing} aria-label="Filing status">
@@ -81,7 +97,7 @@
   <label>State <input bind:value={usState} maxlength="2" size="3" aria-label="State" /></label>
   <label>Short-term gains <input bind:value={shortGains} size="10" aria-label="Short-term gains" /></label>
   <label>Long-term gains <input bind:value={longGains} size="10" aria-label="Long-term gains" /></label>
-  <button type="submit">Estimate</button>
+  <button type="submit" class="primary">Estimate</button>
 </form>
 
 {#if docGains}
@@ -94,6 +110,7 @@
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 {#if result}
   <section class="card out">
+    <PanelHead icon="list-bullets" title="How it adds up" />
     <div><span>Federal income tax</span><b class="num">{formatCents(result.federalCents, { whole: true })}</b></div>
     <div><span>State income tax{result.stateIsEstimate ? " (estimate)" : ""}</span><b class="num">{formatCents(result.stateCents, { whole: true })}</b></div>
     <div><span>Social Security and Medicare</span><b class="num">{formatCents(result.ficaCents, { whole: true })}</b></div>
@@ -106,8 +123,9 @@
   .sub { color: var(--muted); margin: 0 0 20px; }
   form { display: flex; gap: 16px; align-items: end; flex-wrap: wrap; margin-bottom: 16px; }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
-  .out div { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); }
-  .out .total { border-bottom: 0; font-size: 18px; }
+  .out > div { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); font-size: 13.5px; }
+  .out > div span { color: var(--body); }
+  .out .total { border-bottom: 0; font-size: 16px; margin-top: 6px; padding: 12px 14px; border-radius: 12px; background: var(--sunken); box-shadow: var(--well); }
   .err { color: var(--bad); }
   .forms { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
   .saved { color: var(--muted); font-size: 13px; }

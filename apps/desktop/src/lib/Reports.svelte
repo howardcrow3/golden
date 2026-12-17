@@ -1,4 +1,6 @@
 <script lang="ts">
+  import HeadTiles, { type HeadTile } from "./HeadTiles.svelte";
+  import PanelHead from "./PanelHead.svelte";
   // Reports: summary tiles for a period, then spending or income by category, or a map of money in and out.
   import { localToday } from "./localDate";
   import { categoryParents } from "./api";
@@ -90,6 +92,12 @@
     const sum = lines.reduce((s, t) => s + Math.abs(t.amountCents), 0);
     return { n, sum, largest: n ? Math.abs(lines[0].amountCents) : 0, average: n ? Math.round(sum / n) : 0 };
   });
+  let tiles = $derived<HeadTile[]>([
+    { key: "in", icon: "arrow-down", tone: "ok", value: formatCents(inTotal, { whole: true }), label: "Income" },
+    { key: "out", icon: "arrow-up", tone: "danger", value: formatCents(outTotal, { whole: true }), label: "Spending" },
+    { key: "net", icon: "scales", inverse: true, value: formatCents(net, { whole: true }), label: "Net", note: net < 0 ? "more went out than came in" : "kept this period", noteTone: net < 0 ? "danger" : "ok" },
+    { key: "rate", icon: "piggy-bank", tone: "accent", value: rate === null ? "—" : formatPercent(rate), label: "Saved", note: "of income" },
+  ]);
   function choose(t: ReportTab) {
     ontab?.(t);
   }
@@ -112,24 +120,19 @@
   {#if offset !== 0}<button type="button" class="link" onclick={() => (offset = 0)}>Back to now</button>{/if}
 </div>
 
-<div class="tiles" data-testid="report-tiles">
-  <div class="tile"><span class="num v good">{formatCents(inTotal, { whole: true })}</span><span class="k">Income</span></div>
-  <div class="tile"><span class="num v bad">{formatCents(outTotal, { whole: true })}</span><span class="k">Spending</span></div>
-  <div class="tile"><span class="num v" class:bad={net < 0}>{formatCents(net, { whole: true })}</span><span class="k">Net</span></div>
-  <div class="tile"><span class="num v">{rate === null ? "—" : formatPercent(rate)}</span><span class="k">Saved</span></div>
-</div>
+<HeadTiles {tiles} label={`Totals for ${label}`} testid="report-tiles" />
 
 {#if !ready || (inTotal === 0 && outTotal === 0)}
   <div class="tb-empty" data-testid="report-empty"><p>No income or spending in {label}. Import a statement, or step back to an earlier period.</p></div>
 {:else if shown === "map"}
   <section class="tb-section">
-    <h2>Where the money went in {label}</h2>
+    <PanelHead icon="share-network" title={`Where the money went in ${label}`} />
     <FlowMap {flow} />
     {#if flow.drawn > 0}<p class="note">You spent {formatCents(flow.drawn, { whole: true })} more than came in, so the map shows it coming from savings.</p>{/if}
   </section>
 {:else}
   <section class="tb-section">
-    <h2>{shown === "income" ? "Income" : "Spending"} by category, {label}</h2>
+    <PanelHead icon="chart-donut" tone={shown === "income" ? "ok" : "accent"} title={`${shown === "income" ? "Income" : "Spending"} by category, ${label}`} sub="Pick a slice to see its transactions" />
     {#if current.length}<Donut slices={current} label={shown === "income" ? "Income" : "Spending"} bind:picked />{:else}<p class="note">None in this period.</p>{/if}
     {#if parts.length > 1 || (parts.length === 1 && parts[0].category !== picked)}
       <ul class="parts" aria-label={`${picked} subcategories`}>
@@ -139,7 +142,7 @@
   </section>
   <div class="below">
     <section class="tb-section">
-      <h2>{picked ? `${picked} transactions` : "Biggest transactions"}</h2>
+      <PanelHead icon="list-bullets" title={picked ? `${picked} transactions` : "Biggest transactions"} />
       {#if lines.length}
         <table class="txns">
           <tbody>
@@ -152,7 +155,7 @@
       {:else}<p class="note">No transactions to list.</p>{/if}
     </section>
     <section class="tb-section sum" data-testid="report-summary">
-      <h2>Summary</h2>
+      <PanelHead icon="calculator" title="Summary" />
       <div class="line"><span>Transactions</span><b class="num">{summary.n}</b></div>
       <div class="line"><span>Largest</span><b class="num">{formatCents(summary.largest)}</b></div>
       <div class="line"><span>Average</span><b class="num">{formatCents(summary.average)}</b></div>
@@ -169,21 +172,16 @@
   .tabs { margin: 4px 0 16px; }
   .period { display: flex; align-items: center; gap: 8px; margin: -8px 0 16px; }
   .step { width: 26px; padding: 0; }
-  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
-  .tile { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md, 10px); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
-  .v { font-size: 20px; font-weight: 600; color: var(--ink); }
-  .v.good { color: var(--ok); }
-  .v.bad { color: var(--danger); }
-  .k { font-size: 12px; color: var(--muted); }
   .below { display: grid; grid-template-columns: 1fr 260px; gap: 16px; align-items: start; }
   .txns { width: 100%; font-size: 13px; }
-  .txns td { padding: 5px 6px; border-bottom: 1px solid var(--line); }
+  .txns td { padding: 7px 6px; border-bottom: 1px solid color-mix(in srgb, var(--line) 40%, transparent); }
   .day { color: var(--muted); white-space: nowrap; }
   .cat { color: var(--muted); }
   .r { text-align: right; }
   .neg { color: var(--danger); }
-  .line { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .line { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 40%, transparent); font-size: 13px; }
+  .line:last-child { border-bottom: 0; }
   .note { color: var(--muted); font-size: 13px; }
   section { margin-bottom: 16px; }
-  @media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, 1fr); } .below { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) { .below { grid-template-columns: 1fr; } }
 </style>

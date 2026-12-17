@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PanelHead from "./PanelHead.svelte";
+  import TbIcon from "../turtlebox/TbIcon.svelte";
   // Reports > Estate: what the estate would hold in a year of the plan being viewed, and where it goes.
   import { estateReport, saveEstate, type EstateHeir, type EstateSettings, type EstateView, type Invoke } from "./api";
   import { formatCents, formatPercent } from "./money";
@@ -71,6 +73,8 @@
       saving = false;
     }
   }
+  const ICONS: Record<string, string> = { people: "users-three", heart: "hand-heart", bank: "bank", clock: "clock", leaf: "leaf" };
+  const TONES: Record<string, string> = { people: "accent", heart: "danger", bank: "info", clock: "info", leaf: "ok" };
   const ring = (share: number) => {
     const c = 2 * Math.PI * 15;
     return `${Math.max(0, Math.min(1, share)) * c} ${c}`;
@@ -90,20 +94,20 @@
 
   <div class="tiles" data-testid="estate-tiles">
     <div class="tile">
-      <div class="t"><span class="k">Gross estate</span><span class="v num" data-testid="estate-gross">{shortMoney(r.grossCents)}</span></div>
+      <div class="t"><span class="tb-icon-tile" data-tone="accent"><TbIcon name="vault" weight="duotone" size={18} /></span><span class="k">Gross estate</span><span class="v num" data-testid="estate-gross">{shortMoney(r.grossCents)}</span></div>
       <div class="mix" aria-hidden="true">
         {#each mix as a}<span style={`flex:${a.cents};background:${COLORS[a.k]}`} title={ASSET_LABELS[a.k]}></span>{/each}
       </div>
     </div>
     <div class="tile">
-      <div class="t"><span class="k">Estate drag</span><span class="v num" data-testid="estate-drag">{shortMoney(r.dragCents)}</span></div>
+      <div class="t"><span class="tb-icon-tile" data-tone="warn"><TbIcon name="receipt" weight="duotone" size={18} /></span><span class="k">Estate drag</span><span class="v num" data-testid="estate-drag">{shortMoney(r.dragCents)}</span></div>
       <svg class="ring" viewBox="0 0 40 40" aria-label={`${formatPercent(dragShare, 0)} lost to taxes and costs`}>
         <circle cx="20" cy="20" r="15" class="track" /><circle cx="20" cy="20" r="15" class="arc drag" stroke-dasharray={ring(dragShare)} />
         <text x="20" y="21" text-anchor="middle" dominant-baseline="middle">{formatPercent(dragShare, 0)}</text>
       </svg>
     </div>
-    <div class="tile">
-      <div class="t"><span class="k">Net legacy</span><span class="v num" data-testid="estate-net">{shortMoney(r.netLegacyCents)}</span></div>
+    <div class="tile inverse">
+      <div class="t"><span class="tb-icon-tile"><TbIcon name="hand-heart" weight="duotone" size={18} /></span><span class="k">Net legacy</span><span class="v num" data-testid="estate-net">{shortMoney(r.netLegacyCents)}</span></div>
       <svg class="ring" viewBox="0 0 40 40" aria-label={`${formatPercent(legacyShare, 0)} reaches heirs and charity`}>
         <circle cx="20" cy="20" r="15" class="track" /><circle cx="20" cy="20" r="15" class="arc net" stroke-dasharray={ring(legacyShare)} />
         <text x="20" y="21" text-anchor="middle" dominant-baseline="middle">{formatPercent(legacyShare, 0)}</text>
@@ -116,19 +120,13 @@
   {:else}
     <div class="body">
       <section class="tb-section flow">
-        <h2>Estate flow</h2>
+        <PanelHead icon="share-network" title="Estate flow" sub="From what you own to what each heir keeps" />
         <EstateFlow report={r} />
       </section>
       <aside class="cards" data-testid="estate-insights">
         {#each cards as c (c.key)}
           <div class="card {c.key}">
-            <span class="ico {c.icon}" aria-hidden="true">
-              {#if c.icon === "people"}<svg viewBox="0 0 20 20"><circle cx="7" cy="7" r="3"/><circle cx="14" cy="8" r="2.4"/><path d="M1.5 16c.5-3 2.7-4.6 5.5-4.6s5 1.6 5.5 4.6zM12.5 16c-.2-1.6-.8-2.8-1.7-3.7 2.5-.6 6 .3 6.7 3.7z"/></svg>
-              {:else if c.icon === "heart"}<svg viewBox="0 0 20 20"><path d="M10 17s-7-4.3-7-9.2A3.8 3.8 0 0 1 10 5.6a3.8 3.8 0 0 1 7 2.2C17 12.7 10 17 10 17z"/></svg>
-              {:else if c.icon === "bank"}<svg viewBox="0 0 20 20"><path d="M10 2l8 4v1.5H2V6zM4 9h2v6H4zm5 0h2v6H9zm5 0h2v6h-2zM2 16.5h16V18H2z"/></svg>
-              {:else if c.icon === "clock"}<svg viewBox="0 0 20 20" class="stroke"><circle cx="10" cy="10" r="7.2"/><path d="M10 5.5V10l3 2"/></svg>
-              {:else}<svg viewBox="0 0 20 20"><path d="M17 3C9 3 4 7 4 13c0 1 .2 2 .5 2.8L3 17.3l1 1 1.6-1.6c.8.3 1.7.4 2.6.4C14 17 17 11 17 3zM7.5 14.5c1.5-3 4-5.5 7-7-2.5 2-4.5 4.5-6 7.5z"/></svg>{/if}
-            </span>
+            <span class="tb-icon-tile" data-tone={TONES[c.icon] ?? "accent"}><TbIcon name={ICONS[c.icon] ?? "sparkle"} weight="duotone" size={18} /></span>
             <p>{c.text}</p>
           </div>
         {/each}
@@ -136,10 +134,9 @@
     </div>
 
     <section class="tb-section">
-      <div class="head">
-        <h2>Heirs</h2>
-        <button type="button" onclick={edit} data-testid="estate-edit">Heirs and giving…</button>
-      </div>
+      <PanelHead icon="users-three" title="Heirs">
+        {#snippet tools()}<button type="button" onclick={edit} data-testid="estate-edit">Heirs and giving…</button>{/snippet}
+      </PanelHead>
       <table class="heirs" data-testid="estate-heirs">
         <thead><tr><th>Heir</th><th class="r">Share</th><th class="r">Inherits</th><th class="r">Inheritance tax</th><th class="r">Income tax</th><th class="r">Keeps</th><th class="r">Inherited IRA a year</th></tr></thead>
         <tbody>
@@ -162,7 +159,7 @@
     </section>
 
     <section class="tb-section">
-      <h2>Taxes and costs</h2>
+      <PanelHead icon="receipt" tone="warn" title="Taxes and costs" />
       <div class="costs" data-testid="estate-costs">
         <div class="line"><span>Federal estate tax <span class="muted">(exemption {shortMoney(r.federalExemptionCents)})</span></span><b class="num">{formatCents(r.federalTaxCents, { whole: true })}</b></div>
         <div class="line"><span>{r.state} estate tax{r.stateCliff ? " (cliff)" : ""}</span><b class="num">{formatCents(r.stateTaxCents, { whole: true })}</b></div>
@@ -232,10 +229,16 @@
   .when input { flex: 1; max-width: 420px; }
   .muted { color: var(--muted); }
   .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
-  .tile { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md, 10px); padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .t { display: flex; flex-direction: column; gap: 4px; }
-  .k { font-size: 12px; color: var(--muted); }
-  .v { font-size: 24px; font-weight: 700; color: var(--ink); }
+  .tiles { gap: 16px; margin-bottom: 18px; }
+  .tile { border-radius: 18px; padding: 18px; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; background: linear-gradient(180deg, var(--raised-2), var(--raised)); box-shadow: var(--sheen), var(--elev-1); min-width: 0; }
+  .t { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+  .t .tb-icon-tile { margin-bottom: 8px; }
+  .k { font-size: 13px; color: var(--body); font-weight: 500; order: 2; }
+  .v { font-size: 24px; font-weight: 600; color: var(--ink); letter-spacing: -0.02em; order: 1; }
+  .tile.inverse { background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--inverse) 82%, #fff), var(--inverse)); box-shadow: var(--elev-2);
+    --ink: var(--on-inverse); --body: color-mix(in srgb, var(--on-inverse) 80%, var(--inverse)); --line: color-mix(in srgb, var(--on-inverse) 18%, var(--inverse)); }
+  .tile.inverse .tb-icon-tile { background: color-mix(in srgb, var(--accent) 22%, var(--inverse)); box-shadow: none; }
+  .mix { align-self: center; }
   .mix { display: flex; gap: 3px; width: 45%; height: 14px; }
   .mix span { border-radius: 4px; min-width: 4px; }
   .ring { width: 52px; height: 52px; flex: none; }
@@ -245,30 +248,19 @@
   .ring .net { stroke: var(--s1); }
   .ring text { font-size: 9px; font-weight: 600; fill: var(--ink); }
   .body { display: grid; grid-template-columns: 1fr 300px; gap: 16px; align-items: start; }
-  .flow h2 { margin-top: 0; }
   .cards { display: flex; flex-direction: column; gap: 10px; }
-  .card { display: flex; gap: 12px; align-items: flex-start; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md, 10px); padding: 12px 14px; }
+  .cards .card { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 16px; background: linear-gradient(180deg, var(--raised-2), var(--raised)); box-shadow: var(--sheen), var(--elev-1); }
   .card p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--body); }
-  .ico { flex: none; width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 14%, transparent); }
-  .ico svg { width: 18px; height: 18px; fill: var(--accent); }
-  .ico.heart { background: color-mix(in srgb, #d9577a 14%, transparent); }
-  .ico.heart svg { fill: #d9577a; }
-  .ico.leaf { background: color-mix(in srgb, var(--s3) 16%, transparent); }
-  .ico.leaf svg { fill: var(--s3); }
-  .ico.bank svg { fill: var(--s1); }
-  .ico svg.stroke { fill: none; stroke: var(--s1); stroke-width: 1.8; stroke-linecap: round; }
-  .ico.bank, .ico.clock { background: color-mix(in srgb, var(--s1) 14%, transparent); }
-  .head { display: flex; justify-content: space-between; align-items: center; }
   .heirs { width: 100%; font-size: 13px; border-collapse: collapse; }
-  .heirs th { font-weight: 500; color: var(--muted); font-size: 12px; text-align: left; padding: 6px; border-bottom: 1px solid var(--line); }
-  .heirs td { padding: 6px; border-bottom: 1px solid var(--line); }
+  .heirs th { font-weight: 500; color: var(--muted); font-size: 12px; text-align: left; padding: 6px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+  .heirs td { padding: 8px 6px; border-bottom: 1px solid color-mix(in srgb, var(--line) 40%, transparent); }
   .r { text-align: right !important; }
   .strong { font-weight: 600; color: var(--ink); }
   .costs { max-width: 640px; }
-  .line { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .line { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent); font-size: 13px; }
   .notes p, .note { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 4px 0; }
   section { margin-bottom: 16px; }
-  .dialog { max-width: 620px; width: 100%; max-height: 90vh; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg, 14px); box-shadow: var(--shadow-pop); padding: 20px 22px; color: var(--body); }
+  .dialog { max-width: 620px; width: 100%; max-height: 90vh; overflow: auto; background: var(--raised); border: 0; border-radius: 18px; box-shadow: var(--sheen), var(--elev-3); padding: 20px 22px; color: var(--body); }
   .dialog h2 { margin: 0 0 4px; }
   .edit { width: 100%; font-size: 13px; }
   .edit td, .edit th { padding: 4px 6px; text-align: left; }
