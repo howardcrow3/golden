@@ -176,6 +176,13 @@ impl Completer for Shared {
     fn complete_task(&self, task: &str, prompt: &str) -> Result<String, String> {
         self.0.complete_task(task, prompt)
     }
+    fn complete_task_metered(
+        &self,
+        task: &str,
+        prompt: &str,
+    ) -> (Result<String, String>, crate::model::Meter) {
+        self.0.complete_task_metered(task, prompt)
+    }
 }
 
 pub struct LocalCompleter {
@@ -216,12 +223,42 @@ impl LocalCompleter {
             .map(String::from)
             .ok_or_else(|| "The model's reply had no text in it.".to_string())
     }
+
+    /// The prompt and reply token counts the server reported, if it did.
+    pub fn reply_tokens(&self, body: &[u8]) -> Option<(u32, u32)> {
+        let v: Value = serde_json::from_slice(body).ok()?;
+        let n = |p: &str| {
+            v.pointer(p)
+                .and_then(Value::as_u64)
+                .map(|n| n.min(u32::MAX as u64) as u32)
+        };
+        match self.endpoint.style {
+            Style::Ollama => Some((n("/prompt_eval_count")?, n("/eval_count")?)),
+            Style::OpenAi => Some((n("/usage/prompt_tokens")?, n("/usage/completion_tokens")?)),
+        }
+    }
 }
 
 impl Completer for LocalCompleter {
     fn complete(&self, prompt: &str) -> Result<String, String> {
         let body = post(&self.endpoint, &self.request_body(prompt))?;
         self.reply_text(&body)
+    }
+    fn complete_task_metered(
+        &self,
+        _task: &str,
+        prompt: &str,
+    ) -> (Result<String, String>, crate::model::Meter) {
+        let mut meter = crate::model::Meter {
+            provider: crate::activity::PROVIDER_LOCAL_SERVER.into(),
+            model: self.model.clone(),
+            tokens: None,
+        };
+        let out = post(&self.endpoint, &self.request_body(prompt)).and_then(|body| {
+            meter.tokens = self.reply_tokens(&body);
+            self.reply_text(&body)
+        });
+        (out, meter)
     }
 }
 

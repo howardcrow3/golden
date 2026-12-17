@@ -11,6 +11,16 @@ use chrono::{Datelike, NaiveDate};
 use fin_plan::params::Assumptions;
 use serde_json::Value;
 
+/// What one model call used, as far as the engine says: who ran it, which model, and the tokens.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Meter {
+    /// Built-in model, Local server, or Turtle AI cloud; empty when not known.
+    pub provider: String,
+    pub model: String,
+    /// `(input, output)` tokens, when the engine counted them.
+    pub tokens: Option<(u32, u32)>,
+}
+
 pub trait Completer: Send {
     fn complete(&self, prompt: &str) -> Result<String, String>;
 
@@ -18,6 +28,11 @@ pub trait Completer: Send {
     /// schema from the name; other completers just answer the prompt.
     fn complete_task(&self, _task: &str, prompt: &str) -> Result<String, String> {
         self.complete(prompt)
+    }
+
+    /// [`Self::complete_task`], with what the call used, for the usage log.
+    fn complete_task_metered(&self, task: &str, prompt: &str) -> (Result<String, String>, Meter) {
+        (self.complete_task(task, prompt), Meter::default())
     }
 }
 

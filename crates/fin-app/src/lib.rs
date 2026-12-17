@@ -5,6 +5,7 @@ pub mod account_groups;
 pub mod activity;
 pub mod add_accounts;
 pub mod ai;
+pub mod ai_usage;
 pub mod allocate;
 pub mod ask;
 pub mod ask_changes;

@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use fin_ai::cloud::{CloudClient, CloudError, CloudRunError, HttpRequest, HttpResponse, Signer, Transport, BASE_URL};
-use fin_app::turtleai::{AiNotice, AiSettings, AiSettingsInput, CloudBackend, CloudFailure, CloudReply};
+use fin_app::turtleai::{AiNotice, AiSettings, AiSettingsInput, CloudBackend, CloudFailure, CloudReply, CloudUsage};
 use fin_app::App as Core;
 use tauri::Manager;
 
@@ -92,7 +92,18 @@ impl TurtleCloud {
     }
 }
 
+/// What a cloud run used, with its estimated cost.
+fn usage_of(model: &str, tokens: fin_ai::TokenUsage, credits: u32) -> CloudUsage {
+    CloudUsage {
+        model: model.to_string(),
+        input_tokens: tokens.input,
+        output_tokens: tokens.output,
+        cost_micros: fin_ai::prices::cloud_cost_micros(model, tokens, Some(credits).filter(|c| *c > 0)),
+    }
+}
+
 fn failure(r: CloudRunError) -> CloudFailure {
+    let usage = Box::new(usage_of(&r.model, r.tokens, r.credits_spent));
     let e = r.error;
     CloudFailure {
         code: e.code().to_string(),
@@ -102,6 +113,7 @@ fn failure(r: CloudRunError) -> CloudFailure {
             _ => None,
         },
         credits_spent: r.credits_spent,
+        usage,
     }
 }
 
@@ -112,9 +124,11 @@ impl CloudBackend for TurtleCloud {
             message: format!("unknown model task {task}"),
             resets_at: None,
             credits_spent: 0,
+            usage: Box::default(),
         })?;
         let a = self.client.run_task(licence, spec, prompt, "standard").map_err(failure)?;
         Ok(CloudReply {
+            usage: usage_of(&a.model, a.tokens, a.credits_spent),
             text: a.output.raw,
             credits_spent: a.credits_spent,
             credits_used: a.credits.as_ref().map(|c| c.used),
