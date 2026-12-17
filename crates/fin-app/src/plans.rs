@@ -259,6 +259,64 @@ fn empty_setting(lists: &[&str]) -> Value {
     }
 }
 
+/// The household fields that hold birth dates, per item list.
+const BIRTH_FIELDS: &[(&str, &[&str])] = &[
+    ("people", &["birthDate"]),
+    ("children", &["birthDate", "birthYear"]),
+];
+
+/// Copy each person's and child's birth date from `from` to the same person (by id) in `to`.
+/// Returns whether anything changed.
+pub(crate) fn copy_birth_dates(from: &Household, to: &mut Household) -> bool {
+    let mut changed = false;
+    for p in &from.people {
+        if let Some(t) = to
+            .people
+            .iter_mut()
+            .find(|t| !p.id.is_empty() && t.id == p.id)
+        {
+            if t.birth_date != p.birth_date {
+                t.birth_date = p.birth_date.clone();
+                changed = true;
+            }
+        }
+    }
+    for c in &from.children {
+        if let Some(t) = to
+            .children
+            .iter_mut()
+            .find(|t| !c.id.is_empty() && t.id == c.id)
+        {
+            if t.birth_date != c.birth_date || t.birth_year != c.birth_year {
+                t.birth_date = c.birth_date.clone();
+                t.birth_year = c.birth_year;
+                changed = true;
+            }
+        }
+    }
+    changed
+}
+
+/// Three-way merge of a screen's edits: what changed between `loaded` (as the screen read it)
+/// and `edited` is applied to `current` (as stored now). Fields the screen did not touch keep
+/// their current values; items are matched by id.
+pub fn merge_household_edit(
+    current: &Household,
+    loaded: &Household,
+    edited: &Household,
+) -> Result<Household, String> {
+    let lists = scoped_lists("household").expect("household is per plan");
+    let to = |h: &Household| serde_json::to_value(h).map_err(|e| e.to_string());
+    let d = overlay::diff(
+        &to(loaded)?,
+        &to(edited)?,
+        lists,
+        crate::household::new_item_id,
+    );
+    let merged = overlay::resolve(&to(current)?, &d, lists);
+    serde_json::from_value(merged).map_err(|e| e.to_string())
+}
+
 pub(crate) fn resolve_household(base: &Household, s: &SavedScenario) -> Result<Household, String> {
     let Some(d) = s.diffs.get("household") else {
         return Ok(base.clone());
@@ -607,14 +665,123 @@ impl App {
     }
 
     /// Save the household in one plan: the Base plan for None.
+    ///
+    /// Birth dates are facts, not plan choices: one changed while viewing an alternate is saved
+    /// to the Base plan, so every plan (and the Base plan the person comes back to) has it.
     pub fn save_household_in(&self, plan: Option<u32>, h: &Household) -> Result<(), String> {
         match plan {
             None => self.save_household(h),
             Some(id) => {
+                if self.household_is_saved()? {
+                    let mut base = self.household()?;
+                    if copy_birth_dates(h, &mut base) {
+                        self.save_household(&base)?;
+                    }
+                }
                 let v = serde_json::to_value(h).map_err(|e| e.to_string())?;
                 self.save_plan_setting(id, "household", &v)
             }
         }
+    }
+
+    /// Save a screen's edits to the plan being viewed without undoing anything saved since the
+    /// screen read the household. `loaded` is the household as the screen read it: only the
+    /// fields the screen changed from it are written over what is stored now, so a screen that
+    /// was left open never puts back an older birth date, income or balance. With no `loaded`
+    /// (or nothing saved yet) the edits are saved as they are.
+    pub fn save_household_edit(
+        &self,
+        edited: &Household,
+        loaded: Option<&Household>,
+    ) -> Result<(), String> {
+        let plan = self.active_plan()?;
+        let Some(loaded) = loaded.filter(|_| self.household_is_saved().unwrap_or(false)) else {
+            return self.save_household_in(plan, edited);
+        };
+        let merged = merge_household_edit(&self.household_for(plan)?, loaded, edited)?;
+        self.save_household_in(plan, &merged)
+    }
+
+    /// Once, for plans saved before birth dates were shared: a birth date an alternate plan
+    /// changed moves to the Base plan (the most recently changed plan wins), and alternates stop
+    /// holding birth dates of their own.
+    pub(crate) fn share_birth_dates_once(&self) -> Result<(), String> {
+        const DONE: &str = "plans.birth_dates_shared";
+        if self
+            .db
+            .get_setting(DONE)
+            .map_err(|e| e.to_string())?
+            .is_some()
+        {
+            return Ok(());
+        }
+        let mut list = self.list_scenarios()?;
+        let raw = self
+            .db
+            .get_setting("household")
+            .map_err(|e| e.to_string())?;
+        if let (Some(raw), false) = (raw, list.is_empty()) {
+            let mut base: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+            let mut order: Vec<usize> = (0..list.len()).collect();
+            order.sort_by(|&a, &b| list[a].updated.cmp(&list[b].updated));
+            let mut moved = false;
+            for i in order {
+                let Some(d) = list[i].diffs.get_mut("household") else {
+                    continue;
+                };
+                for (field, keys) in BIRTH_FIELDS {
+                    let Some(items) = d.lists.get_mut(*field) else {
+                        continue;
+                    };
+                    for (id, diff) in items.iter_mut() {
+                        let overlay::ItemDiff::Changed { patch } = diff else {
+                            continue;
+                        };
+                        let Some(p) = patch.as_object_mut() else {
+                            continue;
+                        };
+                        for key in *keys {
+                            let Some(v) = p.remove(*key) else { continue };
+                            let target = base
+                                .get_mut(*field)
+                                .and_then(Value::as_array_mut)
+                                .and_then(|l| {
+                                    l.iter_mut().find(|x| {
+                                        x.get("id").and_then(Value::as_str) == Some(id.as_str())
+                                    })
+                                })
+                                .and_then(Value::as_object_mut);
+                            if let Some(t) = target {
+                                if v.is_null() {
+                                    t.remove(*key);
+                                } else {
+                                    t.insert(key.to_string(), v);
+                                }
+                                moved = true;
+                            }
+                        }
+                    }
+                    items.retain(|(_, d)| {
+                        !matches!(d, overlay::ItemDiff::Changed { patch } if patch.as_object().is_some_and(|o| o.is_empty()))
+                    });
+                }
+                d.lists.retain(|_, l| !l.is_empty());
+                if d.is_empty() {
+                    list[i].diffs.remove("household");
+                }
+            }
+            if moved {
+                let json = serde_json::to_string(&base).map_err(|e| e.to_string())?;
+                self.db
+                    .set_setting("household", &json)
+                    .map_err(|e| e.to_string())?;
+            }
+            let json = serde_json::to_string(&list).map_err(|e| e.to_string())?;
+            self.db
+                .set_setting("scenarios", &json)
+                .map_err(|e| e.to_string())?;
+        }
+        self.db.set_setting(DONE, "1").map_err(|e| e.to_string())
     }
 
     /// Start a new alternate plan, the same as the Base plan until it is changed.

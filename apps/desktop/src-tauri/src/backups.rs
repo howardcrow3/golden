@@ -105,7 +105,11 @@ fn check(app: &AppHandle) {
     };
     match result {
         None => {}
-        Some(Ok(out)) => log::info!(target: "backup", "Scheduled backup saved ({} bytes, {} old removed)", out.bytes, out.removed.len()),
+        Some(Ok(out)) => {
+            log::info!(target: "backup", "Scheduled backup saved ({} bytes, {} old removed)", out.bytes, out.removed.len());
+            // The last-backup line in Settings shows the new backup at once.
+            crate::data_changes::emit(app, &["settings"]);
+        }
         Some(Err(e)) => {
             log::warn!(target: "backup", "Scheduled backup failed: {e}");
             // Say so once when backups start failing, not on every hourly retry. The text is

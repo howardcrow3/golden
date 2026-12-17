@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { familyTimeline, getHousehold, householdIsSaved, saveHousehold, type Invoke, type LifeEvent } from "./api";
+  import { onDestroy } from "svelte";
+  import { familyTimeline, getHousehold, householdIsSaved, saveHousehold, type Household, type Invoke, type LifeEvent } from "./api";
   import { fromForm, newChild, newPerson, removePerson, toForm, type Form } from "./household";
   import { addPeople, takeFamilyPeople } from "./familyPrefill";
 
@@ -21,37 +22,88 @@
     error = e instanceof Error ? e.message : String(e);
   }
 
+  /** The household as last read or saved: what autosave compares against and merges from. */
+  let loaded: Household | null = null;
+  /** The form as last saved, so autosave only runs when something changed. */
+  let savedSnapshot = "";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Why the latest edits are not saved yet (an unfinished date, a missing name). */
+  let waiting = $state("");
+  const DELAY = 600;
+
   async function load() {
     try {
       const [h, t, saved] = await Promise.all([getHousehold(invoke), familyTimeline(invoke), householdIsSaved(invoke)]);
+      loaded = h;
       f = normalize(toForm(h));
+      savedSnapshot = JSON.stringify(f);
       events = t;
       example = !saved;
       const added = addPeople(f, takeFamilyPeople(), thisYear);
-      if (added.length) addedNote = `Added ${added.join(", ")} from a statement. Add birth dates, then Save.`;
+      if (added.length) addedNote = `Added ${added.join(", ")} from a statement. Add their birth dates.`;
     } catch (e) {
       fail(e);
     }
   }
 
-  async function save() {
+  // Every change saves itself a moment after typing stops: no Save button to miss.
+  $effect(() => {
     if (!f) return;
-    error = "";
-    note = "";
-    busy = true;
-    try {
-      await saveHousehold(fromForm(f), invoke);
-      f = normalize(toForm(await getHousehold(invoke)));
-      events = await familyTimeline(invoke);
-      example = false;
-      note = "Saved. The plan and timeline use these details.";
-      addedNote = "";
-      window.dispatchEvent(new CustomEvent("golden:household-saved"));
-    } catch (e) {
-      fail(e);
-    } finally {
-      busy = false;
+    const snapshot = JSON.stringify(f);
+    if (snapshot === savedSnapshot) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => void save(), DELAY);
+  });
+
+  // Closing Settings or switching tabs saves what was typed straight away.
+  onDestroy(() => {
+    if (f && JSON.stringify(f) !== savedSnapshot) {
+      clearTimeout(timer);
+      void save();
     }
+  });
+
+  let saving: Promise<void> | null = null;
+  async function save() {
+    // One save at a time; a change made during a save is picked up by the next one.
+    while (saving) await saving;
+    if (!f) return;
+    const snapshot = JSON.stringify(f);
+    if (snapshot === savedSnapshot) return;
+    let h: Household;
+    try {
+      h = fromForm(f);
+    } catch (e) {
+      // Not finished yet (a date half typed): keep it on screen and save once it is complete.
+      waiting = e instanceof Error ? e.message : String(e);
+      return;
+    }
+    waiting = "";
+    error = "";
+    busy = true;
+    saving = (async () => {
+      try {
+        await saveHousehold(h, invoke, loaded);
+        loaded = await getHousehold(invoke);
+        savedSnapshot = snapshot;
+        // New rows got lasting ids when saved: take them, unless more was typed meanwhile.
+        if (f && JSON.stringify(f) === snapshot) {
+          f = normalize(toForm(loaded));
+          savedSnapshot = JSON.stringify(f);
+        }
+        events = await familyTimeline(invoke);
+        example = false;
+        note = "Saved";
+        addedNote = "";
+        window.dispatchEvent(new CustomEvent("golden:household-saved"));
+      } catch (e) {
+        fail(e);
+      } finally {
+        busy = false;
+      }
+    })();
+    await saving;
+    saving = null;
   }
 
   /** The first adult is "you" (stored empty); anyone after is a spouse unless they are a partner. */
@@ -104,9 +156,9 @@
     The Retirement plan uses the same details, so a change here shows there too.
   </p>
   {#if addedNote}<p class="hint" role="status" data-testid="family-added">{addedNote}</p>{/if}
-  {#if example}<p class="hint" data-testid="family-example">These are example details until you save your own.</p>{/if}
+  {#if example}<p class="hint" data-testid="family-example">These are example details until you change them. Changes save as you type.</p>{/if}
 
-  <form onsubmit={(e) => { e.preventDefault(); save(); }}>
+  <form onsubmit={(e) => { e.preventDefault(); clearTimeout(timer); void save(); }}>
     <section class="tb-section" aria-label="Adults">
       <h2>Adults</h2>
       {#each f.people as p, i}
@@ -155,9 +207,10 @@
       <div><button type="button" onclick={() => f!.children.push(newChild(thisYear))}>Add a child or dependent</button></div>
     </section>
 
-    <p class="actions">
-      <button type="submit" class="primary" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
-      {#if note}<span class="muted" role="status">{note}</span>{/if}
+    <p class="actions" aria-live="polite">
+      {#if busy}<span class="muted" data-testid="family-saving">Saving…</span>
+      {:else if waiting}<span class="muted" data-testid="family-waiting">Not saved yet: {waiting}</span>
+      {:else if note}<span class="muted" role="status" data-testid="family-saved">{note}</span>{/if}
     </p>
   </form>
 

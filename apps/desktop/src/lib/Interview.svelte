@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getHousehold, householdIsSaved, interviewPrefill, previewHousehold, saveHousehold, type Invoke, type Prefill, type QuickPlanResult } from "./api";
+  import { getHousehold, householdIsSaved, interviewPrefill, previewHousehold, saveHousehold, type Household, type Invoke, type Prefill, type QuickPlanResult } from "./api";
   import { fromForm, newPerson, toForm, type Form } from "./household";
   import { STEPS, findPay, missing, payIndex, startForm } from "./interview";
   import { FOCI, loadFocus, saveFocus, type FocusKey } from "./focus";
@@ -9,6 +9,8 @@
   let { invoke, ondone, oncancel, onnavigate }: { invoke?: Invoke; ondone?: () => void; oncancel?: () => void; onnavigate?: (page: string) => void } = $props();
 
   let f = $state<Form | null>(null);
+  /** The saved household as read, so finishing only writes the answers changed here. */
+  let loaded: Household | null = null;
   let prefill = $state<Prefill | null>(null);
   let step = $state(0);
   let live = $state<QuickPlanResult | null>(null);
@@ -21,6 +23,7 @@
       try {
         const [h, saved, p] = await Promise.all([getHousehold(invoke), householdIsSaved(invoke).catch(() => true), interviewPrefill(invoke).catch(() => null)]);
         prefill = p && typeof p.cashCents === "number" ? p : null;
+        loaded = saved ? h : null;
         f = startForm(toForm(h), !saved, prefill);
       } catch (e) {
         error = e instanceof Error ? e.message : String(e);
@@ -99,7 +102,7 @@
     }
     saving = true;
     try {
-      await saveHousehold(fromForm(f), invoke);
+      await saveHousehold(fromForm(f), invoke, loaded);
       saveFocus(focus);
       ondone?.();
     } catch (e) {

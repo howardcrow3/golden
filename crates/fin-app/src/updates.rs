@@ -18,16 +18,23 @@ use sha2::{Digest, Sha256};
 pub const AUTO_CHECK_KEY: &str = "updates_auto_check";
 /// This copy's random rollout number (hex). Only used to decide rollout, never sent.
 pub const SEED_KEY: &str = "updates_rollout_seed";
-/// Hours between automatic checks while Golden is open.
-pub const CHECK_EVERY_HOURS: u64 = 6;
-/// Minutes before trying again after an automatic check that failed (offline, server unreachable).
-pub const RETRY_AFTER_MINUTES: u64 = 15;
+/// Hours between automatic checks while Golden is open. The feed is a small file on a CDN, so
+/// checking hourly costs nothing and a release reaches copies left open all day the same morning.
+pub const CHECK_EVERY_HOURS: u64 = 1;
+/// Minutes before trying again after an automatic check that failed (offline, server unreachable,
+/// or the network not up yet when Golden opened at login).
+pub const RETRY_AFTER_MINUTES: u64 = 5;
+/// Bringing Golden to the front checks again when the last check is at least this old, so
+/// switching back to a copy that was open in the background finds a release made meanwhile.
+pub const FOCUS_CHECK_MINUTES: u64 = 15;
 /// Minutes between looks at the clock. Wall-clock time is compared, so a computer that slept
 /// through a whole interval checks within this long of waking (a sleeping computer's monotonic
 /// clock, which a plain sleep counts, may not move).
 pub const TICK_MINUTES: u64 = 5;
 
-/// When the next automatic check is due. Before this, a check that failed waited a full
+/// When the next automatic check is due. The first check is due at once, so Golden checks the
+/// moment it opens (it used to wait a minute, and someone who opened Golden to update it saw
+/// nothing). Before this, a check that failed waited a full
 /// `CHECK_EVERY_HOURS` and the wait was a monotonic sleep, so a laptop that slept a lot or opened
 /// Golden before its network was up could go days without seeing a release.
 #[derive(Debug, Default, Clone, Copy)]
@@ -49,6 +56,20 @@ impl CheckSchedule {
         // A clock set back since the last check reads as "due", so a wrong clock never stops checks.
         now.duration_since(last)
             .map(|d| d.as_secs() >= wait)
+            .unwrap_or(true)
+    }
+
+    /// Whether bringing Golden to the front should check now: never checked, the last check
+    /// failed, or it is at least `FOCUS_CHECK_MINUTES` old.
+    pub fn due_on_focus(&self, now: std::time::SystemTime) -> bool {
+        let Some(last) = self.last_try else {
+            return true;
+        };
+        if self.last_failed {
+            return self.due(now);
+        }
+        now.duration_since(last)
+            .map(|d| d.as_secs() >= FOCUS_CHECK_MINUTES * 60)
             .unwrap_or(true)
     }
 
@@ -211,6 +232,29 @@ mod tests {
         assert!(s.due(at(RETRY_AFTER_MINUTES * 60)));
         s.record(at(RETRY_AFTER_MINUTES * 60), true);
         assert!(!s.due(at(RETRY_AFTER_MINUTES * 120)));
+    }
+
+    #[test]
+    fn a_release_reaches_a_copy_left_open_within_the_hour() {
+        let mut s = CheckSchedule::default();
+        s.record(at(0), true);
+        assert!(s.due(at(3600)));
+    }
+
+    #[test]
+    fn coming_to_the_front_checks_when_the_last_check_is_old() {
+        let s = CheckSchedule::default();
+        assert!(s.due_on_focus(at(0)));
+        let mut s = CheckSchedule::default();
+        s.record(at(0), true);
+        assert!(!s.due_on_focus(at(FOCUS_CHECK_MINUTES * 60 - 1)));
+        assert!(s.due_on_focus(at(FOCUS_CHECK_MINUTES * 60)));
+        // A failed check still waits its retry time, so flicking between windows offline
+        // doesn't hammer the server.
+        let mut s = CheckSchedule::default();
+        s.record(at(0), false);
+        assert!(!s.due_on_focus(at(RETRY_AFTER_MINUTES * 60 - 1)));
+        assert!(s.due_on_focus(at(RETRY_AFTER_MINUTES * 60)));
     }
 
     #[test]

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MONEY, track } from "./dataChanges.svelte";
   import { getRecurring, type Invoke } from "./api";
   import { localToday } from "./localDate";
   import { formatCents } from "./money";
@@ -11,6 +12,7 @@
   const iso = (d: Date) => d.toISOString().slice(0, 10);
 
   $effect(() => {
+    track(...MONEY);
     const day = iso(today);
     const from = new Date(today);
     from.setUTCFullYear(from.getUTCFullYear() - 1);

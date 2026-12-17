@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import WeeklyRecap from "./WeeklyRecap.svelte";
   import ThisPeriod from "./ThisPeriod.svelte";
   import GettingStarted from "./GettingStarted.svelte";
@@ -50,6 +51,7 @@
   }
   let focus = $state(FOCI.find((x) => x.key === loadFocus()) ?? null);
   $effect(() => {
+    track("settings");
     businessEnabled(invoke)
       .then((on) => (business = on))
       .catch(() => (business = false));

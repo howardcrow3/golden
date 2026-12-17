@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MONEY, track } from "./dataChanges.svelte";
   import { markRecapSeen, weeklyRecap, type Invoke, type WeeklyRecap } from "./api";
   import { formatCents } from "./money";
   import RecapEmail from "./RecapEmail.svelte";
@@ -9,6 +10,7 @@
   let open = $state(false);
 
   $effect(() => {
+    track(...MONEY);
     (async () => {
       try {
         const got = await weeklyRecap(invoke);

@@ -121,7 +121,7 @@ impl App {
                 host: "updates.turtlebox.studio".into(),
                 sends: "A request for the list of the newest Golden version, which shows your internet address, Golden's version and your operating system. None of your financial data. Updates are checked against Golden's signature before anything is installed.".into(),
                 in_use: updates_on,
-                when: "When Golden opens and every 6 hours while it is open, in every mode including Private mode. Turn it off in About; you can still check by hand".into(),
+                when: "When Golden opens, every hour while it is open, and when you come back to it, in every mode including Private mode. Turn it off in About; you can still check by hand".into(),
             },
             Connection {
                 name: "Send feedback".into(),

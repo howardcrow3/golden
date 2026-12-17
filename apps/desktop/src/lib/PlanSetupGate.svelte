@@ -6,6 +6,7 @@
   import type { Snippet } from "svelte";
   import TbIcon from "../turtlebox/TbIcon.svelte";
   import { planNeedsSetup, type Invoke } from "./api";
+  import { PLAN, track } from "./dataChanges.svelte";
 
   let {
     needsSetup,
@@ -19,6 +20,7 @@
   let asked = $state<boolean | null>(null);
   $effect(() => {
     if (needsSetup !== undefined) return;
+    track(...PLAN);
     const load = () =>
       planNeedsSetup(invoke)
         .then((v) => (asked = v))
