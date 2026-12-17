@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { setTxnSide, sideSuggestions, type Invoke, type Side, type SideSuggestion } from "./api";
   import { formatCents } from "./money";
 
@@ -14,6 +15,7 @@
     }
   }
   $effect(() => {
+    track("transactions", "accounts");
     load();
   });
 

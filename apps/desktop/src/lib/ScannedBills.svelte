@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import Logo from "./Logo.svelte";
   import { linkBill, matchBills, renameBiller, unlinkBill, type Invoke, type ScannedBill } from "./api";
   import { formatCents } from "./money";
@@ -21,6 +22,7 @@
     }
   }
   $effect(() => {
+    track("transactions", "documents");
     version;
     load();
   });

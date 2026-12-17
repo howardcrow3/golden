@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { dismissLookalike, merchantLookalikes, mergeMerchants, type Invoke, type LookalikeGroup } from "./api";
 
   /** Look-alike merchants: merge names that are the same shop, or say they aren't. */
@@ -23,6 +24,7 @@
     }
   }
   $effect(() => {
+    track("transactions");
     load();
   });
 

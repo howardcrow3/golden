@@ -1,16 +1,16 @@
 <script lang="ts">
+  import { MONEY, track } from "./dataChanges.svelte";
   import { needsWants, setCategoryNeed, type Invoke, type NeedsWants } from "./api";
   import { formatCents } from "./money";
 
   let { day, invoke, onuse }: { day: string; invoke?: Invoke; onuse?: (cents: number) => void } = $props();
   let data = $state<NeedsWants | null>(null);
   let open = $state(false);
-  let bump = $state(0);
   let error = $state("");
 
   $effect(() => {
+    track(...MONEY);
     const d = day;
-    void bump;
     (async () => {
       try {
         const r = await needsWants(d, invoke);
@@ -25,7 +25,6 @@
     error = "";
     try {
       await setCategoryNeed(category, need, invoke);
-      bump += 1;
     } catch (e) {
       error = String(e);
     }

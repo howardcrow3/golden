@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MONEY, track } from "./dataChanges.svelte";
   // The budget as a spreadsheet: income and expenses by category, one column per month or year.
   // Columns behind today show what happened; columns ahead show the plan, and a month ahead can be typed into.
   import { slide } from "svelte/transition";
@@ -24,6 +25,7 @@
   /** Subcategory -> parent, so subcategories sit under their parent and plans count once. */
   let parents = $state<Record<string, string>>({});
   $effect(() => {
+    track("categories");
     void version;
     loadParents(() => categoryParents(invoke)).then((p) => (parents = p));
   });
@@ -31,6 +33,7 @@
   const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   $effect(() => {
+    track(...MONEY);
     const v = VIEWS[view];
     const from = windowStart(today, view, offset);
     const sd = side;
