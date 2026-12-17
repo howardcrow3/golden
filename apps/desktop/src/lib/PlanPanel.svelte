@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PLAN, track } from "./dataChanges.svelte";
   import { newPlan, planCards, setActivePlan, type Invoke, type PlanCard } from "./api";
 
   /**
@@ -27,6 +28,7 @@
     }
   }
   $effect(() => {
+    track(...PLAN);
     version;
     void load();
   });

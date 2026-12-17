@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { applyBudgetFill, budgetFill, type BudgetFill, type Invoke, type SideFilter } from "./api";
   import { formatCents, parseDollars } from "./money";
 
@@ -19,6 +20,7 @@
   };
 
   $effect(() => {
+    track("transactions", "categories");
     const n = months;
     (async () => {
       error = "";

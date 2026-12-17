@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { untrack } from "svelte";
   import { removePortfolioYear, setPortfolioYear, suggestedAdded, yearlyReturns, type Invoke, type ReturnsReport } from "./api";
   import { formatCents, formatPercent, parseDollars } from "./money";
@@ -12,6 +13,7 @@
   let added = $state("");
 
   $effect(() => {
+    track("accounts", "transactions");
     yearlyReturns(invoke).then((r) => (report = r && Array.isArray(r.years) ? r : null)).catch(() => (report = null));
   });
 

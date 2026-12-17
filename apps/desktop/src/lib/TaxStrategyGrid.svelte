@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PLAN, track } from "./dataChanges.svelte";
   // Compare tax strategies: every withdrawal order against every Roth conversion strategy, as a heatmap.
   import { taxPlanSearch, type Invoke, type TaxPlanRow, type TaxPlanSearch } from "./api";
   import { formatCents, formatPercent } from "./money";
@@ -20,6 +21,7 @@
   let picked = $state<TaxPlanRow | null>(null);
 
   $effect(() => {
+    track(...PLAN);
     (async () => {
       try {
         const r = await taxPlanSearch(75, invoke);

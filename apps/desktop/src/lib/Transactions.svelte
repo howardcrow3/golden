@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MONEY, track } from "./dataChanges.svelte";
   import { categoryParents } from "./api";
   import { loadParents } from "./categoryTree";
   import { untrack } from "svelte";
@@ -43,6 +44,7 @@
   let inViewIds = $derived(new Set(inView.map((r) => r.id)));
   let parents = $state<Record<string, string>>({});
   $effect(() => {
+    track("categories");
     loadParents(() => categoryParents(invoke)).then((p) => (parents = p));
   });
   let shown = $derived(filterTxns(inView, query, parents));
@@ -109,6 +111,7 @@
 
   let inHousehold = $state(false);
   $effect(() => {
+    track("settings");
     householdStatus(invoke)
       .then((s) => (inHousehold = !!s?.folder))
       .catch(() => (inHousehold = false));
@@ -184,6 +187,7 @@
     }
   }
   $effect(() => {
+    track(...MONEY, "household", "settings");
     onlyTodo; // reload when the filter or dates change
     fromDay;
     toDay;

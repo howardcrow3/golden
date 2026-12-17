@@ -1,6 +1,6 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { getHoldings, investmentCheckup, yearlyReturns, type Checkup, type Holding, type Invoke, type ReturnsReport, type RiskProfile } from "./api";
-  import { onAdded } from "./addPickerState.svelte";
   import { formatCents } from "./money";
   import ScreenTiles from "./ScreenTiles.svelte";
   import { CLASS_COLOR, CLASS_NAME, holdingGroups, investTiles, mixRows, type HoldingCard } from "./investView";
@@ -31,10 +31,10 @@
       .catch(() => (returns = null));
   }
   $effect(() => {
+    track("accounts", "household");
     void version;
     load();
   });
-  $effect(() => onAdded(load));
 
   let tiles = $derived(investTiles(holdings, returns, checkup, risk));
   let mix = $derived(mixRows(holdings, checkup));

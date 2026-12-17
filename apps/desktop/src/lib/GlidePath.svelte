@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDataChange, PLAN } from "./dataChanges.svelte";
   import { glidePath, saveGlidePath, type GlideRow, type GlideView, type Invoke } from "./api";
   import { lineChart } from "./tbchart";
   import { formatCents, formatPercent } from "./money";
@@ -63,6 +64,12 @@
       if (!view) error = "";
     });
   });
+  // Changes made anywhere show at once, unless a change is being previewed here.
+  $effect(() =>
+    onDataChange(PLAN, () => {
+      if (!edited) void load(null);
+    }),
+  );
 
   function preview() {
     const r = rowOf();

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { planFromBooks, useBooksBusiness, useBooksSpending, type Invoke, type PlanFromBooks } from "./api";
   import { formatCents } from "./money";
 
@@ -15,6 +16,7 @@
     }
   }
   $effect(() => {
+    track("transactions", "household", "tax");
     load();
   });
 

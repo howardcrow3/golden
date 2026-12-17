@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./lib/dataChanges.svelte";
   import Overview from "./lib/Overview.svelte";
   import TaxCalculator from "./lib/TaxCalculator.svelte";
   import Retirement from "./lib/Retirement.svelte";
@@ -88,6 +89,7 @@
   });
   let lic = $state<LicenseStatus | null>(null);
   $effect(() => {
+    track("license");
     licenseStatus().then((s) => (lic = s)).catch(() => (lic = null));
   });
   let linkNotice = $state("");

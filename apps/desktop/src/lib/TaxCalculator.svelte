@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { estimateTax, gainsFromDocuments, savePdf, type Invoke, type TaxEstimate, type TaxRequest, type YearGains } from "./api";
   import { taxPdf } from "./pdfDocs";
   import ScreenTiles, { type ScreenTile } from "./ScreenTiles.svelte";
@@ -16,6 +17,7 @@
   let docGains = $state<YearGains | null>(null);
   const formYear = new Date().getFullYear() - 1;
   $effect(() => {
+    track("documents", "transactions");
     gainsFromDocuments(formYear, invoke)
       .then((g) => (docGains = g && g.forms.length ? g : null))
       .catch(() => (docGains = null));

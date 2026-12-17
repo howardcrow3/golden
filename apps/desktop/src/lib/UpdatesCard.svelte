@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   // About page: which update channel this copy follows, the automatic-check switch and "Check for updates".
   import { checkForUpdate, installUpdate, setUpdateAutoCheck, updateSettings, type Invoke, type UpdateInfo, type UpdateSettings } from "./api";
 
@@ -10,6 +11,7 @@
   let installing = $state(false);
 
   $effect(() => {
+    track("settings");
     updateSettings(invoke).then((v) => (s = v)).catch(() => (s = null));
   });
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MONEY, track } from "./dataChanges.svelte";
   import { localToday } from "./localDate";
   import { getRecurring, matchBills, type Invoke } from "./api";
   import { formatCents } from "./money";
@@ -13,6 +14,7 @@
   let selected = $state("");
 
   $effect(() => {
+    track(...MONEY, "documents");
     const day = iso(today);
     const from = new Date(today);
     from.setFullYear(from.getFullYear() - 1);

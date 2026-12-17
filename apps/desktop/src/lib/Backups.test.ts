@@ -35,6 +35,9 @@ function fake(over: Partial<BackupOverview> = {}, errors: Record<string, Error> 
   return { invoke, calls };
 }
 
+/** The settings saves, newest last (the page also re-reads the overview after each change). */
+const saves = (calls: { cmd: string; args?: Record<string, unknown> }[]) => calls.filter((c) => c.cmd === "set_backup_settings");
+
 describe("Backups settings", () => {
   it("shows the default weekly schedule and that nothing has been backed up yet", async () => {
     const { invoke } = fake();
@@ -71,13 +74,13 @@ describe("Backups settings", () => {
     const { invoke, calls } = fake();
     render(Backups, { invoke });
     await fireEvent.change(await screen.findByTestId("backup-weekday"), { target: { value: "3" } });
-    expect((calls.at(-1)?.args?.settings as { weekday: number }).weekday).toBe(3);
+    expect((saves(calls).at(-1)?.args?.settings as { weekday: number }).weekday).toBe(3);
     await fireEvent.change(screen.getByTestId("backup-time"), { target: { value: "23:30" } });
-    expect(calls.at(-1)?.args?.settings).toMatchObject({ hour: 23, minute: 30 });
+    expect(saves(calls).at(-1)?.args?.settings).toMatchObject({ hour: 23, minute: 30 });
     await fireEvent.change(screen.getByTestId("backup-keep"), { target: { value: "5" } });
-    expect(calls.at(-1)?.args?.settings).toMatchObject({ keep: 5 });
+    expect(saves(calls).at(-1)?.args?.settings).toMatchObject({ keep: 5 });
     await fireEvent.change(screen.getByTestId("backup-frequency"), { target: { value: "monthly" } });
-    expect(calls.at(-1)?.args?.settings).toMatchObject({ frequency: "monthly" });
+    expect(saves(calls).at(-1)?.args?.settings).toMatchObject({ frequency: "monthly" });
     expect(await screen.findByTestId("backup-day")).toBeTruthy();
     expect(screen.queryByTestId("backup-weekday")).toBeNull();
     await fireEvent.change(screen.getByTestId("backup-frequency"), { target: { value: "off" } });
@@ -90,9 +93,9 @@ describe("Backups settings", () => {
     expect(screen.queryByTestId("backup-default")).toBeNull();
     await fireEvent.click(await screen.findByTestId("backup-choose"));
     await screen.findByTestId("backup-default");
-    expect(calls.at(-1)?.args?.settings).toMatchObject({ folder: "/Volumes/External/Golden" });
+    expect(saves(calls).at(-1)?.args?.settings).toMatchObject({ folder: "/Volumes/External/Golden" });
     await fireEvent.click(screen.getByTestId("backup-default"));
-    expect(calls.at(-1)?.args?.settings).toMatchObject({ folder: null });
+    expect(saves(calls).at(-1)?.args?.settings).toMatchObject({ folder: null });
   });
 
   it("warns that a cloud-synced folder ends Private mode", async () => {
