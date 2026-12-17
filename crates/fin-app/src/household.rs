@@ -1598,6 +1598,11 @@ impl App {
         give_ids(&mut h, before.as_ref());
         let json = serde_json::to_string(&h).map_err(|e| e.to_string())?;
         self.db.set_setting(KEY, &json).map_err(|e| e.to_string())?;
+        // Saved by this version, so it is the person's own: the one-time clean-up of the old
+        // example's money must never touch it.
+        self.db
+            .set_setting(SAMPLE_CLEARED_KEY, "1")
+            .map_err(|e| e.to_string())?;
         self.refresh_ai_names();
         Ok(())
     }
