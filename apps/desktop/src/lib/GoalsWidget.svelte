@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { getGoals, type GoalRow, type Invoke } from "./api";
   import { formatCents } from "./money";
   import WidgetCard from "./WidgetCard.svelte";
@@ -10,6 +11,7 @@
   let goals = $state<GoalRow[] | null>(null);
 
   $effect(() => {
+    track("goals", "accounts", "plans");
     getGoals(invoke)
       .then((g) => (goals = Array.isArray(g) ? g : []))
       .catch(() => (goals = []));

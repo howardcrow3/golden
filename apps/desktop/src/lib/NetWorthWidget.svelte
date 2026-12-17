@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { getNetWorthSeries, type Invoke, type NetWorthSeries } from "./api";
   import { RANGES } from "./dashboard";
   import { formatCents } from "./money";
@@ -11,6 +12,7 @@
   let series = $state<NetWorthSeries | null>(null);
 
   $effect(() => {
+    track("accounts", "transactions");
     const { grain, periods } = rangeRequest(range);
     getNetWorthSeries(grain, periods, null, "all", invoke)
       .then((s) => (series = s && Array.isArray(s.periods) ? s : null))

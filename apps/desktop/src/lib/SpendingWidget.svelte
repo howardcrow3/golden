@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MONEY, track } from "./dataChanges.svelte";
   import { spendingPace, type Invoke, type SpendingPace } from "./api";
   import { localToday } from "./localDate";
   import { formatCents } from "./money";
@@ -11,6 +12,7 @@
   let failed = $state(false);
 
   $effect(() => {
+    track(...MONEY);
     spendingPace(today.toISOString().slice(0, 10), invoke)
       .then((p) => (pace = p && Array.isArray(p.thisDays) ? p : null))
       .catch(() => (failed = true));

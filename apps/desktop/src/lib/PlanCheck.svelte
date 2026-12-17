@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PLAN, track } from "./dataChanges.svelte";
   import PanelHead from "./PanelHead.svelte";
   import { tick } from "svelte";
   import { planCheck, type Invoke, type PlanCheck, type PlanGap } from "./api";
@@ -21,6 +22,7 @@
   }
   // Ask again after the plan is saved, once the person has asked.
   $effect(() => {
+    track(...PLAN);
     void version;
     if (asked) ask();
   });

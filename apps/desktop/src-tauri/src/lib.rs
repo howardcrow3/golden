@@ -12,6 +12,7 @@ use tauri::{Manager, State};
 mod assistants;
 mod backups;
 mod bank;
+mod data_changes;
 mod deep_link;
 mod feedback;
 mod household_sync;
@@ -1725,6 +1726,51 @@ fn add_debt(state: Shared, debt: fin_app::add_accounts::NewDebt) -> Result<i64, 
     lock(&state)?.add_debt(&debt)
 }
 
+#[tauri::command]
+fn add_mortgage(state: Shared, mortgage: fin_app::mortgage::NewMortgage) -> Result<i64, String> {
+    lock(&state)?.add_mortgage(&mortgage)
+}
+
+#[tauri::command]
+fn mortgage_details(state: Shared, account_id: i64) -> Result<fin_app::mortgage::MortgageDetails, String> {
+    lock(&state)?.mortgage_details(account_id)
+}
+
+#[tauri::command]
+fn mortgage_summary(state: Shared, account_id: i64) -> Result<fin_app::mortgage::MortgageSummary, String> {
+    lock(&state)?.mortgage_summary(account_id)
+}
+
+#[tauri::command]
+fn preview_mortgage(
+    state: Shared,
+    details: fin_app::mortgage::MortgageDetails,
+    owed_cents: Option<i64>,
+    home_value_cents: Option<i64>,
+) -> Result<fin_app::mortgage::MortgageSummary, String> {
+    lock(&state)?.preview_mortgage(&details, owed_cents, home_value_cents)
+}
+
+#[tauri::command]
+fn set_mortgage(
+    state: Shared,
+    account_id: i64,
+    details: fin_app::mortgage::MortgageDetails,
+    owed_cents: Option<i64>,
+) -> Result<fin_app::mortgage::MortgageSummary, String> {
+    lock(&state)?.set_mortgage(account_id, &details, owed_cents)
+}
+
+#[tauri::command]
+fn mortgage_homes(state: Shared) -> Result<Vec<(i64, String, i64)>, String> {
+    lock(&state)?.homes()
+}
+
+#[tauri::command]
+fn mortgage_tax_year(state: Shared) -> Result<fin_app::mortgage::MortgageTax, String> {
+    lock(&state)?.mortgage_tax_year()
+}
+
 /// Rough AI value of something the person owns. Off the async runtime, since a model can take
 /// seconds; nothing is saved.
 #[tauri::command]
@@ -2515,7 +2561,13 @@ pub fn run() {
                     let state = handle.state::<Mutex<Core>>();
                     {
                         let mut core = state.lock().unwrap_or_else(|e| e.into_inner());
-                        let _ = core.scan_inbox();
+                        // Each look that files or matches something refreshes the open screens.
+                        let mut touched: &[&str] = &[];
+                        if let Ok(Some(r)) = core.scan_inbox() {
+                            if !r.filed.is_empty() || !r.failed.is_empty() {
+                                touched = data_changes::BOOKS;
+                            }
+                        }
                         // AI runs since the last pass go into the usage log.
                         if core.ai_usage_pending() {
                             if let Err(e) = core.flush_ai_usage() {
@@ -2523,19 +2575,27 @@ pub fn run() {
                             }
                         }
                         // Watched folders such as Downloads every minute.
-                        if tick % 2 == 0 {
-                            core.scan_watched_folders();
+                        if tick % 2 == 0 && core.scan_watched_folders().iter().any(|w| !w.filed.is_empty() || !w.failed.is_empty()) {
+                            touched = data_changes::BOOKS;
                         }
                         if tick % 10 != 0 {
+                            data_changes::emit(&handle, touched);
                             continue;
                         }
                         // And the receipts folder, which files and matches new receipts.
-                        let _ = core.scan_receipts();
+                        if let Ok(Some(r)) = core.scan_receipts() {
+                            if r.added > 0 || r.matched > 0 {
+                                touched = data_changes::BOOKS;
+                            }
+                        }
                         // Linked banks refresh about once a day while Golden is open.
                         if last_bank_sync.elapsed() >= std::time::Duration::from_secs(24 * 3600) {
                             last_bank_sync = std::time::Instant::now();
-                            bank::sync_quietly(&mut core);
+                            if bank::sync_quietly(&mut core) {
+                                touched = data_changes::ALL;
+                            }
                         }
+                        data_changes::emit(&handle, touched);
                     };
                 }
             });
@@ -2769,6 +2829,13 @@ pub fn run() {
             add_holding,
             add_manual_account,
             add_debt,
+            add_mortgage,
+            mortgage_details,
+            mortgage_summary,
+            preview_mortgage,
+            set_mortgage,
+            mortgage_homes,
+            mortgage_tax_year,
             estimate_value,
             cancel_marks,
             set_cancel_mark,
