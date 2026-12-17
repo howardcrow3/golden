@@ -106,10 +106,10 @@ describe("Transactions notes and tags", () => {
     await fireEvent.input(screen.getByLabelText("Part 1 amount"), { target: { value: "7.50" } });
     await fireEvent.input(screen.getByLabelText("Part 2 category"), { target: { value: "Fun" } });
     await fireEvent.input(screen.getByLabelText("Part 2 amount"), { target: { value: "2" } });
-    await fireEvent.click(screen.getByText("Save split"));
+    await fireEvent.click(screen.getByText("Split it"));
     await screen.findByText("The parts must add up to the full amount.");
     await fireEvent.input(screen.getByLabelText("Part 2 amount"), { target: { value: "3" } });
-    await fireEvent.click(screen.getByText("Save split"));
+    await fireEvent.click(screen.getByText("Split it"));
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("set_splits", { id: 7, parts: [{ category: "Food", cents: -750 }, { category: "Fun", cents: -300 }] }),
     );
@@ -180,7 +180,7 @@ describe("Transactions split sides", () => {
     await fireEvent.input(screen.getByLabelText("Part 2 category"), { target: { value: "Phone" } });
     await fireEvent.input(screen.getByLabelText("Part 2 amount"), { target: { value: "36.00" } });
     await fireEvent.click(screen.getByLabelText("Split VERIZON WIRELESS this way from now on"));
-    await fireEvent.click(screen.getByText("Save split"));
+    await fireEvent.click(screen.getByText("Split it"));
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("set_splits", {
         id: 11,

@@ -310,8 +310,8 @@
           {#if preview.wouldChange > 25}<p class="muted">and {preview.wouldChange - 25} more.</p>{/if}
         {/if}
         <div class="btns">
-          {#if preview.wouldChange > 0}<button type="button" disabled={busy} onclick={() => save(true)}>Save and change these {preview.wouldChange}</button>{/if}
-          <button type="button" disabled={busy} onclick={() => save(false)}>Save for new lines only</button>
+          {#if preview.wouldChange > 0}<button type="button" disabled={busy} onclick={() => save(true)}>Use it and change these {preview.wouldChange}</button>{/if}
+          <button type="button" disabled={busy} onclick={() => save(false)}>Use it for new lines only</button>
         </div>
       </div>
     {/if}

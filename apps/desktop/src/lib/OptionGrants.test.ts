@@ -36,7 +36,7 @@ describe("OptionGrants", () => {
     await fireEvent.input(screen.getByLabelText("Strike price"), { target: { value: "2" } });
     await fireEvent.input(screen.getByLabelText("Share price now"), { target: { value: "12" } });
     await fireEvent.input(screen.getByLabelText("Grant date"), { target: { value: "2025-03-15" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save grant" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(invoke).toHaveBeenCalledWith("save_option_grant", {
       index: null,
       grant: { name: "Acme", kind: "nso", shares: 4800, strikeCents: 200, grantDate: "2025-03-15", cliffMonths: 12, vestMonths: 48, exercised: 0, priceCents: 1200 },
@@ -48,8 +48,9 @@ describe("OptionGrants", () => {
     const invoke = vi.fn(async (cmd: string) => (cmd === "options_summary" ? { grants: [], amt: null } : []));
     render(OptionGrants, { invoke });
     await fireEvent.click(await screen.findByRole("button", { name: "Add an option grant" }));
-    await fireEvent.click(screen.getByRole("button", { name: "Save grant" }));
-    expect(screen.getByRole("alert").textContent).toContain("strike price");
+    await fireEvent.input(screen.getByLabelText("Grant name"), { target: { value: "Acme" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("strike price");
     expect(invoke).not.toHaveBeenCalledWith("save_option_grant", expect.anything());
   });
 

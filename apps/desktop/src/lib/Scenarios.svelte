@@ -136,15 +136,13 @@
           <label>
             <input type="checkbox" checked={chosen.includes(s.id)} disabled={!chosen.includes(s.id) && chosen.length >= 3} onchange={() => toggle(s.id)} aria-label={`Compare ${s.name}`} />
             {#if renaming === s.id}
-              <input bind:value={draft} aria-label={`New name for ${s.name}`} />
+              <!-- Saves on Enter or when the field is left; Escape keeps the old name. -->
+              <input bind:value={draft} aria-label={`New name for ${s.name}`} onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); else if (e.key === "Escape") renaming = null; }} onblur={() => { if (renaming === s.id) void saveRename(s); }} />
             {:else}
               <b>{s.name}</b>
             {/if}
           </label>
-          {#if renaming === s.id}
-            <button type="button" onclick={() => saveRename(s)}>Save name</button>
-            <button type="button" onclick={() => (renaming = null)}>Cancel</button>
-          {:else}
+          {#if renaming !== s.id}
             <button type="button" onclick={() => startRename(s)} aria-label={`Rename ${s.name}`}>Rename</button>
             <button type="button" onclick={() => act(() => duplicateScenario(s.id, invoke))} aria-label={`Duplicate ${s.name}`}>Duplicate</button>
             <button type="button" onclick={() => act(() => moveScenario(s.id, -1, invoke))} aria-label={`Move ${s.name} up`}>↑</button>

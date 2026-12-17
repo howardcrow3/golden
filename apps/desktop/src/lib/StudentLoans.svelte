@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { getHousehold, saveHousehold, studentLoanCandidates, studentLoansView, type Household, type Invoke, type LoanCandidate, type LoanView, type StudentLoanRow } from "./api";
   import { formatCents } from "./money";
   import { centsOrUndefined, cheapest, DEFAULT_RATE_BP, endsText, intOrUndefined, isIncomeDriven, newLoan, planLabel, PLANS, rateOrUndefined } from "./loanPlans";
@@ -112,6 +113,19 @@
     return () => window.removeEventListener("golden:household-saved", again);
   });
 
+  // Changes save themselves a moment after typing stops (and when the screen closes): no Save button.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    if (!dirty) return;
+    JSON.stringify(loans);
+    clearTimeout(timer);
+    timer = setTimeout(() => void save(), 700);
+    return () => clearTimeout(timer);
+  });
+  onDestroy(() => {
+    if (dirty) void save();
+  });
+
   async function save(next?: LoanForm[]) {
     error = "";
     savedNote = "";
@@ -122,11 +136,13 @@
       return void (error = e instanceof Error ? e.message : String(e));
     }
     saving = true;
+    const typed = JSON.stringify(loans);
     try {
       const h = await getHousehold(invoke);
       await saveHousehold({ ...h, studentLoans: rows }, invoke);
       window.dispatchEvent(new CustomEvent("golden:household-saved"));
-      await load();
+      // Reload unless more was typed while saving; that is saved next.
+      if (JSON.stringify(loans) === typed) await load();
       savedNote = "Saved. Run the plan to see the effect.";
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -241,7 +257,7 @@
 
   <div class="actions">
     <button type="button" onclick={() => add()}>Add a student loan</button>
-    {#if dirty}<button type="button" class="primary" onclick={() => save()} disabled={saving}>Save loans</button>{/if}
+    {#if saving}<span class="hint">Saving…</span>{/if}
     {#if savedNote}<span class="hint" role="status">{savedNote}</span>{/if}
   </div>
   {#if error}<p class="err" role="alert">{error}</p>{/if}

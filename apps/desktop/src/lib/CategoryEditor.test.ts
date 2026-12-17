@@ -44,7 +44,7 @@ describe("CategoryEditor", () => {
     expect(calls).toContainEqual(["add_category", { name: "Pets", kind: "expense", group: "Home" }]);
     await fireEvent.click(screen.getAllByRole("button", { name: "Rename" })[0]);
     await fireEvent.input(screen.getByLabelText("New name for Dining"), { target: { value: "Eating out" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await fireEvent.keyDown(screen.getByLabelText("New name for Dining"), { key: "Enter" });
     await screen.findByText("Renamed Dining to Eating out.");
     expect(calls).toContainEqual(["rename_category", { old: "Dining", new: "Eating out" }]);
   });

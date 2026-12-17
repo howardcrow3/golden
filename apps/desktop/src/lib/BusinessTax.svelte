@@ -74,8 +74,10 @@
       }
     }
   });
-  async function savePrior(e: Event) {
-    e.preventDefault();
+  // Saves when a field is left (or Enter), once both are filled in: no Save button.
+  async function savePrior(e?: Event) {
+    e?.preventDefault();
+    if (!priorTax.trim() || !priorAgi.trim()) return;
     const t = dollarsToCents(priorTax.replace(/,/g, ""));
     const a = dollarsToCents(priorAgi.replace(/,/g, ""));
     if (t === null || a === null) {
@@ -180,9 +182,8 @@
       </p>
       <form class="prior" onsubmit={savePrior} aria-label="Last year's federal return">
         <span>Last year's return:</span>
-        <input aria-label="Last year's total tax" placeholder="Total tax (line 24)" bind:value={priorTax} />
-        <input aria-label="Last year's AGI" placeholder="AGI (line 11)" bind:value={priorAgi} />
-        <button type="submit">Save</button>
+        <input aria-label="Last year's total tax" placeholder="Total tax (line 24)" bind:value={priorTax} onchange={() => savePrior()} />
+        <input aria-label="Last year's AGI" placeholder="AGI (line 11)" bind:value={priorAgi} onchange={() => savePrior()} />
         {#if est.priorYear}<button type="button" onclick={clearPrior}>Forget</button>{/if}
       </form>
       <EstPayments {invoke} year={est.year} onchange={load} />

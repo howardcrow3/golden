@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Autosave } from "./autosave.svelte";
   import PanelHead from "./PanelHead.svelte";
   import { getPlanVsActual, savePlanVsActual, type Invoke, type PlanVsActual } from "./api";
   import { amountsHidden, formatCents, formatPercent } from "./money";
@@ -46,22 +47,24 @@
     inflationText = v.inflation === v.defaultInflation ? "" : String(Math.round(v.inflation * 1000) / 10);
     formError = "";
     editing = true;
+    auto.loaded();
   }
+
+  // The settings save as they are typed; "Done" just closes them.
+  const auto = new Autosave(
+    () => (editing ? JSON.stringify([startText, inflationText]) : null),
+    async () => {
+      const inflation = parseRate(inflationText);
+      if (Number.isNaN(inflation)) throw new Error("Inflation: enter a yearly percent like 2.5, or leave it empty for the default.");
+      await savePlanVsActual({ start: startText.trim() || null, inflation }, invoke);
+      await load();
+    },
+  );
 
   async function save(e: Event) {
     e.preventDefault();
-    const inflation = parseRate(inflationText);
-    if (Number.isNaN(inflation)) {
-      formError = "Inflation: enter a yearly percent like 2.5, or leave it empty for the default.";
-      return;
-    }
-    try {
-      await savePlanVsActual({ start: startText.trim() || null, inflation }, invoke);
-      editing = false;
-      await load();
-    } catch (err) {
-      formError = err instanceof Error ? err.message : String(err);
-    }
+    await auto.flush();
+    if (auto.status !== "waiting") editing = false;
   }
 
   async function useDefaults() {
@@ -225,11 +228,12 @@
           <input bind:value={inflationText} inputmode="decimal" placeholder={`${formatPercent(v.defaultInflation)} (default)`} aria-label="Inflation a year" />
         </label>
         <div class="acts">
-          <button type="submit">Save</button>
+          <button type="submit">Done</button>
           <button type="button" onclick={useDefaults}>Use defaults</button>
-          <button type="button" onclick={() => (editing = false)}>Cancel</button>
+          {#if auto.status === "saving"}<span class="muted small">Saving…</span>{:else if auto.status === "saved"}<span class="muted small">Saved</span>{/if}
         </div>
         {#if formError}<p class="err" role="alert">{formError}</p>{/if}
+        {#if auto.status === "waiting"}<p class="err" role="alert">{auto.message}</p>{/if}
       </form>
     {/if}
 

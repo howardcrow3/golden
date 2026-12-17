@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Autosave } from "./autosave.svelte";
   import { saveSurvivor, survivorOutlook, type Invoke, type SurvivorCase, type SurvivorOutlook, type SurvivorRow } from "./api";
   import { formatCents, formatPercent, parseDollars } from "./money";
   import { lineChart } from "./tbchart";
@@ -43,6 +44,7 @@
     error = "";
     try {
       fill(await survivorOutlook(invoke));
+      auto.loaded();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
@@ -88,11 +90,21 @@
     return row;
   }
 
+  // The settings save themselves a moment after typing stops: no Save button.
+  const auto = new Autosave(
+    () => (o ? JSON.stringify([person, deathAge, spending, pension, finalCosts, insurance]) : null),
+    async () => {
+      fill(await saveSurvivor(fromForm(o?.inPlan ?? false), invoke));
+      return "reloaded";
+    },
+  );
+
   async function save(on = o?.inPlan ?? false) {
     error = "";
     busy = true;
     try {
       fill(await saveSurvivor(fromForm(on), invoke));
+      auto.loaded();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -105,6 +117,7 @@
     busy = true;
     try {
       fill(await saveSurvivor(null, invoke));
+      auto.loaded();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -192,7 +205,7 @@
       </figure>
     {/if}
 
-    <form class="card settings" aria-label="Surviving partner settings" onsubmit={(e) => { e.preventDefault(); save(); }}>
+    <form class="card settings" aria-label="Surviving partner settings" onsubmit={(e) => { e.preventDefault(); void auto.flush(); }}>
       <PanelHead icon="sliders-horizontal" title="Assumptions" />
       <p class="hint">Marked <span class="tag">assumed</span> until you change them.</p>
       <label>
@@ -215,7 +228,7 @@
         Life insurance already in place <input bind:value={insurance} inputmode="numeric" size="9" placeholder="0" aria-label="Life insurance" />
       </label>
       <div class="buttons">
-        <button type="submit" disabled={busy}>Save and recalculate</button>
+        <span class="muted" aria-live="polite" data-testid="survivor-status">{auto.status === "saving" ? "Saving…" : auto.status === "waiting" ? `Not saved yet: ${auto.message}` : auto.status === "saved" ? "Saved and recalculated" : "Changes save as you type."}</span>
         <button type="button" class="link" disabled={busy} onclick={reset}>Go back to Golden's assumptions</button>
       </div>
 

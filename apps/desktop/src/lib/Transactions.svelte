@@ -483,7 +483,7 @@
       <button type="button" onclick={() => (drafts = [...drafts, { category: "", amount: "", side: "" }])}>Add a part</button>
       <span class="muted" data-testid="split-left">{formatCents(splitLeftCents(r.amountCents, drafts))} left</span>
       <label class="check"><input type="checkbox" bind:checked={rememberSplit} /> Split {r.payee} this way from now on</label>
-      <button type="button" onclick={() => saveSplitFor(r)}>Save split</button>
+      <button type="button" onclick={() => saveSplitFor(r)}>Split it</button>
       {#if (r.splits ?? []).length}<button type="button" onclick={() => clearSplit(r)}>Remove split</button>{/if}
       <button type="button" onclick={() => (splitting = null)}>Cancel</button>
     </div>

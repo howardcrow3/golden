@@ -83,7 +83,7 @@ describe("ScannedBills names", () => {
     render(ScannedBills, { invoke });
     await fireEvent.click(await screen.findByRole("button", { name: "Fix the name Cascade WTR Dist" }));
     await fireEvent.input(screen.getByLabelText("Company name"), { target: { value: "Cascade Water District" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+    await fireEvent.blur(screen.getByLabelText("Company name"));
     await waitFor(() => expect(calls.find(([c]) => c === "rename_biller")?.[1]).toEqual({ documentId: 1, name: "Cascade Water District" }));
     expect((await screen.findByRole("status")).textContent).toContain("Renamed 2 bills");
   });

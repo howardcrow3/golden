@@ -2,6 +2,7 @@
   // Goal settings: picture, name, target, optional date, what goes in each month, where the
   // money is counted from, and whether spending lowers progress. One dialog for new goals,
   // edits and turning an example into a real goal.
+  import { Autosave } from "./autosave.svelte";
   import GoalArt from "./GoalArt.svelte";
   import { PICTURES, isPhoto, shrinkImage, suggestPicture } from "./goalArt";
   import { STATUS, goalMeta, monthYear } from "./goalStatus";
@@ -109,30 +110,30 @@
     } else from = { ...from, [key]: "" };
   }
 
-  async function save() {
-    error = "";
+  /** The goal as typed; throws with a plain message when something is missing or wrong. */
+  function build(): Goal {
     const n = name.trim() || (k === "pay_down" && picked ? `Pay off ${picked.name}` : "");
-    if (!n) return void (error = "Give the goal a name.");
+    if (!n) throw new Error("Give the goal a name.");
     const t = target.trim() ? parseDollars(target) : null;
-    if (target.trim() && (t === null || t <= 0)) return void (error = "Enter the target as a number, like 10000.");
-    if (k === "save" && !t) return void (error = "Enter the amount to save, like 10000.");
+    if (target.trim() && (t === null || t <= 0)) throw new Error("Enter the target as a number, like 10000.");
+    if (k === "save" && !t) throw new Error("Enter the amount to save, like 10000.");
     const m = monthly.trim() ? parseDollars(monthly) : null;
-    if (monthly.trim() && (m === null || m < 0)) return void (error = "Enter the monthly amount as a number, like 250.");
-    if ((month && !year) || (!month && year)) return void (error = "Pick both a month and a year, or clear the date.");
+    if (monthly.trim() && (m === null || m < 0)) throw new Error("Enter the monthly amount as a number, like 250.");
+    if ((month && !year) || (!month && year)) throw new Error("Pick both a month and a year, or clear the date.");
     let links: GoalLink[] = [];
     if (k === "pay_down") {
-      if (!debt) return void (error = "Pick the card or loan to pay down.");
+      if (!debt) throw new Error("Pick the card or loan to pay down.");
       links = [{ accountId: Number(debt) }];
     } else {
       for (const [id, amt] of Object.entries(from)) {
         const c = amt.trim() ? parseDollars(amt) : null;
-        if (amt.trim() && (c === null || c <= 0)) return void (error = "Enter a set amount as a number, or leave it blank for all of it.");
+        if (amt.trim() && (c === null || c <= 0)) throw new Error("Enter a set amount as a number, or leave it blank for all of it.");
         links.push({ accountId: Number(id), ...(c ? { cents: c } : {}) });
       }
     }
     const s = links.length || k === "pay_down" ? 0 : saved.trim() ? parseDollars(saved) : 0;
-    if (s === null || s < 0) return void (error = "Enter what's saved so far as a number, like 0.");
-    const g: Goal = {
+    if (s === null || s < 0) throw new Error("Enter what's saved so far as a number, like 0.");
+    return {
       name: n,
       kind: k,
       targetCents: t ?? 0,
@@ -144,11 +145,39 @@
       ...(links.length ? { links } : {}),
       ...(editing && start?.started ? { started: start.started } : {}),
     };
-    busy = true;
-    try {
+  }
+
+  // An existing goal saves as it is changed; "Done" closes. A new goal is added with Add goal.
+  let savedName = start?.name ?? "";
+  const auto = new Autosave(
+    () => (editing ? JSON.stringify([k, name, image, target, month, year, monthly, saved, debt, from, spendingReduces]) : null),
+    async () => {
+      const g = build();
       // A rename saves under the new name and drops the old one.
       await setGoal(g, invoke);
-      if (editing && start && start.name.toLowerCase() !== n.toLowerCase()) await removeGoal(start.name, invoke);
+      if (savedName && savedName.toLowerCase() !== g.name.toLowerCase()) await removeGoal(savedName, invoke);
+      savedName = g.name;
+      onsaved?.();
+    },
+  );
+
+  async function save() {
+    error = "";
+    if (editing) {
+      await auto.flush();
+      if (auto.status === "waiting" && auto.dirty) return void (error = auto.message);
+      onclose();
+      return;
+    }
+    let g: Goal;
+    try {
+      g = build();
+    } catch (e) {
+      return void (error = e instanceof Error ? e.message : String(e));
+    }
+    busy = true;
+    try {
+      await setGoal(g, invoke);
       onsaved?.();
       onclose();
     } catch (e) {
@@ -157,6 +186,7 @@
       busy = false;
     }
   }
+
 
   async function remove() {
     if (!start) return;
@@ -326,8 +356,12 @@
         {/if}
       {/if}
       <span class="sp"></span>
-      <button type="button" onclick={onclose}>Cancel</button>
-      <button type="button" class="primary" disabled={busy} onclick={save} data-testid="goal-save">{editing ? "Save" : "Add goal"}</button>
+      {#if editing}
+        <span class="muted">{auto.status === "saving" ? "Saving…" : auto.status === "saved" ? "Saved" : auto.status === "waiting" ? auto.message : "Changes save as you make them."}</span>
+      {:else}
+        <button type="button" onclick={onclose}>Cancel</button>
+      {/if}
+      <button type="button" class="primary" disabled={busy} onclick={save} data-testid="goal-save">{editing ? "Done" : "Add goal"}</button>
     </footer>
   </div>
 </div>

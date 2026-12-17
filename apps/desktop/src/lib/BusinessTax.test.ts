@@ -108,7 +108,7 @@ describe("Business taxes", () => {
     expect((await screen.findByTestId("federal-basis")).textContent).toMatch(/Read a paystub/);
     await fireEvent.input(screen.getByLabelText("Last year's total tax"), { target: { value: "18,500" } });
     await fireEvent.input(screen.getByLabelText("Last year's AGI"), { target: { value: "160000" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await fireEvent.change(screen.getByLabelText("Last year's AGI"));
     await waitFor(() => expect(calls).toContainEqual(["set_prior_year_tax", { prior: { totalTaxCents: 1_850_000, agiCents: 16_000_000 } }]));
     await waitFor(() => expect(screen.getByTestId("federal-basis").textContent).toMatch(/90% of this year's/));
     await fireEvent.click(screen.getByRole("button", { name: "Forget" }));

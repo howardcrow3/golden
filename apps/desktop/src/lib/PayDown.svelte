@@ -79,7 +79,6 @@
     try {
       await setDebtTerms(d.name, Math.round(r * 100), m, invoke);
       error = "";
-      opened = null;
       await load(p?.mode, p?.extraCents);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -172,9 +171,8 @@
     <p class="dt-note">An example with a typical rate. Add a card or loan on Loans, or import a statement, and your own debts show here instead.</p>
   {:else}
     <div class="dt">
-      <label>Rate % <input bind:value={rate} aria-label={`Rate for ${d.name}`} inputmode="decimal" /></label>
-      <label>Payment $ <input bind:value={pay} aria-label={`Payment for ${d.name}`} inputmode="decimal" /></label>
-      <button class="mini primary" onclick={() => saveTerms(d)}>Save</button>
+      <label>Rate % <input bind:value={rate} onchange={() => saveTerms(d)} aria-label={`Rate for ${d.name}`} inputmode="decimal" /></label>
+      <label>Payment $ <input bind:value={pay} onchange={() => saveTerms(d)} aria-label={`Payment for ${d.name}`} inputmode="decimal" /></label>
       <span class="sp"></span>
       <button class="mini" onclick={() => onopen?.(goal, d.accountId)}>{goal ? "Goal settings" : "Set a goal"}</button>
       <button class="mini" onclick={() => toggleOut(d)}>{d.excluded ? "Include" : "Leave out"}</button>
@@ -373,7 +371,6 @@
   .dt-note:first-child { margin: 0; }
   .mini { height: auto; font: 500 12px var(--sans); padding: 6px 12px; border-radius: 9px; border: 0; background: var(--raised-2); color: var(--ink); cursor: pointer; box-shadow: var(--sheen), var(--elev-1); }
   .mini:hover { background: var(--hover); }
-  .mini.primary { background: var(--ink); color: var(--on-ink); }
   .err { color: var(--danger); margin: 8px 0 0; font-size: 12px; }
   @media (max-width: 1000px) {
     .split { grid-template-columns: 1fr; }

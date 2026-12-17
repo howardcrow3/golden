@@ -84,7 +84,7 @@ describe("Interview", () => {
     await fireEvent.click(screen.getByText("Next"));
     await fireEvent.change(screen.getByLabelText("Plan until age"), { target: { value: "Age 100" } });
     await fireEvent.change(screen.getByLabelText("What do you most want to know"), { target: { value: "retire" } });
-    await fireEvent.click(screen.getByText("Save my plan"));
+    await fireEvent.click(screen.getByText("See my plan"));
     await waitFor(() => expect(ondone).toHaveBeenCalled());
     expect(localStorage.getItem("golden.focus")).toBe("retire");
     const saved = invoke.mock.calls.find(([c]) => c === "save_household")![1] as unknown as { household: { people: { birthDate: string }[]; streams: { annualCents: number; label: string }[]; picks: Record<string, string>; cashCents: number } };
@@ -97,7 +97,7 @@ describe("Interview", () => {
   it("won't save without what the plan needs", async () => {
     const invoke = fake();
     render(Interview, { invoke });
-    await fireEvent.click(await screen.findByText("Save and finish later"));
+    await fireEvent.click(await screen.findByText("Finish later"));
     expect((await screen.findByRole("alert")).textContent).toContain("a birth date for you");
     expect(invoke).not.toHaveBeenCalledWith("save_household", expect.anything());
   });

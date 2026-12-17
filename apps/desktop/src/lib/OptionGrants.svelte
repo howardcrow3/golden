@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Autosave } from "./autosave.svelte";
   import { track } from "./dataChanges.svelte";
   import { addOptionsToPlan, deleteOptionGrant, optionGrants, optionsSummary, saveOptionGrant, type Invoke, type OptionKind, type OptionsSummary, type StoredGrant } from "./api";
   import { formatCents, parseDollars } from "./money";
@@ -35,26 +36,37 @@
       ? { name: g.name, kind: g.kind, shares: String(g.shares), strike: (g.strikeCents / 100).toFixed(2), grantDate: g.grantDate, cliff: String(g.cliffMonths), vest: String(g.vestMonths), exercised: String(g.exercised), price: (g.priceCents / 100).toFixed(2) }
       : { name: "", kind: "iso", shares: "", strike: "", grantDate: "", cliff: "12", vest: "48", exercised: "0", price: "" };
     editing = g ? i : -1;
+    auto.loaded();
   }
+
+  // A grant saves as it is typed, once the shares and prices are in; "Done" closes it.
+  const auto = new Autosave(
+    () => (editing !== null ? JSON.stringify(f) : null),
+    async () => {
+      const grant = toGrant();
+      const wasNew = editing === -1;
+      summary = await saveOptionGrant(wasNew ? null : editing, grant, invoke);
+      await load();
+      if (wasNew && editing === -1) editing = stored.length - 1;
+    },
+  );
 
   async function save() {
     error = "";
+    await auto.flush();
+    if (auto.status === "waiting" && auto.dirty) return void (error = auto.message);
+    editing = null;
+  }
+
+  function toGrant(): StoredGrant {
     const strike = parseDollars(f.strike);
     const price = parseDollars(f.price);
     const whole = (s: string) => (/^\d+$/.test(s.trim()) ? parseInt(s, 10) : NaN);
     const shares = whole(f.shares);
     if (strike === null || price === null || !Number.isFinite(shares)) {
-      error = "Enter the shares, the strike price and what a share is worth now.";
-      return;
+      throw new Error("Enter the shares, the strike price and what a share is worth now.");
     }
-    const grant: StoredGrant = { name: f.name.trim(), kind: f.kind, shares, strikeCents: strike, grantDate: f.grantDate.trim(), cliffMonths: whole(f.cliff) || 0, vestMonths: whole(f.vest) || 0, exercised: whole(f.exercised) || 0, priceCents: price };
-    try {
-      summary = await saveOptionGrant(editing === -1 ? null : editing, grant, invoke);
-      editing = null;
-      await load();
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    }
+    return { name: f.name.trim(), kind: f.kind, shares, strikeCents: strike, grantDate: f.grantDate.trim(), cliffMonths: whole(f.cliff) || 0, vestMonths: whole(f.vest) || 0, exercised: whole(f.exercised) || 0, priceCents: price };
   }
 
   async function remove(i: number) {
@@ -118,8 +130,8 @@
         <label>Cliff (months) <input aria-label="Cliff months" bind:value={f.cliff} inputmode="numeric" /></label>
         <label>Vesting (months) <input aria-label="Vesting months" bind:value={f.vest} inputmode="numeric" /></label>
         <label>Exercised <input aria-label="Shares exercised" bind:value={f.exercised} inputmode="numeric" /></label>
-        <button onclick={save}>Save grant</button>
-        <button class="link" onclick={() => (editing = null)}>Cancel</button>
+        <span class="muted">{auto.status === "saving" ? "Saving…" : auto.status === "saved" ? "Saved" : auto.status === "waiting" ? auto.message : "Saves as you type."}</span>
+        <button onclick={save}>Done</button>
       </div>
     {:else}
       <p>

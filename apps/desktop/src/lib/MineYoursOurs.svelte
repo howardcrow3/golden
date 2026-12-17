@@ -103,7 +103,7 @@
               <div class="add">
                 <input aria-label="Category" bind:value={category} placeholder="Category" />
                 <input aria-label="Monthly amount" bind:value={amount} placeholder="$ a month" inputmode="decimal" />
-                <button type="button" onclick={() => addBudget(o.id)}>Save</button>
+                <button type="button" onclick={() => addBudget(o.id)}>Add</button>
               </div>
             {:else}
               <button type="button" class="link" onclick={() => (adding = o.id)}>Add a budget for {o.label}</button>

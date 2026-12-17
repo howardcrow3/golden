@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Autosave } from "./autosave.svelte";
   import PanelHead from "./PanelHead.svelte";
   import TbIcon from "../turtlebox/TbIcon.svelte";
   // Reports > Estate: what the estate would hold in a year of the plan being viewed, and where it goes.
@@ -47,6 +48,7 @@
     draft = JSON.parse(JSON.stringify(view.settings));
     saveError = "";
     editing = true;
+    auto.loaded();
   }
   function addHeir() {
     draft?.heirs.push({ name: "", shareBp: 0, relation: "other" });
@@ -59,20 +61,25 @@
   let shareTotal = $derived(draft ? draft.heirs.reduce((s, h) => s + (h.shareBp || 0), 0) : 0);
   const pctIn = (bp: number | undefined) => (bp == null ? "" : String(bp / 100));
   const bpOut = (t: string) => Math.round(Number(t || 0) * 100);
+  // Heirs and estate settings save as they are typed; "Done" closes the panel.
+  const auto = new Autosave(
+    () => (editing && draft ? JSON.stringify(draft) : null),
+    async () => {
+      if (!draft) return;
+      const heirs: EstateHeir[] = draft.heirs.map((h) => ({ ...h, name: h.name.trim() }));
+      await saveEstate({ ...draft, heirs }, invoke);
+      await load();
+    },
+  );
+
   async function save() {
     if (!draft) return;
     saving = true;
     saveError = "";
-    try {
-      const heirs: EstateHeir[] = draft.heirs.map((h) => ({ ...h, name: h.name.trim() }));
-      await saveEstate({ ...draft, heirs }, invoke);
-      editing = false;
-      await load();
-    } catch (e) {
-      saveError = String(e);
-    } finally {
-      saving = false;
-    }
+    await auto.flush();
+    saving = false;
+    if (auto.status === "waiting") return void (saveError = auto.message);
+    editing = false;
   }
   const ICONS: Record<string, string> = { people: "users-three", heart: "hand-heart", bank: "bank", clock: "clock", leaf: "leaf" };
   const TONES: Record<string, string> = { people: "accent", heart: "danger", bank: "info", clock: "info", leaf: "ok" };
@@ -220,8 +227,8 @@
       <p class="note">Charity is paid from tax-deferred money first, since a charity owes no income tax on it. Your yearly giving and IRA gifts (QCDs) stay on the Retirement screen.</p>
       {#if saveError}<p class="err" role="alert">{saveError}</p>{/if}
       <div class="actions">
-        <button type="button" onclick={() => (editing = false)}>Cancel</button>
-        <button type="button" class="primary" onclick={save} disabled={saving} data-testid="estate-save">Save</button>
+        <span class="muted">{auto.status === "saving" ? "Saving…" : auto.status === "saved" ? "Saved" : "Changes save as you type."}</span>
+        <button type="button" class="primary" onclick={save} disabled={saving} data-testid="estate-save">Done</button>
       </div>
     </div>
   </div>
