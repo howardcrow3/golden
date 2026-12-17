@@ -106,3 +106,41 @@ export function withStarter(g: BudgetGridData): { grid: BudgetGridData; starter:
   }
   return { grid: { ...g, rows: [...g.rows, ...extra] }, starter };
 }
+
+/** A section's rows with subcategories under their parent: `head` is the parent's own row when
+ * it has one in this section, else null (a subtotal line is shown instead). */
+export type GridItem = { kind: "row"; row: GridRow; depth: 0 | 1 } | { kind: "parent"; name: string; head: GridRow | null; rows: GridRow[] };
+
+export function nestGrid(rows: GridRow[], parents: Record<string, string>): GridItem[] {
+  const top = (c: string) => parents[c] ?? c;
+  const order: string[] = [];
+  const by = new Map<string, GridRow[]>();
+  for (const r of rows) {
+    const t = top(r.category);
+    if (!by.has(t)) { by.set(t, []); order.push(t); }
+    by.get(t)!.push(r);
+  }
+  const out: GridItem[] = [];
+  for (const t of order) {
+    const g = by.get(t)!;
+    const kids = g.filter((r) => r.category !== t);
+    const head = g.find((r) => r.category === t) ?? null;
+    if (!kids.length) { out.push({ kind: "row", row: head!, depth: 0 }); continue; }
+    out.push({ kind: "parent", name: t, head, rows: g });
+    for (const k of kids) out.push({ kind: "row", row: k, depth: 1 });
+  }
+  return out;
+}
+
+/** Column total with each dollar once: actuals add up; a plan on a parent covers its subcategories'
+ * plans rather than adding to them. */
+export function sumOnce(rows: GridRow[], i: number, w: -1 | 0 | 1, parents: Record<string, string>): number {
+  if (w !== 1) return sum(rows, i, w);
+  let n = 0;
+  for (const it of nestGrid(rows, parents)) {
+    if (it.kind === "row") { if (it.depth === 0) n += value(it.row, i, w); continue; }
+    const own = it.head ? value(it.head, i, w) : 0;
+    n += own > 0 ? own : sum(it.rows.filter((r) => r !== it.head), i, w);
+  }
+  return n;
+}

@@ -73,6 +73,8 @@ struct LineState {
     hidden: bool,
     side: Option<String>,
     split: bool,
+    /// The category's parent, when it is a subcategory.
+    parent: Option<String>,
 }
 
 struct Ledger {
@@ -308,6 +310,7 @@ impl App {
         let sides = db.txn_sides().map_err(e)?;
         let splits = db.all_splits().map_err(e)?;
         let owners = self.owners()?;
+        let parents = self.category_parents();
         let lines = db
             .txns_between(far_past(), far_future())
             .map_err(e)?
@@ -327,6 +330,12 @@ impl App {
                     hidden: hidden.contains(&t.id),
                     side: sides.get(&t.id).map(|s| s.as_str().to_string()),
                     split: splits.contains_key(&t.id),
+                    parent: t
+                        .category
+                        .as_deref()
+                        .and_then(|c| parents.get(c))
+                        .filter(|p| !p.is_empty())
+                        .cloned(),
                     category: t.category,
                     payee: t.payee,
                 }
@@ -530,5 +539,6 @@ fn facts(l: &LineState) -> Facts<'_> {
         account: l.account,
         owner: &l.owner,
         category: l.category.as_deref(),
+        parent: l.parent.as_deref(),
     }
 }

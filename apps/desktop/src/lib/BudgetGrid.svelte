@@ -3,9 +3,10 @@
   // Columns behind today show what happened; columns ahead show the plan, and a month ahead can be typed into.
   import { slide } from "svelte/transition";
   import { localToday } from "./localDate";
-  import { budgetGrid, setBudgetKind, setBudgetMonths, setPlannedIncome, type BudgetGridData, type GridRow, type Invoke, type SideFilter } from "./api";
+  import { budgetGrid, categoryParents, setBudgetKind, setBudgetMonths, setPlannedIncome, type BudgetGridData, type GridRow, type Invoke, type SideFilter } from "./api";
   import { formatCents, parseDollars } from "./money";
-  import { GROUPS, VIEWS, ordinal, withStarter, periodName, rangeTitle, sum, value, when, windowStart, type GridView } from "./budgetGrid";
+  import { GROUPS, VIEWS, nestGrid, ordinal, withStarter, periodName, rangeTitle, sum, sumOnce, value, when, windowStart, type GridView } from "./budgetGrid";
+  import { loadParents } from "./categoryTree";
 
   let { side = "all", today = localToday(), invoke }: { side?: SideFilter; today?: Date; invoke?: Invoke } = $props();
   let view = $state<GridView>("month");
@@ -20,6 +21,13 @@
   let closed = $state<string[]>([]);
   let showUnbudgeted = $state<string[]>([]);
   let todayKey = $derived(`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`);
+  /** Subcategory -> parent, so subcategories sit under their parent and plans count once. */
+  let parents = $state<Record<string, string>>({});
+  $effect(() => {
+    void version;
+    loadParents(() => categoryParents(invoke)).then((p) => (parents = p));
+  });
+  const total = (rows: GridRow[], i: number, w: -1 | 0 | 1) => sumOnce(rows, i, w, parents);
   const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   $effect(() => {
@@ -146,34 +154,44 @@
                   {s.label}
                 </button>
               </th>
-              {#each grid.periods as _, i}<td class="num strong" class:now={cols[i] === 0} class:after-now={cols[i] === 1 && cols[i - 1] === 0}>{money(sum(s.rows, i, cols[i]), i)}</td>{/each}
+              {#each grid.periods as _, i}<td class="num strong" class:now={cols[i] === 0} class:after-now={cols[i] === 1 && cols[i - 1] === 0}>{money(total(s.rows, i, cols[i]), i)}</td>{/each}
             </tr>
           </tbody>
           {#if open}
             <tbody transition:slide={{ duration: reduce ? 0 : 160 }}>
-              {#each showExtra ? [...planned, ...extra] : planned as r (r.category)}
-                <tr class="cat" class:unplanned={!r.budgeted} class:starter-row={starter.has(r.category)}>
-                  <th scope="row" class="name"><span class="cname">{r.category}</span>{#if r.dueDay}<span class="due">({ordinal(r.dueDay)})</span>{/if}</th>
-                  {#each r.cells as c, i}
-                    <td class="num" class:now={cols[i] === 0} class:after-now={cols[i] === 1 && cols[i - 1] === 0} class:over={over(r, i)} title={cellTitle(r, i)}>
-                      {#if cols[i] === 1 && editable}
-                        <span class="edit">
-                          <input class:set={c.source === "set"} aria-label={`${r.category} planned for ${periodName(grid.periods[i])}`} value={c.plannedCents ? formatCents(c.plannedCents, { whole: true }) : ""} placeholder="$0" inputmode="decimal" onchange={(e) => save(r, i, e.currentTarget.value)} onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
-                          {#if i < r.cells.length - 1 && c.plannedCents > 0}<button type="button" class="fill" title="Use this amount for every later month shown" aria-label={`Use ${periodName(grid.periods[i])} amount for later months`} onclick={() => fillRight(r, i)}>→</button>{/if}
-                        </span>
-                      {:else if cols[i] === 0}
-                        <span class="pair">{formatCents(c.actualCents, { whole: true })}{#if c.plannedCents}<small>&nbsp;of {formatCents(c.plannedCents, { whole: true })}</small>{/if}</span>
-                      {:else}
-                        {money(value(r, i, cols[i]), i)}
-                      {/if}
-                    </td>
-                  {/each}
-                </tr>
+              {#each nestGrid(showExtra ? [...planned, ...extra] : planned, parents) as it (it.kind === "row" ? it.row.category : `p:${it.name}`)}
+                {#if it.kind === "parent" && !it.head}
+                  <tr class="cat phead sub">
+                    <th scope="row" class="name"><span class="cname">{it.name}</span></th>
+                    {#each grid.periods as _, i}<td class="num" class:now={cols[i] === 0} class:after-now={cols[i] === 1 && cols[i - 1] === 0}>{money(total(it.rows, i, cols[i]), i)}</td>{/each}
+                  </tr>
+                {:else}
+                  {@const r = it.kind === "row" ? it.row : it.head!}
+                  {@const depth = it.kind === "row" ? it.depth : 0}
+                  {@const kids = it.kind === "parent" ? it.rows : null}
+                  <tr class="cat" class:kid={depth === 1} class:phead={!!kids} class:unplanned={!r.budgeted} class:starter-row={starter.has(r.category)}>
+                    <th scope="row" class="name"><span class="cname">{r.category}</span>{#if r.dueDay}<span class="due">({ordinal(r.dueDay)})</span>{/if}</th>
+                    {#each r.cells as c, i}
+                      <td class="num" class:now={cols[i] === 0} class:after-now={cols[i] === 1 && cols[i - 1] === 0} class:over={over(r, i)} title={cellTitle(r, i)}>
+                        {#if cols[i] === 1 && editable}
+                          <span class="edit">
+                            <input class:set={c.source === "set"} aria-label={`${r.category} planned for ${periodName(grid.periods[i])}`} value={c.plannedCents ? formatCents(c.plannedCents, { whole: true }) : ""} placeholder="$0" inputmode="decimal" onchange={(e) => save(r, i, e.currentTarget.value)} onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+                            {#if i < r.cells.length - 1 && c.plannedCents > 0}<button type="button" class="fill" title="Use this amount for every later month shown" aria-label={`Use ${periodName(grid.periods[i])} amount for later months`} onclick={() => fillRight(r, i)}>→</button>{/if}
+                          </span>
+                        {:else if cols[i] === 0}
+                          <span class="pair">{formatCents(kids ? sum(kids, i, 0) : c.actualCents, { whole: true })}{#if c.plannedCents}<small>&nbsp;of {formatCents(c.plannedCents, { whole: true })}</small>{/if}</span>
+                        {:else}
+                          {money(kids && cols[i] === -1 ? sum(kids, i, -1) : value(r, i, cols[i]), i)}
+                        {/if}
+                      </td>
+                    {/each}
+                  </tr>
+                {/if}
               {/each}
               {#if extra.length}
                 <tr class="more">
                   <th scope="row" class="name"><button type="button" class="unb" onclick={() => (showUnbudgeted = flip(s.key, showUnbudgeted))}>{showExtra ? "Hide" : "Show"} {extra.length} unbudgeted</button></th>
-                  {#each grid.periods as _, i}<td class="num muted" class:now={cols[i] === 0} class:after-now={cols[i] === 1 && cols[i - 1] === 0}>{showExtra ? "" : money(sum(extra, i, cols[i]), i)}</td>{/each}
+                  {#each grid.periods as _, i}<td class="num muted" class:now={cols[i] === 0} class:after-now={cols[i] === 1 && cols[i - 1] === 0}>{showExtra ? "" : money(total(extra, i, cols[i]), i)}</td>{/each}
                 </tr>
               {/if}
             </tbody>
@@ -183,7 +201,7 @@
             <tbody>
               <tr class="total">
                 <th scope="row" class="name">{s.key === "income" ? "Total income" : "Total expenses"}</th>
-                {#each grid.periods as _, i}<td class="num" class:now={cols[i] === 0} class:after-now={cols[i] === 1 && cols[i - 1] === 0}>{money(sum(rows, i, cols[i]), i)}</td>{/each}
+                {#each grid.periods as _, i}<td class="num" class:now={cols[i] === 0} class:after-now={cols[i] === 1 && cols[i - 1] === 0}>{money(total(rows, i, cols[i]), i)}</td>{/each}
               </tr>
             </tbody>
           {/if}
@@ -192,7 +210,7 @@
           <tr class="left">
             <th scope="row" class="name">Left over</th>
             {#each grid.periods as _, i}
-              {@const n = sum(income, i, cols[i]) - sum(expenses, i, cols[i])}
+              {@const n = total(income, i, cols[i]) - total(expenses, i, cols[i])}
               <td class="num" class:neg={n < 0} class:now={cols[i] === 0} class:after-now={cols[i] === 1 && cols[i - 1] === 0}>{money(n, i)}</td>
             {/each}
           </tr>
@@ -223,6 +241,8 @@
   .fold { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; }
   .chev { width: 12px; height: 12px; transition: transform 160ms ease; }
   .chev.open { transform: rotate(90deg); }
+  .cat.kid .name { padding-left: 48px; }
+  .cat.phead th, .cat.phead td { font-weight: 600; color: var(--ink); }
   .cat .name { padding-left: 30px; color: var(--body); overflow: hidden; text-overflow: ellipsis; }
   .due { color: var(--muted); margin-left: 4px; }
   .unplanned .cname { color: var(--muted); }
