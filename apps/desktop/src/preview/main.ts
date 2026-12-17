@@ -1,12 +1,16 @@
 import { mount } from "svelte";
 import "../app.css";
+import "./mock.css";
 import CardsPreview from "./CardsPreview.svelte";
 import DashboardMock from "./DashboardMock.svelte";
 import DebtsGoalsMock from "./DebtsGoalsMock.svelte";
 import TransactionsMock from "./TransactionsMock.svelte";
+import NetWorthMock from "./NetWorthMock.svelte";
+import BudgetMock from "./BudgetMock.svelte";
+import RetirementMock from "./RetirementMock.svelte";
 const q = new URLSearchParams(location.search);
 document.documentElement.dataset.theme = q.get("theme") ?? "light";
-const mocks: Record<string, any> = { dashboard: DashboardMock, paydown: DebtsGoalsMock, saveup: DebtsGoalsMock, transactions: TransactionsMock };
+const mocks: Record<string, any> = { dashboard: DashboardMock, paydown: DebtsGoalsMock, saveup: DebtsGoalsMock, transactions: TransactionsMock, networth: NetWorthMock, budget: BudgetMock, retirement: RetirementMock };
 const show = q.get("show") ?? "all";
 const target = document.getElementById("app")!;
 if (mocks[show]) mount(mocks[show], { target, props: { tab: show === "saveup" ? "save" : "pay" } });

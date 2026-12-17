@@ -176,6 +176,9 @@
   background: repeating-linear-gradient(135deg, var(--ok) 0 4px, color-mix(in srgb, var(--ok) 60%, #fff) 4px 8px);
   box-shadow: none; min-width: 0;
 }
+.tb-cards-bar[data-tone="danger"] > i.tb-over, .tb-cards-bar[data-tone="warn"] > i.tb-over {
+  background: repeating-linear-gradient(135deg, var(--tone) 0 4px, color-mix(in srgb, var(--tone) 55%, #fff) 4px 8px);
+}
 .tb-cards-bar[data-zero] > i { min-width: 0; box-shadow: none; }
 
 /* Empty and loading. */
