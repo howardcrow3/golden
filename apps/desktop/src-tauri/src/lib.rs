@@ -1817,6 +1817,21 @@ fn set_category_group(state: Shared, name: String, group: Option<String>) -> Res
 }
 
 #[tauri::command]
+fn set_category_parent(state: Shared, name: String, parent: Option<String>) -> Result<(), String> {
+    lock(&state)?.set_category_parent(&name, parent.as_deref())
+}
+
+#[tauri::command]
+fn category_parents(state: Shared) -> Result<std::collections::BTreeMap<String, String>, String> {
+    Ok(lock(&state)?.category_parents())
+}
+
+#[tauri::command]
+fn category_overview(state: Shared, day: String, grain: String, side: Option<String>) -> Result<fin_app::category_tree::CategoryOverview, String> {
+    lock(&state)?.category_overview(&day, &grain, side.as_deref())
+}
+
+#[tauri::command]
 fn weekly_recap(state: Shared) -> Result<fin_app::recap::WeeklyRecap, String> {
     lock(&state)?.weekly_recap()
 }
@@ -2732,6 +2747,9 @@ pub fn run() {
             merge_category,
             set_category_hidden,
             set_category_group,
+            set_category_parent,
+            category_parents,
+            category_overview,
             needs_wants,
             set_category_need,
             aca_estimate,

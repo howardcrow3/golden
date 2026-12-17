@@ -151,6 +151,33 @@ impl App {
         Ok(b)
     }
 
+    /// Spending by category for a period, with each parent's subcategories added into it, so
+    /// a budget on a parent covers everything filed under it.
+    pub(crate) fn rolled_spending(
+        &self,
+        p: fin_core::PeriodKey,
+        side: Option<Side>,
+    ) -> Result<BTreeMap<String, i64>, String> {
+        let raw: BTreeMap<String, i64> = self
+            .db
+            .side_category_totals(p, Metric::Spending, side)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|(c, m)| (c, m.cents()))
+            .collect();
+        Ok(crate::categories::roll_up(&raw, &self.category_parents()))
+    }
+
+    /// Sum of rolled-up totals over top-level categories only: each dollar once.
+    pub(crate) fn top_level_sum(&self, rolled: &BTreeMap<String, i64>) -> i64 {
+        let parents = self.category_parents();
+        rolled
+            .iter()
+            .filter(|(c, _)| !parents.contains_key(*c))
+            .map(|(_, v)| v)
+            .sum()
+    }
+
     /// Budget minus spending summed over the months before `p`, back to the first transaction
     /// (at most a year). Only the monthly view rolls over.
     fn rollover_into(
@@ -172,19 +199,13 @@ impl App {
             if q.start < first.start {
                 break;
             }
-            let spent: BTreeMap<String, i64> = self
-                .db
-                .side_category_totals(q, Metric::Spending, side)
-                .map_err(|e| e.to_string())?
-                .into_iter()
-                .map(|(c, m)| (c, m.cents()))
-                .collect();
+            let spent = self.rolled_spending(q, side)?;
             for cat in &b.rollover {
                 let Some(monthly) = b.monthly.get(cat) else {
                     continue;
                 };
                 let s = if cat == TOTAL {
-                    spent.values().sum()
+                    self.top_level_sum(&spent)
                 } else {
                     spent.get(cat).copied().unwrap_or(0)
                 };
@@ -211,13 +232,7 @@ impl App {
         let g = grain_of(grain)?;
         let p = fin_core::PeriodKey::containing(g, crate::parse_day(day)?);
         let (_, spend_side) = self.budget_scope(side)?;
-        let spent: BTreeMap<String, i64> = self
-            .db
-            .side_category_totals(p, Metric::Spending, spend_side)
-            .map_err(|e| e.to_string())?
-            .into_iter()
-            .map(|(c, m)| (c, m.cents()))
-            .collect();
+        let spent = self.rolled_spending(p, spend_side)?;
         let b = self.side_budgets(side)?;
         let carry = self.rollover_into(p, &b, spend_side)?;
         let mut rows = vec![];
@@ -240,7 +255,7 @@ impl App {
         rows.sort_by_key(|r| (r.remaining_cents, r.category.clone()));
         if let Some(t) = b.monthly.get(TOTAL) {
             let budget = convert_monthly(*t, grain)?;
-            let s: i64 = spent.values().sum();
+            let s: i64 = self.top_level_sum(&spent);
             let r = carry.get(TOTAL).copied().unwrap_or(0);
             rows.insert(
                 0,
