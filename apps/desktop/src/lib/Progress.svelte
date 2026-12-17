@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { localIso } from "./localDate";
   import { addJournalEntry, getProgress, removeJournalEntry, startProgress, stopProgress, type Invoke, type ProgressReport } from "./api";
   import { pairPoints } from "./chart";
@@ -30,6 +31,7 @@
     }
   }
   $effect(() => {
+    track("goals", "accounts", "transactions");
     load();
   });
   let jDate = $state(localIso());

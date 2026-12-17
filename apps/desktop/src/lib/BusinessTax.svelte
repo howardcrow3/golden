@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import {
     quarterlyEstimate,
     setPriorYearTax,
@@ -55,6 +56,7 @@
     }
   }
   $effect(() => {
+    track("tax", "transactions", "household");
     void year;
     untrack(load);
   });
@@ -83,7 +85,6 @@
     error = "";
     try {
       await setPriorYearTax({ totalTaxCents: t, agiCents: a }, invoke);
-      await load();
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
     }
@@ -94,7 +95,6 @@
       await setPriorYearTax(null, invoke);
       priorTax = "";
       priorAgi = "";
-      await load();
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
     }
@@ -104,7 +104,6 @@
     error = "";
     try {
       await setScheduleCLine(category, line, invoke);
-      await load();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }

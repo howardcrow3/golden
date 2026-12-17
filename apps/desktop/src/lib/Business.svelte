@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { businessEnabled, listAccounts, setAccountSide, setBusinessEnabled, type AccountRow, type Invoke, type Side } from "./api";
 
   let { invoke }: { invoke?: Invoke } = $props();
@@ -46,6 +47,7 @@
   }
 
   $effect(() => {
+    track("settings", "accounts");
     load();
   });
 </script>

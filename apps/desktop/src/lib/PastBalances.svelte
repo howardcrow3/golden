@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   // Past net worth: paste month-end totals from a spreadsheet for the years before your statements,
   // and copy the whole history back out as CSV.
   import { getNetWorthHistory, importPastBalances, pastBalances, removePastBalance, type Invoke, type NetWorthPoint, type PastBalance, type PastImport } from "./api";
@@ -25,7 +26,10 @@
       error = e instanceof Error ? e.message : String(e);
     }
   }
-  $effect(() => { void load(); });
+  $effect(() => {
+    track("accounts");
+    void load();
+  });
 
   async function add() {
     busy = true;

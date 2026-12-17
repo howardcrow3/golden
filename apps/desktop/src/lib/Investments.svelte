@@ -1,8 +1,8 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { QUESTIONS, profileFrom } from "./riskSurvey";
   import { getHoldings, investmentCheckup, parseHoldings, saveHoldings, type AssetClass, type Checkup, type Holding, type Invoke, type RiskProfile } from "./api";
   import { formatCents, formatPercent, parseDollars } from "./money";
-  import { onAdded } from "./addPickerState.svelte";
   import { loadRisk, saveRisk } from "./investRisk";
 
   let { invoke, onsaved }: { invoke?: Invoke; onsaved?: () => void } = $props();
@@ -36,9 +36,9 @@
       .catch(() => {});
   }
   $effect(() => {
+    track("accounts");
     load();
   });
-  $effect(() => onAdded(load));
 
   function toHoldings(): Holding[] {
     return rows.map((r, i) => {
