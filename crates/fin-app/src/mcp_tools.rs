@@ -13,7 +13,7 @@ pub(crate) fn list() -> Vec<Value> {
     let s = |props: Value, req: &[&str]| json!({"type":"object","properties":props,"required":req});
     let day = json!({"type":"string","description":"YYYY-MM-DD"});
     vec![
-        json!({"name":"transactions","description":"Transactions between two dates, newest first, optionally filtered by words in the payee, memo, note or tags, by category, or to those with no category yet. Lines marked refunded, partialRefund or in a transfer are already netted out of income and spending.",
+        json!({"name":"transactions","description":"Transactions between two dates, newest first, optionally filtered by words in the payee, memo, note or tags, by category (a parent category includes its subcategories), or to those with no category yet. Lines marked refunded, partialRefund or in a transfer are already netted out of income and spending.",
                "inputSchema":s(json!({"from":day,"to":day,"search":{"type":"string"},"category":{"type":"string"},
                                      "onlyUncategorized":{"type":"boolean"},"limit":{"type":"integer","minimum":1,"maximum":MAX_TXNS}}),&["from","to"])}),
         json!({"name":"ask","description":"Answer a plain-English question about spending, income, saving, net worth or balances (for example \"how much did we spend on groceries last month?\") from the ledger, with the numbers and biggest transactions behind it.",
@@ -34,6 +34,8 @@ pub(crate) fn list() -> Vec<Value> {
         json!({"name":"documents","description":"Documents in Golden's vault (tax forms, statements, receipts) with their kind, year and the fields read from them. Optional words to search for. File contents are not returned.",
                "inputSchema":s(json!({"query":{"type":"string"}}),&[])}),
         json!({"name":"household","description":"The saved household the plan uses: people and birth years, income streams, balances, spending and the assumptions with their options and likelihoods.","inputSchema":s(json!({}),&[])}),
+        json!({"name":"category_tree","description":"Spending and income by category for the week, month, quarter or year containing a day, as parent categories with their subcategories rolled up into them (each dollar counted once), with budgets. Transfers and hidden categories are listed as excluded.",
+               "inputSchema":s(json!({"day":day,"grain":{"type":"string","enum":["week","month","quarter","year"]}}),&["day"])}),
         json!({"name":"progress","description":"How actual net worth is tracking against the plan since tracking started, if the person turned it on.","inputSchema":s(json!({}),&[])}),
     ]
 }
@@ -71,6 +73,10 @@ pub(crate) fn call(app: &App, name: &str, a: &Value) -> Option<Result<Value, Str
             .and_then(ser),
         "household" => app.viewed_household().and_then(ser),
         "progress" => app.progress().and_then(ser),
+        "category_tree" => text(a, "day").and_then(|d| {
+            let g = a.get("grain").and_then(Value::as_str).unwrap_or("month");
+            ser(app.category_overview(d, g, None)?)
+        }),
         _ => return None,
     })
 }
@@ -100,6 +106,11 @@ fn transactions(app: &App, a: &Value) -> Result<Value, String> {
         .and_then(Value::as_str)
         .map(|c| c.trim().to_lowercase())
         .filter(|c| !c.is_empty());
+    // A parent category also matches its subcategories.
+    let parents = app.category_parents();
+    let in_cat = |name: &str, c: &str| {
+        name.to_lowercase() == c || parents.get(name).is_some_and(|p| p.to_lowercase() == c)
+    };
     let rows: Vec<_> = app
         .transactions(text(a, "from")?, text(a, "to")?, only_un)?
         .into_iter()
@@ -111,8 +122,8 @@ fn transactions(app: &App, a: &Value) -> Result<Value, String> {
         .filter(|t| match &category {
             None => true,
             Some(c) => {
-                t.category.as_deref().map(str::to_lowercase).as_deref() == Some(c.as_str())
-                    || t.splits.iter().any(|s| s.category.to_lowercase() == *c)
+                t.category.as_deref().is_some_and(|n| in_cat(n, c))
+                    || t.splits.iter().any(|s| in_cat(&s.category, c))
             }
         })
         .collect();

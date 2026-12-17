@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { categoryParents } from "./api";
+  import { loadParents, onceEach } from "./categoryTree";
   import { budgetStatus, categories, getGoals, getRecurring, type BudgetRow, type GoalRow, type Invoke } from "./api";
   import { expectedIncome } from "./budgetAssign";
   import { localToday } from "./localDate";
@@ -31,7 +33,8 @@
       try {
         const b: BudgetRow[] = await budgetStatus(day, "month", invoke);
         const total = b.find((r) => r.category === "Total");
-        const parts = b.filter((r) => r.category !== "Total");
+        const parents = await loadParents(() => categoryParents(invoke));
+        const parts = onceEach(b.filter((r) => r.category !== "Total"), parents);
         const budget = total?.budgetCents ?? parts.reduce((n, r) => n + r.budgetCents, 0);
         const spent = total?.spentCents ?? parts.reduce((n, r) => n + r.spentCents, 0);
         if (budget > 0) out.push({ name: "Expenses", done: spent, of: budget, doneWord: "spent", leftWord: "left" });

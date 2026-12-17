@@ -291,11 +291,15 @@ impl App {
     pub fn category_choices(&self) -> Result<Vec<String>, String> {
         let mut v = self.db.category_names().map_err(|e| e.to_string())?;
         v.extend(self.rules.category_names());
+        // Parents (including starter ones nothing is filed in yet) can be picked too.
+        v.extend(self.category_parents().into_values());
         v.push("Transfer".into());
         let hidden = self.hidden_categories();
         v.retain(|c| !hidden.contains(c));
         v.sort();
         v.dedup();
+        // The person's drag-and-drop order first, the rest alphabetically after.
+        crate::categories::by_order(&mut v, &self.category_order());
         Ok(v)
     }
 

@@ -142,7 +142,7 @@ fn base_tools() -> Value {
         {"name":"cash_flow","description":"Income, spending and net per period between two dates.",
          "inputSchema":s(json!({"from":{"type":"string","description":"YYYY-MM-DD"},"to":{"type":"string","description":"YYYY-MM-DD"},
                                 "grain":{"type":"string","enum":["week","month","quarter","year"]},"side":{"type":"string","enum":["all","personal","business"],"description":"With the business side turned on: one side only. Leave out for everything."}}),&["from","to","grain"])},
-        {"name":"categories","description":"Spending (or income) by category for the period containing a day.",
+        {"name":"categories","description":"Spending (or income) by category for the period containing a day, one row per category as filed (use category_tree for parents with subcategories rolled up).",
          "inputSchema":s(json!({"day":{"type":"string"},"grain":{"type":"string","enum":["week","month","quarter","year"]},"income":{"type":"boolean"},"side":{"type":"string","enum":["all","personal","business"],"description":"With the business side turned on: one side only. Leave out for everything."}}),&["day","grain"])},
         {"name":"budget_status","description":"Budget vs spending per category for the period containing a day.",
          "inputSchema":s(json!({"day":{"type":"string"},"grain":{"type":"string","enum":["week","month","quarter","year"]},"side":{"type":"string","enum":["all","personal","business"],"description":"With the business side turned on: one side only. Leave out for everything."}}),&["day","grain"])},

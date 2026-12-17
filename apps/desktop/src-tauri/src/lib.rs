@@ -1822,6 +1822,11 @@ fn set_category_parent(state: Shared, name: String, parent: Option<String>) -> R
 }
 
 #[tauri::command]
+fn move_category(state: Shared, name: String, parent: Option<String>, order: Vec<String>) -> Result<(), String> {
+    lock(&state)?.move_category(&name, parent.as_deref(), &order)
+}
+
+#[tauri::command]
 fn category_parents(state: Shared) -> Result<std::collections::BTreeMap<String, String>, String> {
     Ok(lock(&state)?.category_parents())
 }
@@ -2749,6 +2754,7 @@ pub fn run() {
             set_category_group,
             set_category_parent,
             category_parents,
+            move_category,
             category_overview,
             needs_wants,
             set_category_need,

@@ -14,6 +14,8 @@ use std::collections::BTreeMap;
 const HIDDEN_KEY: &str = "categories.hidden";
 const GROUPS_KEY: &str = "categories.groups";
 const ALIASES_KEY: &str = "categories.aliases";
+/// The person's own order of categories (drag and drop): names, parents and children mixed.
+const ORDER_KEY: &str = "categories.order";
 const RULES_KEY: &str = "user_rules";
 
 /// Settings whose keys or `category` fields hold category names.
@@ -149,7 +151,9 @@ impl App {
         for (n, k, c) in self.db.category_usage().map_err(|e| e.to_string())? {
             // Filing a line makes an "expense" category; income rules or money that came in
             // say otherwise.
-            let k = if k == "expense"
+            let k = if locked(&n) {
+                "transfer".to_string()
+            } else if k == "expense"
                 && (income.contains(&n) || net.get(&n).copied().unwrap_or(0) > 0)
             {
                 "income".to_string()
@@ -167,6 +171,12 @@ impl App {
                 };
                 (kind.to_string(), 0)
             });
+        }
+        // Golden's starter categories are always offered, so a new household sees the tree.
+        for (c, _) in DEFAULT_PARENTS {
+            by_name
+                .entry(c.to_string())
+                .or_insert(("expense".into(), 0));
         }
         // A parent saved before it had a ledger row (older "groups") still shows, with its
         // children's kind.
@@ -276,7 +286,10 @@ impl App {
     /// Point every saved setting, the built-in rules and (with `user_rules`) the remembered
     /// rules at the new name.
     fn follow_name(&mut self, old: &str, new: &str, user_rules: bool) -> Result<usize, String> {
-        for key in NAMED_SETTINGS.into_iter().chain([HIDDEN_KEY, GROUPS_KEY]) {
+        for key in NAMED_SETTINGS
+            .into_iter()
+            .chain([HIDDEN_KEY, GROUPS_KEY, ORDER_KEY])
+        {
             let Some(json) = self.db.get_setting(key).map_err(|e| e.to_string())? else {
                 continue;
             };
@@ -412,6 +425,54 @@ impl App {
         mine.insert(name.to_string(), parent.to_string());
         self.put_json(GROUPS_KEY, &mine)
     }
+}
+
+impl App {
+    /// The saved category order (may be empty: then lists keep their own order).
+    pub fn category_order(&self) -> Vec<String> {
+        self.json_setting(ORDER_KEY)
+    }
+
+    /// Save the order categories are listed in.
+    pub fn set_category_order(&self, names: &[String]) -> Result<(), String> {
+        self.require_edit()?;
+        let mut seen = std::collections::BTreeSet::new();
+        let list: Vec<&String> = names
+            .iter()
+            .filter(|n| !n.trim().is_empty() && seen.insert(n.as_str()))
+            .collect();
+        self.put_json(ORDER_KEY, &list)
+    }
+
+    /// Drag and drop: put `name` under `parent` (None = top level) and save `order`, the
+    /// list as the person now sees it, in one step. Refused like `set_category_parent` for a
+    /// third level, in which case the order is left alone too.
+    pub fn move_category(
+        &self,
+        name: &str,
+        parent: Option<&str>,
+        order: &[String],
+    ) -> Result<(), String> {
+        let name = name.trim();
+        let parent = parent.map(str::trim).filter(|p| !p.is_empty());
+        if self.category_parents().get(name).map(String::as_str) != parent {
+            self.set_category_parent(name, parent)?;
+        }
+        // Keep the places of categories this list didn't show (another section, hidden ones).
+        let mut full: Vec<String> = order.to_vec();
+        for n in self.category_order() {
+            if !full.contains(&n) {
+                full.push(n);
+            }
+        }
+        self.set_category_order(&full)
+    }
+}
+
+/// Sort names by the saved order; names not in it keep their relative place after the others.
+pub fn by_order(names: &mut [String], order: &[String]) {
+    let rank = |n: &String| order.iter().position(|o| o == n).unwrap_or(usize::MAX);
+    names.sort_by_key(rank);
 }
 
 /// Parents Golden starts with for its own categories, so totals roll up with no setup.

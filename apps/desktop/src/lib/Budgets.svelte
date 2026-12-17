@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { categoryParents } from "./api";
+  import { loadParents, nestRows, type Parents } from "./categoryTree";
   import { localToday } from "./localDate";
   import { budgetStatus, categories, getRecurring, categoryChoices, saveReport, setBudget, setBudgetRollover, sideCategories, TOTAL_BUDGET, type BudgetRow, type Invoke, type SideFilter } from "./api";
   import { type Grain } from "./grain";
@@ -13,6 +15,11 @@
 
   let { grain, side = "all", today = localToday(), invoke }: { grain: Grain; side?: SideFilter; today?: Date; invoke?: Invoke } = $props();
   let rows = $state<BudgetRow[]>([]);
+  let parents = $state<Parents>({});
+  $effect(() => {
+    void version;
+    loadParents(() => categoryParents(invoke)).then((p) => (parents = p));
+  });
   let choices = $state<string[]>([]);
   let available = $state(false);
   let category = $state(TOTAL_BUDGET);
@@ -32,7 +39,7 @@
     grouped = on;
     try { localStorage.setItem(GROUPED_KEY, on ? "1" : "0"); } catch { /* ignore */ }
   }
-  let assign = $derived(incomeCents === null ? null : leftToAssign(incomeCents, rows));
+  let assign = $derived(incomeCents === null ? null : leftToAssign(incomeCents, rows, parents));
 
   const iso = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -171,10 +178,10 @@
     {#if grouped && grain === "month" && rows.some((r) => r.category !== "Total")}
       <BudgetGroups day={iso(today)} {side} {version} {invoke} />
     {:else}
-    {#each rows as r}
-      <div class="row" data-testid="budget-row">
+    {#each nestRows(rows, parents) as r}
+      <div class="row" class:sub={r.depth === 1} data-testid="budget-row">
         <div class="head">
-          <span>{r.category}</span>
+          <span>{#if r.depth === 1}<span class="muted">↳ </span>{/if}{r.category}{#if r.depth === 0 && Object.values(parents).includes(r.category)}<span class="muted small"> · covers its subcategories</span>{/if}</span>
           <span class="num" class:over={r.remainingCents < 0}>
             {formatCents(r.spentCents, { whole: true })} of {formatCents(r.budgetCents, { whole: true })}
           </span>
@@ -225,6 +232,7 @@
 {/if}
 
 <style>
+  .row.sub { margin-left: 18px; }
   section { margin-top: 16px; }
   .row { padding: 8px 0; border-bottom: 1px solid var(--line); }
   .assign { margin: 4px 0 8px; color: var(--muted); }

@@ -1,14 +1,15 @@
 import type { SideFilter, TxnRow } from "./api";
 
-/** Lines whose payee, memo, note, tag, category, account or amount contain every word typed. */
-export function filterTxns(rows: TxnRow[], query: string): TxnRow[] {
+/** Lines whose payee, memo, note, tag, category, account or amount contain every word typed.
+ * A parent category's name finds the lines in its subcategories too. */
+export function filterTxns(rows: TxnRow[], query: string, parents: Record<string, string> = {}): TxnRow[] {
   const all = query.toLowerCase().split(/\s+/).filter(Boolean);
   // "-word" leaves out lines that have the word.
   const without = all.filter((w) => w.length > 1 && w.startsWith("-")).map((w) => w.slice(1));
   const words = all.filter((w) => !(w.length > 1 && w.startsWith("-")));
   if (words.length === 0 && without.length === 0) return rows;
   return rows.filter((r) => {
-    const hay = [r.payee, r.merchant ?? "", r.memo, r.category ?? "", r.account, r.note ?? "", (r.tags ?? []).join(" "), (Math.abs(r.amountCents) / 100).toFixed(2), r.day].join(" ").toLowerCase();
+    const hay = [r.payee, r.merchant ?? "", r.memo, r.category ?? "", parents[r.category ?? ""] ?? "", ...(r.splits ?? []).flatMap((p) => [p.category, parents[p.category] ?? ""]), r.account, r.note ?? "", (r.tags ?? []).join(" "), (Math.abs(r.amountCents) / 100).toFixed(2), r.day].join(" ").toLowerCase();
     return words.every((w) => hay.includes(w)) && !without.some((w) => hay.includes(w));
   });
 }

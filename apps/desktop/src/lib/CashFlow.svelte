@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { categoryParents } from "./api";
+  import { loadParents, partsOf, rollRows, type Parents } from "./categoryTree";
   import { localToday } from "./localDate";
   import { cashFlow, categories, sideCashFlow, sideCategories, type CategoryRow, type Invoke, type PeriodRow, type SideFilter } from "./api";
   import type { Grain } from "./grain";
@@ -9,6 +11,12 @@
   let { grain, side = "all", today = localToday(), invoke }: { grain: Grain; side?: SideFilter; today?: Date; invoke?: Invoke } = $props();
   let rows = $state<PeriodRow[]>([]);
   let cats = $state<CategoryRow[]>([]);
+  let parents = $state<Parents>({});
+  $effect(() => {
+    loadParents(() => categoryParents(invoke)).then((p) => (parents = p));
+  });
+  // Subcategories roll up into their parent, listed underneath it.
+  let rolled = $derived(rollRows(cats, parents));
   let ready = $state(false);
 
   const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -69,12 +77,19 @@
   {#if cats.length > 0}
     <section class="tb-section" data-testid="categories">
       <h2>Spending by category this {grain}</h2>
-      {#each cats as c}<div class="line"><span>{c.category}</span><b class="num">{formatCents(c.cents, { whole: true })}</b></div>{/each}
+      {#each rolled as c (c.category)}
+        {@const parts = partsOf(cats, parents, c.category)}
+        <div class="line"><span>{c.category}</span><b class="num">{formatCents(c.cents, { whole: true })}</b></div>
+        {#if parts.length > 1 || (parts.length === 1 && parts[0].category !== c.category)}
+          {#each parts as p (p.category)}<div class="line sub"><span>{p.category === c.category ? `${c.category} (itself)` : p.category}</span><span class="num">{formatCents(p.cents, { whole: true })}</span></div>{/each}
+        {/if}
+      {/each}
     </section>
   {/if}
 {/if}
 
 <style>
+  .line.sub { padding-left: 18px; font-size: 13px; color: var(--muted); }
   section { margin-top: 16px; }
   .chart { margin-bottom: 12px; }
   .rate { margin: 0 0 10px; color: var(--muted); }

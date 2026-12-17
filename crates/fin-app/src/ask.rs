@@ -325,6 +325,7 @@ impl App {
     ) -> Vec<TxnRow> {
         let from = p.start.format("%Y-%m-%d").to_string();
         let to = p.end().format("%Y-%m-%d").to_string();
+        let parents = self.category_parents();
         // Every line in the period, so a year's biggest aren't cut off at the newest 500.
         let rows = self.all_transactions(&from, &to).unwrap_or_default();
         // A split with parts on different sides counts each part on its own side: show the
@@ -363,7 +364,11 @@ impl App {
                 } else {
                     t.amount_cents < 0
                 })
-                && category.is_none_or(|c| t.category.as_deref() == Some(c))
+                && category.is_none_or(|c| {
+                    t.category
+                        .as_deref()
+                        .is_some_and(|tc| tc == c || crate::categories::top_of(tc, &parents) == c)
+                })
                 && side.is_none_or(|sd| t.side == sd)
         });
         rows.sort_by_key(|t| -t.amount_cents.abs());
@@ -570,12 +575,17 @@ impl App {
                 let rows =
                     self.side_categories(period.start, grain_name(period.grain), income, side)?;
                 let verb = if income { "earned" } else { "spent" };
+                // A parent category counts its subcategories too.
+                let parents = self.category_parents();
                 if let Some(cat) = &query.category {
                     let cents = rows
                         .iter()
-                        .find(|r| &r.category == cat)
+                        .filter(|r| {
+                            crate::categories::top_of(&r.category, &parents) == cat
+                                || &r.category == cat
+                        })
                         .map(|r| r.cents.abs())
-                        .unwrap_or(0);
+                        .sum::<i64>();
                     return Ok(Answer {
                         understood: true,
                         text: if cents == 0 {
@@ -597,10 +607,13 @@ impl App {
                 }
                 let (inc, spend) = self.period_totals(period, side)?;
                 let total = if income { inc } else { spend.abs() };
-                let mut top: Vec<_> = rows
-                    .iter()
-                    .map(|r| (r.category.clone(), r.cents.abs()))
-                    .collect();
+                let mut by_top: std::collections::BTreeMap<String, i64> = Default::default();
+                for r in &rows {
+                    *by_top
+                        .entry(crate::categories::top_of(&r.category, &parents).to_string())
+                        .or_default() += r.cents.abs();
+                }
+                let mut top: Vec<_> = by_top.into_iter().collect();
                 top.sort_by_key(|(_, c)| -c);
                 top.truncate(3);
                 let detail = if top.is_empty() {

@@ -131,6 +131,8 @@ impl App {
             })
         };
 
+        let order = self.category_order();
+        let rank = |n: &str| order.iter().position(|o| o == n).unwrap_or(usize::MAX);
         let mut tops: Vec<CategoryNode> = vec![];
         let mut excluded: Vec<CategoryNode> = vec![];
         for c in &list {
@@ -164,6 +166,7 @@ impl App {
                 }
                 node.children
                     .sort_by(|a, b| b.cents.cmp(&a.cents).then(a.name.cmp(&b.name)));
+                node.children.sort_by_key(|n| rank(&n.name));
             }
             if node.hidden {
                 excluded.push(node);
@@ -178,6 +181,8 @@ impl App {
                 .then(has(b).cmp(&has(a)))
                 .then(a.name.cmp(&b.name))
         });
+        // The person's own order (drag and drop) wins; the rest follow biggest first.
+        tops.sort_by_key(|n| rank(&n.name));
         excluded.sort_by(|a, b| a.name.cmp(&b.name));
         let (income, expense): (Vec<_>, Vec<_>) =
             tops.into_iter().partition(|n| n.kind == "income");

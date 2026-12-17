@@ -13,6 +13,7 @@
   import { announceAdded, closeAddPicker, picker } from "./lib/addPickerState.svelte";
   import CashFlowScreen from "./lib/CashFlowScreen.svelte";
   import BudgetScreen from "./lib/BudgetScreen.svelte";
+  import CategoriesScreen from "./lib/CategoriesScreen.svelte";
   import RecurringScreen from "./lib/RecurringScreen.svelte";
   import GoalsScreen from "./lib/GoalsScreen.svelte";
   import InvestmentsScreen from "./lib/InvestmentsScreen.svelte";
@@ -229,6 +230,7 @@
     {:else if page === "Transactions"}{#key `${txnSearch}|${txnView}`}<Transactions search={txnSearch} openView={txnView} />{/key}
     {:else if page === "Cash flow"}<CashFlowScreen />
     {:else if page === "Budget"}<BudgetScreen />
+    {:else if page === "Categories"}<CategoriesScreen />
     {:else if page === "Recurring"}<RecurringScreen />
     {:else if page === "Investments"}<InvestmentsScreen />
     {:else if page === "Loans"}<LoansScreen />

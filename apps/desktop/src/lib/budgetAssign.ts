@@ -1,9 +1,11 @@
+import { onceEach, type Parents } from "./categoryTree";
 import type { BudgetRow } from "./api";
 import type { Upcoming } from "./upcoming";
 
 /** What this month's income leaves unassigned once every category budget is taken out. Negative means over-assigned. */
-export function leftToAssign(incomeCents: number, rows: BudgetRow[]): { assignedCents: number; leftCents: number } {
-  const assignedCents = rows.filter((r) => r.category !== "Total").reduce((s, r) => s + r.budgetCents, 0);
+export function leftToAssign(incomeCents: number, rows: BudgetRow[], parents: Parents = {}): { assignedCents: number; leftCents: number } {
+  // A parent's budget covers its subcategories, so theirs aren't added again.
+  const assignedCents = onceEach(rows.filter((r) => r.category !== "Total"), parents).reduce((s, r) => s + r.budgetCents, 0);
   return { assignedCents, leftCents: incomeCents - assignedCents };
 }
 
