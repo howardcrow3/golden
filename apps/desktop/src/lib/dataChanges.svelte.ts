@@ -74,8 +74,6 @@ export const WRITES: Record<string, Domain[]> = {
   // Accounts, balances, holdings, debts
   add_manual_account: ["accounts"],
   add_debt: ["accounts"],
-  add_mortgage: ["accounts", "tax"],
-  set_mortgage: ["accounts", "tax"],
   add_holding: ["accounts"],
   save_holdings: ["accounts"],
   set_opening_balance: ["accounts"],
@@ -257,7 +255,7 @@ export const READS = new Set<string>(
   glide_path goals harvest_plan holdings household household_conflicts household_is_saved household_pending
   household_status inbox_folder insights interview_prefill investment_checkup item_plans item_states library_folder
   license_status list_scanners list_scenarios log_folder log_tail match_bills match_receipts merchant_lookalikes
-  mine_yours_ours model_progress model_settings model_status month_close_check mortgage_details mortgage_homes mortgage_offset mortgage_summary mortgage_tax_year needs_wants preview_mortgage read_mortgage_statement
+  mine_yours_ours model_progress model_settings model_status month_close_check mortgage_offset needs_wants read_mortgage_statement
   net_worth_history net_worth_series options_summary option_grants owner_choices parse_holdings past_balances pay_down
   pending_suggestions pending_update plan_cards plan_check plan_from_books plan_summary plan_vs_actual
   preview_household preview_smart_rule pricing prior_year_tax progress quarterly_estimate quick_plan read_paystub
