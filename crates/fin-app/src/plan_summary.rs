@@ -113,15 +113,24 @@ pub fn summarize(
             " On the average path it runs out around age {at}."
         ));
     }
-    if example {
+    let no_money = !h.has_money();
+    if no_money {
+        // Nothing entered: a chance of success for a household with no money is not a plan.
+        sentence = "Your plan isn't set up yet. Enter your ages, savings, income and spending on the Retirement page to see when you can retire.".into();
+    } else if example {
         sentence = format!(
             "Example plan: {} Enter your own household on the Retirement page.",
             sentence
         );
     }
+    let example = example || no_money;
     Ok(PlanSummary {
         sentence,
-        tone: tone(r.success_rate).into(),
+        tone: if example {
+            "ok".into()
+        } else {
+            tone(r.success_rate).into()
+        },
         success_rate: r.success_rate,
         horizon_age: r.horizon_age,
         monthly_spending_cents: monthly,

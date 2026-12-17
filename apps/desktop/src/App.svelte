@@ -63,6 +63,12 @@
   $effect(() => {
     feedbackAvailable().then((ok) => (canFeedback = ok));
   });
+  // Any screen can send the person somewhere (the plan-setup prompt, for one).
+  $effect(() => {
+    const to = (e: Event) => goPage(String((e as CustomEvent).detail ?? ""));
+    window.addEventListener("golden:navigate", to);
+    return () => window.removeEventListener("golden:navigate", to);
+  });
   /** "new" on first launch, "updated" when an older version was accepted, null once accepted. */
   let gate = $state<"new" | "updated" | null>(null);
   $effect(() => {

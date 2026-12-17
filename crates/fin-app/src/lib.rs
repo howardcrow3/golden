@@ -59,6 +59,7 @@ pub mod mcp_tools;
 pub mod merchants;
 pub mod mine_yours;
 pub mod model;
+pub mod mortgage;
 pub mod needs_wants;
 pub mod net_worth;
 pub mod offset;
@@ -294,6 +295,22 @@ impl App {
     /// Replace the date source (tests).
     pub fn with_clock(mut self, clock: fn() -> NaiveDate) -> App {
         self.clock = clock;
+        self
+    }
+
+    /// Save the worked example household (`Household::sample`) as if the person had entered
+    /// it, for tests and screenshot previews that need a funded plan. The app itself never does
+    /// this: a new user starts from `Household::starter`, with no money.
+    #[doc(hidden)]
+    pub fn with_sample_household(self) -> App {
+        let json = serde_json::to_string(&household::Household::sample()).expect("sample");
+        self.db
+            .set_setting("household", &json)
+            .expect("save sample");
+        // Saved on purpose: the one-time clean-up of sample money must leave it alone.
+        self.db
+            .set_setting(household::SAMPLE_CLEARED_KEY, "1")
+            .expect("save sample");
         self
     }
 

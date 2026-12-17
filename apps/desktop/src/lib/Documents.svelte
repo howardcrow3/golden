@@ -538,8 +538,8 @@
   .muted { color: var(--muted); }
   .small { font-size: 12px; margin: 6px 0 0; }
   .add { display: grid; gap: 10px; margin-bottom: 12px; }
-  .drop { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 18px 20px; border: 1.5px dashed color-mix(in srgb, var(--muted) 35%, transparent); border-radius: 14px; background: var(--sunken); box-shadow: var(--well); }
-  .dragging .drop { border-color: var(--accent); background: var(--accent-soft); }
+  .drop { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 18px 20px; border: 0; border-radius: 14px; background: var(--sunken); box-shadow: var(--well); }
+  .dragging .drop { box-shadow: inset 0 0 0 1.5px var(--accent), var(--well); background: var(--accent-soft); }
   .drop .muted { flex: 1; min-width: 200px; font-size: 12.5px; }
   .hidden { display: none; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }

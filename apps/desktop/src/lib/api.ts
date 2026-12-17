@@ -1394,6 +1394,121 @@ export interface NewDebt {
 export async function addDebt(debt: NewDebt, invoke?: Invoke): Promise<number> {
   return (await (await resolve(invoke))("add_debt", { debt })) as number;
 }
+/** An adjustable rate: fixed for a while, then reset every so often. Rates in hundredths of a percent. */
+export interface Arm {
+  fixedMonths: number;
+  adjustEveryMonths: number;
+  expectedBp: number;
+  firstCapBp: number;
+  periodicCapBp: number;
+  lifetimeCapBp: number;
+}
+/** What was typed about a mortgage; blanks are worked out. Money is monthly cents. */
+export interface MortgageDetails {
+  originalCents: number | null;
+  /** YYYY-MM of the first payment. */
+  firstPayment: string | null;
+  termMonths: number | null;
+  aprBp: number | null;
+  /** Principal and interest a month. */
+  paymentCents: number | null;
+  monthsLeft: number | null;
+  propertyTaxCents: number;
+  insuranceCents: number;
+  escrowed: boolean;
+  homeAccountId: number | null;
+  pmiCents: number;
+  pmiUntil: string | null;
+  homePriceCents: number | null;
+  arm: Arm | null;
+  extraCents: number;
+  skipDeduction: boolean;
+}
+export const emptyMortgage = (): MortgageDetails => ({
+  originalCents: null,
+  firstPayment: null,
+  termMonths: null,
+  aprBp: null,
+  paymentCents: null,
+  monthsLeft: null,
+  propertyTaxCents: 0,
+  insuranceCents: 0,
+  escrowed: true,
+  homeAccountId: null,
+  pmiCents: 0,
+  pmiUntil: null,
+  homePriceCents: null,
+  arm: null,
+  extraCents: 0,
+  skipDeduction: false,
+});
+export interface MortgageSummary {
+  balanceCents: number;
+  aprBp: number;
+  paymentCents: number;
+  monthsLeft: number;
+  /** Which of "balance", "rate", "payment", "months left" were worked out. */
+  workedOut: string[];
+  paymentsMade: number;
+  escrowCents: number;
+  pmiCents: number;
+  extraCents: number;
+  totalPaymentCents: number;
+  payoffMonth: string | null;
+  interestLeftCents: number;
+  monthsSaved: number;
+  interestSavedCents: number;
+  /** YYYY-MM of the last PMI payment. */
+  pmiEnds: string | null;
+  scheduledBalanceCents: number | null;
+  homeValueCents: number | null;
+  equityCents: number | null;
+  ltvBp: number | null;
+  nextReset: string | null;
+  paymentAfterResetCents: number | null;
+  worstPaymentCents: number | null;
+  yearInterestCents: number;
+  yearDeductibleCents: number;
+  notes: string[];
+  complete: boolean;
+}
+export interface NewMortgage {
+  name: string;
+  owedCents: number | null;
+  details: MortgageDetails;
+  /** A home value to add as a new property when no home was picked. */
+  newHomeCents: number | null;
+}
+export interface MortgageTax {
+  mortgages: number;
+  interestCents: number;
+  deductibleInterestCents: number;
+  pmiCents: number;
+  propertyTaxCents: number;
+}
+export async function addMortgage(mortgage: NewMortgage, invoke?: Invoke): Promise<number> {
+  return (await (await resolve(invoke))("add_mortgage", { mortgage })) as number;
+}
+export async function getMortgageDetails(accountId: number, invoke?: Invoke): Promise<MortgageDetails> {
+  return (await (await resolve(invoke))("mortgage_details", { accountId })) as MortgageDetails;
+}
+export async function getMortgageSummary(accountId: number, invoke?: Invoke): Promise<MortgageSummary> {
+  return (await (await resolve(invoke))("mortgage_summary", { accountId })) as MortgageSummary;
+}
+export async function previewMortgage(details: MortgageDetails, owedCents: number | null, homeValueCents: number | null, invoke?: Invoke): Promise<MortgageSummary> {
+  return (await (await resolve(invoke))("preview_mortgage", { details, owedCents, homeValueCents })) as MortgageSummary;
+}
+/** Save a mortgage's details as they are edited; returns what is worked out from them. */
+export async function setMortgage(accountId: number, details: MortgageDetails, owedCents: number | null, invoke?: Invoke): Promise<MortgageSummary> {
+  return (await (await resolve(invoke))("set_mortgage", { accountId, details, owedCents })) as MortgageSummary;
+}
+/** Homes a mortgage can be linked to: [account id, name, value in cents]. */
+export async function getMortgageHomes(invoke?: Invoke): Promise<[number, string, number][]> {
+  return (await (await resolve(invoke))("mortgage_homes", {})) as [number, string, number][];
+}
+export async function getMortgageTaxYear(invoke?: Invoke): Promise<MortgageTax> {
+  return (await (await resolve(invoke))("mortgage_tax_year", {})) as MortgageTax;
+}
 export const ESTIMATE_KINDS = ["Property", "Vehicle", "Collectible", "Precious metals", "Other asset"] as const;
 export interface ValueEstimate {
   lowCents: number;
@@ -3609,6 +3724,8 @@ export interface EstateView {
   couple: boolean;
   /** The plan counts one partner's death: the report is the survivor's estate. */
   firstDeath?: { who: string; year: number; survivor: string };
+  /** No plan of the person's own yet: show the plan-setup prompt, never figures. */
+  needsSetup?: boolean;
 }
 
 /** The estate report for the plan being viewed, in a year (the plan's last year by default). */

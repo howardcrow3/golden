@@ -8,7 +8,10 @@ fn d(y: i32, m: u32, day: u32) -> NaiveDate {
 }
 const TODAY: fn() -> NaiveDate = || d(2026, 11, 16);
 fn app() -> App {
-    App::in_memory().unwrap().with_clock(TODAY)
+    App::in_memory()
+        .unwrap()
+        .with_clock(TODAY)
+        .with_sample_household()
 }
 fn interpret(text: &str) -> Vec<Change> {
     RuleInterpreter

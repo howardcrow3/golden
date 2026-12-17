@@ -2,7 +2,7 @@ use fin_app::allocate::*;
 use fin_app::App;
 
 fn app_with(cash: i64, spending: i64, contributed: i64, people: usize) -> App {
-    let app = App::in_memory().unwrap();
+    let app = App::in_memory().unwrap().with_sample_household();
     let mut h = app.household().unwrap();
     h.cash_cents = cash;
     h.spending_cents = spending;
