@@ -65,13 +65,14 @@
 </script>
 
 <script lang="ts">
-  import { flip } from "svelte/animate";
-  import { slide } from "svelte/transition";
-  import { cubicOut } from "svelte/easing";
   import { formatCents, formatPercent } from "./money";
   import { ASSET_COLORS, DEBT_COLORS } from "./netWorthView";
   import Logo from "./Logo.svelte";
+  import TbCardList from "../turtlebox/TbCardList.svelte";
+  import { readState, type CardGroup, type CardItem } from "../turtlebox/tb-cards";
 
+  // Design 2.0: accounts by kind on the shared card list (drag a group to reorder, fold it shut;
+  // both remembered), with the summary of assets and liabilities beside it.
   let {
     accounts,
     assetClasses,
@@ -80,45 +81,9 @@
   }: { accounts: AccountSeries[]; assetClasses: string[]; debtClasses: string[]; rangeLabel?: string } = $props();
 
   const KEY = "golden.netWorthGroups";
-  let order = $state<string[]>([]);
-  let closed = $state<string[]>([]);
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    if (Array.isArray(saved.order)) order = saved.order;
-    if (Array.isArray(saved.closed)) closed = saved.closed;
-  } catch {
-    // nothing remembered
-  }
-  function remember() {
-    try {
-      localStorage.setItem(KEY, JSON.stringify({ order, closed }));
-    } catch {
-      // not remembered, still applied
-    }
-  }
+  let order = $state<string[]>(readState(typeof localStorage === "undefined" ? null : localStorage, KEY).order);
   let groups = $derived(groupAccounts(accounts, assetClasses, debtClasses, { assets: ASSET_COLORS, debts: DEBT_COLORS }, order));
-  function toggle(k: string) {
-    closed = closed.includes(k) ? closed.filter((c) => c !== k) : [...closed, k];
-    remember();
-  }
-
-  // Drag a group by its handle to put it somewhere else; the others slide out of the way.
-  let dragging = $state<string | null>(null);
-  function moveTo(target: string) {
-    if (!dragging || dragging === target) return;
-    const keys = groups.map((g) => g.key).filter((k) => k !== dragging);
-    keys.splice(keys.indexOf(target), 0, dragging);
-    order = keys;
-  }
-  function move(k: string, by: number) {
-    const keys = groups.map((g) => g.key);
-    const i = keys.indexOf(k);
-    const j = i + by;
-    if (j < 0 || j >= keys.length) return;
-    [keys[i], keys[j]] = [keys[j], keys[i]];
-    order = keys;
-    remember();
-  }
+  let byId = $derived(new Map(accounts.map((a) => [a.id, a])));
 
   let percent = $state(false);
   let assetGroups = $derived(groups.filter((g) => !g.owed && g.totalCents > 0));
@@ -130,79 +95,39 @@
   function changeText(g: Group) {
     const start = g.totalCents - g.changeCents;
     const rate = start !== 0 ? Math.abs(g.changeCents / start) : null;
-    return `${formatCents(Math.abs(g.changeCents), { whole: true })}${rate !== null ? ` (${formatPercent(rate)})` : ""}`;
+    return `${g.changeCents > 0 ? "↑" : "↓"} ${formatCents(Math.abs(g.changeCents), { whole: true })}${rate !== null ? ` (${formatPercent(rate)})` : ""}${rangeLabel ? ` ${rangeLabel}` : ""}`;
   }
+  let cards = $derived<CardGroup[]>(
+    groups.map((g) => ({
+      key: g.key,
+      title: g.name,
+      color: g.color,
+      total: formatCents(g.owed ? -g.totalCents : g.totalCents),
+      note: g.changeCents !== 0 ? changeText(g) : undefined,
+      noteTone: g.changeCents === 0 ? undefined : (g.owed ? g.changeCents < 0 : g.changeCents > 0) ? "ok" : "danger",
+      items: g.accounts.map((a): CardItem => {
+        const last = a.values[a.values.length - 1] ?? 0;
+        const first = a.values[0] ?? 0;
+        const moved = last - first;
+        return {
+          key: a.id,
+          title: a.name,
+          details: [a.kind.charAt(0).toUpperCase() + a.kind.slice(1)],
+          amount: formatCents(last),
+          amountNote: moved !== 0 ? `${moved > 0 ? "↑" : "↓"} ${formatCents(Math.abs(moved), { whole: true })}` : undefined,
+          spark: a.values.length > 1 ? a.values : undefined,
+        };
+      }),
+    })),
+  );
 </script>
 
+{#snippet lead(item: CardItem)}
+  <Logo name={byId.get(Number(item.key))?.name ?? item.title} size={28} />
+{/snippet}
+
 <div class="nwa">
-  <div class="groups" role="list" aria-label="Accounts by kind">
-    {#each groups as g (g.key)}
-      <section
-        class="grp"
-        class:lifted={dragging === g.key}
-        role="listitem"
-        aria-label={g.name}
-        animate:flip={{ duration: 260, easing: cubicOut }}
-        ondragover={(e) => {
-          e.preventDefault();
-          moveTo(g.key);
-        }}
-        ondrop={(e) => {
-          e.preventDefault();
-          dragging = null;
-          remember();
-        }}
-        data-testid={`nw-group-${g.key}`}
-      >
-        <header>
-          <span
-            class="handle"
-            draggable="true"
-            role="button"
-            tabindex="0"
-            title="Drag to reorder (or use the arrow keys)"
-            aria-label={`Move ${g.name}`}
-            ondragstart={(e) => {
-              dragging = g.key;
-              e.dataTransfer?.setData("text/plain", g.key);
-            }}
-            ondragend={() => {
-              dragging = null;
-              remember();
-            }}
-            onkeydown={(e) => {
-              if (e.key === "ArrowUp") { e.preventDefault(); move(g.key, -1); }
-              if (e.key === "ArrowDown") { e.preventDefault(); move(g.key, 1); }
-            }}>⋮⋮</span>
-          <button class="head" aria-expanded={!closed.includes(g.key)} onclick={() => toggle(g.key)}>
-            <svg class="chev" class:open={!closed.includes(g.key)} viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" /></svg>
-            <i class="sw" style={`background:${g.color}`}></i>
-            <b>{g.name}</b>
-            {#if g.changeCents !== 0}
-              {@const good = g.owed ? g.changeCents < 0 : g.changeCents > 0}
-              <span class="chg" class:good class:bad={!good}>{g.changeCents > 0 ? "↑" : "↓"} {changeText(g)}</span>
-              <span class="muted">{rangeLabel}</span>
-            {/if}
-          </button>
-          <span class="tot num">{formatCents(g.owed ? -g.totalCents : g.totalCents)}</span>
-        </header>
-        {#if !closed.includes(g.key)}
-          <ul transition:slide={{ duration: 240, easing: cubicOut }}>
-            {#each g.accounts as a (a.id)}
-              {@const last = a.values[a.values.length - 1] ?? 0}
-              <li>
-                <Logo name={a.name} size={22} />
-                <span class="nm"><b>{a.name}</b><small>{a.kind}</small></span>
-                <svg class="spark" viewBox="0 0 96 26" aria-hidden="true"><path d={spark(a.values)} style={`stroke:${g.color}`} /></svg>
-                <span class="num">{formatCents(last)}</span>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </section>
-    {/each}
-    {#if groups.length === 0}<p class="muted">No accounts in this view.</p>{/if}
-  </div>
+  <TbCardList groups={cards} label="Accounts by kind" noun="account" {lead} reorder storageKey={KEY} onorder={(o) => (order = o.map(String))} emptyTitle="No accounts in this view." />
 
   <aside class="sum" aria-label="Summary">
     <div class="sumhead">
@@ -232,45 +157,19 @@
 </div>
 
 <style>
-  .nwa { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 12px; align-items: start; }
+  .nwa { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 18px; align-items: start; }
   @media (max-width: 820px) { .nwa { grid-template-columns: 1fr; } }
-  .groups { display: grid; gap: 10px; }
-  .grp { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; transition: box-shadow 0.18s ease, border-color 0.18s ease, transform 0.18s ease; }
-  .grp.lifted { box-shadow: var(--shadow-pop); border-color: var(--accent); transform: scale(1.005); }
-  header { display: flex; align-items: center; gap: 4px; padding: 0 12px 0 4px; height: 44px; }
-  .handle { cursor: grab; color: var(--muted); opacity: 0; font-size: 11px; letter-spacing: -2px; padding: 4px 4px; border-radius: 4px; transition: opacity 0.15s; }
-  .grp:hover .handle, .handle:focus-visible { opacity: 1; }
-  .head { all: unset; display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; cursor: pointer; height: 100%; font-size: 13px; }
-  .head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .chev { width: 12px; height: 12px; flex: none; transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  .chev path { fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-  .chev.open { transform: rotate(90deg); }
-  .head b { color: var(--ink); font-weight: 600; }
-  .chg { font-size: 12px; font-variant-numeric: tabular-nums; }
-  .chg.good { color: var(--ok); }
-  .chg.bad { color: var(--danger); }
   .muted { color: var(--muted); font-size: 12px; }
-  .tot { font-weight: 600; color: var(--ink); }
   .num { font-variant-numeric: tabular-nums; }
-  .grp ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
-  .grp li { display: grid; grid-template-columns: 22px 1fr 96px 120px; gap: 12px; align-items: center; padding: 8px 12px 8px 28px; font-size: 13px; transition: background 0.12s; }
-  .grp li + li { border-top: 1px solid var(--grid); }
-  .grp li:hover { background: var(--hover); }
-  .nm { display: grid; min-width: 0; }
-  .nm b { font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .nm small { color: var(--muted); font-size: 11.5px; text-transform: capitalize; }
-  .grp li .num { text-align: right; color: var(--ink); }
-  .spark { width: 96px; height: 26px; }
-  .spark path { fill: none; stroke-width: 1.5; stroke-linejoin: round; }
-  .sum { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; display: grid; gap: 14px; }
+  .sum { background: linear-gradient(180deg, var(--raised-2), var(--raised) 80px); border-radius: 18px; box-shadow: var(--sheen), var(--elev-1); padding: 18px; display: grid; gap: 18px; }
   .sumhead { display: flex; justify-content: space-between; align-items: center; }
-  .sumhead h4 { margin: 0; font-size: 13px; color: var(--ink); }
-  .ph { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; color: var(--ink); }
-  .stack { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--grid); gap: 1px; }
+  .sumhead h4 { margin: 0; font-size: 15px; font-weight: 600; color: var(--ink); }
+  .ph { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 8px; color: var(--ink); }
+  .stack { display: flex; height: 10px; border-radius: 99px; overflow: hidden; background: var(--sunken); box-shadow: var(--well); gap: 2px; }
   .stack i { display: block; height: 100%; transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  .part ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; font-size: 12.5px; color: var(--body); }
+  .part ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: 12.5px; color: var(--body); }
   .part li { display: flex; align-items: center; gap: 8px; }
   .part li .num { margin-left: auto; color: var(--ink); }
-  .sw { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
-  @media (prefers-reduced-motion: reduce) { .grp, .chev, .stack i { transition: none; } }
+  .sw { width: 8px; height: 8px; border-radius: 3px; display: inline-block; flex: none; }
+  @media (prefers-reduced-motion: reduce) { .stack i { transition: none; } }
 </style>
