@@ -1,5 +1,5 @@
 <script lang="ts">
-  import HeadTiles, { type HeadTile } from "./HeadTiles.svelte";
+  import ScreenTiles, { type ScreenTile } from "./ScreenTiles.svelte";
   import PanelHead from "./PanelHead.svelte";
   // Reports: summary tiles for a period, then spending or income by category, or a map of money in and out.
   import { localToday } from "./localDate";
@@ -92,7 +92,7 @@
     const sum = lines.reduce((s, t) => s + Math.abs(t.amountCents), 0);
     return { n, sum, largest: n ? Math.abs(lines[0].amountCents) : 0, average: n ? Math.round(sum / n) : 0 };
   });
-  let tiles = $derived<HeadTile[]>([
+  let tiles = $derived<ScreenTile[]>([
     { key: "in", icon: "arrow-down", tone: "ok", value: formatCents(inTotal, { whole: true }), label: "Income" },
     { key: "out", icon: "arrow-up", tone: "danger", value: formatCents(outTotal, { whole: true }), label: "Spending" },
     { key: "net", icon: "scales", inverse: true, value: formatCents(net, { whole: true }), label: "Net", note: net < 0 ? "more went out than came in" : "kept this period", noteTone: net < 0 ? "danger" : "ok" },
@@ -120,7 +120,7 @@
   {#if offset !== 0}<button type="button" class="link" onclick={() => (offset = 0)}>Back to now</button>{/if}
 </div>
 
-<HeadTiles {tiles} label={`Totals for ${label}`} testid="report-tiles" />
+<ScreenTiles {tiles} label={`Totals for ${label}`} testid="report-tiles" />
 
 {#if !ready || (inTotal === 0 && outTotal === 0)}
   <div class="tb-empty" data-testid="report-empty"><p>No income or spending in {label}. Import a statement, or step back to an earlier period.</p></div>

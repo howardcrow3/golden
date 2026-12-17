@@ -1,7 +1,7 @@
 <script lang="ts">
   import { estimateTax, gainsFromDocuments, savePdf, type Invoke, type TaxEstimate, type TaxRequest, type YearGains } from "./api";
   import { taxPdf } from "./pdfDocs";
-  import HeadTiles, { type HeadTile } from "./HeadTiles.svelte";
+  import ScreenTiles, { type ScreenTile } from "./ScreenTiles.svelte";
   import PanelHead from "./PanelHead.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
@@ -55,7 +55,7 @@
     }
   }
 
-  let tiles = $derived.by((): HeadTile[] => {
+  let tiles = $derived.by((): ScreenTile[] => {
     if (!result) return [];
     const m = (c: number) => formatCents(c, { whole: true });
     return [
@@ -81,7 +81,7 @@
 <h1>Tax estimate</h1>
 <p class="sub">2026 federal and state income tax plus FICA on wages, with capital gains taxed the way Schedule D nets them.</p>
 
-{#if result}<HeadTiles {tiles} label="Tax at a glance" testid="tax-tiles" />{/if}
+{#if result}<ScreenTiles {tiles} label="Tax at a glance" testid="tax-tiles" />{/if}
 
 <form class="card" onsubmit={(e) => { e.preventDefault(); run(); }}>
   <PanelHead icon="calculator" title="Your income this year" sub="Change any figure, then estimate." />
