@@ -89,7 +89,7 @@ describe("Goals widget", () => {
     await screen.findByText("Trip");
     const names = [...document.querySelectorAll(".name")].map((e) => e.textContent);
     expect(names).toEqual(["Trip", "House", "Emergency fund"]);
-    expect(screen.getByText("Behind")).toBeTruthy();
+    expect(screen.getByText("At risk")).toBeTruthy();
     expect(screen.getByText("$26,000 of $73,000")).toBeTruthy();
   });
 });

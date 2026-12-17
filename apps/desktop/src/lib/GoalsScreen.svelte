@@ -6,9 +6,9 @@
 </script>
 
 <h1>Goals</h1>
-<p class="sub">Things you are saving for, and how close each one is.</p>
+<p class="sub">What you are saving up for, and every card and loan you are paying down.</p>
 <Goals {invoke} />
 
 <style>
-  .sub { color: var(--muted); margin: 0 0 20px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
 </style>
