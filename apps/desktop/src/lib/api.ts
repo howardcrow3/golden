@@ -3102,6 +3102,10 @@ export async function setCategoryGroup(name: string, group: string | null, invok
 export async function setCategoryParent(name: string, parent: string | null, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("set_category_parent", { name, parent });
 }
+/** Drag and drop: put `name` under `parent` (null = top level) and save `order`, the list as now shown. */
+export async function moveCategory(name: string, parent: string | null, order: string[], invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("move_category", { name, parent, order });
+}
 /** Subcategory -> parent, for every subcategory (starter parents included). */
 export async function categoryParents(invoke?: Invoke): Promise<Record<string, string>> {
   return (await (await resolve(invoke))("category_parents")) as Record<string, string>;

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { categoryParents } from "./api";
+  import { loadParents } from "./categoryTree";
   import { untrack } from "svelte";
   import { localToday } from "./localDate";
   import { businessEnabled, categoryChoices, deleteTransactions, deleteView, saveView, savedViews, type SavedView, restoreTransaction, exportHouseholdWorkbook, householdStatus, setTxnPrivate, exportTransactions, exportTransactionsXlsx, listAccounts, listTransactions, ownerChoices, setTxnOwner, saveSplit, setCategory, setHidden, setNoteTags, setSplits, setTxnSide, undoCategory, type CategoryUndo, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow } from "./api";
@@ -37,7 +39,11 @@
   let groupFilter = $state("");
   let inView = $derived(filterByAccounts(business ? filterBySide(rows, sideFilter) : rows, groupFilter ? (groups.get(groupFilter) ?? []) : null));
   let inViewIds = $derived(new Set(inView.map((r) => r.id)));
-  let shown = $derived(filterTxns(inView, query));
+  let parents = $state<Record<string, string>>({});
+  $effect(() => {
+    loadParents(() => categoryParents(invoke)).then((p) => (parents = p));
+  });
+  let shown = $derived(filterTxns(inView, query, parents));
   let totals = $derived(sumTxns(shown));
   /** Lines still waiting for a category; with the filter on, every listed line is one. */
   let todoCount = $derived(onlyTodo ? rows.length : rows.filter((r) => !r.category).length);
@@ -575,7 +581,7 @@
     noun={{ one: "line", many: "lines" }}
     search={false}
     bind:query
-    match={(r, q) => filterTxns([r], q).length > 0}
+    match={(r, q) => filterTxns([r], q, parents).length > 0}
     filter={(r) => inViewIds.has(r.id)}
     onclearfilters={clearFilters}
     selectable

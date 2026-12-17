@@ -62,6 +62,7 @@ fn the_new_tools_are_listed_with_object_schemas_and_read_only_hints() {
         "documents",
         "household",
         "progress",
+        "category_tree",
     ] {
         let t = tools
             .iter()
@@ -215,6 +216,17 @@ fn business_tax_and_other_read_tools_answer() {
         ok(&a, t, json!({}));
     }
     assert!(ok(&a, "documents", json!({})).is_array());
+    let c = ok(
+        &a,
+        "category_tree",
+        json!({"day":"2026-11-15","grain":"month"}),
+    );
+    assert!(c["expense"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|n| n["name"] == "Food"));
+    assert!(err(&a, "category_tree", json!({})).contains("day"));
     assert!(ok(&a, "documents", json!({"query":"w-2"})).is_array());
 }
 
@@ -241,6 +253,7 @@ fn no_tool_changes_the_saved_data() {
         ("documents", json!({})),
         ("household", json!({})),
         ("progress", json!({})),
+        ("category_tree", json!({"day":"2026-11-15"})),
     ] {
         call(&a, name, args);
     }

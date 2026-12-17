@@ -52,6 +52,18 @@ fn zero_data_still_shows_the_tree() {
 }
 
 #[test]
+fn transfer_stays_excluded_once_lines_use_it() {
+    let mut a = app();
+    let rows = a.transactions("2026-01-01", "2026-12-31", false).unwrap();
+    let id = rows.iter().find(|r| r.payee == "PET STORE").unwrap().id;
+    a.set_category(id, "Transfer", false).unwrap();
+    let o = a.category_overview("2026-03-20", "month", None).unwrap();
+    assert!(o.excluded.iter().any(|n| n.name == "Transfer"));
+    assert!(!o.expense.iter().any(|n| n.name == "Transfer"));
+    assert_eq!(o.spent_cents, 10_000);
+}
+
+#[test]
 fn a_parent_budget_covers_its_subcategories() {
     let a = app();
     a.set_budget("Food", 9_000).unwrap();
@@ -141,4 +153,47 @@ fn hidden_subcategory_is_excluded_from_totals() {
     assert_eq!(food.cents, 8_000);
     assert_eq!(o.spent_cents, 9_500);
     assert!(o.excluded.iter().any(|n| n.name == "Dining out"));
+}
+
+#[test]
+fn ask_rolls_a_parent_up() {
+    let a = app();
+    let ans = a.ask("how much did I spend on Food this month").unwrap();
+    assert!(ans.text.contains("$100"), "{}", ans.text);
+    assert!(ans.behind.iter().any(|t| t.payee == "TACO PLACE"));
+    assert!(a.category_choices().unwrap().contains(&"Food".to_string()));
+}
+
+#[test]
+fn drag_and_drop_moves_and_orders() {
+    let a = app();
+    // Dining out leaves Food for Fun, landing before Travel.
+    let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    a.move_category(
+        "Dining out",
+        Some("Fun"),
+        &names(&["Food", "Groceries", "Fun", "Dining out", "Travel", "Gifts"]),
+    )
+    .unwrap();
+    assert_eq!(a.category_parents()["Dining out"], "Fun");
+    let o = a.category_overview("2026-03-20", "month", None).unwrap();
+    let fun = o.expense.iter().find(|n| n.name == "Fun").unwrap();
+    let kids: Vec<&str> = fun.children.iter().map(|n| n.name.as_str()).collect();
+    assert_eq!(kids, ["Dining out", "Travel", "Gifts"]);
+    assert_eq!(fun.cents, 2_000);
+    // Pets goes to the top of the list at the top level.
+    a.move_category("Pets", None, &names(&["Pets", "Food"]))
+        .unwrap();
+    let o = a.category_overview("2026-03-20", "month", None).unwrap();
+    assert_eq!(o.expense[0].name, "Pets");
+    // Pickers follow the order too.
+    let choices = a.category_choices().unwrap();
+    assert_eq!(choices[0], "Pets");
+    // A parent with children can't go under another parent.
+    assert!(a.move_category("Food", Some("Home"), &[]).is_err());
+    // Renaming keeps its place.
+    let mut a = a;
+    a.rename_category("Pets", "Animals").unwrap();
+    let o = a.category_overview("2026-03-20", "month", None).unwrap();
+    assert_eq!(o.expense[0].name, "Animals");
 }

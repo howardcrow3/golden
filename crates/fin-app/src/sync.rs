@@ -40,6 +40,7 @@ pub const INCLUDED_SETTINGS: &[(&str, Shape)] = &[
     ("side_rules", Shape::Whole),
     ("categories.hidden", Shape::Whole),
     ("categories.groups", MAP),
+    ("categories.order", Shape::Whole),
     ("categories.aliases", MAP),
     ("goals", Shape::List("name")),
     ("debt_terms", MAP),

@@ -1,6 +1,8 @@
 <script lang="ts">
   // Reports: summary tiles for a period, then spending or income by category, or a map of money in and out.
   import { localToday } from "./localDate";
+  import { categoryParents } from "./api";
+  import { loadParents, partsOf, rollRows, topOf, type Parents } from "./categoryTree";
   import { categories, listTransactions, sideCategories, type CategoryRow, type Invoke, type SideFilter, type TxnRow } from "./api";
   import type { Grain } from "./grain";
   import { formatCents, formatPercent } from "./money";
@@ -22,6 +24,10 @@
   let income = $state<CategoryRow[]>([]);
   let spending = $state<CategoryRow[]>([]);
   let txns = $state<TxnRow[]>([]);
+  let parents = $state<Parents>({});
+  $effect(() => {
+    loadParents(() => categoryParents(invoke)).then((p) => (parents = p));
+  });
   let ready = $state(false);
 
   const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -62,8 +68,10 @@
   let outTotal = $derived(spending.reduce((n, r) => n + Math.max(0, r.cents), 0));
   let net = $derived(inTotal - outTotal);
   let rate = $derived(inTotal > 0 ? net / inTotal : null);
-  let spendSlices = $derived(slices(spending));
-  let incomeSlices = $derived(slices(income));
+  // Subcategories roll up into their parent; picking a parent lists its parts below.
+  let spendSlices = $derived(slices(rollRows(spending, parents)));
+  let incomeSlices = $derived(slices(rollRows(income, parents)));
+  let parts = $derived(picked && picked !== "Everything else" ? partsOf(shown === "income" ? income : spending, parents, picked) : []);
   let current = $derived(shown === "income" ? incomeSlices : spendSlices);
   let flow = $derived(categoryFlow(income, spending));
 
@@ -71,7 +79,7 @@
   let lines = $derived.by(() => {
     const want = shown === "income" ? (c: number) => c > 0 : (c: number) => c < 0;
     const named = new Set(current.filter((s) => !s.other).map((s) => s.category));
-    const cats = (t: TxnRow) => (t.splits?.length ? t.splits.map((p) => p.category) : [t.category ?? "Uncategorized"]);
+    const cats = (t: TxnRow) => (t.splits?.length ? t.splits.map((p) => p.category) : [t.category ?? "Uncategorized"]).map((c) => topOf(c, parents));
     return txns
       .filter((t) => !t.refunded && want(t.amountCents))
       .filter((t) => !picked || (picked === "Everything else" ? cats(t).some((c) => !named.has(c)) : cats(t).includes(picked)))
@@ -123,6 +131,11 @@
   <section class="tb-section">
     <h2>{shown === "income" ? "Income" : "Spending"} by category, {label}</h2>
     {#if current.length}<Donut slices={current} label={shown === "income" ? "Income" : "Spending"} bind:picked />{:else}<p class="note">None in this period.</p>{/if}
+    {#if parts.length > 1 || (parts.length === 1 && parts[0].category !== picked)}
+      <ul class="parts" aria-label={`${picked} subcategories`}>
+        {#each parts as p (p.category)}<li><span>{p.category === picked ? `${picked} (itself)` : p.category}</span><b class="num">{formatCents(p.cents, { whole: true })}</b></li>{/each}
+      </ul>
+    {/if}
   </section>
   <div class="below">
     <section class="tb-section">
@@ -151,6 +164,8 @@
 {/if}
 
 <style>
+  .parts { list-style: none; margin: 12px 0 0; padding: 0 0 0 14px; border-left: 2px solid var(--grid); max-width: 360px; }
+  .parts li { display: flex; justify-content: space-between; padding: 3px 0; font-size: 13px; }
   .tabs { margin: 4px 0 16px; }
   .period { display: flex; align-items: center; gap: 8px; margin: -8px 0 16px; }
   .step { width: 26px; padding: 0; }
