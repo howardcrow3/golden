@@ -5,6 +5,11 @@ export interface TaxRequest {
   /** Net capital gains (a loss is negative). */
   shortTermGainsCents?: number;
   longTermGainsCents?: number;
+  /** Itemized deductions for the year: deductible mortgage interest, PMI, property tax, other. */
+  mortgageInterestCents?: number;
+  pmiCents?: number;
+  propertyTaxCents?: number;
+  otherItemizedCents?: number;
 }
 export interface TaxEstimate {
   federalCents: number;
@@ -14,6 +19,8 @@ export interface TaxEstimate {
   effectiveRate: number;
   marginalRate: number;
   stateIsEstimate: boolean;
+  itemizedCents?: number;
+  itemizes?: boolean;
 }
 
 import { shellReporter, wrapInvoke } from "./clientLog";
