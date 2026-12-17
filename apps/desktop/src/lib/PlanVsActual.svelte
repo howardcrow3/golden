@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PanelHead from "./PanelHead.svelte";
   import { getPlanVsActual, savePlanVsActual, type Invoke, type PlanVsActual } from "./api";
   import { amountsHidden, formatCents, formatPercent } from "./money";
   import { band, chartPoints, headline, line, niceTicks, parseRate, scales, startReason } from "./planActual";
@@ -118,6 +119,7 @@
   <header class="top">
     <div>
       <h1>Plan vs actual</h1>
+      <p class="sub">Your real savings, month by month, against the path your plan expected.</p>
       {#if v && v.status !== "no data"}
         <p class="fig" data-testid="pva-headline">
           {#if v.status === "on track"}
@@ -136,10 +138,10 @@
       {/if}
     </div>
     {#if v}
-      <div class="seg" role="group" aria-label="How far ahead to show">
-        {#if v.months.length > 1}<button type="button" class:on={shownSpan === "sofar"} onclick={() => (span = "sofar")}>So far</button>{/if}
-        <button type="button" class:on={shownSpan === "10"} onclick={() => (span = "10")}>Next 10 years</button>
-        <button type="button" class:on={shownSpan === "all"} onclick={() => (span = "all")}>Whole plan</button>
+      <div class="tb-seg" role="group" aria-label="How far ahead to show">
+        {#if v.months.length > 1}<button type="button" aria-pressed={shownSpan === "sofar"} onclick={() => (span = "sofar")}>So far</button>{/if}
+        <button type="button" aria-pressed={shownSpan === "10"} onclick={() => (span = "10")}>Next 10 years</button>
+        <button type="button" aria-pressed={shownSpan === "all"} onclick={() => (span = "all")}>Whole plan</button>
       </div>
     {/if}
   </header>
@@ -156,6 +158,7 @@
   {#if v}
     <div class="card chartcard">
       <div class="chartcol">
+        <PanelHead icon="chart-line-up" title="Your savings against the plan" sub="Cash, investments and retirement accounts" />
         <div class="legend">
           {#if actual.length}<span><svg class="key" viewBox="0 0 16 4" aria-hidden="true"><line x1="0" x2="16" y1="2" y2="2" class="actual" /></svg>Your savings</span>{/if}
           <span><svg class="key" viewBox="0 0 16 4" aria-hidden="true"><line x1="0" x2="16" y1="2" y2="2" class="plan" /></svg>The plan</span>
@@ -251,8 +254,9 @@
 <style>
   .pva { display: grid; gap: 14px; }
   .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
-  h1 { margin: 0 0 2px; font-size: 13px; color: var(--muted); font-weight: 500; letter-spacing: 0.02em; text-transform: uppercase; }
-  .fig { display: flex; align-items: baseline; gap: 10px; margin: 0; flex-wrap: wrap; }
+  h1 { margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 12px; }
+  .fig { display: inline-flex; align-items: baseline; gap: 10px; margin: 0; flex-wrap: wrap; padding: 14px 18px; border-radius: 18px; background: linear-gradient(180deg, var(--raised-2), var(--raised)); box-shadow: var(--sheen), var(--elev-1); }
   .fig b { font-size: 30px; color: var(--ink); letter-spacing: -0.035em; font-weight: 600; }
   .fig b.good, .good { color: var(--ok); }
   .fig b.bad, .bad { color: var(--danger); }
@@ -263,19 +267,16 @@
   .banner { margin: 0; padding: 8px 12px; border-radius: var(--r-md); background: var(--accent-soft); color: var(--ink); font-size: 13px; }
   .tag { font-size: 10.5px; font-weight: 500; padding: 1px 6px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--ink); }
   .link { all: unset; color: var(--ink); text-decoration: underline; cursor: pointer; }
-  .seg { display: flex; gap: 4px; }
-  .seg button.on { background: var(--accent-soft); }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); }
-  .chartcard { display: grid; grid-template-columns: minmax(0, 1fr) 240px; }
+  .chartcard { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 16px; }
   @media (max-width: 860px) { .chartcard { grid-template-columns: 1fr; } }
-  .chartcol { padding: 12px 14px; min-width: 0; }
+  .chartcol { min-width: 0; }
   svg { width: 100%; height: auto; display: block; touch-action: none; }
   svg.key { width: 16px; height: 4px; display: inline-block; }
   .grid { stroke: var(--grid); stroke-width: 1; }
   .axis { font-size: 10.5px; fill: var(--muted); }
-  .band { fill: var(--accent); opacity: 0.12; }
+  .band { fill: var(--accent); opacity: 0.16; }
   .plan { fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-dasharray: 5 4; }
-  .actual { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; }
+  .actual { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; filter: drop-shadow(0 4px 4px color-mix(in srgb, var(--accent) 30%, transparent)); }
   .now { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
   .check { fill: var(--surface); stroke: var(--ink); stroke-width: 1.5; }
   .today { stroke: var(--line); stroke-dasharray: 2 3; }
@@ -286,20 +287,19 @@
   .legend i.sq { width: 12px; height: 10px; background: var(--accent); opacity: 0.2; border-radius: 2px; }
   .legend i.dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--ink); }
   .note { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
-  .panel { border-left: 1px solid var(--line); padding: 14px 16px; display: grid; gap: 10px; align-content: start; }
-  @media (max-width: 860px) { .panel { border-left: 0; border-top: 1px solid var(--line); } }
+  .panel { padding: 14px 16px; border-radius: 14px; background: var(--sunken); box-shadow: var(--well); display: grid; gap: 10px; align-content: start; }
   .panel h3 { margin: 0; font-size: 13px; color: var(--ink); }
   dl { margin: 0; display: grid; }
-  dl div { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; font-size: 12.5px; border-bottom: 1px solid var(--grid); }
+  dl div { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; font-size: 12.5px; }
+  dl div + div { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
   dt { color: var(--body); }
   dd { margin: 0; color: var(--ink); font-weight: 500; }
   .acts { display: flex; gap: 8px; flex-wrap: wrap; }
-  .form { padding: 12px 14px; display: flex; gap: 14px; flex-wrap: wrap; align-items: end; }
+  .form { display: flex; gap: 14px; flex-wrap: wrap; align-items: end; }
   .form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
-  .months { padding: 10px 14px; }
   .months summary { cursor: pointer; font-size: 13px; color: var(--ink); }
   table { border-collapse: collapse; width: 100%; font-size: 12.5px; margin-top: 6px; }
-  th, td { padding: 4px 6px; text-align: right; border-bottom: 1px solid var(--grid); }
+  th, td { padding: 5px 6px; text-align: right; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
   th:first-child, td:first-child { text-align: left; }
   th { color: var(--muted); font-weight: 500; }
 </style>

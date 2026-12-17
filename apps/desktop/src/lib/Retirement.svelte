@@ -50,6 +50,8 @@
   import StudentLoans from "./StudentLoans.svelte";
   import GlidePath from "./GlidePath.svelte";
   import TaxLawScenario from "./TaxLawScenario.svelte";
+  import ScreenTiles, { type ScreenTile } from "./ScreenTiles.svelte";
+  import PanelHead from "./PanelHead.svelte";
 
   let { invoke, onnavigate }: { invoke?: Invoke; onnavigate?: (page: string) => void } = $props();
   /** The plan being viewed: null for the Base plan. Edits saved here go to it only. */
@@ -161,10 +163,31 @@
     }
   });
   let v = $derived(result ? verdict(result.successRate) : null);
+  /** Headline tiles: the chance (the one dark tile), when the first person retires, spending, and what is left. */
+  let tiles = $derived.by((): ScreenTile[] => {
+    if (!f) return [];
+    const p = f.people[0];
+    const born = Number((p?.birthDate ?? "").slice(0, 4));
+    const retireAge = Number(p?.retireAge);
+    const years = born && retireAge ? born + retireAge - thisYear : null;
+    const spend = parseDollars(String(f.spending ?? ""));
+    const out: ScreenTile[] = [
+      result && v
+        ? { key: "chance", icon: "island", inverse: true, value: formatPercent(result.successRate, 0), label: `Chance the money lasts to ${result.horizonAge}`, note: v.label, noteTone: v.tone === "good" ? "ok" : v.tone === "ok" ? "warn" : "danger" }
+        : { key: "chance", icon: "island", inverse: true, value: "—", label: "Chance the money lasts", note: "Save and run the plan to see it" },
+      { key: "retire", icon: "calendar-check", tone: "accent", value: retireAge ? String(retireAge) : "—", label: "Retire at",
+        note: p?.name ? (years !== null && years > 0 ? `${p.name}, in ${years} ${years === 1 ? "year" : "years"}` : years !== null && years <= 0 ? `${p.name}, retired` : p.name) : "" },
+      { key: "spend", icon: "wallet", tone: "info", value: spend ? formatCents(Math.round(spend / 12), { whole: true }) : "—", label: "Spending a month", note: "in today's dollars" },
+    ];
+    if (result) out.push({ key: "left", icon: "piggy-bank", tone: "ok", value: formatCents(result.p50Cents, { whole: true }), label: `Left at ${result.horizonAge}, typical`,
+      note: `${formatCents(result.p10Cents, { whole: true })} in a bad case`, noteTone: result.p10Cents > 0 ? "ok" : "danger" });
+    return out;
+  });
 </script>
 
 <h1>Retirement</h1>
-<p class="sub">Your household, saved on this computer. Change a number, then run the plan.</p>
+<p class="sub">Can you retire when you want, and spend what you want? Change a number, then run the plan.</p>
+<ScreenTiles tiles={tiles} label="Retirement at a glance" testid="retire-tiles" />
 
 <div class="plan-layout">
 <PlanPanel
@@ -189,7 +212,7 @@
   <Refine {invoke} version={saved} onpick={(key, label) => { if (f) f.picks = { ...f.picks, [key]: label }; rerun(); }} />
 <form onsubmit={(e) => { e.preventDefault(); run(); }}>
   <section class="tb-section" aria-label="People">
-    <h2>People</h2>
+    <PanelHead icon="users" title="People" />
     <p class="hint">Birth dates and children are also in Settings, Family, with a timeline of what comes up when.</p>
     {#each f.people as p, i}
       <div class="controls">
@@ -204,7 +227,7 @@
   </section>
 
   <section class="tb-section" aria-label="Home">
-    <h2>Home</h2>
+    <PanelHead icon="house" title="Home" />
     {#if f.home}
       <p class="hint">Your yearly spending should already include the mortgage payment; the plan frees that money once the loan is paid off. Leave "Year to sell" empty to stay put.</p>
       <div class="controls">
@@ -228,7 +251,7 @@
   </section>
 
   <section class="tb-section" aria-label="Children">
-    <h2>Children</h2>
+    <PanelHead icon="baby" title="Children" />
     <p class="hint">Costs here are on top of your everyday spending: childcare from birth through age 12, and college for four years from age 18. The child tax credit is counted until 17.</p>
     {#each f.children as c, i}
       <div class="controls" data-testid="child-row">
@@ -244,7 +267,7 @@
   </section>
 
   <section class="tb-section" aria-label="Income">
-    <h2>Income</h2>
+    <PanelHead icon="money-wavy" title="Income" tone="ok" />
     <p class="hint">Leave the years empty to earn until that person retires. For a bonus or a stock vest, use "Add one-time income".</p>
     {#each f.streams as s, i}
       <div class="controls">
@@ -306,6 +329,7 @@
   <TaxLawScenario {invoke} bind:law={f.taxLaw} version={saved} onchange={rerun} />
 
   <section class="card controls" aria-label="Household">
+    <PanelHead icon="sliders-horizontal" title="Savings, spending and taxes" sub="Where you live, what you spend and how the plan draws on your accounts." />
     <label>State <input bind:value={f.state} maxlength="2" size="3" aria-label="State" /></label>
     {#if LOCALITIES.some((l) => l.state === f!.state.trim().toUpperCase())}
       <label>City or county tax
@@ -414,7 +438,7 @@
 {#if result && v}
   <section class="tb-section">
     {#if previous}<PlanDelta before={previous} after={result} ondismiss={() => (previous = null)} />{/if}
-    <h2>Chance the money lasts to {result.horizonAge}</h2>
+    <PanelHead icon="chart-line-up" title={`Chance the money lasts to ${result.horizonAge}`} sub="Every simulated future, with the typical path and a bad case" />
     <div class="big num" data-testid="success">{formatPercent(result.successRate, 0)} <span class={v.tone}>{v.label}</span></div>
     <p class="range num">
       Middle outcome {formatCents(result.p50Cents, { whole: true })} at the end; a rough decade {formatCents(result.p10Cents, { whole: true })},
