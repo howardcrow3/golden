@@ -513,7 +513,7 @@ describe("Transactions", () => {
     await screen.findByText("ACME PAYROLL");
     await fireEvent.click(screen.getByRole("button", { name: "More" }));
     await fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Remember this merchant for next time" }));
-    await fireEvent.click(screen.getByRole("button", { name: /Needs a category/ }));
+    await fireEvent.click(screen.getByRole("button", { name: /^Needs a category\s*\d*$/ }));
     await screen.findByLabelText("Category for MYSTERY VENDOR 22 on 2026-10-09");
     expect(screen.queryByText("ACME PAYROLL")).toBeNull();
     await fireEvent.change(screen.getByLabelText("Category for MYSTERY VENDOR 22 on 2026-10-09"), { target: { value: "Hobbies" } });

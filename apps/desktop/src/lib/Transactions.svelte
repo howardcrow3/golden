@@ -20,6 +20,8 @@
   import { splitLeftCents, splitToParts, type SplitDraft } from "./splitMath";
   import { accountGroups, filterByAccounts, filterBySide, filterTxns, groupByCategory, sumTxns } from "./txnFilter";
   import TbList from "../turtlebox/TbList.svelte";
+  import ScreenTiles from "./ScreenTiles.svelte";
+  import { rangeText, txnTiles } from "./txnTiles";
   import type { Column, Key } from "../turtlebox/tb-list";
 
   let { invoke, today = localToday(), search = "", openView = "" }: { invoke?: Invoke; today?: Date; search?: string; openView?: string } = $props();
@@ -47,6 +49,7 @@
   let totals = $derived(sumTxns(shown));
   /** Lines still waiting for a category; with the filter on, every listed line is one. */
   let todoCount = $derived(onlyTodo ? rows.length : rows.filter((r) => !r.category).length);
+  let tiles = $derived(loaded ? txnTiles(shown, todoCount, onlyTodo ? undefined : () => (onlyTodo = true)) : []);
   let view = $state<"list" | "board">("list");
   let showRules = $state(false);
   let showCategories = $state(false);
@@ -485,7 +488,10 @@
 {/snippet}
 
 <header class="head">
-  <h1>Transactions</h1>
+  <div>
+    <h1>Transactions</h1>
+    <p class="sub" data-testid="txn-range">{rangeText(fromDay, toDay, rows.length)}</p>
+  </div>
   <div class="acts">
     <button type="button" class="primary" aria-pressed={showAdd} onclick={() => (showAdd = !showAdd)}>Add a transaction</button>
     <MoreMenu>
@@ -507,6 +513,8 @@
     </MoreMenu>
   </div>
 </header>
+
+<ScreenTiles {tiles} label="Transactions at a glance" testid="txn-tiles" />
 
 <div class="toolbar">
   <input class="search" type="search" bind:value={query} placeholder="Search payee, category or note  (-word leaves out)" aria-label="Search transactions" />
@@ -618,23 +626,22 @@
 {/if}
 
 <style>
-  .badge { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 1px 6px; margin-left: 6px; white-space: nowrap; }
-  .badge.biz { color: var(--accent); border-color: var(--accent); }
-  .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-  .head h1 { margin: 0; }
+  .badge { font-size: 11px; color: var(--muted); background: color-mix(in srgb, var(--ink) 6%, transparent); border-radius: 999px; padding: 1px 8px; margin-left: 6px; white-space: nowrap; }
+  .badge.biz { color: color-mix(in srgb, var(--s1) 80%, var(--ink)); background: color-mix(in srgb, var(--s1) 14%, transparent); }
+  .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+  .head h1 { margin: 0 0 4px; }
+  .sub { margin: 0; color: var(--muted); }
   .acts { display: flex; gap: 8px; align-items: center; }
-  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
-  .toolbar .search { flex: 1 1 260px; min-width: 200px; max-width: 380px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .toolbar .search { flex: 1 1 260px; min-width: 200px; max-width: 420px; }
   .dates { display: inline-flex; gap: 6px; align-items: center; }
   .grow { flex: 1; }
   .chip { display: inline-flex; align-items: center; gap: 6px; border-radius: var(--r-pill); }
-  .chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
+  .chip[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 18%, var(--raised)); color: var(--ink); }
   .count { font-size: 11px; min-width: 18px; height: 16px; padding: 0 5px; border-radius: var(--r-pill); background: var(--hover); color: var(--body); display: inline-grid; place-items: center; }
   .link { border: 0; background: none; height: auto; padding: 0; color: var(--muted); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
   .link:hover { color: var(--ink); }
   .empty .link { font-size: inherit; color: var(--ink); justify-self: center; }
-  .primary { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
-  .primary:hover:not(:disabled), .primary[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); opacity: .88; }
   .tick { width: 12px; display: inline-block; color: var(--ink); }
   .naming { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
   .naming label { display: flex; gap: 6px; align-items: center; }
