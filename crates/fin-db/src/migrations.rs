@@ -499,6 +499,30 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (tbl, gid)
     );
     "#,
+    // A log of every AI model call, local and cloud: only metadata (when, which feature and task,
+    // which model, token counts, time taken, worked or not, estimated cost). Never the prompt or
+    // the answer. Not synced to a partner's copy.
+    r#"
+    CREATE TABLE ai_call (
+        id               INTEGER PRIMARY KEY,
+        at               TEXT NOT NULL,            -- local time, YYYY-MM-DD HH:MM:SS
+        day              TEXT NOT NULL,            -- local day, YYYY-MM-DD
+        feature          TEXT NOT NULL,            -- assistant, categorize, explain, ...
+        task             TEXT NOT NULL,            -- the model task, such as whatif
+        engine           TEXT NOT NULL CHECK (engine IN ('local','cloud')),
+        provider         TEXT NOT NULL,            -- built-in, local server, Turtle AI
+        model            TEXT NOT NULL DEFAULT '',
+        input_tokens     INTEGER NOT NULL DEFAULT 0,
+        output_tokens    INTEGER NOT NULL DEFAULT 0,
+        tokens_estimated INTEGER NOT NULL DEFAULT 0, -- 1 when counted from characters
+        millis           INTEGER NOT NULL DEFAULT 0,
+        ok               INTEGER NOT NULL,
+        error_code       TEXT,                     -- a short code, never the message text
+        cost_micros      INTEGER,                  -- estimated US dollars x 1,000,000 (cloud only)
+        credits          INTEGER                   -- Turtle AI credits charged (cloud only)
+    );
+    CREATE INDEX ai_call_day ON ai_call(day);
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> crate::Result<()> {

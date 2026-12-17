@@ -28,6 +28,22 @@ impl GenerateRequest {
     }
 }
 
+/// Tokens one generation read and wrote, as the engine counted them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TokenUsage {
+    pub input: u32,
+    pub output: u32,
+}
+
+impl TokenUsage {
+    pub fn plus(self, other: TokenUsage) -> TokenUsage {
+        TokenUsage {
+            input: self.input.saturating_add(other.input),
+            output: self.output.saturating_add(other.output),
+        }
+    }
+}
+
 /// A local inference engine. Owned by exactly one worker thread, so methods take `&mut self`
 /// and need no locking.
 pub trait LlmBackend: Send + 'static {
@@ -44,4 +60,8 @@ pub trait LlmBackend: Send + 'static {
         cancel: &AtomicBool,
         on_token: &mut dyn FnMut(&str),
     ) -> Result<String>;
+    /// The tokens the last [`Self::generate`] read and wrote, when the engine counts them.
+    fn last_usage(&self) -> Option<TokenUsage> {
+        None
+    }
 }

@@ -15,7 +15,18 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use crate::backend::TokenUsage;
 use crate::task::{run_with, TaskOutput, TaskSpec};
+
+/// One `POST /v1/task` answer: the model's text and what it cost.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct TaskReply {
+    pub text: String,
+    pub credits: u32,
+    pub tokens: TokenUsage,
+    /// The service's name for the model (`haiku`, `sonnet`), or empty.
+    pub model: String,
+}
 
 pub const BASE_URL: &str = "https://ai.turtlebox.studio";
 pub const APP_ID: &str = "golden";
@@ -184,6 +195,10 @@ impl std::fmt::Display for CloudError {
 pub struct CloudRunError {
     pub error: CloudError,
     pub credits_spent: u32,
+    /// Tokens the attempts that did answer read and wrote, together.
+    pub tokens: TokenUsage,
+    /// The service's name for the model that answered last (`haiku`, `sonnet`), if any did.
+    pub model: String,
 }
 
 /// How long one task may spend in the cloud, across sign-in and retries, before the next attempt
@@ -196,6 +211,10 @@ pub struct CloudAnswer {
     pub output: TaskOutput,
     /// Credits the attempts cost, together.
     pub credits_spent: u32,
+    /// Tokens the attempts read and wrote, together, as the service reported them.
+    pub tokens: TokenUsage,
+    /// The service's name for the model that answered (`haiku`, `sonnet`).
+    pub model: String,
     /// The account's credits after the last attempt.
     pub credits: Option<Credits>,
 }
@@ -430,6 +449,7 @@ impl CloudClient {
         quality: &str,
     ) -> Result<(String, u32), CloudError> {
         self.task_by(licence, task, prompt, schema, quality, None)
+            .map(|r| (r.text, r.credits))
     }
 
     /// [`Self::task_once`], with every request finished by `deadline`.
@@ -441,7 +461,7 @@ impl CloudClient {
         schema: &Value,
         quality: &str,
         deadline: Option<Instant>,
-    ) -> Result<(String, u32), CloudError> {
+    ) -> Result<TaskReply, CloudError> {
         let body = json!({ "task": task, "prompt": prompt, "schema": schema, "quality": quality })
             .to_string();
         let v = self.authed(licence, "POST", "/v1/task", &body, deadline)?;
@@ -455,11 +475,25 @@ impl CloudClient {
                 message: "Turtle AI cloud's reply had no text in it.".into(),
             })?
             .to_string();
-        let spent = v
-            .pointer("/usage/credits")
-            .and_then(Value::as_u64)
-            .unwrap_or(0) as u32;
-        Ok((text, spent))
+        let n = |ptr: &str| {
+            v.pointer(ptr)
+                .and_then(Value::as_u64)
+                .unwrap_or(0)
+                .min(u64::from(u32::MAX)) as u32
+        };
+        Ok(TaskReply {
+            text,
+            credits: n("/usage/credits"),
+            tokens: TokenUsage {
+                input: n("/usage/inputTokens"),
+                output: n("/usage/outputTokens"),
+            },
+            model: v
+                .get("model")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+        })
     }
 
     /// Run a harness task in the cloud as `golden.<task id>`, checked and retried exactly as on
@@ -478,9 +512,13 @@ impl CloudClient {
                 message: e.to_string(),
             },
             credits_spent: 0,
+            tokens: TokenUsage::default(),
+            model: String::new(),
         })?;
         let name = format!("{APP_ID}.{}", spec.id);
         let mut spent = 0u32;
+        let mut tokens = TokenUsage::default();
+        let mut model = String::new();
         let mut cloud_err: Option<CloudError> = None;
         // Each request gets only the time left, so sign-in and retries together stay within it.
         let deadline = Instant::now() + self.budget;
@@ -492,9 +530,13 @@ impl CloudClient {
                 ));
             }
             match self.task_by(licence, &name, prompt, &schema, quality, Some(deadline)) {
-                Ok((text, c)) => {
-                    spent += c;
-                    Ok(text)
+                Ok(r) => {
+                    spent += r.credits;
+                    tokens = tokens.plus(r.tokens);
+                    if !r.model.is_empty() {
+                        model = r.model;
+                    }
+                    Ok(r.text)
                 }
                 Err(e) => {
                     let msg = e.to_string();
@@ -508,10 +550,14 @@ impl CloudClient {
                 output,
                 credits_spent: spent,
                 credits: self.last_credits(),
+                tokens,
+                model,
             }),
             (Err(_), Some(e)) => Err(CloudRunError {
                 error: e,
                 credits_spent: spent,
+                tokens,
+                model,
             }),
             (Err(e), None) => Err(CloudRunError {
                 error: CloudError::Refused {
@@ -520,6 +566,8 @@ impl CloudClient {
                     message: e.to_string(),
                 },
                 credits_spent: spent,
+                tokens,
+                model,
             }),
         }
     }

@@ -7,7 +7,7 @@
 
 use serde_json::Value;
 
-use crate::backend::GenerateRequest;
+use crate::backend::{GenerateRequest, TokenUsage};
 use crate::grammar::json_schema_to_gbnf;
 use crate::validate::validate;
 use crate::worker::{ModelWorker, Priority};
@@ -86,18 +86,39 @@ pub fn run_blocking(
     vars: &[(&str, &str)],
     priority: Priority,
 ) -> Result<TaskOutput> {
-    let grammar = spec.grammar()?;
-    run_with(spec, vars, |prompt| {
+    run_blocking_metered(worker, spec, vars, priority).0
+}
+
+/// [`run_blocking`], with the tokens every attempt read and wrote added up (`None` when the
+/// engine doesn't count them).
+pub fn run_blocking_metered(
+    worker: &ModelWorker,
+    spec: &TaskSpec,
+    vars: &[(&str, &str)],
+    priority: Priority,
+) -> (Result<TaskOutput>, Option<TokenUsage>) {
+    let grammar = match spec.grammar() {
+        Ok(g) => g,
+        Err(e) => return (Err(e), None),
+    };
+    let mut total: Option<TokenUsage> = None;
+    let out = run_with(spec, vars, |prompt| {
         let mut req = GenerateRequest::new(prompt);
         req.grammar = Some(grammar.clone());
         req.max_tokens = spec.max_tokens;
         req.temperature = spec.temperature;
-        worker
-            .submit(priority, req, None)
+        let job = worker.submit(priority, req, None);
+        let usage = job.usage.clone();
+        let res = job
             .result
             .blocking_recv()
-            .map_err(|_| Error::Other("model worker stopped".into()))?
-    })
+            .map_err(|_| Error::Other("model worker stopped".into()))?;
+        if let Some(t) = usage.lock().ok().and_then(|u| *u) {
+            total = Some(total.unwrap_or_default().plus(t));
+        }
+        res
+    });
+    (out, total)
 }
 
 /// The harness on any engine: render the prompt, ask `generate`, check the answer against the

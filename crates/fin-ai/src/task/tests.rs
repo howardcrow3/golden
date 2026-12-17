@@ -9,6 +9,7 @@ struct Script {
     replies: Vec<&'static str>,
     seen: Seen,
     loaded: bool,
+    last: Option<TokenUsage>,
 }
 
 impl LlmBackend for Script {
@@ -32,7 +33,16 @@ impl LlmBackend for Script {
             .lock()
             .unwrap()
             .push((req.prompt.clone(), req.grammar.is_some()));
-        Ok(self.replies.remove(0).to_string())
+        let reply = self.replies.remove(0).to_string();
+        // Count characters as tokens, so tests can predict the totals.
+        self.last = Some(TokenUsage {
+            input: req.prompt.len() as u32,
+            output: reply.len() as u32,
+        });
+        Ok(reply)
+    }
+    fn last_usage(&self) -> Option<TokenUsage> {
+        self.last
     }
 }
 
@@ -45,6 +55,7 @@ fn rig(replies: Vec<&'static str>) -> (ModelWorker, Seen) {
             replies,
             seen: seen.clone(),
             loaded: false,
+            last: None,
         },
         Duration::from_secs(60),
     );
@@ -176,4 +187,52 @@ fn categorize_accepts_items_and_refuses_junk() {
     assert!(check_output(&schema, r#"{"items":[]}"#).is_ok());
     assert!(check_output(&schema, r#"{"items":[{"id":"x","category":"a"}]}"#).is_err());
     assert!(check_output(&schema, r#"{"items":[{"id":1}]}"#).is_err());
+}
+
+#[test]
+fn metered_runs_add_up_the_tokens_of_every_attempt() {
+    let bad = r#"{"changes":[{"kind":"retireAt","person":0,"age":20}]}"#;
+    let (w, seen) = rig(vec![bad, GOOD]);
+    let (out, tokens) = run_blocking_metered(
+        &w,
+        &WHATIF,
+        &[("input", "retire at 60")],
+        Priority::Interactive,
+    );
+    assert_eq!(out.unwrap().attempts, 2);
+    let seen = seen.lock().unwrap();
+    let input: usize = seen.iter().map(|(p, _)| p.len()).sum();
+    assert_eq!(
+        tokens,
+        Some(TokenUsage {
+            input: input as u32,
+            output: (bad.len() + GOOD.len()) as u32
+        })
+    );
+}
+
+#[test]
+fn an_engine_that_counts_nothing_reports_no_tokens() {
+    struct Quiet;
+    impl LlmBackend for Quiet {
+        fn load(&mut self) -> Result<()> {
+            Ok(())
+        }
+        fn unload(&mut self) {}
+        fn is_loaded(&self) -> bool {
+            true
+        }
+        fn generate(
+            &mut self,
+            _: &GenerateRequest,
+            _: &AtomicBool,
+            _: &mut dyn FnMut(&str),
+        ) -> Result<String> {
+            Ok(GOOD.into())
+        }
+    }
+    let w = ModelWorker::spawn(Quiet, Duration::from_secs(60));
+    let (out, tokens) = run_blocking_metered(&w, &WHATIF, &[("input", "x")], Priority::Interactive);
+    assert!(out.is_ok());
+    assert_eq!(tokens, None);
 }

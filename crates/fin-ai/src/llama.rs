@@ -16,7 +16,7 @@ use llama_cpp_2::model::params::LlamaModelParams;
 use llama_cpp_2::model::{LlamaChatMessage, LlamaModel};
 use llama_cpp_2::sampling::LlamaSampler;
 
-use crate::backend::{GenerateRequest, LlmBackend};
+use crate::backend::{GenerateRequest, LlmBackend, TokenUsage};
 
 /// The context window used for a request, capped so memory stays modest on small machines.
 const MAX_CONTEXT: u32 = 8192;
@@ -41,6 +41,7 @@ pub struct LlamaCppBackend {
     /// this; base models and tests can turn it off.
     use_chat_template: bool,
     model: Option<LlamaModel>,
+    last_usage: Option<TokenUsage>,
 }
 
 impl LlamaCppBackend {
@@ -49,6 +50,7 @@ impl LlamaCppBackend {
             path: model_path.into(),
             use_chat_template: true,
             model: None,
+            last_usage: None,
         }
     }
 
@@ -142,6 +144,7 @@ impl LlmBackend for LlamaCppBackend {
             .model
             .as_ref()
             .ok_or_else(|| Error::Other("model not loaded".into()))?;
+        self.last_usage = None;
         let backend = runtime()?;
         let vocab = model.vocab();
 
@@ -208,6 +211,7 @@ impl LlmBackend for LlamaCppBackend {
 
         let mut out = String::new();
         let mut pending = Vec::new();
+        let mut written = 0u32;
         for pos in (tokens.len() as i32..).take(req.max_tokens as usize) {
             if cancel.load(Ordering::Relaxed) {
                 return Err(Error::Cancelled);
@@ -216,6 +220,7 @@ impl LlmBackend for LlamaCppBackend {
             if vocab.is_eog(token) {
                 break;
             }
+            written += 1;
             pending.extend(vocab.token_to_piece(token, false, None));
             let piece = take_valid_utf8(&mut pending);
             if !piece.is_empty() {
@@ -233,7 +238,15 @@ impl LlmBackend for LlamaCppBackend {
             on_token(&rest);
             out.push_str(&rest);
         }
+        self.last_usage = Some(TokenUsage {
+            input: tokens.len() as u32,
+            output: written,
+        });
         Ok(out)
+    }
+
+    fn last_usage(&self) -> Option<TokenUsage> {
+        self.last_usage
     }
 }
 

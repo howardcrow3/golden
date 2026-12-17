@@ -43,6 +43,18 @@ impl Engine {
         crate::task::run_blocking(&self.worker, spec, vars, Priority::Interactive)
     }
 
+    /// [`Self::run_task`], with the tokens the task read and wrote.
+    pub fn run_task_metered(
+        &self,
+        spec: &crate::task::TaskSpec,
+        vars: &[(&str, &str)],
+    ) -> (
+        Result<crate::task::TaskOutput>,
+        Option<crate::backend::TokenUsage>,
+    ) {
+        crate::task::run_blocking_metered(&self.worker, spec, vars, Priority::Interactive)
+    }
+
     /// Ask for one JSON object. Blocks until the model answers; call it off the UI thread.
     pub fn complete_json(&self, prompt: &str) -> Result<String> {
         let mut req = GenerateRequest::new(prompt);
