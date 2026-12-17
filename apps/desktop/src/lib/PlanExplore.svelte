@@ -37,6 +37,7 @@
 </script>
 
 <h1>Explore the plan</h1>
+<p class="sub">Chart any figure, open one year in detail, see your life mapped out, or compare tax strategies.</p>
 <div class="tb-seg tabs" role="group" aria-label="Explore">
   {#each TABS as [t, name]}
     <button type="button" aria-pressed={shown === t} onclick={() => ontab?.(t)}>{name}</button>
@@ -54,7 +55,9 @@
   <p class="err" role="alert">{error}</p>
 {:else if !plan}
   <p class="hint">Working out the plan…</p>
-{:else if shown === "charts"}
+{:else}
+<section class="tb-section explore" data-testid="explore-panel">
+{#if shown === "charts"}
   <ChartBuilder years={plan.years} />
 {:else if shown === "year"}
   <YearExplorer years={plan.years} milestones={plan.milestones ?? []} />
@@ -65,9 +68,15 @@
 {:else if shown === "tax"}
   <TaxRates years={plan.years} filing={filing ?? (people.length > 1 ? "married_joint" : "single")} filingAssumed={example || !filing} {invoke} />
 {/if}
+</section>
+{/if}
 
 <style>
-  .tabs { margin: 4px 0 12px; }
-  .assume { background: var(--selected); border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 12px; margin: 0 0 12px; font-size: 12.5px; }
+  .tabs { margin: 0 0 16px; }
+  .sub { color: var(--muted); margin: 0 0 14px; }
+  .assume { background: var(--selected); border-radius: 12px; padding: 10px 14px; margin: 0 0 14px; font-size: 12.5px; }
   .hint { color: var(--muted); }
+  /* Design 2.0: the tab sits on one raised panel; boxes inside it are sunken wells, with no hard outlines. */
+  .explore :global(.cardx), .explore :global(fieldset.pick) { border: 0; border-radius: 14px; background: var(--sunken); box-shadow: var(--well); }
+  .explore :global(.assume) { border: 0; border-radius: 10px; }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PanelHead from "./PanelHead.svelte";
   import { tick } from "svelte";
   import { planCheck, type Invoke, type PlanCheck, type PlanGap } from "./api";
 
@@ -39,7 +40,7 @@
     <button type="button" onclick={ask}>Is my plan complete?</button>
     {#if error}<p class="err" role="alert">{error}</p>{/if}
   {:else}
-    <h2>Is my plan complete?</h2>
+    <PanelHead icon="list-checks" title="Is my plan complete?" />
     <p class:done={check.complete}>{check.summary}</p>
     {#each check.gaps as g (g.key)}
       <div class="gap" data-testid="plan-gap">
@@ -53,7 +54,7 @@
 </section>
 
 <style>
-  .gap { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .gap { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 12px; margin: 8px 0; border-radius: 12px; background: var(--sunken); box-shadow: var(--well); }
   .muted { color: var(--muted); }
   .small { font-size: 12px; }
   .done { color: var(--good, var(--accent)); }
