@@ -2894,6 +2894,11 @@ pub fn run() {
             log_folder,
             log_tail
         ]))
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Focused(true) = event {
+                updates::focused(window.app_handle());
+            }
+        })
         .run(tauri::generate_context!())
         .expect("error while running Golden");
 }

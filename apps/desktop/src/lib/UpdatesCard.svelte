@@ -58,7 +58,7 @@
         {#if installing}<span class="muted">Downloading and installing…</span>{/if}
         {#if result}<span class="muted" data-testid="updates-result">{result}</span>{/if}
       </div>
-      <p class="muted">Golden asks updates.turtlebox.studio for the newest version when it opens and every 6 hours. It sends nothing about you or your finances, works in Private mode, and installs nothing until you press Install. Every update is checked against Golden's signature first.</p>
+      <p class="muted">Golden asks updates.turtlebox.studio for the newest version when it opens, every hour, and when you come back to it. It sends nothing about you or your finances, works in Private mode, and installs nothing until you press Install. Every update is checked against Golden's signature first.</p>
     {:else}
       <p class="muted" data-testid="updates-unavailable">This copy was built without automatic updates. Download the newest version from turtlebox.studio/golden.</p>
     {/if}
