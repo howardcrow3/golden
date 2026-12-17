@@ -147,3 +147,190 @@ pub fn payoff(debts: &[Debt], extra_cents: i64, strategy: Strategy) -> Result<Pa
         order,
     })
 }
+
+/// How money is spread across debts in [`schedule`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PlanMode {
+    /// Each debt gets only its own planned payment; a paid-off debt's payment stops.
+    Planned,
+    Avalanche,
+    Snowball,
+}
+
+/// One month of a [`schedule`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduleMonth {
+    /// Months from now, starting at 1.
+    pub month: u32,
+    /// What each debt owes at the end of the month, in the order given.
+    pub balances: Vec<i64>,
+    pub interest_cents: i64,
+    pub principal_cents: i64,
+}
+
+/// Month by month balances for `debts`, paying each `min_cents` (the planned payment) plus
+/// `extra_cents`. Planned keeps each debt's payment to itself (the extra goes to the
+/// highest rate); avalanche and snowball roll freed payments on like [`payoff`]. The totals
+/// are returned with it.
+pub fn schedule(
+    debts: &[Debt],
+    extra_cents: i64,
+    mode: PlanMode,
+) -> Result<(Payoff, Vec<ScheduleMonth>), DebtError> {
+    if extra_cents < 0 {
+        return Err(DebtError::NegativeExtra);
+    }
+    if let Some(d) = debts
+        .iter()
+        .find(|d| d.balance_cents < 0 || d.apr_bp < 0 || d.min_cents < 0)
+    {
+        return Err(DebtError::Negative(d.name.clone()));
+    }
+    let mut bal: Vec<i64> = debts.iter().map(|d| d.balance_cents).collect();
+    let mut done: Vec<Option<u32>> = bal.iter().map(|b| (*b == 0).then_some(0)).collect();
+    let (mut interest_total, mut paid_total) = (0i64, 0i64);
+    let mut months = vec![];
+    let mut month = 0u32;
+    let budget: i64 = debts.iter().map(|d| d.min_cents).sum::<i64>() + extra_cents;
+    while bal.iter().any(|b| *b > 0) && month < MAX_MONTHS {
+        month += 1;
+        let mut interest = 0;
+        for (i, d) in debts.iter().enumerate() {
+            if bal[i] > 0 {
+                let c = monthly_interest(bal[i], d.apr_bp);
+                bal[i] = bal[i].saturating_add(c);
+                interest += c;
+            }
+        }
+        interest_total = interest_total.saturating_add(interest);
+        if bal.iter().any(|b| *b > RUNAWAY_CENTS) {
+            break;
+        }
+        let mut paid = 0;
+        let mut left = match mode {
+            PlanMode::Planned => extra_cents,
+            _ => budget,
+        };
+        for (i, d) in debts.iter().enumerate() {
+            if bal[i] > 0 {
+                let p = match mode {
+                    PlanMode::Planned => d.min_cents.min(bal[i]),
+                    _ => d.min_cents.min(bal[i]).min(left),
+                };
+                bal[i] -= p;
+                if mode != PlanMode::Planned {
+                    left -= p;
+                }
+                paid += p;
+            }
+        }
+        while left > 0 {
+            let target = (0..debts.len())
+                .filter(|&i| bal[i] > 0)
+                .min_by(|&a, &b| match mode {
+                    PlanMode::Snowball => bal[a]
+                        .cmp(&bal[b])
+                        .then(debts[b].apr_bp.cmp(&debts[a].apr_bp)),
+                    _ => debts[b]
+                        .apr_bp
+                        .cmp(&debts[a].apr_bp)
+                        .then(bal[a].cmp(&bal[b])),
+                });
+            let Some(t) = target else { break };
+            let p = left.min(bal[t]);
+            bal[t] -= p;
+            left -= p;
+            paid += p;
+        }
+        paid_total += paid;
+        for i in 0..debts.len() {
+            if bal[i] == 0 && done[i].is_none() {
+                done[i] = Some(month);
+            }
+        }
+        months.push(ScheduleMonth {
+            month,
+            balances: bal.clone(),
+            interest_cents: interest,
+            principal_cents: (paid - interest).max(0),
+        });
+    }
+    let feasible = bal.iter().all(|b| *b == 0);
+    let mut order: Vec<PaidOff> = debts
+        .iter()
+        .zip(&done)
+        .filter_map(|(d, m)| {
+            m.map(|month| PaidOff {
+                name: d.name.clone(),
+                month,
+            })
+        })
+        .collect();
+    order.sort_by(|a, b| a.month.cmp(&b.month).then(a.name.cmp(&b.name)));
+    Ok((
+        Payoff {
+            feasible,
+            months: month,
+            total_interest_cents: interest_total,
+            total_paid_cents: paid_total,
+            order,
+        },
+        months,
+    ))
+}
+
+#[cfg(test)]
+mod schedule_tests {
+    use super::*;
+
+    fn d(name: &str, bal: i64, apr: i64, min: i64) -> Debt {
+        Debt {
+            name: name.into(),
+            balance_cents: bal,
+            apr_bp: apr,
+            min_cents: min,
+        }
+    }
+
+    #[test]
+    fn rolling_strategies_match_payoff() {
+        let debts = [
+            d("Card", 300_000, 2_200, 9_000),
+            d("Car", 900_000, 600, 25_000),
+        ];
+        for (s, m) in [
+            (Strategy::Avalanche, PlanMode::Avalanche),
+            (Strategy::Snowball, PlanMode::Snowball),
+        ] {
+            let a = payoff(&debts, 5_000, s).unwrap();
+            let (b, months) = schedule(&debts, 5_000, m).unwrap();
+            assert_eq!(a, b);
+            assert_eq!(months.len() as u32, b.months);
+            assert_eq!(months.last().unwrap().balances, vec![0, 0]);
+        }
+    }
+
+    #[test]
+    fn planned_payments_do_not_roll_over() {
+        let debts = [d("Small", 10_000, 0, 5_000), d("Big", 100_000, 0, 5_000)];
+        let (planned, _) = schedule(&debts, 0, PlanMode::Planned).unwrap();
+        let (rolled, _) = schedule(&debts, 0, PlanMode::Snowball).unwrap();
+        assert_eq!(planned.months, 20, "Big pays $50 a month the whole way");
+        assert!(rolled.months < planned.months);
+        assert_eq!(planned.total_interest_cents, 0);
+    }
+
+    #[test]
+    fn each_month_splits_interest_and_principal() {
+        let (p, months) =
+            schedule(&[d("Card", 120_000, 1_200, 20_000)], 0, PlanMode::Planned).unwrap();
+        assert_eq!(months[0].interest_cents, 1_200);
+        assert_eq!(months[0].principal_cents, 18_800);
+        assert_eq!(months[0].balances, vec![101_200]);
+        let principal: i64 = months.iter().map(|m| m.principal_cents).sum();
+        assert_eq!(principal, 120_000);
+        assert!(p.feasible);
+    }
+}

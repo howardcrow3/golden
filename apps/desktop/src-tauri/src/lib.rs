@@ -2214,6 +2214,23 @@ fn remove_goal(state: Shared, name: String) -> Result<(), String> {
     lock(&state)?.remove_goal(&name)
 }
 
+#[tauri::command]
+fn pay_down(
+    state: Shared,
+    mode: Option<String>,
+    extra_cents: Option<i64>,
+) -> Result<fin_app::paydown::PayDown, String> {
+    lock(&state)?.pay_down(mode, extra_cents)
+}
+
+#[tauri::command]
+fn set_pay_down_settings(
+    state: Shared,
+    settings: fin_app::paydown::PayDownSettings,
+) -> Result<(), String> {
+    lock(&state)?.set_pay_down_settings(settings)
+}
+
 /// Start (or restart) tracking real net worth against the plan's projection.
 #[tauri::command]
 fn start_progress(state: Shared) -> Result<(), String> {
@@ -2614,6 +2631,8 @@ pub fn run() {
             goals,
             set_goal,
             remove_goal,
+            pay_down,
+            set_pay_down_settings,
             insights,
             month_close_check,
             close_month,

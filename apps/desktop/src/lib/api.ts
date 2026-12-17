@@ -1553,19 +1553,45 @@ export interface Goal {
   /** Stable id the engine gives the item, so alternate plans can name it. */
   id?: string;
   name: string;
+  /** Save up: the amount to reach. Pay down: how much of the debt to pay off (0 = all of it). */
   targetCents: number;
   savedCents: number;
+  /** YYYY-MM-DD, or "" for no target date. */
   byDate: string;
-  /** Accounts whose balance fills the goal; then savedCents is worked out from them. */
+  /** Accounts whose balance fills the goal; then savedCents is worked out from them. A pay-down goal has one: the debt. */
   links?: GoalLink[];
+  /** "save" (default) or "pay_down". */
+  kind?: GoalKind;
+  /** A built-in picture name, or a small data: URL the person picked. */
+  image?: string;
+  /** Planned each month. */
+  monthlyCents?: number | null;
+  /** Off: money taken out of linked accounts after the goal began still counts. Default on. */
+  spendingReduces?: boolean;
+  startCents?: number | null;
+  started?: string;
 }
+export type GoalKind = "save" | "pay_down";
+export type GoalStatus = "done" | "ahead" | "on_track" | "behind" | "past_due" | "no_date" | "unknown";
 export interface GoalRow extends Goal {
+  kind: GoalKind;
+  image: string;
   monthsLeft: number;
   monthlyNeededCents: number;
   percent: number;
-  status: "done" | "on_track" | "behind" | "past_due" | "unknown";
+  /** Can pass 100 once a goal is overshot. */
+  percentRaw?: number;
+  status: GoalStatus;
   typicalMonthlyCents: number | null;
   linkedAccounts?: string[];
+  paceCents?: number | null;
+  paceFrom?: "planned" | "minimum" | "typical" | null;
+  /** YYYY-MM at the current pace. */
+  projected?: string | null;
+  /** Months ahead of the date (negative: late). */
+  monthsAhead?: number | null;
+  spendingReduces: boolean;
+  owedCents?: number | null;
 }
 export async function getGoals(invoke?: Invoke): Promise<GoalRow[]> {
   return (await (await resolve(invoke))("goals")) as GoalRow[];
@@ -1575,6 +1601,61 @@ export async function setGoal(goal: Goal, invoke?: Invoke): Promise<void> {
 }
 export async function removeGoal(name: string, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("remove_goal", { name });
+}
+
+export type PayMode = "planned" | "avalanche" | "snowball";
+export interface PayDownDebt {
+  /** 0 for an example debt. */
+  accountId: number;
+  name: string;
+  group: string;
+  balanceCents: number;
+  aprBp: number;
+  paymentCents: number;
+  /** The rate and payment are typical figures, not the person's own. */
+  assumed: boolean;
+  excluded: boolean;
+  /** YYYY-MM it reaches zero. */
+  paidOff: string | null;
+  goal: string | null;
+  image: string;
+  byDate: string;
+}
+export interface PayDownWay {
+  mode: PayMode;
+  feasible: boolean;
+  months: number;
+  debtFree: string | null;
+  interestCents: number;
+  totalCents: number;
+}
+export interface PayDownPoint {
+  month: string;
+  balances: number[];
+  interestCents: number;
+  principalCents: number;
+}
+export interface PayDown {
+  example: boolean;
+  debts: PayDownDebt[];
+  included: string[];
+  principalCents: number;
+  mode: PayMode;
+  extraCents: number;
+  ways: PayDownWay[];
+  timeline: PayDownPoint[];
+}
+export interface PayDownSettings {
+  excluded: number[];
+  mode: PayMode;
+  extraCents: number;
+}
+/** Every debt and how it clears; mode and extra try another way without saving it. */
+export async function getPayDown(mode?: PayMode, extraCents?: number, invoke?: Invoke): Promise<PayDown> {
+  return (await (await resolve(invoke))("pay_down", { mode: mode ?? null, extraCents: extraCents ?? null })) as PayDown;
+}
+export async function setPayDownSettings(settings: PayDownSettings, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_pay_down_settings", { settings });
 }
 
 export interface NetWorthPoint {
