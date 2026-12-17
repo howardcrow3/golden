@@ -46,7 +46,7 @@ button.primary:hover:not(:disabled), button.tb-primary:hover:not(:disabled) {
 }
 /* Navigation, menu items, tabs and switches stay flat: only real actions are lifted. */
 :is(.nav, nav button, .pop button, .tb-mtabs button, .tb-xbtn, .tb-card-hit, .tb-cards-toggle,
-  [role="menuitem"], [role="tab"], [role="option"], [role="switch"], [role="treeitem"], summary button) {
+  [role="menuitem"], [role="tab"], [role="option"], [role="option"] button, [role="listbox"] button, [role="switch"], [role="treeitem"], summary button) {
   box-shadow: none;
 }
 :is(.nav, nav button, .pop button, [role="menuitem"], [role="tab"], [role="option"]):hover:not(:disabled) { box-shadow: none; }

@@ -31,7 +31,7 @@ describe("theme tokens", () => {
 
   it("gives the command palette the theme's surface and text colours", () => {
     const css = sources["./CommandPalette.svelte"];
-    expect(css).toMatch(/\.palette \{[^}]*background: var\(--surface\)/);
+    expect(css).toMatch(/\.palette \{[^}]*background: var\(--raised\)/);
     expect(css).not.toMatch(/#fff\b/i);
   });
 });
