@@ -120,6 +120,7 @@
 </script>
 
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   // Settings, Usage: every AI call Golden made, on this computer and in Turtle AI cloud, from the
   // usage log in the encrypted database. Only metadata is kept: when, which feature, which model,
   // token counts, how long and whether it worked, never the question, the answer or any figures.
@@ -148,6 +149,7 @@
     }
   }
   $effect(() => {
+    track("settings");
     void days;
     load();
   });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import {
     acceptHouseholdPartner,
     listAccounts,
@@ -58,6 +59,7 @@
   }
 
   $effect(() => {
+    track("household", "accounts", "settings");
     load();
   });
 

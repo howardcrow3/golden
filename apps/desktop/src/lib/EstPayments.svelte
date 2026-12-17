@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { untrack } from "svelte";
   import {
     addEstimatedPayment,
@@ -33,6 +34,7 @@
     }
   }
   $effect(() => {
+    track("tax", "transactions");
     void year;
     untrack(load);
   });
@@ -41,7 +43,6 @@
     error = "";
     try {
       await f();
-      await load();
       onchange?.();
       return true;
     } catch (e) {

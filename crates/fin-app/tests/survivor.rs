@@ -37,7 +37,10 @@ fn couple() -> Household {
 
 #[test]
 fn with_no_data_entry_a_partner_and_the_defaults_are_assumed() {
-    let a = App::in_memory().unwrap().with_clock(today);
+    let a = App::in_memory()
+        .unwrap()
+        .with_clock(today)
+        .with_sample_household();
     let o = a.survivor_outlook().unwrap();
     assert!(o.assumed_partner);
     assert_eq!(o.partners.len(), 2);
@@ -60,7 +63,10 @@ fn with_no_data_entry_a_partner_and_the_defaults_are_assumed() {
 
 #[test]
 fn saved_settings_drive_the_cases_and_the_plan_can_count_the_death() {
-    let a = App::in_memory().unwrap().with_clock(today);
+    let a = App::in_memory()
+        .unwrap()
+        .with_clock(today)
+        .with_sample_household();
     a.save_household(&couple()).unwrap();
     let o = a
         .save_survivor(Some(SurvivorRow {
@@ -100,7 +106,10 @@ fn saved_settings_drive_the_cases_and_the_plan_can_count_the_death() {
 
 #[test]
 fn a_shortfall_shows_the_insurance_that_would_cover_it() {
-    let a = App::in_memory().unwrap().with_clock(today);
+    let a = App::in_memory()
+        .unwrap()
+        .with_clock(today)
+        .with_sample_household();
     let mut h = couple();
     h.spending_cents = 16_000_000; // more than the plan can carry after a death at 50
     a.save_household(&h).unwrap();
@@ -120,7 +129,10 @@ fn a_shortfall_shows_the_insurance_that_would_cover_it() {
 
 #[test]
 fn bad_settings_are_refused() {
-    let a = App::in_memory().unwrap().with_clock(today);
+    let a = App::in_memory()
+        .unwrap()
+        .with_clock(today)
+        .with_sample_household();
     a.save_household(&couple()).unwrap();
     let e = a
         .save_survivor(Some(SurvivorRow {

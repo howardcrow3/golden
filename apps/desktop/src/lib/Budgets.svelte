@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MONEY, track } from "./dataChanges.svelte";
   import { categoryParents } from "./api";
   import { loadParents, type Parents } from "./categoryTree";
   import { localToday } from "./localDate";
@@ -23,7 +24,7 @@
   let rows = $state<BudgetRow[]>([]);
   let parents = $state<Parents>({});
   $effect(() => {
-    void version;
+    track("categories");
     loadParents(() => categoryParents(invoke)).then((p) => (parents = p));
   });
   let choices = $state<string[]>([]);
@@ -31,7 +32,6 @@
   let category = $state(TOTAL_BUDGET);
   let amount = $state("");
   let error = $state("");
-  let version = $state(0);
   let savedTo = $state("");
   let filling = $state(false);
   let filled = $state("");
@@ -58,9 +58,9 @@
   const iso = (d: Date) => d.toISOString().slice(0, 10);
 
   $effect(() => {
+    track(...MONEY);
     const g = grain;
     const sd = side;
-    void version;
     (async () => {
       try {
         rows = await budgetStatus(iso(today), g, invoke, sd);
@@ -101,7 +101,6 @@
     error = "";
     try {
       await setBudgetRollover(r.category === "Total" ? TOTAL_BUDGET : r.category, on, invoke, side);
-      version += 1;
     } catch (e) {
       error = String(e);
     }
@@ -130,7 +129,6 @@
     }
     try {
       await setBudget(cat, cents, invoke, side);
-      version += 1;
     } catch (e) {
       error = String(e);
     }
@@ -147,7 +145,6 @@
     try {
       await setBudget(category, dollars, invoke, side);
       amount = "";
-      version += 1;
     } catch (e) {
       error = String(e);
     }
@@ -189,7 +186,7 @@
       {/each}
     {/if}
     {#if filling}
-      <BudgetFill day={iso(today)} {side} {invoke} oncancel={() => (filling = false)} ondone={(n) => { filling = false; filled = `${n} ${n === 1 ? "budget" : "budgets"} set from your spending.`; version += 1; }} />
+      <BudgetFill day={iso(today)} {side} {invoke} oncancel={() => (filling = false)} ondone={(n) => { filling = false; filled = `${n} ${n === 1 ? "budget" : "budgets"} set from your spending.`; }} />
     {/if}
     {#if filled}<p role="status" class="muted small">{filled}</p>{/if}
     {#if assign && rows.some((r) => r.category !== "Total")}
@@ -205,7 +202,7 @@
       <label class="small muted"><input type="checkbox" checked={grouped} onchange={(e) => setGrouped(e.currentTarget.checked)} /> Group as fixed, flexible and non-monthly</label>
     {/if}
     {#if grouped && grain === "month" && rows.some((r) => r.category !== "Total")}
-      <BudgetGroups day={iso(today)} {side} {version} {invoke} />
+      <BudgetGroups day={iso(today)} {side} {invoke} />
     {:else}
     <TbCardList {groups} label={`Budgets this ${grain}`} noun={{ one: "category", many: "categories" }} {lead} {detail} bind:open storageKey="golden.budgets.groups" />
     {/if}

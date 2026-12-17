@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { acaEstimate, type AcaEstimate, type Invoke } from "./api";
   import { acaAges, type AcaPerson } from "./acaAges";
   import { formatCents, parseDollars } from "./money";
@@ -11,6 +12,7 @@
   let error = $state("");
 
   $effect(() => {
+    track("household", "plans");
     const w = who;
     const cents = parseDollars(incomeText ?? "");
     const size = householdSize;

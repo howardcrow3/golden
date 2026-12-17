@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { recentlyDeleted, restoreTransaction, type Invoke, type TrashedTxn } from "./api";
   import { formatCents } from "./money";
 
@@ -16,6 +17,7 @@
     }
   }
   $effect(() => {
+    track("transactions");
     load();
   });
 

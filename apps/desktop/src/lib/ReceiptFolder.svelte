@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { receiptFolder, stopWatchingReceipts, watchReceipts, type Invoke, type ReceiptFolder } from "./api";
 
   let { invoke, onchange }: { invoke?: Invoke; onchange?: () => void } = $props();
@@ -10,6 +11,7 @@
   let busy = $state(false);
 
   $effect(() => {
+    track("documents");
     receiptFolder(invoke)
       .then((f) => {
         folder = f && typeof f.path === "string" ? f : null;

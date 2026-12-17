@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 const KEY: &str = "household";
+/// Set once the worked example's money has been looked for in the saved household.
+pub(crate) const SAMPLE_CLEARED_KEY: &str = "household.sample_money_cleared";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -800,7 +802,97 @@ fn age_of(birth: &str, today: NaiveDate) -> Result<(NaiveDate, i32), String> {
 }
 
 impl Household {
-    /// A placeholder household so a first-time user sees a working plan to edit.
+    /// What Golden plans with before the person saves their own household: one person and no
+    /// money at all (no income, savings, spending or Social Security), so no screen can show
+    /// invented wealth as theirs. The birth date is a placeholder the screens mark as an example
+    /// until it is replaced; `App::plan_needs_setup` tells screens to ask for the real plan.
+    pub fn starter() -> Household {
+        let mut h = Household::sample();
+        h.streams.clear();
+        h.spending_cents = 0;
+        h.cash_cents = 0;
+        h.taxable_cents = 0;
+        h.traditional_cents = 0;
+        h.roth_cents = 0;
+        for p in &mut h.people {
+            p.ss_annual_cents = 0;
+        }
+        h
+    }
+
+    /// Whether any money has been entered: income, savings, spending, Social Security, a home,
+    /// student loans or one-off events. A household without any has nothing real to project.
+    pub fn has_money(&self) -> bool {
+        self.streams.iter().any(|s| s.annual_cents != 0)
+            || self.spending_cents != 0
+            || self.cash_cents != 0
+            || self.taxable_cents != 0
+            || self.traditional_cents != 0
+            || self.roth_cents != 0
+            || self.giving_cents != 0
+            || self.people.iter().any(|p| p.ss_annual_cents != 0)
+            || self.home.is_some()
+            || !self.events.is_empty()
+            || !self.student_loans.is_empty()
+    }
+
+    /// Clear money that is still exactly the worked example's (`sample`). Before 0.8.1 the app
+    /// showed the sample to a new user and saved all of it the first time any field was saved
+    /// (Settings > Family, for example), so its $1.05M of savings and $180K salary then looked
+    /// like the person's own. Only done when most of the sample's distinctive amounts are all
+    /// still there, so a real household that happens to share one round number is left alone.
+    /// Returns whether anything changed.
+    pub fn clear_sample_money(&mut self) -> bool {
+        let s = Household::sample();
+        let salary = |h: &Household| {
+            h.streams.len() == 1
+                && h.streams[0].label == "Salary"
+                && h.streams[0].annual_cents == s.streams[0].annual_cents
+                && h.streams[0].contribution_cents == s.streams[0].contribution_cents
+        };
+        let ss = |h: &Household| {
+            h.people
+                .first()
+                .is_some_and(|p| p.ss_annual_cents == s.people[0].ss_annual_cents)
+        };
+        let checks = [
+            salary(self),
+            self.spending_cents == s.spending_cents,
+            self.cash_cents == s.cash_cents,
+            self.taxable_cents == s.taxable_cents,
+            self.traditional_cents == s.traditional_cents,
+            self.roth_cents == s.roth_cents,
+            ss(self),
+        ];
+        if checks.iter().filter(|c| **c).count() < 5 {
+            return false;
+        }
+        if checks[0] {
+            self.streams.clear();
+        }
+        if checks[1] {
+            self.spending_cents = 0;
+        }
+        if checks[2] {
+            self.cash_cents = 0;
+        }
+        if checks[3] {
+            self.taxable_cents = 0;
+        }
+        if checks[4] {
+            self.traditional_cents = 0;
+        }
+        if checks[5] {
+            self.roth_cents = 0;
+        }
+        if checks[6] {
+            self.people[0].ss_annual_cents = 0;
+        }
+        true
+    }
+
+    /// A worked example household (two decades of savings, a $180K salary) for tests and
+    /// previews. Never shown or saved as the person's own: new users start from `starter`.
     pub fn sample() -> Household {
         let mut h: Household = LegacyHousehold {
             birth_date: "1981-06-15".into(),
@@ -1452,14 +1544,38 @@ impl App {
             Some(json) => {
                 let mut h = Household::from_json(&json)?;
                 // Households saved before people had ids get them once, for good.
-                if give_ids(&mut h, None) {
+                let mut changed = give_ids(&mut h, None);
+                // Once: drop the worked example's money that older versions saved as the
+                // person's own (see Household::clear_sample_money).
+                if self
+                    .db
+                    .get_setting(SAMPLE_CLEARED_KEY)
+                    .map_err(|e| e.to_string())?
+                    .is_none()
+                {
+                    changed |= h.clear_sample_money();
+                    self.db
+                        .set_setting(SAMPLE_CLEARED_KEY, "1")
+                        .map_err(|e| e.to_string())?;
+                }
+                if changed {
                     let json = serde_json::to_string(&h).map_err(|e| e.to_string())?;
                     self.db.set_setting(KEY, &json).map_err(|e| e.to_string())?;
                 }
                 Ok(h)
             }
-            None => Ok(Household::sample()),
+            None => Ok(Household::starter()),
         }
+    }
+
+    /// True until the person has entered a plan of their own: nothing saved yet, or a saved
+    /// household with no money in it. Screens built on the plan show an empty state asking for
+    /// it instead of projecting nothing (or, before 0.8.1, an invented household).
+    pub fn plan_needs_setup(&self) -> Result<bool, String> {
+        if !self.household_is_saved()? {
+            return Ok(true);
+        }
+        Ok(!self.household()?.has_money())
     }
 
     /// Whether the person has saved their own household (as opposed to the sample shown first).
@@ -1483,6 +1599,11 @@ impl App {
         give_ids(&mut h, before.as_ref());
         let json = serde_json::to_string(&h).map_err(|e| e.to_string())?;
         self.db.set_setting(KEY, &json).map_err(|e| e.to_string())?;
+        // Saved by this version, so it is the person's own: the one-time clean-up of the old
+        // example's money must never touch it.
+        self.db
+            .set_setting(SAMPLE_CLEARED_KEY, "1")
+            .map_err(|e| e.to_string())?;
         self.refresh_ai_names();
         Ok(())
     }

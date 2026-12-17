@@ -8,7 +8,10 @@ fn today() -> NaiveDate {
 }
 
 fn app() -> App {
-    let a = App::in_memory().unwrap().with_clock(today);
+    let a = App::in_memory()
+        .unwrap()
+        .with_clock(today)
+        .with_sample_household();
     let mut h = Household::sample();
     h.events.push(EventRow {
         id: String::new(),

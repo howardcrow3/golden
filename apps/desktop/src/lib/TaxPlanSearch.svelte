@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDataChange, PLAN } from "./dataChanges.svelte";
   import { taxPlanSearch, type Invoke, type TaxPlanSearch } from "./api";
   import { formatCents, formatPercent } from "./money";
 
@@ -11,6 +12,12 @@
     void refresh;
     data = null;
   });
+  // A result on screen is worked out again when the plan's data changes anywhere.
+  $effect(() =>
+    onDataChange(PLAN, () => {
+      if (data) void search();
+    }),
+  );
 
   const ORDER: Record<string, string> = {
     standard: "Cash and taxable, then pre-tax, then Roth",

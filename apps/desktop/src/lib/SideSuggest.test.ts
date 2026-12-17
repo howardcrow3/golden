@@ -19,7 +19,12 @@ describe("Business suggestions", () => {
 
   it("files a yes as Business and a no as Personal, and drops each once answered", async () => {
     let done = 0;
-    const invoke = vi.fn(async (cmd: string) => (cmd === "side_suggestions" ? items : 0));
+    // Answered lines stop being suggested, as in the app (the list reloads after each answer).
+    const answered = new Set<number>();
+    const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === "set_txn_side") answered.add(args!.id as number);
+      return cmd === "side_suggestions" ? items.filter((x) => !answered.has(x.id)) : 0;
+    });
     render(SideSuggest, { invoke, ondone: () => done++ });
     expect((await screen.findAllByTestId("side-suggestion")).length).toBe(2);
     expect(screen.getByText(/filed this merchant as Business/)).toBeTruthy();

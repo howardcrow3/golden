@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MONEY, track } from "./dataChanges.svelte";
   import { mineYoursOurs, setOwnerBudget, type Invoke, type MineYoursOurs } from "./api";
   import { formatCents } from "./money";
   import { localToday } from "./localDate";
@@ -36,6 +37,7 @@
   }
 
   $effect(() => {
+    track(...MONEY, "household");
     void range;
     load();
   });

@@ -6,6 +6,7 @@
 </script>
 
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   // Settings, Assistants: let an AI assistant app (Claude Desktop and others that speak MCP)
   // read Golden's data on this computer. Off by default; turning it on ends Private mode.
   import { addToClaudeDesktop, assistantsPage, clearAssistantLog, decideSuggestion, setAssistantAccess, setAssistantSuggestions, type AssistantsPage, type Invoke } from "./api";
@@ -17,6 +18,7 @@
   let busy = $state(false);
 
   $effect(() => {
+    track("settings");
     assistantsPage(invoke)
       .then((v) => (p = v))
       .catch((e) => (error = String(e instanceof Error ? e.message : e)));

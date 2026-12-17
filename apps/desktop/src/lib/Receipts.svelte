@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { linkReceipt, matchReceipts, unlinkReceipt, type Invoke, type ReceiptItem } from "./api";
   import { formatCents } from "./money";
 
@@ -17,6 +18,7 @@
     }
   }
   $effect(() => {
+    track("transactions", "documents");
     version;
     load();
   });

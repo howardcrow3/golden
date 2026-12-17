@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PLAN, track } from "./dataChanges.svelte";
   import { getForecast, type Forecast, type Invoke } from "./api";
   import { formatCents } from "./money";
 
@@ -8,6 +9,7 @@
   let available = $state(false);
 
   $effect(() => {
+    track(...PLAN);
     getForecast(months, invoke)
       .then((f) => {
         data = f;

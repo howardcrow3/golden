@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { localToday } from "./localDate";
   import { getWatchLists, listAllTransactions, saveWatchLists, type Invoke, type TxnRow, type WatchList } from "./api";
   import { formatCents } from "./money";
@@ -25,6 +26,7 @@
     }
   }
   $effect(() => {
+    track("transactions", "settings");
     load();
   });
 

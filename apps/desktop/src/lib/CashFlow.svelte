@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MONEY, track } from "./dataChanges.svelte";
   import { categoryParents } from "./api";
   import { loadParents, partsOf, rollRows, type Parents } from "./categoryTree";
   import { localToday } from "./localDate";
@@ -20,6 +21,7 @@
   let incomeCats = $state<CategoryRow[]>([]);
   let parents = $state<Parents>({});
   $effect(() => {
+    track("categories");
     loadParents(() => categoryParents(invoke)).then((p) => (parents = p));
   });
   let ready = $state(false);
@@ -36,6 +38,7 @@
   }
 
   $effect(() => {
+    track(...MONEY);
     const g = grain;
     const sd = side;
     (async () => {

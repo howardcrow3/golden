@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   // Documents: one place to bring statements, bills, tax forms and receipts into Golden (drop or
   // choose files, scan, take a photo, or let the Inbox and watched folders pick them up), see
   // what happened to each lately, and find everything already filed.
@@ -85,6 +86,7 @@
     await Promise.all([loadDocs(), loadRecent()]);
   }
   $effect(() => {
+    track("documents", "transactions");
     refresh();
     inboxFolder(invoke).then((p) => (inbox = p)).catch(() => (inbox = null));
     watchedFolders(invoke).then((w) => (watched = w)).catch(() => (watched = []));
@@ -536,8 +538,8 @@
   .muted { color: var(--muted); }
   .small { font-size: 12px; margin: 6px 0 0; }
   .add { display: grid; gap: 10px; margin-bottom: 12px; }
-  .drop { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 18px 20px; border: 1.5px dashed color-mix(in srgb, var(--muted) 35%, transparent); border-radius: 14px; background: var(--sunken); box-shadow: var(--well); }
-  .dragging .drop { border-color: var(--accent); background: var(--accent-soft); }
+  .drop { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 18px 20px; border: 0; border-radius: 14px; background: var(--sunken); box-shadow: var(--well); }
+  .dragging .drop { box-shadow: inset 0 0 0 1.5px var(--accent), var(--well); background: var(--accent-soft); }
   .drop .muted { flex: 1; min-width: 200px; font-size: 12.5px; }
   .hidden { display: none; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }

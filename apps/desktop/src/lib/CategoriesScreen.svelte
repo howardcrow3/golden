@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MONEY, track } from "./dataChanges.svelte";
   // Categories: income and spending as parent > subcategory groups. Each row shows what came in
   // or went out, a budget bar (red when over) and its budget. Parents add up their
   // subcategories, each dollar once. Drag a row's handle to reorder it, or drop it on a parent
@@ -58,6 +59,7 @@
     }
   }
   $effect(() => {
+    track(...MONEY);
     void day; void grain; void side;
     load();
   });
