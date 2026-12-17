@@ -95,7 +95,7 @@
   let tiles = $derived<ScreenTile[]>([
     { key: "in", icon: "arrow-down", tone: "ok", value: formatCents(inTotal, { whole: true }), label: "Income" },
     { key: "out", icon: "arrow-up", tone: "danger", value: formatCents(outTotal, { whole: true }), label: "Spending" },
-    { key: "net", icon: "scales", inverse: true, value: formatCents(net, { whole: true }), label: "Net", note: net < 0 ? "more went out than came in" : "kept this period", noteTone: net < 0 ? "danger" : "ok" },
+    { key: "net", icon: "scales", inverse: true, value: formatCents(net, { whole: true }), label: "Net", note: net < 0 ? "more went out than came in" : "kept this period" },
     { key: "rate", icon: "piggy-bank", tone: "accent", value: rate === null ? "—" : formatPercent(rate), label: "Saved", note: "of income" },
   ]);
   function choose(t: ReportTab) {
