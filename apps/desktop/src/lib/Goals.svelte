@@ -96,7 +96,7 @@
               </div>
               <div class="line2">
                 {#if g.status === "done"}<span class="chip ok">✓ Reached</span>{:else if st.label}<span class={`chip ${st.tone}`} data-status={g.status}>{st.label}</span>{/if}
-                <span class="muted">{goalMeta(g)}{#if g.linkedAccounts?.length} · from {g.linkedAccounts.join(", ")}{/if}</span>
+                <span class="muted">{goalMeta(g)}{#if g.linkedAccounts?.length}{" · from "}{g.linkedAccounts.join(", ")}{/if}</span>
                 <span class="of muted num">{pct}% of {formatCents(g.targetCents)}</span>
               </div>
               <div class={`meter ${st.tone}`} role="progressbar" aria-label={`${g.name} progress`} aria-valuenow={Math.min(100, pct)} aria-valuemin="0" aria-valuemax="100">
@@ -126,9 +126,9 @@
   section { display: grid; gap: 14px; }
   .bar-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .tabs { display: inline-flex; gap: 18px; border-bottom: 1px solid var(--line); }
-  .tabs button { border: 0; background: none; padding: 6px 0 8px; font: 500 14px var(--sans); color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs button { height: auto; border: 0; background: none; padding: 6px 0 8px; font: 500 14px var(--sans); color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
   .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
-  .add { font: 500 13px var(--sans); padding: 7px 14px; border-radius: var(--r-sm); border: 1px solid var(--ink); background: var(--ink); color: var(--on-ink); cursor: pointer; box-shadow: 0 1px 2px rgba(28, 24, 18, 0.2); }
+  .add { height: auto; font: 500 13px var(--sans); padding: 7px 14px; border-radius: var(--r-sm); border: 1px solid var(--ink); background: var(--ink); color: var(--on-ink); cursor: pointer; box-shadow: 0 1px 2px rgba(28, 24, 18, 0.2); }
   .viewing-note { margin: 0; padding: 8px 12px; border-radius: var(--r-sm); background: var(--accent-soft); }
   .example-note { padding: 10px 14px; border-radius: var(--r-md); border: 1px dashed var(--accent); background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface)); color: var(--body); font-size: 13px; }
   .example-note b { color: var(--ink); }

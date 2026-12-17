@@ -54,6 +54,6 @@ export function perYear(points: PayDownPoint[]): { year: string; principal: numb
 export function ticks(top: number): number[] {
   const raw = top / 4;
   const mag = 10 ** Math.floor(Math.log10(Math.max(1, raw)));
-  const step = [1, 2, 2.5, 3, 4, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? raw;
+  const step = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((m) => m * mag).find((s) => s >= raw) ?? raw;
   return [0, 1, 2, 3, 4].map((i) => i * step);
 }

@@ -172,6 +172,12 @@
     }
   }
 
+  /** Show the dialog over the whole window, not inside the screen's scrolled area. */
+  function toBody(node: HTMLElement) {
+    document.body.appendChild(node);
+    return { destroy: () => node.remove() };
+  }
+
   $effect(() => {
     const onkeydown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -184,7 +190,7 @@
   });
 </script>
 
-<div class="tb-scrim" role="presentation" onclick={(e) => e.target === e.currentTarget && onclose()}>
+<div class="tb-scrim" use:toBody role="presentation" onclick={(e) => e.target === e.currentTarget && onclose()}>
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="goal-dlg-title" data-testid="goal-dialog">
     <header>
       <h2 id="goal-dlg-title">{editing ? "Goal settings" : example ? "Make this goal yours" : "New goal"}</h2>
@@ -329,13 +335,13 @@
 <style>
   .dlg { width: min(520px, 100%); max-height: min(860px, 100%); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); color: var(--body); font-size: 13px; overflow: hidden; }
   header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 8px; }
-  header h2 { margin: 0; font-size: 16px; color: var(--ink); font-weight: 600; }
-  .x { border: 0; background: none; font-size: 22px; line-height: 1; color: var(--muted); cursor: pointer; padding: 2px 6px; border-radius: var(--r-sm); }
+  header h2 { margin: 0; font-size: 16px; color: var(--ink); font-weight: 600; text-transform: none; letter-spacing: -0.01em; }
+  .x { height: auto; border: 0; background: none; font-size: 22px; line-height: 1; color: var(--muted); cursor: pointer; padding: 2px 6px; border-radius: var(--r-sm); }
   .x:hover { background: var(--hover); color: var(--ink); }
   .body { overflow: auto; padding: 4px 20px 12px; display: grid; gap: 14px; }
   .hero { position: relative; height: 190px; border-radius: var(--r-md); overflow: hidden; background: linear-gradient(180deg, var(--paper), var(--selected)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -10px 30px rgba(28, 24, 18, 0.06); }
   .hero-art { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); }
-  .change { position: absolute; right: 10px; top: 10px; font-size: 12px; padding: 4px 10px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; box-shadow: 0 1px 2px rgba(28, 24, 18, 0.1); }
+  .change { height: auto; position: absolute; right: 10px; top: 10px; font-size: 12px; padding: 4px 10px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; box-shadow: 0 1px 2px rgba(28, 24, 18, 0.1); }
   .card { position: absolute; left: 14px; right: 14px; bottom: 12px; background: var(--surface); border-radius: var(--r-md); padding: 10px 12px; display: grid; gap: 6px; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 2px 4px rgba(28, 24, 18, 0.08), 0 10px 24px -10px rgba(28, 24, 18, 0.28); }
   .row1, .row2 { display: flex; align-items: center; gap: 8px; }
   .row1 b { color: var(--ink); font-size: 14px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -354,10 +360,10 @@
   .own { font-size: 12px; color: var(--ink); cursor: pointer; padding: 6px 10px; border: 1px dashed var(--control); border-radius: var(--r-sm); }
   .own input { display: none; }
   .seg { display: inline-flex; padding: 3px; gap: 3px; border-radius: var(--r-md); background: var(--selected); justify-self: start; box-shadow: inset 0 1px 2px rgba(28, 24, 18, 0.1); }
-  .seg button { border: 0; background: none; padding: 5px 14px; border-radius: 8px; font: 500 13px var(--sans); color: var(--body); cursor: pointer; }
+  .seg button { height: auto; border: 0; background: none; padding: 5px 14px; border-radius: 8px; font: 500 13px var(--sans); color: var(--body); cursor: pointer; }
   .seg button[aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(28, 24, 18, 0.15); }
   .field { display: grid; gap: 5px; color: var(--ink); font-weight: 500; font-size: 12.5px; }
-  .field input, .field select { font: 400 13px var(--sans); padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); }
+  .field input, .field select { height: 34px; box-sizing: border-box; font: 400 13px var(--sans); padding: 0 9px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); }
   .field.inline { grid-template-columns: 1fr 140px; align-items: center; }
   .opt { color: var(--muted); font-weight: 400; }
   .lab-row { display: flex; justify-content: space-between; align-items: center; }
@@ -372,16 +378,16 @@
   .toggle { display: flex; gap: 14px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--paper); }
   .toggle b { color: var(--ink); font-size: 13px; }
   .toggle p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
-  .switch { flex: none; width: 38px; height: 22px; border-radius: 11px; border: 0; background: var(--control); position: relative; cursor: pointer; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2); }
+  .switch { padding: 0; flex: none; width: 38px; height: 22px; border-radius: 11px; border: 0; background: var(--control); position: relative; cursor: pointer; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2); }
   .switch[aria-checked="true"] { background: var(--accent); }
   .switch i { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 0.15s ease-out; }
   .switch[aria-checked="true"] i { transform: translateX(16px); }
   footer { display: flex; align-items: center; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--line); }
   footer .sp { flex: 1; }
-  footer button:not(.link) { font: 500 13px var(--sans); padding: 7px 14px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
-  footer .primary { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
-  footer .danger { background: var(--danger); color: var(--on-ink); border-color: var(--danger); }
-  .link { border: 0; background: none; color: var(--body); text-decoration: underline; cursor: pointer; font-size: 12px; padding: 0; }
+  footer button:not(.link) { height: 32px; font: 500 13px var(--sans); padding: 7px 14px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+  footer button.primary { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+  footer button.danger { background: var(--danger); color: var(--on-ink); border-color: var(--danger); }
+  .link { height: auto; border: 0; background: none; color: var(--body); text-decoration: underline; cursor: pointer; font-size: 12px; padding: 0; }
   .danger-link { color: var(--danger); }
   .muted { color: var(--muted); }
   .err { color: var(--danger); margin: 0; }

@@ -93,8 +93,8 @@
   let way = $derived(p?.ways.find((w) => w.mode === p!.mode) ?? null);
   let color = $derived(new Map((p?.included ?? []).map((n, i) => [n, COLORS[i % COLORS.length]])));
 
-  const W = 720;
-  const H = 200;
+  const W = 1000;
+  const H = 240;
   let pts = $derived(p ? thin(p.timeline) : []);
   let axis = $derived(ticks(highest(pts)));
   let chart = $derived(stackedAreas(pts, W, H, axis[4]));
@@ -131,7 +131,7 @@
     </div>
 
     {#if p.included.length}
-      <div class="card chart">
+      <div class="pd-card chart">
         <div class="chart-head">
           <h3>How it comes down</h3>
           <div class="seg" role="radiogroup" aria-label="Chart">
@@ -190,7 +190,7 @@
         {#each groups as g (g.name)}
           {@const inPlan = g.debts.filter((d) => !d.excluded)}
           {@const out = g.debts.filter((d) => d.excluded)}
-          <div class="card list" data-testid="pd-group">
+          <div class="pd-card list" data-testid="pd-group">
             <div class="list-head"><h3>{g.name === "Loan" ? "Loans" : g.name === "Line of credit" ? "Lines of credit" : g.name + "s"}</h3><span class="num">{formatCents(g.total)}</span></div>
             {#each [...inPlan, ...(showLeftOut[g.name] ? out : [])] as d (d.name)}
               {@const goal = goalFor(d)}
@@ -235,7 +235,7 @@
         {#if error}<p class="err" role="alert">{error}</p>{/if}
       </div>
 
-      <aside class="card ways" data-testid="pd-ways">
+      <aside class="pd-card ways" data-testid="pd-ways">
         <h3>Ways to pay</h3>
         {#each p.ways as w (w.mode)}
           <button class="way" role="radio" aria-checked={p.mode === w.mode} onclick={() => remember({ mode: w.mode })} data-testid={`way-${w.mode}`}>
@@ -270,7 +270,7 @@
   .example-note { padding: 10px 14px; border-radius: var(--r-md); border: 1px dashed var(--accent); background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface)); font-size: 13px; }
   .example-note b { color: var(--ink); }
   .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-  .kpi, .card { background: linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--surface) 92%, var(--paper))); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.5) inset, 0 1px 2px rgba(28, 24, 18, 0.06), 0 10px 30px -18px rgba(28, 24, 18, 0.3); }
+  .kpi, .pd-card { background: linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--surface) 92%, var(--paper))); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.5) inset, 0 1px 2px rgba(28, 24, 18, 0.06), 0 10px 30px -18px rgba(28, 24, 18, 0.3); }
   .kpi { padding: 14px 16px; display: grid; gap: 2px; text-align: center; }
   .kpi .v { font-size: 22px; font-weight: 600; color: var(--ink); letter-spacing: -0.02em; }
   .kpi .l { font-size: 12px; color: var(--muted); }
@@ -279,11 +279,11 @@
   .chart-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
   h3 { margin: 0; font-size: 15px; color: var(--ink); font-weight: 600; }
   .seg { display: inline-flex; padding: 3px; gap: 3px; border-radius: var(--r-md); background: var(--selected); box-shadow: inset 0 1px 2px rgba(28, 24, 18, 0.1); }
-  .seg button { border: 0; background: none; padding: 4px 12px; border-radius: 8px; font: 500 12.5px var(--sans); color: var(--body); cursor: pointer; }
+  .seg button { height: auto; border: 0; background: none; padding: 4px 12px; border-radius: 8px; font: 500 12.5px var(--sans); color: var(--body); cursor: pointer; }
   .seg button[aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(28, 24, 18, 0.15); }
   .plot { width: 100%; height: auto; display: block; overflow: visible; }
   .grid { stroke: var(--grid); stroke-width: 1; }
-  .ax { fill: var(--muted); font-size: 11px; font-family: var(--sans); }
+  .ax { fill: var(--muted); font-size: 12px; font-family: var(--sans); }
   .pr { fill: var(--s1); }
   .in { fill: var(--s2); opacity: 0.85; }
   .legend { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; font-size: 12px; color: var(--body); margin-top: 4px; }
@@ -312,16 +312,17 @@
   .chip.assumed { background: transparent; border: 1px dashed var(--control); color: var(--muted); font-weight: 500; }
   .example-chip { background: transparent; border: 1px dashed var(--accent); color: color-mix(in srgb, var(--accent) 50%, var(--ink)); font-weight: 500; }
   .acts { display: flex; gap: 14px; }
-  .link { border: 0; background: none; padding: 0; color: var(--body); text-decoration: underline; text-decoration-color: var(--line); cursor: pointer; font-size: 12px; }
+  .link { height: auto; border: 0; background: none; padding: 0; color: var(--body); text-decoration: underline; text-decoration-color: var(--line); cursor: pointer; font-size: 12px; }
   .link:hover { color: var(--ink); text-decoration-color: currentColor; }
   .terms { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
   .terms label { display: grid; gap: 3px; font-size: 11.5px; color: var(--muted); }
   .terms input, .ex-row input { width: 90px; font: 400 13px var(--sans); padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); }
-  .mini { font: 500 12px var(--sans); padding: 5px 10px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+  .mini { height: auto; font: 500 12px var(--sans); padding: 5px 10px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
   .mini.primary { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
-  .show-out { width: 100%; border: 0; border-top: 1px solid var(--line); background: none; padding: 9px 18px; text-align: left; color: var(--muted); font-size: 12px; cursor: pointer; }
+  .show-out { height: auto; width: 100%; border: 0; border-top: 1px solid var(--line); background: none; padding: 9px 18px; text-align: left; color: var(--muted); font-size: 12px; cursor: pointer; }
   .ways { padding: 14px 16px; display: grid; gap: 8px; position: sticky; top: 12px; }
-  .way { display: flex; gap: 10px; text-align: left; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); padding: 10px 12px; cursor: pointer; transition: box-shadow 0.15s ease-out, border-color 0.15s ease-out; }
+  .way { display: flex; gap: 10px; text-align: left; width: 100%; height: auto; min-height: 0; white-space: normal; font: inherit; align-items: flex-start; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); padding: 10px 12px; cursor: pointer; transition: box-shadow 0.15s ease-out, border-color 0.15s ease-out; }
+  .way > * { min-width: 0; }
   .way:hover { box-shadow: 0 4px 14px -8px rgba(28, 24, 18, 0.35); }
   .way[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset, 0 6px 18px -10px rgba(28, 24, 18, 0.4); }
   .dot { flex: none; width: 14px; height: 14px; margin-top: 2px; border-radius: 50%; border: 1.5px solid var(--control); }
