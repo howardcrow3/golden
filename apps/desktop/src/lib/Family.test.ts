@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import Family from "./Family.svelte";
 import Settings from "./Settings.svelte";
+import { queueFamilyPerson } from "./familyPrefill";
 import type { Household, LifeEvent } from "./api";
 
 afterEach(cleanup);
@@ -88,6 +89,27 @@ describe("Family settings", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/Kim years of college/);
     expect(calls.some(([c]) => c === "save_household")).toBe(false);
+  });
+
+  it("adds people a statement named, for the person to finish and save", async () => {
+    queueFamilyPerson({ name: "Jordan Sample", role: "joint owner", accounts: ["Fidelity Joint brokerage 2300"] });
+    queueFamilyPerson({ name: "Sam Sample", role: "child", accounts: ["Fidelity Custodial 1234"] });
+    const { invoke, calls } = fake();
+    render(Family, { invoke });
+    expect((await screen.findByTestId("family-added")).textContent).toContain("Added Jordan Sample, Sam Sample from a statement");
+    expect((screen.getByLabelText("Adult 2 name") as HTMLInputElement).value).toBe("Jordan Sample");
+    expect((screen.getByLabelText("Dependent 2 name") as HTMLInputElement).value).toBe("Sam Sample");
+    // A birth year is needed before it saves.
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Sam Sample birth year/);
+    expect(calls.some(([c]) => c === "save_household")).toBe(false);
+    await fireEvent.input(screen.getByLabelText("Dependent 2 birth year"), { target: { value: "2015" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText(/Saved\./);
+    const saved = calls.find(([c]) => c === "save_household")?.[1]?.household as Household;
+    expect(saved.people.map((p) => p.name)).toEqual(["Alex", "Jordan Sample"]);
+    expect(saved.children?.[1]).toMatchObject({ name: "Sam Sample", birthYear: 2015 });
+    expect(screen.queryByTestId("family-added")).toBeNull();
   });
 
   it("is the first Settings tab", () => {

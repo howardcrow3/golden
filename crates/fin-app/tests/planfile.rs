@@ -13,6 +13,7 @@ fn holding() -> Holding {
         shares: None,
         price_cents: None,
         price_day: None,
+        account_id: None,
     }
 }
 

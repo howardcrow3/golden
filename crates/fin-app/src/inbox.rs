@@ -57,18 +57,47 @@ pub struct FiledDoc {
     /// it was cut into. Each one is stored as a file of its own.
     pub split_from: Option<String>,
     pub split_count: Option<usize>,
+    /// What an investment statement changed: accounts made or matched, values, holdings,
+    /// activity added or already in Golden, and people it names who aren't in Family.
+    pub changes: Option<crate::statement_data::StatementChanges>,
 }
 
 /// What the whole file says, for a document cut out of it that doesn't say it again: the
 /// institution and the statement date (a combined brokerage statement names Fidelity and the
 /// month on its cover, not on the disclosure pages at the back).
 #[derive(Debug, Clone, Default)]
-struct Whole {
+pub(crate) struct Whole {
     company: Option<String>,
     date: Option<chrono::NaiveDate>,
     statement: bool,
     /// "pages 40-41".
     pages: Option<String>,
+    /// An investment statement read (and brought in) as a whole before it was cut up, so its
+    /// parts aren't read again on their own.
+    investments: Option<crate::statement_data::StatementChanges>,
+    /// Filing a document again with the person's corrections (see [`crate::corrections`]):
+    /// nothing is imported again, and what they entered wins over what was read.
+    pub(crate) fix: Option<Refiling>,
+}
+
+/// The person's corrections for a document filed again, and what it brought in before.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Refiling {
+    pub company: Option<String>,
+    pub last4: Option<String>,
+    pub date: Option<chrono::NaiveDate>,
+    pub changes: Option<crate::statement_data::StatementChanges>,
+}
+
+impl Whole {
+    pub(crate) fn refiling(fix: Refiling, pages: Option<String>, part: bool) -> Whole {
+        Whole {
+            statement: part,
+            pages,
+            fix: Some(fix),
+            ..Whole::default()
+        }
+    }
 }
 
 #[derive(Debug, Default, Serialize, PartialEq, Eq)]
@@ -164,7 +193,7 @@ impl App {
 
     /// [`App::file_document`]; with `only_financial`, a document that reads as none of
     /// Golden's kinds (a manual, a ticket) is left alone and `None` comes back.
-    fn file_document_if(
+    pub(crate) fn file_document_if(
         &mut self,
         original: &str,
         bytes: &[u8],
@@ -192,6 +221,7 @@ impl App {
             pages: None,
             split_from: None,
             split_count: None,
+            changes: None,
         };
         // Bank data files: straight to the statement import, which files and dedups them.
         if matches!(ext.as_str(), "ofx" | "qfx" | "csv") {
@@ -252,14 +282,73 @@ impl App {
                 ext.clone()
             },
         };
-        if let Some((code, label)) = statement_kind(kind, &reading.body) {
+        // An investment statement: its accounts, values, holdings and activity, read as a whole
+        // (or, for a part of a longer file, already read with the rest of it).
+        let investments = if let Some(fx) = &whole.fix {
+            fx.changes.clone()
+        } else if let Some(all) = &whole.investments {
+            Some(all.for_text(&reading.body)).filter(|c| !c.accounts.is_empty())
+        } else if kind == Kind::BrokerageStatement {
+            match fin_ingest::brokerage::parse(&reading.body) {
+                Some(st) => Some(self.import_investment_statement(&st)?),
+                None => None,
+            }
+        } else {
+            None
+        };
+        if let Some(c) = investments {
+            meta.date = bill
+                .statement_date
+                .or_else(|| {
+                    c.period_end
+                        .as_deref()
+                        .and_then(|d| crate::parse_day(d).ok())
+                })
+                .or(file_date);
+            meta.class = DocClass::Statement;
+            // What the accounts were brought in under (a correction for one of them included).
+            let corrected = self.corrected_company(c.accounts.iter().map(|a| a.last4.as_str()));
+            meta.company = match corrected {
+                Some(name) => name,
+                None if biller.is_empty() => {
+                    crate::statement_data::short_institution(&c.institution)
+                }
+                None => biller.clone(),
+            };
+            match c.accounts.as_slice() {
+                [one] => {
+                    meta.detail = one.kind.clone();
+                    meta.last4 = Some(one.last4.clone());
+                }
+                _ => {
+                    meta.detail = "Brokerage".into();
+                    meta.last4 = bill.last4.clone();
+                }
+            }
+            self.remember_file(bytes)?;
+            out.changes = Some(c);
+        } else if whole.investments.is_some() && kind == Kind::BrokerageStatement {
+            // A page of a combined investment statement that belongs to no one account.
+            meta.class = DocClass::Statement;
+            meta.company = biller.clone();
+            meta.date = bill.statement_date.or(file_date);
+            meta.detail = format!("statement {}", whole.pages.clone().unwrap_or_default())
+                .trim()
+                .to_string();
+        } else if let Some((code, label)) = statement_kind(kind, &reading.body) {
+            // A company the person corrected for this account number wins over the name read.
+            let biller = self
+                .corrected_company(bill.last4.as_deref())
+                .unwrap_or(biller);
             let account = self.statement_account(&biller, bill.last4.as_deref(), label);
-            let imported =
-                if bytes.starts_with(b"%PDF") && fin_ingest::pdf::extract_text(bytes).is_ok() {
-                    self.import_statement(bytes, &account, code)
-                } else {
-                    self.import_statement_text(&reading.body, &account, code)
-                };
+            let imported = if whole.fix.is_some() {
+                // Filed again with corrections: its transactions are already in.
+                Err(String::new())
+            } else if bytes.starts_with(b"%PDF") && fin_ingest::pdf::extract_text(bytes).is_ok() {
+                self.import_statement(bytes, &account, code)
+            } else {
+                self.import_statement_text(&reading.body, &account, code)
+            };
             match imported {
                 Ok(r) if r.parsed > 0 => {
                     meta.date = bill
@@ -272,6 +361,9 @@ impl App {
                         .or(file_date);
                     out.imported = Some(r);
                     self.remember_file(bytes)?;
+                }
+                Ok(_) | Err(_) if whole.fix.is_some() => {
+                    meta.date = bill.statement_date.or(file_date);
                 }
                 Ok(_) | Err(_) => {
                     meta.date = bill.statement_date.or(file_date);
@@ -317,6 +409,17 @@ impl App {
                 .to_string();
         } else if meta.date.is_none() {
             meta.date = file_date;
+        }
+        if let Some(fx) = &whole.fix {
+            if let Some(c) = &fx.company {
+                meta.company = c.clone();
+            }
+            if let Some(l) = &fx.last4 {
+                meta.last4 = Some(l.clone());
+            }
+            if let Some(d) = fx.date {
+                meta.date = Some(d);
+            }
         }
         let name = doc_file_name(&meta);
         let doc = self.store_document(&name, bytes, reading.kind, &reading)?;
@@ -466,7 +569,16 @@ impl App {
                 .iter()
                 .any(|t| statement_kind(classify(t), t).is_some()),
             pages: None,
+            investments: None,
+            fix: None,
         };
+        // A combined investment statement (several accounts, a summary, notices) is read as
+        // one, so an account whose pages a cut separates still comes in whole and once.
+        if classify(&all) == Kind::BrokerageStatement {
+            if let Some(st) = fin_ingest::brokerage::parse(&all) {
+                whole.investments = Some(self.import_investment_statement(&st)?);
+            }
+        }
         let mut out = vec![];
         for g in groups {
             let part = fin_ingest::split::pdf_pages(bytes, g.clone())?;

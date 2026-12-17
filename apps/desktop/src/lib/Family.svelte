@@ -1,6 +1,7 @@
 <script lang="ts">
   import { familyTimeline, getHousehold, householdIsSaved, saveHousehold, type Invoke, type LifeEvent } from "./api";
   import { fromForm, newChild, newPerson, removePerson, toForm, type Form } from "./household";
+  import { addPeople, takeFamilyPeople } from "./familyPrefill";
 
   let { invoke }: { invoke?: Invoke } = $props();
   let f = $state<Form | null>(null);
@@ -8,6 +9,8 @@
   let example = $state(false);
   let error = $state("");
   let note = $state("");
+  /** Says who was just added from a statement, until saved. */
+  let addedNote = $state("");
   let busy = $state(false);
   let showAll = $state(false);
   const thisYear = new Date().getFullYear();
@@ -24,6 +27,8 @@
       f = normalize(toForm(h));
       events = t;
       example = !saved;
+      const added = addPeople(f, takeFamilyPeople(), thisYear);
+      if (added.length) addedNote = `Added ${added.join(", ")} from a statement. Add birth dates, then Save.`;
     } catch (e) {
       fail(e);
     }
@@ -40,6 +45,7 @@
       events = await familyTimeline(invoke);
       example = false;
       note = "Saved. The plan and timeline use these details.";
+      addedNote = "";
       window.dispatchEvent(new CustomEvent("golden:household-saved"));
     } catch (e) {
       fail(e);
@@ -97,6 +103,7 @@
     Everyone in your household. Golden uses these birth dates to know when college, retirement, Social Security, Medicare and required withdrawals come up.
     The Retirement plan uses the same details, so a change here shows there too.
   </p>
+  {#if addedNote}<p class="hint" role="status" data-testid="family-added">{addedNote}</p>{/if}
   {#if example}<p class="hint" data-testid="family-example">These are example details until you save your own.</p>{/if}
 
   <form onsubmit={(e) => { e.preventDefault(); save(); }}>
