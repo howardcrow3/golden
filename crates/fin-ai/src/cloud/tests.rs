@@ -81,6 +81,14 @@ fn signs_every_request_and_sends_the_task_name_not_a_model() {
     assert_eq!(a.output.attempts, 1);
     assert_eq!(a.credits_spent, 1);
     assert_eq!(a.credits.unwrap().used, 11);
+    assert_eq!(a.model, "haiku");
+    assert_eq!(
+        a.tokens,
+        crate::backend::TokenUsage {
+            input: 80,
+            output: 20
+        }
+    );
     let seen = t.seen.lock().unwrap();
     assert_eq!(seen[0].path, "/v1/session");
     assert!(seen[0].body.contains("\"licence\":\"LIC\""));
@@ -176,6 +184,9 @@ fn an_answer_that_misses_the_schema_is_asked_again() {
         .unwrap();
     assert_eq!(a.output.attempts, 2);
     assert_eq!(a.credits_spent, 2);
+    // Both attempts' tokens count.
+    assert_eq!(a.tokens.input, 160);
+    assert_eq!(a.tokens.output, 40);
     let retry: Value = serde_json::from_str(&t.seen.lock().unwrap()[2].body).unwrap();
     assert!(retry["prompt"]
         .as_str()

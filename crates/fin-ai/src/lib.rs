@@ -13,11 +13,13 @@ pub mod http_body;
 #[cfg(feature = "llama")]
 pub mod llama;
 pub mod manager;
+pub mod prices;
 pub mod shared;
 pub mod task;
 pub mod validate;
 pub mod worker;
 
+pub use backend::TokenUsage;
 pub use catalog::{Catalog, ModelEntry, Role};
 pub use engine::Engine;
 

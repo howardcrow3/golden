@@ -11,7 +11,7 @@ use std::time::Duration;
 use crate::{Error, Result};
 use tokio::sync::{mpsc, oneshot};
 
-use crate::backend::{GenerateRequest, LlmBackend};
+use crate::backend::{GenerateRequest, LlmBackend, TokenUsage};
 
 /// Higher runs first. Equal priorities run in submission order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -27,6 +27,7 @@ struct Queued {
     cancel: Arc<AtomicBool>,
     stream: Option<mpsc::UnboundedSender<String>>,
     reply: oneshot::Sender<Result<String>>,
+    usage: Arc<Mutex<Option<TokenUsage>>>,
 }
 
 impl PartialEq for Queued {
@@ -76,6 +77,16 @@ pub struct Job {
     /// Resolves with the full text, or the error.
     pub result: oneshot::Receiver<Result<String>>,
     pub cancel: CancelHandle,
+    /// The tokens the request read and wrote, set before `result` resolves when the engine
+    /// counts them.
+    pub usage: Arc<Mutex<Option<TokenUsage>>>,
+}
+
+impl Job {
+    /// The token counts, once `result` has resolved.
+    pub fn tokens(&self) -> Option<TokenUsage> {
+        self.usage.lock().ok().and_then(|u| *u)
+    }
 }
 
 /// Handle to the worker thread. Cloning shares the same worker; the thread stops when the last
@@ -121,6 +132,7 @@ impl ModelWorker {
     ) -> Job {
         let (reply, result) = oneshot::channel();
         let cancel = Arc::new(AtomicBool::new(false));
+        let usage = Arc::new(Mutex::new(None));
         {
             let mut st = self.shared.state.lock().expect("worker state");
             let seq = st.next_seq;
@@ -132,12 +144,14 @@ impl ModelWorker {
                 cancel: cancel.clone(),
                 stream,
                 reply,
+                usage: usage.clone(),
             });
         }
         self.shared.wake.notify_one();
         Job {
             result,
             cancel: CancelHandle(cancel),
+            usage,
         }
     }
 }
@@ -189,6 +203,11 @@ fn run(mut backend: impl LlmBackend, shared: Arc<Shared>, idle_unload: Duration)
                 }
             })
         });
+        if outcome.is_ok() {
+            if let Ok(mut u) = job.usage.lock() {
+                *u = backend.last_usage();
+            }
+        }
         let _ = job.reply.send(outcome);
     }
 }
