@@ -3,13 +3,14 @@
   import { getHoldings, investmentCheckup, parseHoldings, saveHoldings, type AssetClass, type Checkup, type Holding, type Invoke, type RiskProfile } from "./api";
   import { formatCents, formatPercent, parseDollars } from "./money";
   import { onAdded } from "./addPickerState.svelte";
+  import { loadRisk, saveRisk } from "./investRisk";
 
-  let { invoke }: { invoke?: Invoke } = $props();
+  let { invoke, onsaved }: { invoke?: Invoke; onsaved?: () => void } = $props();
   /** Shares and price, kept for a holding added by ticker until its value is changed by hand. */
   type Lot = Pick<Holding, "ticker" | "shares" | "priceCents" | "priceDay"> & { valueCents: number };
   type Row = { name: string; value: string; class: AssetClass; fee: string; single: boolean; lot?: Lot };
   let rows = $state<Row[]>([]);
-  let risk = $state<RiskProfile>("moderate");
+  let risk = $state<RiskProfile>(loadRisk());
   let surveying = $state(false);
   let answers = $state<(number | null)[]>(QUESTIONS.map(() => null));
   let suggested = $derived(profileFrom(answers));
@@ -96,6 +97,8 @@
     try {
       await saveHoldings(toHoldings(), invoke);
       saved = true;
+      saveRisk(risk);
+      onsaved?.();
       result = await investmentCheckup(risk, invoke);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -105,7 +108,7 @@
 </script>
 
 <div class="inv" data-testid="investments">
-  <h3>Investment check-up</h3>
+  <h3>Holdings and check-up</h3>
   <p class="hint">List what you hold to compare your mix with a target for your risk profile, see what fees cost, and spot a holding that is too big. Saved on this computer only.</p>
   {#each rows as r, i}
     <div class="row" data-testid="holding-row">
@@ -180,7 +183,7 @@
 <style>
   .survey fieldset { border: none; padding: 0; margin: 6px 0; font-size: 13px; }
   .survey label { display: block; }
-  .inv { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .inv { margin-top: 4px; }
   h3 { margin: 0 0 4px; font-size: 15px; }
   .hint { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; margin-bottom: 6px; }
