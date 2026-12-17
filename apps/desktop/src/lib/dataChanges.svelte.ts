@@ -83,6 +83,8 @@ export const WRITES: Record<string, Domain[]> = {
   set_account_side: ["accounts", "transactions"],
   set_account_visibility: ["accounts", "transactions"],
   set_debt_terms: ["accounts"],
+  add_mortgage: ["accounts"],
+  set_mortgage: ["accounts"],
   import_past_balances: ["accounts"],
   remove_past_balance: ["accounts"],
   set_portfolio_year: ["accounts"],
@@ -243,7 +245,8 @@ export const WRITES: Record<string, Domain[]> = {
 
 /** Commands that only read. Listed so a new command can't be left out of WRITES by accident. */
 export const READS = new Set<string>(
-  `aca_estimate accounts ai_activity ai_cloud_status ai_notice ai_settings ai_usage all_transactions app_info
+  `mortgage_details mortgage_homes mortgage_summary mortgage_tax_year preview_mortgage
+  aca_estimate accounts ai_activity ai_cloud_status ai_notice ai_settings ai_usage all_transactions app_info
   ask ask_changes assistants_page assumptions backtest backtest_compare backup_overview balance_sheet bank_connect
   bank_items bootstrap budget_fill budget_grid budget_groups budget_status business_enabled cancel_marks care_cost
   cash_flow categories category_choices category_list category_overview category_parents company_logo_images
