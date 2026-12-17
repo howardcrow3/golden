@@ -29,11 +29,12 @@ describe("statTiles", () => {
     expect(t.some((x) => x.key === "plan")).toBe(false);
   });
 
-  it("still shows tiles with nothing imported, and says the plan uses starting assumptions", () => {
+  it("still shows tiles with nothing imported, and asks for the plan instead of inventing odds", () => {
     const t = statTiles(null, null, { ...plan, example: true, retireAge: null });
-    expect(t.map((x) => x.value)).toEqual(["$0", "$0", "$0", "91%"]);
+    expect(t.map((x) => x.value)).toEqual(["$0", "$0", "$0", "Set up"]);
     expect(t[0].note).toBe("Add an account to start");
     expect(t[3].label).toBe("Your plan");
-    expect(t[3].note).toContain("(starting assumptions)");
+    expect(t[3].note).toBe("Enter your savings and income to see your odds");
+    expect(t.some((x) => x.value.endsWith("%"))).toBe(false);
   });
 });

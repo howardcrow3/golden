@@ -56,11 +56,17 @@ export function statTiles(nw: NetWorthSeries | null, pace: SpendingPace | null, 
     tiles.push({ key: "spent", label: "Spent so far this month", value: "$0", icon: "shopping-bag", tone: "accent", page: "Cash flow", note: "No spending yet", noteTone: "neutral" });
   }
 
-  if (plan) {
+  if (plan?.example) {
+    // No plan of their own yet: a success rate for an empty household would be made up.
+    tiles.push({
+      key: "plan", label: "Your plan", value: "Set up", icon: "island", tone: "accent", page: "Retirement",
+      note: "Enter your savings and income to see your odds", noteTone: "neutral", inverse: true, example: true,
+    });
+  } else if (plan) {
     const pct = Math.round(Math.max(0, Math.min(1, plan.successRate)) * 100);
     tiles.push({
       key: "plan", label: plan.retireAge ? `Retire at ${plan.retireAge}` : "Your plan", value: `${pct}%`, icon: "island", tone: "accent", page: "Retirement",
-      note: `chance the money lasts to ${plan.horizonAge}${plan.example ? " (starting assumptions)" : ""}`, noteTone: "neutral", inverse: true, example: plan.example,
+      note: `chance the money lasts to ${plan.horizonAge}`, noteTone: "neutral", inverse: true,
     });
   }
   return tiles;

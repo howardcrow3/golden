@@ -5,7 +5,7 @@
     familyTimeline,
     type LifeEvent,
     getNetWorthSeries,
-    householdIsSaved,
+    planNeedsSetup,
     runPlan,
     type Household,
     type Invoke,
@@ -100,7 +100,7 @@
         household = await getHousehold(invoke);
         // Ages for the markers come from Settings > Family; older builds without it use the plan's.
         timeline = await familyTimeline(invoke).catch(() => null);
-        if (!(await householdIsSaved(invoke))) {
+        if (await planNeedsSetup(invoke)) {
           planNote = "Set up your plan to see where your net worth is heading.";
           return;
         }

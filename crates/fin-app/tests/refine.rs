@@ -68,6 +68,7 @@ fn a_kept_value_comes_back_when_it_changes() {
     a.keep_assumption("health").unwrap();
     let mut h = a.household().unwrap();
     h.health = true;
+    h.spending_cents = 5_000_000; // a plan of their own, with money in it
     a.save_household(&h).unwrap();
     // Turned on by the person: theirs now.
     let r = a.refine_plan().unwrap();

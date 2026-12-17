@@ -181,14 +181,14 @@ impl App {
     pub fn glide_path(&self, glide: Option<GlideRow>) -> Result<GlideView, String> {
         let today = (self.clock)();
         let h = self.viewed_household()?;
-        glide_view(&h, glide, today, !self.household_is_saved()?)
+        glide_view(&h, glide, today, self.plan_needs_setup()?)
     }
 
     /// The tax-law what-if for the plan being viewed. `law` previews an unsaved edit.
     pub fn tax_law(&self, law: Option<TaxLawRow>) -> Result<TaxLawView, String> {
         let today = (self.clock)();
         let h = self.viewed_household()?;
-        tax_law_view(&h, law, today, !self.household_is_saved()?)
+        tax_law_view(&h, law, today, self.plan_needs_setup()?)
     }
 
     /// Save (or clear, with None) the glide path in the plan being viewed.
