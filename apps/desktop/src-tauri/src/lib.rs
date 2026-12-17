@@ -12,6 +12,7 @@ use tauri::{Manager, State};
 mod assistants;
 mod backups;
 mod bank;
+mod data_changes;
 mod deep_link;
 mod feedback;
 mod household_sync;
@@ -2513,7 +2514,13 @@ pub fn run() {
                     let state = handle.state::<Mutex<Core>>();
                     {
                         let mut core = state.lock().unwrap_or_else(|e| e.into_inner());
-                        let _ = core.scan_inbox();
+                        // Each look that files or matches something refreshes the open screens.
+                        let mut touched: &[&str] = &[];
+                        if let Ok(Some(r)) = core.scan_inbox() {
+                            if !r.filed.is_empty() || !r.failed.is_empty() {
+                                touched = data_changes::BOOKS;
+                            }
+                        }
                         // AI runs since the last pass go into the usage log.
                         if core.ai_usage_pending() {
                             if let Err(e) = core.flush_ai_usage() {
@@ -2521,19 +2528,27 @@ pub fn run() {
                             }
                         }
                         // Watched folders such as Downloads every minute.
-                        if tick % 2 == 0 {
-                            core.scan_watched_folders();
+                        if tick % 2 == 0 && core.scan_watched_folders().iter().any(|w| !w.filed.is_empty() || !w.failed.is_empty()) {
+                            touched = data_changes::BOOKS;
                         }
                         if tick % 10 != 0 {
+                            data_changes::emit(&handle, touched);
                             continue;
                         }
                         // And the receipts folder, which files and matches new receipts.
-                        let _ = core.scan_receipts();
+                        if let Ok(Some(r)) = core.scan_receipts() {
+                            if r.added > 0 || r.matched > 0 {
+                                touched = data_changes::BOOKS;
+                            }
+                        }
                         // Linked banks refresh about once a day while Golden is open.
                         if last_bank_sync.elapsed() >= std::time::Duration::from_secs(24 * 3600) {
                             last_bank_sync = std::time::Instant::now();
-                            bank::sync_quietly(&mut core);
+                            if bank::sync_quietly(&mut core) {
+                                touched = data_changes::ALL;
+                            }
                         }
+                        data_changes::emit(&handle, touched);
                     };
                 }
             });

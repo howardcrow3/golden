@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { setupProgress, type Invoke, type Setup } from "./api";
 
   let { invoke, onnavigate }: { invoke?: Invoke; onnavigate?: (page: string) => void } = $props();
   let setup = $state<Setup | null>(null);
 
   $effect(() => {
+    track();
     setupProgress(invoke)
       .then((s) => (setup = s && Array.isArray(s.steps) ? s : null))
       .catch(() => (setup = null));

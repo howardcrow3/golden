@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PLAN, track } from "./dataChanges.svelte";
   import { getNetWorthSeries, planSummary, spendingPace, type Invoke, type NetWorthSeries, type PlanSummary, type SpendingPace } from "./api";
   import { localIso } from "./localDate";
   import { statTiles } from "./statTiles";
@@ -12,6 +13,7 @@
   let ready = $state(false);
 
   $effect(() => {
+    track(...PLAN, "categories");
     Promise.all([
       getNetWorthSeries("month", 12, null, "all", invoke).then((s) => (s && Array.isArray(s.periods) ? s : null)).catch(() => null),
       spendingPace(localIso(), invoke).catch(() => null),

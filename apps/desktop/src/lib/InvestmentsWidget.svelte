@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { track } from "./dataChanges.svelte";
   import { getHoldings, getNetWorthSeries, type Holding, type Invoke, type NetWorthSeries } from "./api";
   import { formatCents } from "./money";
   import WidgetCard from "./WidgetCard.svelte";
@@ -11,6 +12,7 @@
   let loaded = $state(false);
 
   $effect(() => {
+    track("accounts", "transactions");
     Promise.all([
       getNetWorthSeries("month", 2, null, "all", invoke).catch(() => null),
       getHoldings(invoke).catch(() => [] as Holding[]),
