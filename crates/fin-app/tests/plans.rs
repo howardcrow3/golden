@@ -12,7 +12,10 @@ fn today() -> NaiveDate {
 
 /// An app with a saved household: two people, a job each and one planned event.
 fn app() -> App {
-    let a = App::in_memory().unwrap().with_clock(today);
+    let a = App::in_memory()
+        .unwrap()
+        .with_clock(today)
+        .with_sample_household();
     let mut h = Household::sample();
     h.events.push(EventRow {
         id: String::new(),

@@ -25,7 +25,10 @@ fn business() -> App {
 }
 
 fn business_on(clock: fn() -> NaiveDate) -> App {
-    let mut app = App::in_memory().unwrap().with_clock(clock);
+    let mut app = App::in_memory()
+        .unwrap()
+        .with_clock(clock)
+        .with_sample_household();
     let home = "Date,Description,Amount\n\
         03/01/2026,ACME PAYROLL,4000.00\n\
         03/04/2026,COSTCO WHOLESALE,-210.00\n\
@@ -130,7 +133,10 @@ fn the_line_choices_survive_a_backup() {
     app.set_schedule_c_line("Software", Some("22")).unwrap();
     let json = app.backup_json().unwrap();
     assert!(json.contains("schedule_c_map"));
-    let mut fresh = App::in_memory().unwrap().with_clock(today);
+    let mut fresh = App::in_memory()
+        .unwrap()
+        .with_clock(today)
+        .with_sample_household();
     fresh.restore_backup(&json).unwrap();
     assert_eq!(
         fresh.schedule_c_map().get("Software").map(String::as_str),
@@ -236,7 +242,10 @@ fn estimated_payments_count_once_come_off_what_is_due_and_are_not_a_business_cos
 
     // Payments survive a backup, and one can be taken back.
     let json = app.backup_json().unwrap();
-    let mut fresh = App::in_memory().unwrap().with_clock(today);
+    let mut fresh = App::in_memory()
+        .unwrap()
+        .with_clock(today)
+        .with_sample_household();
     fresh.restore_backup(&json).unwrap();
     assert_eq!(fresh.estimated_payments(2026).len(), 2);
     app.remove_estimated_payment(typed.id).unwrap();

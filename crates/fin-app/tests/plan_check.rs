@@ -6,6 +6,14 @@ fn app() -> App {
     App::in_memory()
         .unwrap()
         .with_clock(|| NaiveDate::from_ymd_opt(2026, 12, 9).unwrap())
+        .with_sample_household()
+}
+
+/// Nothing entered yet.
+fn fresh() -> App {
+    App::in_memory()
+        .unwrap()
+        .with_clock(|| NaiveDate::from_ymd_opt(2026, 12, 9).unwrap())
 }
 
 fn keys(a: &App) -> Vec<String> {
@@ -19,7 +27,7 @@ fn keys(a: &App) -> Vec<String> {
 
 #[test]
 fn the_example_plan_is_not_complete() {
-    let a = app();
+    let a = fresh();
     let c = a.plan_check().unwrap();
     assert!(!c.complete);
     assert_eq!(c.gaps[0].key, "household");
@@ -97,7 +105,7 @@ fn a_filled_in_plan_is_complete() {
 
 #[test]
 fn ask_answers_is_my_plan_complete() {
-    let a = app();
+    let a = fresh();
     for q in [
         "Is my plan complete?",
         "what's missing from my plan",

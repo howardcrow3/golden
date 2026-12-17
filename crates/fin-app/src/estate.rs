@@ -71,6 +71,8 @@ pub struct EstateView {
     /// report is then the survivor's estate.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub first_death: Option<FirstDeath>,
+    /// No plan of the person's own yet: the screen asks for it instead of showing figures.
+    pub needs_setup: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -173,6 +175,7 @@ impl App {
     /// The estate report for the plan being viewed, in `year` (the plan's last year if None).
     pub fn estate_report(&self, year: Option<i32>, today: NaiveDate) -> Result<EstateView, String> {
         let h = self.viewed_household()?;
+        let needs_setup = self.plan_needs_setup()?;
         let base = h.plan_input(today)?;
         let picks = h.picks.clone();
         let (plan, inputs) = fin_plan::scenario::resolve(&base, &Assumptions::defaults(), &picks)
@@ -261,6 +264,7 @@ impl App {
                     survivor: name(survivor)?,
                 })
             }),
+            needs_setup,
         })
     }
 

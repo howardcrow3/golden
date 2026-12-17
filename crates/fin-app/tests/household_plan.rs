@@ -8,7 +8,10 @@ fn d(y: i32, m: u32, day: u32) -> NaiveDate {
 }
 
 fn app() -> App {
-    App::in_memory().unwrap().with_clock(|| d(2026, 11, 16))
+    App::in_memory()
+        .unwrap()
+        .with_clock(|| d(2026, 11, 16))
+        .with_sample_household()
 }
 
 const TODAY: fn() -> NaiveDate = || d(2026, 11, 16);
@@ -31,8 +34,12 @@ fn second_person() -> PersonRow {
 
 #[test]
 fn first_run_shows_an_editable_sample_and_saves_changes() {
-    let app = app();
-    assert_eq!(app.household().unwrap(), Household::sample());
+    let app = App::in_memory().unwrap().with_clock(|| d(2026, 11, 16));
+    // A new user starts with no money at all: nothing invented is ever shown as theirs.
+    let start = app.household().unwrap();
+    assert_eq!(start, Household::starter());
+    assert!(!start.has_money());
+    assert!(app.plan_needs_setup().unwrap());
     let mut h = app.household().unwrap();
     h.state = "ca".into();
     h.spending_cents = 7_000_000;
@@ -40,6 +47,7 @@ fn first_run_shows_an_editable_sample_and_saves_changes() {
     let got = app.household().unwrap();
     assert_eq!(got.state, "CA");
     assert_eq!(got.spending_cents, 7_000_000);
+    assert!(!app.plan_needs_setup().unwrap());
 }
 
 #[test]
@@ -55,7 +63,7 @@ fn age_comes_from_the_birth_date_including_before_the_birthday() {
 #[test]
 fn bad_profiles_are_refused_with_a_reason() {
     let app = app();
-    let base = Household::sample();
+    let base = app.household().unwrap();
     let mut cases = vec![];
     let mut c = base.clone();
     c.people[0].retire_age = 40;
@@ -370,4 +378,58 @@ fn held_accounts_reach_the_plan_and_bad_ages_are_refused() {
         ..Default::default()
     });
     assert!(app.save_household(&h).is_err());
+}
+
+/// Before 0.8.1 the worked example was shown to new users and saved whole the first time any
+/// field was saved. Those households are cleaned once, on load.
+#[test]
+fn sample_money_saved_by_older_versions_is_cleared_once() {
+    let app = App::in_memory().unwrap().with_clock(|| d(2026, 11, 16));
+    let mut old = Household::sample();
+    old.people[0].birth_date = "1970-03-02".into(); // the person did fix their birth date
+    old.state = "WA".into();
+    app.db()
+        .set_setting("household", &serde_json::to_string(&old).unwrap())
+        .unwrap();
+    let h = app.household().unwrap();
+    assert!(!h.has_money(), "no invented money left: {h:?}");
+    assert_eq!(h.people[0].birth_date, "1970-03-02");
+    assert_eq!(h.state, "WA");
+    assert!(app.plan_needs_setup().unwrap());
+    // Once only: money entered afterwards stays, even if it matches the example.
+    let mut mine = h.clone();
+    mine.traditional_cents = Household::sample().traditional_cents;
+    mine.cash_cents = Household::sample().cash_cents;
+    app.save_household(&mine).unwrap();
+    assert_eq!(
+        app.household().unwrap().traditional_cents,
+        mine.traditional_cents
+    );
+}
+
+#[test]
+fn a_real_household_sharing_a_round_number_with_the_example_is_left_alone() {
+    let mut h = Household::sample();
+    h.streams[0].annual_cents = 9_500_000;
+    h.taxable_cents = 4_000_000;
+    h.traditional_cents = 31_000_000;
+    h.spending_cents = 6_000_000;
+    // Cash ($30K), Roth ($120K) and Social Security still match the example: only 3 of 7.
+    let before = h.clone();
+    assert!(!h.clear_sample_money());
+    assert_eq!(h, before);
+}
+
+#[test]
+fn a_partly_edited_sample_loses_only_the_amounts_still_at_the_example() {
+    let mut h = Household::sample();
+    h.cash_cents = 1_234_500; // edited; the other six are still the example's
+    assert!(h.clear_sample_money());
+    assert_eq!(h.cash_cents, 1_234_500);
+    assert!(h.streams.is_empty());
+    assert_eq!(
+        h.traditional_cents + h.taxable_cents + h.roth_cents + h.spending_cents,
+        0
+    );
+    assert_eq!(h.people[0].ss_annual_cents, 0);
 }

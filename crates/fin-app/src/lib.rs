@@ -297,6 +297,22 @@ impl App {
         self
     }
 
+    /// Save the worked example household (`Household::sample`) as if the person had entered
+    /// it, for tests and screenshot previews that need a funded plan. The app itself never does
+    /// this: a new user starts from `Household::starter`, with no money.
+    #[doc(hidden)]
+    pub fn with_sample_household(self) -> App {
+        let json = serde_json::to_string(&household::Household::sample()).expect("sample");
+        self.db
+            .set_setting("household", &json)
+            .expect("save sample");
+        // Saved on purpose: the one-time clean-up of sample money must leave it alone.
+        self.db
+            .set_setting(household::SAMPLE_CLEARED_KEY, "1")
+            .expect("save sample");
+        self
+    }
+
     pub fn in_memory() -> Result<App, String> {
         Ok(App::new(Db::open_in_memory().map_err(|e| e.to_string())?))
     }

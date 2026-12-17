@@ -8,7 +8,10 @@ fn d(y: i32, m: u32, day: u32) -> NaiveDate {
 }
 
 fn with_statements() -> App {
-    let mut app = App::in_memory().unwrap().with_clock(|| d(2026, 12, 16));
+    let mut app = App::in_memory()
+        .unwrap()
+        .with_clock(|| d(2026, 12, 16))
+        .with_sample_household();
     let mut csv = String::from("Date,Description,Amount\n");
     for m in 1..=12 {
         csv.push_str(&format!(
@@ -30,10 +33,7 @@ fn with_no_data_it_shows_the_example_plan_from_today() {
     assert!(v.months.is_empty());
     assert_eq!(v.status, "no data");
     assert!(!v.ahead_path.is_empty(), "the plan's path is still drawn");
-    assert!(
-        v.start_savings_cents > 0,
-        "starts from the example's savings"
-    );
+    assert_eq!(v.start_savings_cents, 0, "no invented savings");
     assert_eq!(v.inflation, v.default_inflation);
 }
 

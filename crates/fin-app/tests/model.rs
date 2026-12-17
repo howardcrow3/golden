@@ -30,7 +30,11 @@ fn interp(reply: Result<&str, &str>) -> (ModelInterpreter, Arc<Mutex<Vec<String>
 }
 
 fn household() -> fin_app::household::Household {
-    App::in_memory().unwrap().household().unwrap()
+    App::in_memory()
+        .unwrap()
+        .with_sample_household()
+        .household()
+        .unwrap()
 }
 
 #[test]
