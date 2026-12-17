@@ -218,7 +218,7 @@ impl App {
             .find(|p| p.end.as_str() >= start.format("%Y-%m-%d").to_string().as_str());
 
         // The plan, started on the start date from the savings held then.
-        let example = !self.household_is_saved()?;
+        let example = self.plan_needs_setup()?;
         let (mut plan, picks) = self.plan(today)?;
         let (start_accounts, start_cents) = match (start_period, first_data) {
             (Some(p), Some(_)) if savings(&p.assets) > 0 => (

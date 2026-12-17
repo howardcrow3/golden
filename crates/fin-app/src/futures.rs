@@ -33,7 +33,7 @@ impl App {
         Ok(FuturesInput {
             plan,
             picks,
-            example: !self.household_is_saved()?,
+            example: self.plan_needs_setup()?,
         })
     }
 }

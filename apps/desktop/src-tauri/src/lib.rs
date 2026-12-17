@@ -792,7 +792,7 @@ async fn plan_summary(state: Shared<'_>) -> Result<fin_app::plan_summary::PlanSu
     let (h, plan, picks, example) = {
         let app = lock(&state)?;
         let (plan, picks) = app.plan(today())?;
-        (app.viewed_household()?, plan, picks, !app.household_is_saved()?)
+        (app.viewed_household()?, plan, picks, app.plan_needs_setup()?)
     };
     tauri::async_runtime::spawn_blocking(move || {
         let r = quickplan::run_plan(&plan, &picks, fin_app::plan_summary::SUMMARY_RUNS)?;
@@ -806,6 +806,12 @@ async fn plan_summary(state: Shared<'_>) -> Result<fin_app::plan_summary::PlanSu
 #[tauri::command]
 fn household_is_saved(state: Shared) -> Result<bool, String> {
     lock(&state)?.household_is_saved()
+}
+
+/// True until the person has entered a plan with some money in it: plan screens ask for it.
+#[tauri::command]
+fn plan_needs_setup(state: Shared) -> Result<bool, String> {
+    lock(&state)?.plan_needs_setup()
 }
 
 /// What Golden already knows (balances by bucket, spending from statements) for the setup interview.
@@ -936,7 +942,7 @@ async fn glide_path(
 ) -> Result<fin_app::plan_extras::GlideView, String> {
     let (h, example) = {
         let app = lock(&state)?;
-        (app.viewed_household()?, !app.household_is_saved()?)
+        (app.viewed_household()?, app.plan_needs_setup()?)
     };
     tauri::async_runtime::spawn_blocking(move || {
         fin_app::plan_extras::glide_view(&h, glide, today(), example)
@@ -961,7 +967,7 @@ async fn tax_law(
 ) -> Result<fin_app::plan_extras::TaxLawView, String> {
     let (h, example) = {
         let app = lock(&state)?;
-        (app.viewed_household()?, !app.household_is_saved()?)
+        (app.viewed_household()?, app.plan_needs_setup()?)
     };
     tauri::async_runtime::spawn_blocking(move || {
         fin_app::plan_extras::tax_law_view(&h, law, today(), example)
@@ -2886,6 +2892,7 @@ pub fn run() {
             plan_summary,
             interview_prefill,
             household_is_saved,
+            plan_needs_setup,
             preview_household,
             safe_spend,
             retire_when,

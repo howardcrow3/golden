@@ -43,7 +43,7 @@ function fake(calls: [string, unknown][], opts: { owners?: { id: string; label: 
     calls.push([cmd, args]);
     if (cmd === "net_worth_series") return series((args as { grain: string }).grain, opts.owners, opts.business);
     if (cmd === "household") return { people: [{ id: "a", name: "Ana", birthDate: "1976-01-01", retireAge: 65, ssAnnualCents: 0 }], streams: [], events: [{ label: "House", year: 2028, cents: 1 }] };
-    if (cmd === "household_is_saved") return true;
+    if (cmd === "plan_needs_setup") return false;
     if (cmd === "run_plan")
       return {
         years: [

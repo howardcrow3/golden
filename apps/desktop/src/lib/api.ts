@@ -792,6 +792,10 @@ export async function interviewPrefill(invoke?: Invoke): Promise<Prefill> {
 export async function householdIsSaved(invoke?: Invoke): Promise<boolean> {
   return Boolean(await (await resolve(invoke))("household_is_saved"));
 }
+/** True until the person has entered a plan with money in it: plan screens show a setup prompt. */
+export async function planNeedsSetup(invoke?: Invoke): Promise<boolean> {
+  return Boolean(await (await resolve(invoke))("plan_needs_setup"));
+}
 /** Run a household without saving it (live results while answering). */
 export async function previewHousehold(household: Household, runs = 200, invoke?: Invoke): Promise<QuickPlanResult> {
   return (await (await resolve(invoke))("preview_household", { household, runs })) as QuickPlanResult;

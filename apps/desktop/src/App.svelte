@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PlanSetupGate from "./lib/PlanSetupGate.svelte";
   import { track } from "./lib/dataChanges.svelte";
   import Overview from "./lib/Overview.svelte";
   import TaxCalculator from "./lib/TaxCalculator.svelte";
@@ -243,17 +244,17 @@
     {:else if page === "Investments"}<InvestmentsScreen />
     {:else if page === "Loans"}<LoansScreen />
     {:else if page === "Reports"}<Reports {tab} ontab={(t) => (tab = t)} />
-    {:else if page === "Explore"}<PlanExplore {tab} ontab={(t) => (tab = t)} onnavigate={goPage} />
+    {:else if page === "Explore"}<PlanSetupGate what="Exploring the plan" title="Explore the plan"><PlanExplore {tab} ontab={(t) => (tab = t)} onnavigate={goPage} /></PlanSetupGate>
     {:else if page === "Estate documents"}<EstateDocuments onnavigate={goPage} />
     {:else if page === "Goals"}<GoalsScreen />
     {:else if page === "Suggestions"}<SuggestionsScreen onnavigate={goPage} />
     {:else if page === "Banks"}<Banks />
     {:else if page === "Documents"}<Documents onsettings={() => (settings = "Folders")} onfamily={() => (settings = "Family")} />
     {:else if page === "Ask"}{#key askStart}<Ask start={askStart} onnavigate={goPage} />{/key}
-    {:else if page === "What if"}<WhatIf />
-    {:else if page === "Surviving partner"}<Survivor onfamily={() => (settings = "Family")} />
-    {:else if page === "Simulated futures"}<SimulatedFutures onnavigate={goPage} />
-    {:else if page === "Plan vs actual"}<PlanVsActual onnavigate={goPage} />
+    {:else if page === "What if"}<PlanSetupGate what="What if" title="What if"><WhatIf /></PlanSetupGate>
+    {:else if page === "Surviving partner"}<PlanSetupGate what="Surviving partner" title="Surviving partner"><Survivor onfamily={() => (settings = "Family")} /></PlanSetupGate>
+    {:else if page === "Simulated futures"}<PlanSetupGate what="Simulated futures" title="Simulated futures"><SimulatedFutures onnavigate={goPage} /></PlanSetupGate>
+    {:else if page === "Plan vs actual"}<PlanSetupGate what="Plan vs actual" title="Plan vs actual"><PlanVsActual onnavigate={goPage} /></PlanSetupGate>
     {:else if page === "Retirement"}<Retirement onnavigate={goPage} />
     {:else}<TaxCalculator />{/if}
     {/key}

@@ -252,7 +252,7 @@ export const READS = new Set<string>(
   company_logos_on compare_scenarios connections csv_preview daf_bunching dashboard_layout debt_plan
   downloads_folder espp_purchase estate_documents estate_report estimate_tax estimate_value estimated_payments
   explain_result family_timeline feedback_available filing_log forecast found_estimated_payments gains_from_documents
-  glide_path goals harvest_plan holdings household household_conflicts household_is_saved household_pending
+  glide_path goals harvest_plan holdings household household_conflicts household_is_saved plan_needs_setup household_pending
   household_status inbox_folder insights interview_prefill investment_checkup item_plans item_states library_folder
   license_status list_scanners list_scenarios log_folder log_tail match_bills match_receipts merchant_lookalikes
   mine_yours_ours model_progress model_settings model_status month_close_check mortgage_offset needs_wants read_mortgage_statement

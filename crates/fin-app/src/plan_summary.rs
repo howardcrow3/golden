@@ -146,7 +146,7 @@ impl App {
         let h = self.viewed_household()?;
         let (plan, picks) = self.plan(today)?;
         let r = quickplan::run_plan(&plan, &picks, SUMMARY_RUNS)?;
-        summarize(&h, &r, today, !self.household_is_saved()?)
+        summarize(&h, &r, today, self.plan_needs_setup()?)
     }
 }
 
