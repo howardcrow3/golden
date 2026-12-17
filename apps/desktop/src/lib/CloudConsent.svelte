@@ -66,7 +66,7 @@
   h2 { margin: 0; font-size: 18px; }
   p { margin: 0; color: var(--body); }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .two > div { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px; }
+  .two > div { background: var(--sunken); box-shadow: var(--well); border-radius: 14px; padding: 12px 14px; }
   .two b { display: block; font-size: 12.5px; margin-bottom: 6px; }
   .two ul { margin: 0; padding-left: 16px; font-size: 12.5px; color: var(--body); display: grid; gap: 2px; }
   .check { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--body); }

@@ -76,7 +76,7 @@
   .step { margin: 0; font-size: 12.5px; color: var(--muted); }
   h2 { margin: 0; font-size: 22px; }
   .lead { margin: -6px 0 0; color: var(--body); }
-  .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-top: 1px solid var(--line); padding-top: 14px; flex-wrap: wrap; }
+  .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 6px; flex-wrap: wrap; }
   .foot small { color: var(--muted); }
   .err { color: var(--danger); margin: 0; }
 </style>

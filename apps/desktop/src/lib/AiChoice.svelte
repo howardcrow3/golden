@@ -50,14 +50,15 @@
 
 <style>
   .choices { display: grid; gap: 10px; }
-  .choice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px 16px; cursor: pointer; }
-  .choice.sel { border: 2px solid var(--accent); padding: 13px 15px; }
+  .choice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; background: var(--sunken); box-shadow: var(--well); border-radius: 14px; padding: 14px 16px; cursor: pointer; transition: background 0.15s, box-shadow 0.15s; }
+  .choice.sel { background: var(--raised-2); box-shadow: inset 0 0 0 1.5px var(--accent), var(--sheen), var(--elev-1); }
+  .choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
   .choice input { margin-top: 4px; accent-color: var(--ink); }
   b { font-size: 15px; font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   p { margin: 4px 0 0; color: var(--body); font-size: 13px; }
   .note { font-size: 12.5px; color: var(--muted); text-align: right; white-space: nowrap; }
-  .tag { font-size: 11.5px; font-weight: 500; padding: 2px 8px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--ink); }
-  .tag.ok { background: var(--hover); color: var(--ok); }
+  .tag { font-size: 11.5px; font-weight: 500; padding: 2px 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--ink); }
+  .tag.ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
   @media (max-width: 640px) {
     .choice { grid-template-columns: auto minmax(0, 1fr); }
     .note { grid-column: 2; text-align: left; }
