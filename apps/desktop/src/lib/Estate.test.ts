@@ -81,4 +81,21 @@ describe("estate report", () => {
     await screen.findByTestId("estate-tiles");
     expect(screen.getByRole("button", { name: "Estate" }).getAttribute("aria-pressed")).toBe("true");
   });
+
+  it("asks for the plan instead of showing figures when there is no plan yet", async () => {
+    const invoke = async (cmd: string) => (cmd === "estate_report" ? { ...sampleEstate(), needsSetup: true } : []);
+    render(Estate, { invoke });
+    const gate = await screen.findByTestId("plan-setup-gate");
+    expect(gate.textContent).toContain("The estate report needs your plan.");
+    expect(screen.queryByTestId("estate-tiles")).toBeNull();
+    expect(screen.queryByTestId("estate-gross")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/\$\d/);
+    let went = "";
+    const on = (e: Event) => (went = String((e as CustomEvent).detail));
+    window.addEventListener("golden:navigate", on);
+    await fireEvent.click(screen.getByRole("button", { name: "Set up your plan" }));
+    window.removeEventListener("golden:navigate", on);
+    expect(went).toBe("Retirement");
+  });
 });
+
