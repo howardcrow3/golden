@@ -1903,6 +1903,75 @@ export async function clearAiActivity(invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("clear_ai_activity");
 }
 
+/** One AI call in the usage log: metadata only, never the prompt or the answer. */
+export interface AiCall {
+  /** Local time, "YYYY-MM-DD HH:MM:SS". */
+  at: string;
+  feature: string;
+  task: string;
+  /** "local" or "cloud". */
+  engine: string;
+  provider: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  /** Counted from text length rather than reported by the model. */
+  tokensEstimated: boolean;
+  millis: number;
+  ok: boolean;
+  errorCode: string | null;
+  /** Estimated cost in millionths of a dollar (cloud only). */
+  costMicros: number | null;
+  credits: number | null;
+}
+export interface AiTotals {
+  /** Day (YYYY-MM-DD), month (YYYY-MM), feature or model. */
+  key: string;
+  engine: string;
+  calls: number;
+  failed: number;
+  inputTokens: number;
+  outputTokens: number;
+  millis: number;
+  costMicros: number;
+  credits: number;
+  estimated: boolean;
+}
+export interface UsageSummary {
+  calls: number;
+  failed: number;
+  localCalls: number;
+  cloudCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+  localTokens: number;
+  cloudTokens: number;
+  millis: number;
+  costMicros: number;
+  credits: number;
+  estimated: boolean;
+}
+export interface AiUsage {
+  from: string;
+  to: string;
+  /** "local", "cloud", "off", or "" before AI is set up. */
+  aiMode: string;
+  privateMode: boolean;
+  total: UsageSummary;
+  byDay: AiTotals[];
+  byMonth: AiTotals[];
+  byFeature: AiTotals[];
+  byModel: AiTotals[];
+  recent: AiCall[];
+  firstDay: string | null;
+}
+export async function aiUsage(days: number, invoke?: Invoke): Promise<AiUsage> {
+  return (await (await resolve(invoke))("ai_usage", { days })) as AiUsage;
+}
+export async function clearAiUsage(invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("clear_ai_usage");
+}
+
 export interface Connection {
   name: string;
   host: string;

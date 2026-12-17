@@ -59,6 +59,12 @@ fn ok(text: &str, used: u32) -> Result<CloudReply, CloudFailure> {
         credits_spent: 1,
         credits_used: Some(used),
         credits_limit: Some(1000),
+        usage: CloudUsage {
+            model: "haiku".into(),
+            input_tokens: 80,
+            output_tokens: 20,
+            cost_micros: Some(18),
+        },
     })
 }
 
@@ -68,6 +74,7 @@ fn fail(code: &str) -> CloudFailure {
         message: format!("{code} happened"),
         resets_at: (code == "CREDITS").then(|| "2999-12-01T00:00:00Z".into()),
         credits_spent: 0,
+        usage: Box::default(),
     }
 }
 
@@ -447,6 +454,7 @@ fn a_huge_credit_limit_does_not_overflow() {
         credits_spent: 1,
         credits_used: Some(4_000_000_000),
         credits_limit: Some(4_100_000_000),
+        ..Default::default()
     })]);
     let mut app = licensed(cloud);
     cloud_on(&mut app, &[]);
@@ -477,4 +485,55 @@ fn names_from_a_restored_backup_stay_out_of_the_cloud() {
     let sent = cloud.seen.lock().unwrap()[0].2.clone();
     assert!(!sent.to_lowercase().contains("morgan"), "{sent}");
     assert!(sent.contains("Person A"), "{sent}");
+}
+
+#[test]
+fn cloud_and_local_runs_are_saved_to_the_usage_log() {
+    let cloud = FakeCloud::answering(vec![ok("{\"a\":1}", 5), Err(fail("RATE"))]);
+    let mut app = licensed(cloud);
+    cloud_on(&mut app, &[]);
+    ask(&app, "whatif", "first").unwrap();
+    // The cloud is busy, so the second runs on this computer.
+    let _ = ask(&app, "whatif", "second");
+    let u = app.ai_usage(30).unwrap();
+    assert!(!u.private_mode, "cloud is on");
+    assert_eq!(u.ai_mode, "cloud");
+    let cloud_ok = u
+        .recent
+        .iter()
+        .find(|c| c.engine == "cloud" && c.ok)
+        .expect("the cloud answer is logged");
+    assert_eq!(
+        (
+            cloud_ok.model.as_str(),
+            cloud_ok.input_tokens,
+            cloud_ok.output_tokens
+        ),
+        ("haiku", 80, 20)
+    );
+    assert_eq!(
+        (
+            cloud_ok.cost_micros,
+            cloud_ok.credits,
+            cloud_ok.tokens_estimated
+        ),
+        (Some(18), Some(1), false)
+    );
+    assert_eq!(cloud_ok.feature, "assistant");
+    let busy = u
+        .recent
+        .iter()
+        .find(|c| c.engine == "cloud" && !c.ok)
+        .unwrap();
+    assert_eq!(busy.error_code.as_deref(), Some("RATE"));
+    assert_eq!(
+        (busy.input_tokens, busy.output_tokens),
+        (0, 0),
+        "no answer used no tokens"
+    );
+    // The local fallback is logged too (totals by day are covered in tests/ai_usage.rs; this
+    // app's clock is fixed in November).
+    assert!(u.recent.iter().any(|c| c.engine == "local"));
+    // Nothing is held back once read.
+    assert!(!app.ai_usage_pending());
 }

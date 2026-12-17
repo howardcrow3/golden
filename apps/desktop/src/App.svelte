@@ -135,7 +135,7 @@
     }
   }
   // Ctrl/⌘K command palette.
-  const SETTINGS_TABS: SettingsTab[] = ["Family", "Licence", "AI", "Assistants", "Business", "Folders", "Privacy", "Backups", "Terms", "About", "Feedback"];
+  const SETTINGS_TABS: SettingsTab[] = ["Family", "Licence", "AI", "Usage", "Assistants", "Business", "Folders", "Privacy", "Backups", "Terms", "About", "Feedback"];
   let palette = $state(false);
   /** Search text handed to Transactions, and a question handed to Ask, by the palette. */
   let txnSearch = $state("");

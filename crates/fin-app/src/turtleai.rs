@@ -10,8 +10,8 @@
 //! Before anything goes to the cloud, personal details can be kept out of it (on by default):
 //! household first names become "Person A", "Person B" and back again in the reply, and email
 //! addresses and phone or card numbers are replaced. The local model sees the prompt as before.
-use crate::activity::{ActivityEntry, ActivityLog};
-use crate::model::Completer;
+use crate::activity::{entry, ActivityLog, Run};
+use crate::model::{Completer, Meter};
 use crate::App;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
@@ -80,18 +80,30 @@ pub struct AiSettingsInput {
     pub minimize: Option<bool>,
 }
 
+/// What a cloud call used, for the usage log.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CloudUsage {
+    /// The service's name for the model (`haiku`, `sonnet`), or empty.
+    pub model: String,
+    pub input_tokens: u32,
+    pub output_tokens: u32,
+    /// Estimated cost in millionths of a US dollar.
+    pub cost_micros: Option<i64>,
+}
+
 /// A cloud answer as the router needs it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CloudReply {
     pub text: String,
     pub credits_spent: u32,
     pub credits_used: Option<u32>,
     pub credits_limit: Option<u32>,
+    pub usage: CloudUsage,
 }
 
 /// Why the cloud didn't answer. `code` is one of OFFLINE, CREDITS, NO_PLAN, RATE, PAUSED,
 /// LICENCE, TOO_LARGE, REFUSED.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CloudFailure {
     pub code: String,
     pub message: String,
@@ -99,6 +111,8 @@ pub struct CloudFailure {
     pub resets_at: Option<String>,
     /// Credits already spent on attempts before it failed (an answer that missed the schema).
     pub credits_spent: u32,
+    /// What the attempts that did answer used (boxed: failures are passed around by value).
+    pub usage: Box<CloudUsage>,
 }
 
 /// Turtle AI cloud, as the desktop shell provides it (HTTP, the install key and the service
@@ -367,26 +381,42 @@ pub struct Router {
 }
 
 impl Router {
-    fn record(
+    fn record_cloud(
         &self,
         task: &str,
         prompt: &str,
-        engine: &str,
         start: Instant,
-        out: &Result<String, String>,
-        credits: Option<u32>,
+        res: &Result<CloudReply, CloudFailure>,
     ) {
-        self.log.record(ActivityEntry {
-            at: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
-            task: task.to_string(),
-            ok: out.is_ok(),
-            millis: start.elapsed().as_millis() as u64,
-            prompt_chars: prompt.chars().count(),
-            reply_chars: out.as_ref().map(|r| r.chars().count()).unwrap_or(0),
-            error: out.as_ref().err().cloned(),
-            engine: engine.to_string(),
-            credits,
-        });
+        let out = res
+            .as_ref()
+            .map(|r| r.text.clone())
+            .map_err(|f| f.message.clone());
+        let (usage, credits, code) = match res {
+            Ok(r) => (&r.usage, r.credits_spent, None),
+            Err(f) => (&*f.usage, f.credits_spent, Some(f.code.clone())),
+        };
+        let counted = usage.input_tokens > 0 || usage.output_tokens > 0;
+        self.log.record(entry(Run {
+            task,
+            prompt,
+            engine: "cloud",
+            start,
+            out: &out,
+            meter: Meter {
+                provider: crate::activity::PROVIDER_CLOUD.into(),
+                model: usage.model.clone(),
+                // A failure before any answer (offline, no credits) used no tokens.
+                tokens: if counted || res.is_err() {
+                    Some((usage.input_tokens, usage.output_tokens))
+                } else {
+                    None
+                },
+            },
+            code,
+            credits: Some(credits).filter(|c| *c > 0),
+            cost_micros: usage.cost_micros,
+        }));
     }
 
     fn try_cloud(&self, task: &str, prompt: &str) -> Option<Result<String, CloudFailure>> {
@@ -424,26 +454,12 @@ impl Router {
                 message: "That was too much to send to Turtle AI cloud.".into(),
                 resets_at: None,
                 credits_spent: 0,
+                usage: Box::default(),
             }));
         }
         let start = Instant::now();
         let res = self.cloud.complete_task(licence, task, &sent);
-        let logged = res
-            .as_ref()
-            .map(|r| r.text.clone())
-            .map_err(|f| f.message.clone());
-        self.record(
-            task,
-            &sent,
-            "cloud",
-            start,
-            &logged,
-            Some(match &res {
-                Ok(r) => r.credits_spent,
-                Err(f) => f.credits_spent,
-            })
-            .filter(|c| *c > 0),
-        );
+        self.record_cloud(task, &sent, start, &res);
         Some(match res {
             Ok(r) => {
                 let low = match (r.credits_used, r.credits_limit) {
@@ -509,8 +525,18 @@ impl Router {
             return Err("No model is set up on this computer yet.".into());
         };
         let start = Instant::now();
-        let out = local.complete_task(task, prompt);
-        self.record(task, prompt, "local", start, &out, None);
+        let (out, meter) = local.complete_task_metered(task, prompt);
+        self.log.record(entry(Run {
+            task,
+            prompt,
+            engine: "local",
+            start,
+            out: &out,
+            meter,
+            code: None,
+            credits: None,
+            cost_micros: None,
+        }));
         out
     }
 }

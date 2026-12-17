@@ -2052,8 +2052,8 @@ fn migrate_models(app: &tauri::AppHandle) {
     }
 }
 
-/// Adapts the built-in model to the what-if chat.
-struct EngineCompleter(fin_ai::Engine);
+/// Adapts the built-in model to the what-if chat. Holds the model's catalog id for the usage log.
+struct EngineCompleter(fin_ai::Engine, String);
 
 impl fin_app::model::Completer for EngineCompleter {
     fn complete(&self, prompt: &str) -> Result<String, String> {
@@ -2061,11 +2061,21 @@ impl fin_app::model::Completer for EngineCompleter {
     }
 
     fn complete_task(&self, task: &str, prompt: &str) -> Result<String, String> {
-        let spec = fin_ai::task::by_id(task).ok_or_else(|| format!("unknown model task {task}"))?;
-        self.0
-            .run_task(spec, &[("input", prompt)])
-            .map(|o| o.raw)
-            .map_err(|e| e.to_string())
+        self.complete_task_metered(task, prompt).0
+    }
+
+    fn complete_task_metered(&self, task: &str, prompt: &str) -> (Result<String, String>, fin_app::model::Meter) {
+        let mut meter = fin_app::model::Meter {
+            provider: fin_app::activity::PROVIDER_BUILT_IN.into(),
+            model: self.1.clone(),
+            tokens: None,
+        };
+        let Some(spec) = fin_ai::task::by_id(task) else {
+            return (Err(format!("unknown model task {task}")), meter);
+        };
+        let (out, tokens) = self.0.run_task_metered(spec, &[("input", prompt)]);
+        meter.tokens = tokens.map(|t| (t.input, t.output));
+        (out.map(|o| o.raw).map_err(|e| e.to_string()), meter)
     }
 }
 
@@ -2079,7 +2089,7 @@ fn attach_model(app: &tauri::AppHandle) {
             let _ = fin_ai::shared::register_use(&dir, APP_ID, &[file]);
         }
         let engine = fin_ai::Engine::new(fin_ai::llama::LlamaCppBackend::new(path), fin_ai::engine::IDLE_UNLOAD);
-        Some(std::sync::Arc::new(EngineCompleter(engine)) as std::sync::Arc<dyn fin_app::model::Completer + Sync>)
+        Some(std::sync::Arc::new(EngineCompleter(engine, id)) as std::sync::Arc<dyn fin_app::model::Completer + Sync>)
     });
     let state = app.state::<Mutex<Core>>();
     state.lock().unwrap_or_else(|e| e.into_inner()).set_embedded_model(completer);
@@ -2181,6 +2191,18 @@ fn ai_activity(state: Shared) -> Result<Vec<fin_app::activity::ActivityEntry>, S
 fn clear_ai_activity(state: Shared) -> Result<(), String> {
     lock(&state)?.clear_ai_activity();
     Ok(())
+}
+
+/// Settings, Usage: AI calls over the last `days` days, from the encrypted usage log.
+#[tauri::command]
+fn ai_usage(state: Shared, days: u32) -> Result<fin_app::ai_usage::AiUsage, String> {
+    lock(&state)?.ai_usage(days)
+}
+
+/// Forget the AI usage history.
+#[tauri::command]
+fn clear_ai_usage(state: Shared) -> Result<(), String> {
+    lock(&state)?.clear_ai_usage()
 }
 
 /// Delete everything in one step. The caller must send the word DELETE.
@@ -2472,6 +2494,12 @@ pub fn run() {
                     {
                         let mut core = state.lock().unwrap_or_else(|e| e.into_inner());
                         let _ = core.scan_inbox();
+                        // AI runs since the last pass go into the usage log.
+                        if core.ai_usage_pending() {
+                            if let Err(e) = core.flush_ai_usage() {
+                                log::warn!("could not save AI usage: {e}");
+                            }
+                        }
                         // Watched folders such as Downloads every minute.
                         if tick % 2 == 0 {
                             core.scan_watched_folders();
@@ -2558,6 +2586,8 @@ pub fn run() {
             explain_result,
             suggest_assumptions,
             ai_activity,
+            ai_usage,
+            clear_ai_usage,
             connections,
             erase_all_data,
             import_folder,
