@@ -173,7 +173,7 @@
     const spend = parseDollars(String(f.spending ?? ""));
     const out: ScreenTile[] = [
       result && v
-        ? { key: "chance", icon: "island", inverse: true, value: formatPercent(result.successRate, 0), label: `Chance the money lasts to ${result.horizonAge}`, note: v.label, noteTone: v.tone === "good" ? "ok" : v.tone === "ok" ? "warn" : "danger" }
+        ? { key: "chance", icon: "island", inverse: true, value: formatPercent(result.successRate, 0), label: `Chance the money lasts to ${result.horizonAge}`, note: v.label }
         : { key: "chance", icon: "island", inverse: true, value: "—", label: "Chance the money lasts", note: "Save and run the plan to see it" },
       { key: "retire", icon: "calendar-check", tone: "accent", value: retireAge ? String(retireAge) : "—", label: "Retire at",
         note: p?.name ? (years !== null && years > 0 ? `${p.name}, in ${years} ${years === 1 ? "year" : "years"}` : years !== null && years <= 0 ? `${p.name}, retired` : p.name) : "" },

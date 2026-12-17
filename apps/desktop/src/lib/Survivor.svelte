@@ -266,7 +266,7 @@
   .case.inverse h3 { color: var(--on-inverse); }
   .case dl { padding: 10px 12px; border-radius: 12px; background: var(--sunken); box-shadow: var(--well); }
   .case.inverse dl { background: color-mix(in srgb, var(--on-inverse) 8%, transparent); box-shadow: none; }
-  dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin: 8px 0; font-size: 13px; }
+  dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 8px 0; font-size: 13px; }
   dt { color: var(--muted); }
   dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   .bad { color: var(--danger); }

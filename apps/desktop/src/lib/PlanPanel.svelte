@@ -116,17 +116,17 @@
 {/snippet}
 
 <style>
-  .plans { display: grid; gap: 4px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); padding: 8px 0; min-width: 240px; }
-  .head { display: flex; justify-content: space-between; padding: 6px 14px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-  .plan { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; height: auto; min-height: 60px; justify-self: stretch; padding: 10px 14px; border: 0; border-radius: 0; background: transparent; text-align: left; color: inherit; cursor: pointer; white-space: normal; }
-  .plan:hover { background: var(--hover); }
-  .plan.viewing { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+  .plans { display: grid; gap: 4px; border: 0; border-radius: 18px; background: linear-gradient(180deg, var(--raised-2), var(--raised) 80px); box-shadow: var(--sheen), var(--elev-1); padding: 10px 8px; min-width: 240px; }
+  .head { display: flex; justify-content: space-between; padding: 6px 10px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .plan { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; height: auto; min-height: 60px; justify-self: stretch; padding: 10px 12px; border: 0; border-radius: 12px; background: transparent; box-shadow: none; text-align: left; color: inherit; cursor: pointer; white-space: normal; }
+  .plan:hover:not(:disabled) { background: var(--hover); box-shadow: none; }
+  .plan.viewing, .plan.viewing:hover:not(:disabled) { background: var(--sunken); box-shadow: var(--well); }
   .plan.viewing .badge { color: var(--accent); }
   .name { display: grid; gap: 2px; }
   small { font-size: 12px; opacity: 0.8; }
   .badge { display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 50%; border: 2px solid currentColor; font-weight: 600; }
-  .actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 14px 4px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 10px 4px; }
   .actions form { display: flex; gap: 6px; flex-wrap: wrap; }
-  .hint { margin: 0; padding: 0 14px; color: var(--muted); font-size: 13px; }
-  .error { padding: 0 14px; }
+  .hint { margin: 0; padding: 0 10px; color: var(--muted); font-size: 13px; }
+  .error { padding: 0 10px; }
 </style>
