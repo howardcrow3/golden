@@ -251,3 +251,64 @@ fn tax_year_adds_up_mortgages() {
     assert_eq!(t.property_tax_cents, 480_000);
     assert_eq!(t.pmi_cents, 120_000);
 }
+
+const STATEMENT: &str = "Mortgage Statement
+Statement Date: 12/01/2026
+Loan Number: 0012345678
+Property Address: 12 Example Lane, Springfield
+Outstanding Principal $280,833.25
+Interest Rate 6.500%
+Maturity Date 12/01/2051
+Original Loan Amount $300,000.00
+Principal $375.03
+Interest $1,521.18
+Escrow (for Taxes and Insurance) $550.00
+Regular Monthly Payment $2,446.21
+Year to Date Taxes $4,800.00
+Year to Date Insurance $1,800.00
+";
+
+#[test]
+fn a_statement_fills_the_form() {
+    let app = app();
+    let fill = app.read_mortgage_statement(STATEMENT.as_bytes()).unwrap();
+    assert_eq!(fill.owed_cents, Some(28_083_325));
+    assert_eq!(fill.details.apr_bp, Some(650));
+    assert_eq!(fill.details.payment_cents, Some(189_621));
+    assert_eq!(fill.details.original_cents, Some(30_000_000));
+    assert_eq!(fill.details.months_left, Some(300));
+    assert_eq!(fill.details.property_tax_cents, 40_000);
+    assert_eq!(fill.details.insurance_cents, 15_000);
+    assert!(fill.details.escrowed);
+    assert_eq!(fill.name, "Mortgage on 12 Example Lane, Springfield");
+    assert!(fill.found.contains(&"rate".to_string()));
+    // The filled details work the loan out and add cleanly.
+    let s = summarize(&fill.details, fill.owed_cents, None, today());
+    assert!(s.complete);
+    assert_eq!(s.payoff_month.as_deref(), Some("2051-12"));
+}
+
+#[test]
+fn an_adjustable_statement_and_one_lump_of_escrow() {
+    let text = "Mortgage\nInterest Rate (Until 01/01/2029) 5.250%\nFirst Payment Date 01/01/2022\nMaturity Date 12/01/2051\nPrincipal Balance $250,000.00\nEscrow $500.00\nRegular Monthly Payment $1,900.00\n";
+    let fill = app().read_mortgage_statement(text.as_bytes()).unwrap();
+    let arm = fill.details.arm.unwrap();
+    assert_eq!(arm.fixed_months, 84);
+    assert_eq!(arm.expected_bp, 525);
+    assert_eq!(fill.details.first_payment.as_deref(), Some("2022-01"));
+    assert_eq!(fill.details.term_months, Some(360));
+    assert_eq!(fill.details.property_tax_cents, 50_000);
+    assert_eq!(fill.details.payment_cents, Some(140_000));
+    assert!(fill.notes.iter().any(|n| n.contains("one amount")));
+    assert!(fill.notes.iter().any(|n| n.contains("2029-01")));
+}
+
+#[test]
+fn a_file_that_isnt_a_statement_says_so() {
+    let app = app();
+    let fill = app
+        .read_mortgage_statement(b"Grocery list\nmilk\neggs\n")
+        .unwrap();
+    assert!(fill.notes[0].contains("doesn't look like"));
+    assert!(app.read_mortgage_statement(b"\0\0\0\0").is_err());
+}

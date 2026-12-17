@@ -14,6 +14,17 @@ pub struct TaxRequest {
     pub short_term_gains_cents: i64,
     #[serde(default)]
     pub long_term_gains_cents: i64,
+    /// Itemized deductions from the home, for a year: deductible mortgage interest (already
+    /// limited to the loan cap), PMI (its income phase-out is applied here), property tax (with
+    /// the state income tax, under the SALT cap), and anything else itemized.
+    #[serde(default)]
+    pub mortgage_interest_cents: i64,
+    #[serde(default)]
+    pub pmi_cents: i64,
+    #[serde(default)]
+    pub property_tax_cents: i64,
+    #[serde(default)]
+    pub other_itemized_cents: i64,
 }
 
 /// Net short- and long-term gains the way Schedule D does: a loss in one offsets a gain in the
@@ -49,6 +60,11 @@ pub struct TaxEstimate {
     pub effective_rate: f64,
     pub marginal_rate: f64,
     pub state_is_estimate: bool,
+    /// Itemized deductions worked out, and whether they beat the standard deduction.
+    #[serde(default)]
+    pub itemized_cents: i64,
+    #[serde(default)]
+    pub itemizes: bool,
 }
 
 pub fn estimate(req: &TaxRequest) -> Result<TaxEstimate, String> {
@@ -61,16 +77,44 @@ pub fn estimate(req: &TaxRequest) -> Result<TaxEstimate, String> {
         req.filing,
     );
     let gains = Money::from_cents(ordinary_gains.max(0) + long_term);
-    let r = fed.income_tax(
-        req.filing,
-        FederalInput {
-            ordinary_income: wages + Money::from_cents(ordinary_gains),
-            long_term_gains: Money::from_cents(long_term),
-            wages,
-            other_investment_income: Money::from_cents(ordinary_gains.max(0)),
-            ..Default::default()
-        },
-    );
+    let input = |itemized: Money, salt: Money| FederalInput {
+        ordinary_income: wages + Money::from_cents(ordinary_gains),
+        long_term_gains: Money::from_cents(long_term),
+        wages,
+        other_investment_income: Money::from_cents(ordinary_gains.max(0)),
+        itemized,
+        salt_in_itemized: salt,
+        ..Default::default()
+    };
+    let mut r = fed.income_tax(req.filing, input(Money::ZERO, Money::ZERO));
+    // Itemizing: worked out from the AGI the standard deduction gave (itemizing doesn't move AGI).
+    let home = req.mortgage_interest_cents
+        + req.pmi_cents
+        + req.property_tax_cents
+        + req.other_itemized_cents;
+    let mut itemized = Money::ZERO;
+    let mut itemizes = false;
+    if home > 0 {
+        let mfs = req.filing == FilingStatus::MarriedSeparate;
+        let state_tax = states
+            .income_tax(&req.state, req.filing, r.agi)
+            .unwrap_or(Money::ZERO);
+        let salt = crate::tax::federal::salt_deduction(
+            req.filing,
+            r.agi,
+            state_tax + Money::from_cents(req.property_tax_cents.max(0)),
+        );
+        itemized = Money::from_cents(
+            req.mortgage_interest_cents.max(0)
+                + crate::mortgage::deductible_pmi(req.pmi_cents.max(0), r.agi.cents(), mfs)
+                + req.other_itemized_cents.max(0),
+        ) + salt;
+        let with = fed.income_tax(req.filing, input(itemized, salt));
+        if with.income_tax < r.income_tax {
+            r = with;
+            itemizes = true;
+        }
+    }
     let income = wages + gains;
     let state = states
         .income_tax(&req.state, req.filing, r.agi)
@@ -92,6 +136,8 @@ pub fn estimate(req: &TaxRequest) -> Result<TaxEstimate, String> {
             .rules(&req.state)
             .map(|s| s.approximate)
             .unwrap_or(false),
+        itemized_cents: itemized.cents(),
+        itemizes,
     })
 }
 
@@ -106,7 +152,40 @@ mod tests {
             state: s.into(),
             short_term_gains_cents: 0,
             long_term_gains_cents: 0,
+            mortgage_interest_cents: 0,
+            pmi_cents: 0,
+            property_tax_cents: 0,
+            other_itemized_cents: 0,
         }
+    }
+
+    #[test]
+    fn mortgage_interest_and_property_tax_itemize_when_bigger() {
+        let base = estimate(&req(20_000_000, FilingStatus::MarriedJoint, "TX")).unwrap();
+        assert!(!base.itemizes);
+        // $18k interest + $8k property tax: $26k, below the $32,200 joint standard deduction.
+        let mut r = req(20_000_000, FilingStatus::MarriedJoint, "TX");
+        r.mortgage_interest_cents = 1_800_000;
+        r.property_tax_cents = 800_000;
+        let small = estimate(&r).unwrap();
+        assert!(!small.itemizes);
+        assert_eq!(small.federal_cents, base.federal_cents);
+        // $30k interest + $8k tax itemizes and lowers the federal tax.
+        r.mortgage_interest_cents = 3_000_000;
+        let big = estimate(&r).unwrap();
+        assert!(big.itemizes);
+        assert_eq!(big.itemized_cents, 3_800_000);
+        assert!(big.federal_cents < base.federal_cents);
+    }
+
+    #[test]
+    fn property_tax_shares_the_salt_cap_with_state_income_tax() {
+        let mut r = req(30_000_000, FilingStatus::MarriedJoint, "CA");
+        r.mortgage_interest_cents = 3_000_000;
+        r.property_tax_cents = 3_000_000;
+        let e = estimate(&r).unwrap();
+        // SALT is capped at $40,400 for 2026, so $30k interest + $40,400 at most.
+        assert_eq!(e.itemized_cents, 3_000_000 + 4_040_000);
     }
 
     #[test]

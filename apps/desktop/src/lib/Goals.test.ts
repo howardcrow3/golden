@@ -193,6 +193,20 @@ describe("Goals", () => {
     expect((calls.filter(([c]) => c === "set_pay_down_settings")[1][1] as { settings: { excluded: number[] } }).settings.excluded).toEqual([8]);
   });
 
+  it("opens a mortgage's full details from its card", async () => {
+    const calls: [string, unknown][] = [];
+    const home = { accountId: 9, name: "Home loan", group: "Mortgage", balanceCents: 28000000, aprBp: 650, paymentCents: 189621, assumed: false, excluded: false, paidOff: "2051-12", goal: null, image: "", byDate: "", startCents: 30000000 };
+    render(Goals, { invoke: fake(calls, [row], [], { ...payDown, debts: [...payDown.debts, home] }), tab: "pay_down" });
+    await waitFor(() => expect(debtRows().length).toBe(3));
+    await fireEvent.click(openCard("Home loan"));
+    await fireEvent.click(screen.getByTestId("mortgage-details"));
+    expect(screen.getByTestId("mortgage-dialog").textContent).toContain("save as you type");
+    await waitFor(() => expect(calls.some(([c, a]) => c === "mortgage_details" && (a as { accountId: number }).accountId === 9)).toBe(true));
+    // Cards that aren't mortgages don't offer it.
+    await fireEvent.click(openCard("Car"));
+    expect(screen.queryAllByTestId("mortgage-details").length).toBeLessThanOrEqual(1);
+  });
+
   it("shows example debts, marked, when there are none and saves nothing", async () => {
     const calls: [string, unknown][] = [];
     render(Goals, { invoke: fake(calls, [row], [], { ...payDown, example: true }), tab: "pay_down" });

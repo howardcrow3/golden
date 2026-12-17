@@ -5,6 +5,11 @@ export interface TaxRequest {
   /** Net capital gains (a loss is negative). */
   shortTermGainsCents?: number;
   longTermGainsCents?: number;
+  /** Itemized deductions for the year: deductible mortgage interest, PMI, property tax, other. */
+  mortgageInterestCents?: number;
+  pmiCents?: number;
+  propertyTaxCents?: number;
+  otherItemizedCents?: number;
 }
 export interface TaxEstimate {
   federalCents: number;
@@ -14,6 +19,8 @@ export interface TaxEstimate {
   effectiveRate: number;
   marginalRate: number;
   stateIsEstimate: boolean;
+  itemizedCents?: number;
+  itemizes?: boolean;
 }
 
 import { shellReporter, wrapInvoke } from "./clientLog";
@@ -1505,6 +1512,17 @@ export async function setMortgage(accountId: number, details: MortgageDetails, o
 /** Homes a mortgage can be linked to: [account id, name, value in cents]. */
 export async function getMortgageHomes(invoke?: Invoke): Promise<[number, string, number][]> {
   return (await (await resolve(invoke))("mortgage_homes", {})) as [number, string, number][];
+}
+export interface StatementFill {
+  name: string;
+  owedCents: number | null;
+  details: MortgageDetails;
+  found: string[];
+  notes: string[];
+}
+/** Read a mortgage statement (PDF, scan or photo) into the form's fields; nothing is saved. */
+export async function readMortgageStatement(bytes: Uint8Array, invoke?: Invoke): Promise<StatementFill> {
+  return (await (await resolve(invoke))("read_mortgage_statement", { bytes: Array.from(bytes) })) as StatementFill;
 }
 export async function getMortgageTaxYear(invoke?: Invoke): Promise<MortgageTax> {
   return (await (await resolve(invoke))("mortgage_tax_year", {})) as MortgageTax;
