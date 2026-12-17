@@ -13,7 +13,7 @@ fn goal(name: &str, target: i64, saved: i64, by: &str) -> Goal {
         target_cents: target,
         saved_cents: saved,
         by_date: by.into(),
-        links: vec![],
+        ..Default::default()
     }
 }
 
@@ -72,7 +72,11 @@ fn status_compares_with_what_is_actually_kept() {
     let rows = a.goals().unwrap();
     let easy = rows.iter().find(|g| g.name == "Easy").unwrap();
     let hard = rows.iter().find(|g| g.name == "Hard").unwrap();
-    assert_eq!(easy.status, "on_track");
+    // $2,000 a month finishes $6,000 in 3 months, 9 months before the date.
+    assert_eq!(easy.status, "ahead");
+    assert_eq!(easy.months_ahead, Some(9));
+    assert_eq!(easy.pace_from.as_deref(), Some("typical"));
+    assert_eq!(easy.projected.as_deref(), Some("2027-02"));
     assert_eq!(hard.status, "behind");
     assert_eq!(easy.typical_monthly_cents, Some(200_000));
 }
@@ -251,4 +255,192 @@ fn linked_accounts_fill_goals_and_each_dollar_counts_once() {
             ..goal("Bad", 100, 0, "2027-11-01")
         })
         .is_err());
+}
+
+#[test]
+fn a_planned_monthly_amount_sets_the_pace() {
+    let a = with_history();
+    // $1,200 over 12 months is $100 a month; planning exactly that is on track.
+    a.set_goal(Goal {
+        monthly_cents: Some(10_000),
+        ..goal("Exact", 120_000, 0, "2027-11-16")
+    })
+    .unwrap();
+    a.set_goal(Goal {
+        monthly_cents: Some(5_000),
+        ..goal("Slow", 120_000, 0, "2027-11-16")
+    })
+    .unwrap();
+    let rows = a.goals().unwrap();
+    let exact = rows.iter().find(|g| g.name == "Exact").unwrap();
+    let slow = rows.iter().find(|g| g.name == "Slow").unwrap();
+    assert_eq!(exact.status, "on_track");
+    assert_eq!(exact.pace_from.as_deref(), Some("planned"));
+    assert_eq!(slow.status, "behind");
+    assert_eq!(slow.months_ahead, Some(-12));
+}
+
+#[test]
+fn a_goal_can_have_no_date_and_can_be_overshot() {
+    let a = with_history();
+    a.set_goal(goal("Someday", 1_000_000, 0, "")).unwrap();
+    a.set_goal(goal("Over", 100_000, 210_000, "2027-01-01"))
+        .unwrap();
+    let rows = a.goals().unwrap();
+    // Dated goals first.
+    assert_eq!(rows[0].name, "Over");
+    assert_eq!(rows[0].percent, 100);
+    assert_eq!(rows[0].percent_raw, 210);
+    assert_eq!(rows[0].status, "done");
+    let some = &rows[1];
+    assert_eq!(some.status, "no_date");
+    assert_eq!(some.months_left, 0);
+    assert_eq!(
+        some.projected.as_deref(),
+        Some("2027-04"),
+        "$10,000 at $2,000 a month"
+    );
+    assert_eq!(some.kind, "save");
+}
+
+#[test]
+fn pay_down_goals_measure_what_a_debt_has_dropped_by() {
+    use fin_app::add_accounts::NewDebt;
+    use fin_app::goals::GoalLink;
+    let a = empty();
+    let card = a
+        .add_debt(&NewDebt {
+            name: "Visa".into(),
+            kind: "Credit card".into(),
+            owed_cents: 400_000,
+            apr_bp: 2_199,
+            payment_cents: 10_000,
+            term_months: None,
+        })
+        .unwrap();
+    // Started when the card owed $6,000: $2,000 is paid off.
+    a.set_goal(Goal {
+        kind: "pay_down".into(),
+        links: vec![GoalLink {
+            account_id: card,
+            cents: None,
+        }],
+        start_cents: Some(600_000),
+        target_cents: 0,
+        ..goal("Clear the Visa", 0, 0, "2027-11-16")
+    })
+    .unwrap();
+    let g = &a.goals().unwrap()[0];
+    assert_eq!(g.kind, "pay_down");
+    assert_eq!(
+        g.target_cents, 600_000,
+        "the whole debt when no target is given"
+    );
+    assert_eq!(g.saved_cents, 200_000);
+    assert_eq!(g.owed_cents, Some(400_000));
+    assert_eq!(g.percent, 33);
+    assert_eq!(g.linked_accounts, ["Visa"]);
+    // The debt's minimum sets the pace once it is known.
+    a.set_debt_terms("Visa", 2_199, 20_000).unwrap();
+    let g = &a.goals().unwrap()[0];
+    assert_eq!(g.pace_from.as_deref(), Some("minimum"));
+    assert_eq!(
+        g.projected.as_deref(),
+        Some("2028-07"),
+        "$4,000 at $200 is 20 months"
+    );
+    // Editing it later keeps where it started.
+    a.set_goal(Goal {
+        kind: "pay_down".into(),
+        links: vec![GoalLink {
+            account_id: card,
+            cents: None,
+        }],
+        target_cents: 600_000,
+        ..goal("Clear the Visa", 0, 0, "")
+    })
+    .unwrap();
+    assert_eq!(a.goals().unwrap()[0].start_cents, Some(600_000));
+    // A new pay-down goal starts from what is owed now; it needs a debt.
+    a.set_goal(Goal {
+        kind: "pay_down".into(),
+        links: vec![GoalLink {
+            account_id: card,
+            cents: None,
+        }],
+        ..goal("Visa again", 0, 0, "")
+    })
+    .unwrap();
+    let again = a
+        .goals()
+        .unwrap()
+        .into_iter()
+        .find(|g| g.name == "Visa again")
+        .unwrap();
+    assert_eq!((again.saved_cents, again.target_cents), (0, 400_000));
+    assert!(a
+        .set_goal(Goal {
+            kind: "pay_down".into(),
+            ..goal("No debt", 0, 0, "")
+        })
+        .unwrap_err()
+        .contains("card or loan"));
+}
+
+#[test]
+fn spending_can_be_kept_from_lowering_a_goal() {
+    use fin_app::goals::GoalLink;
+    let mut a = empty();
+    a.import_statement(
+        "Date,Description,Amount\n11/05/2026,DEPOSIT,1000.00\n11/10/2026,ATM,-300.00\n".as_bytes(),
+        "Savings",
+        "savings",
+    )
+    .unwrap();
+    let savings = a.accounts().unwrap()[0].id;
+    let link = vec![GoalLink {
+        account_id: savings,
+        cents: None,
+    }];
+    a.set_goal(Goal {
+        links: link.clone(),
+        started: "2026-11-01".into(),
+        ..goal("Fund", 500_000, 0, "")
+    })
+    .unwrap();
+    assert_eq!(a.goals().unwrap()[0].saved_cents, 70_000);
+    a.set_goal(Goal {
+        links: link,
+        started: "2026-11-01".into(),
+        spending_reduces: false,
+        ..goal("Fund", 500_000, 0, "")
+    })
+    .unwrap();
+    let g = &a.goals().unwrap()[0];
+    assert_eq!(g.saved_cents, 100_000, "the $300 taken out still counts");
+    assert!(!g.spending_reduces);
+}
+
+#[test]
+fn pictures_are_names_or_small_images() {
+    let a = empty();
+    a.set_goal(Goal {
+        image: "trip".into(),
+        ..goal("Trip", 100, 0, "")
+    })
+    .unwrap();
+    assert_eq!(a.goals().unwrap()[0].image, "trip");
+    assert!(a
+        .set_goal(Goal {
+            image: "javascript:alert(1)".into(),
+            ..goal("Bad", 100, 0, "")
+        })
+        .is_err());
+    assert!(a
+        .set_goal(Goal {
+            image: format!("data:image/png;base64,{}", "A".repeat(400_000)),
+            ..goal("Big", 100, 0, "")
+        })
+        .unwrap_err()
+        .contains("too large"));
 }
