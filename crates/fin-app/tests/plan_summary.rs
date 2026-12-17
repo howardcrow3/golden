@@ -9,7 +9,10 @@ fn today() -> NaiveDate {
 }
 
 fn app() -> App {
-    App::in_memory().unwrap().with_clock(today)
+    App::in_memory()
+        .unwrap()
+        .with_clock(today)
+        .with_sample_household()
 }
 
 fn result_for(h: &Household) -> quickplan::QuickPlanResult {
@@ -18,8 +21,42 @@ fn result_for(h: &Household) -> quickplan::QuickPlanResult {
 }
 
 #[test]
+fn with_nothing_entered_it_asks_for_the_plan_and_shows_no_figures() {
+    let s = App::in_memory()
+        .unwrap()
+        .with_clock(today)
+        .plan_summary()
+        .unwrap();
+    assert!(s.example);
+    assert!(
+        s.sentence.starts_with("Your plan isn't set up yet."),
+        "{}",
+        s.sentence
+    );
+    assert!(
+        !s.sentence.contains('$') && !s.sentence.contains('%'),
+        "{}",
+        s.sentence
+    );
+}
+
+#[test]
+fn a_saved_household_with_no_money_is_still_flagged() {
+    let a = App::in_memory().unwrap().with_clock(today);
+    let h = a.household().unwrap();
+    a.save_household(&h).unwrap();
+    let s = a.plan_summary().unwrap();
+    assert!(s.example);
+    assert!(
+        s.sentence.starts_with("Your plan isn't set up yet."),
+        "{}",
+        s.sentence
+    );
+}
+
+#[test]
 fn the_example_plan_says_so() {
-    let s = app().plan_summary().unwrap();
+    let s = summarize_example();
     assert!(s.example);
     assert!(
         s.sentence.starts_with("Example plan: You can retire at 62"),
@@ -103,4 +140,10 @@ fn a_plan_that_runs_out_says_when() {
         s.sentence
     );
     assert_eq!(s.tone, "bad");
+}
+
+/// The worked example, as the Overview would show it if it were still unsaved.
+fn summarize_example() -> fin_app::plan_summary::PlanSummary {
+    let h = Household::sample();
+    summarize(&h, &result_for(&h), today(), true).unwrap()
 }

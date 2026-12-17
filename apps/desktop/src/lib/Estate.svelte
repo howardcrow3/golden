@@ -5,6 +5,7 @@
   import { estateReport, saveEstate, type EstateHeir, type EstateSettings, type EstateView, type Invoke } from "./api";
   import { formatCents, formatPercent } from "./money";
   import EstateFlow from "./EstateFlow.svelte";
+  import PlanSetupGate from "./PlanSetupGate.svelte";
   import { ASSET_KEYS, ASSET_LABELS, COLORS, insights, shortMoney } from "./estateFlow";
 
   let { invoke }: { invoke?: Invoke } = $props();
@@ -85,6 +86,8 @@
   <div class="tb-empty" data-testid="estate-error"><p>{error}</p></div>
 {:else if !view || !r}
   <p class="note">Working out the estate…</p>
+{:else if view.needsSetup}
+  <PlanSetupGate needsSetup what="The estate report" why="It projects what you own to the end of your plan, and Golden doesn't know your savings, income or ages yet." />
 {:else}
   <div class="when">
     <label for="estate-year">Estate at age <strong data-testid="estate-age">{view.age}</strong> <span class="muted">({view.year})</span></label>

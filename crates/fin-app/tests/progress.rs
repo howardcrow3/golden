@@ -9,7 +9,10 @@ fn nov() -> NaiveDate {
 }
 
 fn app() -> App {
-    let mut app = App::in_memory().unwrap().with_clock(sep);
+    let mut app = App::in_memory()
+        .unwrap()
+        .with_clock(sep)
+        .with_sample_household();
     app.import_statement(
         "Date,Description,Amount\n09/01/2026,ACME PAYROLL,5000.00\n09/03/2026,RENT PAYMENT LANDLORD,-1500.00\n10/01/2026,ACME PAYROLL,5000.00\n10/03/2026,RENT PAYMENT LANDLORD,-1500.00\n11/01/2026,ACME PAYROLL,5000.00\n"
             .as_bytes(),
