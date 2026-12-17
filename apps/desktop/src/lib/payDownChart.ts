@@ -2,7 +2,8 @@
 // per year. Pure functions so they can be tested without drawing.
 import type { PayDownPoint } from "./api";
 
-export const COLORS = ["var(--s2)", "var(--s1)", "var(--s3)", "var(--accent)", "#9b6dd6", "#d65a8a", "#5aa0a0", "#8a7a5a"];
+/** One colour per debt: warm reds and ambers first (cards), then cooler teal and violet (loans). */
+export const COLORS = ["#d0674f", "#e09a4a", "#4aa3b5", "#8a76cf", "#3f9b6b", "#d65a8a", "#c9a227", "#6b8fd6"];
 
 /** At most `max` points, always keeping the first and last. */
 export function thin(points: PayDownPoint[], max = 120): PayDownPoint[] {

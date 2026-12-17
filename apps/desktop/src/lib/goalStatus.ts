@@ -41,6 +41,35 @@ export function goalMeta(g: GoalRow): string {
   return by;
 }
 
+const LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "January 2028" from YYYY-MM or YYYY-MM-DD. */
+export function longMonthYear(d: string | null | undefined): string {
+  if (!d || !/^\d{4}-\d{2}/.test(d)) return "";
+  return `${LONG[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
+}
+
+/** "2 years 8 months from now" between two YYYY-MM months; "" when not ahead. */
+export function howLong(from: string, to: string | null | undefined): string {
+  if (!to || !/^\d{4}-\d{2}/.test(from) || !/^\d{4}-\d{2}/.test(to)) return "";
+  const n = (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7));
+  if (n <= 0) return "";
+  const y = Math.floor(n / 12);
+  const m = n % 12;
+  const part = (k: number, w: string) => `${k} ${w}${k === 1 ? "" : "s"}`;
+  return [y ? part(y, "year") : "", m ? part(m, "month") : ""].filter(Boolean).join(" ") + " from now";
+}
+
+/** The chip on a goal's card: words and a card-list tone. On track reads in the accent so
+ *  "Ahead" (green) stands apart from it. */
+export function goalChip(g: GoalRow): { label: string; tone: "ok" | "accent" | "warn" | "danger" | "neutral" } | undefined {
+  if (g.status === "done") return { label: "Reached", tone: "ok" };
+  if (g.status === "on_track") return { label: "On track", tone: "accent" };
+  if (g.status === "no_date") return { label: "No date", tone: "neutral" };
+  const s = STATUS[g.status];
+  return s.label ? { label: s.label, tone: s.tone === "neutral" ? "neutral" : s.tone } : undefined;
+}
+
 export function percentOf(g: GoalRow): number {
   return g.percentRaw ?? g.percent;
 }

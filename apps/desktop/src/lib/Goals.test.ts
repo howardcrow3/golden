@@ -1,4 +1,14 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+
+// jsdom has no Web Animations, which the card list's slide and flip use: finish them at once.
+Element.prototype.animate ??= function () {
+  const a = { onfinish: null as null | (() => void), cancel() {}, finish() {}, play() {}, pause() {}, currentTime: 0, finished: Promise.resolve() };
+  queueMicrotask(() => a.onfinish?.());
+  return a as unknown as Animation;
+};
+const goalRows = () => [...document.querySelectorAll<HTMLElement>('[data-testid="goal-list"] .tb-card')];
+const debtRows = () => [...document.querySelectorAll<HTMLElement>('[data-testid="pay-down"] .tb-card')];
+const openCard = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name},`) });
 import { afterEach, describe, expect, it } from "vitest";
 import Goals from "./Goals.svelte";
 import { exampleGoals, goalMeta } from "./goalStatus";
@@ -28,7 +38,7 @@ const payDown: PayDown = {
   example: false,
   debts: [
     { accountId: 7, name: "Visa", group: "Credit card", balanceCents: 300000, aprBp: 2199, paymentCents: 9000, assumed: false, excluded: false, paidOff: "2029-11", goal: null, image: "", byDate: "" },
-    { accountId: 8, name: "Car", group: "Auto loan", balanceCents: 900000, aprBp: 750, paymentCents: 20000, assumed: true, excluded: false, paidOff: "2030-08", goal: null, image: "", byDate: "" },
+    { accountId: 8, name: "Car", group: "Auto loan", balanceCents: 900000, aprBp: 750, paymentCents: 20000, assumed: true, excluded: false, paidOff: "2030-08", goal: null, image: "", byDate: "", startCents: 1500000 },
   ],
   included: ["Visa", "Car"],
   principalCents: 1200000,
@@ -58,14 +68,15 @@ describe("Goals", () => {
 
   it("shows each goal with its picture, status, date and progress", async () => {
     render(Goals, { invoke: fake([]) });
-    await waitFor(() => expect(screen.getByTestId("goal-row")).toBeTruthy());
-    const t = screen.getByTestId("goal-row").textContent!;
+    await waitFor(() => expect(goalRows().length).toBe(1));
+    const t = goalRows()[0].textContent!;
     expect(t).toContain("Trip");
     expect(t).toContain("Ahead");
     expect(t).toContain("Jun 2027 (3 months ahead)");
     expect(t).toContain("20% of $5,000");
-    expect(screen.getByTestId("goal-row").querySelector('[data-art="trip"]')).not.toBeNull();
-    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("20");
+    expect(goalRows()[0].querySelector('[data-art="trip"]')).not.toBeNull();
+    expect(within(goalRows()[0]).getByRole("progressbar").getAttribute("aria-valuenow")).toBe("20");
+    expect(screen.getByTestId("goals-saved").textContent).toBe("$1,000");
     expect(screen.queryByTestId("goal-examples-note")).toBeNull();
   });
 
@@ -73,10 +84,10 @@ describe("Goals", () => {
     const calls: [string, unknown][] = [];
     render(Goals, { invoke: fake(calls, []) });
     await waitFor(() => expect(screen.getByTestId("goal-examples-note")).toBeTruthy());
-    const rows = screen.getAllByTestId("goal-row");
+    const rows = goalRows();
     expect(rows.length).toBe(4);
     expect(rows.every((r) => r.textContent!.includes("Example"))).toBe(true);
-    await fireEvent.click(screen.getByLabelText("Open Emergency fund"));
+    await fireEvent.click(openCard("Emergency fund"));
     const dlg = await screen.findByTestId("goal-dialog");
     expect(dlg.textContent).toContain("Make this goal yours");
     expect((screen.getByLabelText("Goal name") as HTMLInputElement).value).toBe("Emergency fund");
@@ -149,8 +160,8 @@ describe("Goals", () => {
   it("removes a goal from its settings after asking", async () => {
     const calls: [string, unknown][] = [];
     render(Goals, { invoke: fake(calls) });
-    await waitFor(() => screen.getByLabelText("Open Trip"));
-    await fireEvent.click(screen.getByLabelText("Open Trip"));
+    await waitFor(() => openCard("Trip"));
+    await fireEvent.click(openCard("Trip"));
     await fireEvent.click(await screen.findByTestId("goal-remove"));
     await fireEvent.click(screen.getByTestId("goal-remove-yes"));
     await waitFor(() => expect(calls.some(([c]) => c === "remove_goal")).toBe(true));
@@ -164,16 +175,20 @@ describe("Goals", () => {
     await fireEvent.click(screen.getByTestId("tab-pay"));
     await waitFor(() => expect(screen.getByTestId("pay-down")).toBeTruthy());
     expect(screen.getByTestId("pd-principal").textContent).toBe("$12,000");
-    expect(screen.getByTestId("pd-free").textContent).toBe("Aug 2030");
-    expect(screen.getAllByTestId("pd-debt").length).toBe(2);
-    const car = screen.getAllByTestId("pd-debt").find((d) => d.textContent!.includes("Car"))!;
+    expect(screen.getByTestId("pd-free").textContent).toBe("August 2030");
+    expect(debtRows().length).toBe(2);
+    const car = debtRows().find((d) => d.textContent!.includes("Car"))!;
+    expect(car.textContent).toContain("40% paid");
+    expect(debtRows()[0].textContent).toContain("1st");
     expect(within(car).getByText("assumed")).toBeTruthy();
     expect(screen.getByTestId("pd-chart").querySelectorAll("path").length).toBe(4);
     expect(screen.getByTestId("pd-ways").textContent).toContain("saves $300 in interest");
     await fireEvent.click(screen.getByTestId("way-avalanche"));
     await waitFor(() => expect(calls.some(([c]) => c === "set_pay_down_settings")).toBe(true));
     expect(calls.find(([c]) => c === "set_pay_down_settings")![1]).toEqual({ settings: { mode: "avalanche", extraCents: 0, excluded: [] } });
-    await fireEvent.click(screen.getAllByText("Leave out")[0]);
+    await fireEvent.click(openCard("Car"));
+    expect((screen.getByLabelText("Rate for Car") as HTMLInputElement).value).toBe("7.5");
+    await fireEvent.click(screen.getByText("Leave out"));
     await waitFor(() => expect(calls.filter(([c]) => c === "set_pay_down_settings").length).toBe(2));
     expect((calls.filter(([c]) => c === "set_pay_down_settings")[1][1] as { settings: { excluded: number[] } }).settings.excluded).toEqual([8]);
   });
@@ -182,7 +197,7 @@ describe("Goals", () => {
     const calls: [string, unknown][] = [];
     render(Goals, { invoke: fake(calls, [row], [], { ...payDown, example: true }), tab: "pay_down" });
     await waitFor(() => expect(screen.getByTestId("paydown-examples-note")).toBeTruthy());
-    expect(screen.getAllByTestId("pd-debt").every((d) => within(d).queryByText("Example"))).toBe(true);
+    expect(debtRows().every((d) => within(d).queryByText("Example"))).toBe(true);
     expect(screen.queryByText("Leave out")).toBeNull();
     await fireEvent.click(screen.getByTestId("way-snowball"));
     await waitFor(() => expect(calls.filter(([c]) => c === "pay_down").length).toBe(2));
@@ -201,7 +216,7 @@ describe("Goals", () => {
       c === "goals" ? [changed] : c === "viewed_plan" ? { id: 3, name: "Retire at 60" } : c === "item_states" ? { aaaaaaaaaaaa: "changed" } : c === "accounts" ? [] : null;
     render(Goals, { invoke });
     await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Retire at 60"));
-    await waitFor(() => expect(screen.getByTestId("goal-row").textContent).toContain("Changed in this plan"));
+    await waitFor(() => expect(goalRows()[0].textContent).toContain("Changed in this plan"));
   });
 });
 

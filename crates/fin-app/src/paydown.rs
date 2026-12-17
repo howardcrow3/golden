@@ -47,6 +47,9 @@ pub struct PayDownDebt {
     pub image: String,
     /// A pay-down goal's target date, if any (YYYY-MM-DD).
     pub by_date: String,
+    /// What was owed when paying it down began: the goal's starting amount, else the most this
+    /// account has owed since Golden has known it. Never less than the balance now.
+    pub start_cents: i64,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -160,6 +163,42 @@ fn mode_of(s: &str) -> (PlanMode, &'static str) {
 }
 
 impl App {
+    /// The most each account has owed (as a positive amount), walking its lines from the
+    /// opening balance. Accounts that never owed anything are left out.
+    fn peak_owed(&self) -> Result<std::collections::HashMap<i64, i64>, String> {
+        use std::collections::HashMap;
+        let mut running: HashMap<i64, i64> = self
+            .db
+            .openings()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|(id, c)| (id.0, c))
+            .collect();
+        let mut txns = self
+            .db
+            .txns_between(
+                chrono::NaiveDate::from_ymd_opt(1900, 1, 1).expect("valid"),
+                chrono::NaiveDate::from_ymd_opt(2200, 1, 1).expect("valid"),
+            )
+            .map_err(|e| e.to_string())?;
+        txns.sort_by_key(|t| (t.day, t.id));
+        let mut peak: HashMap<i64, i64> = HashMap::new();
+        for (&id, &c) in &running {
+            if c < 0 {
+                peak.insert(id, -c);
+            }
+        }
+        for t in txns {
+            let r = running.entry(t.account.0).or_insert(0);
+            *r += t.amount.cents();
+            if *r < 0 {
+                let p = peak.entry(t.account.0).or_insert(0);
+                *p = (*p).max(-*r);
+            }
+        }
+        Ok(peak)
+    }
+
     pub fn pay_down_settings(&self) -> Result<PayDownSettings, String> {
         match self.db.get_setting(KEY).map_err(|e| e.to_string())? {
             Some(s) if !s.is_empty() => serde_json::from_str(&s)
@@ -198,6 +237,7 @@ impl App {
         let terms = self.saved_terms()?;
         let labels = self.db.account_institutions().map_err(|e| e.to_string())?;
         let goals = self.goals()?;
+        let peaks = self.peak_owed()?;
         let mut debts: Vec<PayDownDebt> = vec![];
         for a in self.accounts()? {
             let label = labels.get(&a.id).cloned().unwrap_or_default();
@@ -254,19 +294,40 @@ impl App {
                 goal: goal.map(|g| g.name.clone()),
                 image: goal.map(|g| g.image.clone()).unwrap_or_default(),
                 by_date: goal.map(|g| g.by_date.clone()).unwrap_or_default(),
+                start_cents: goal
+                    .and_then(|g| g.start_cents)
+                    .filter(|&c| c > 0)
+                    .or_else(|| peaks.get(&a.id).copied())
+                    .unwrap_or(bal)
+                    .max(bal),
             });
         }
         let example = debts.is_empty();
         if example {
-            for (name, group, bal, apr, pay) in [
-                ("Example card", "Credit card", 420_000, 2_299, 12_600),
-                ("Example car loan", "Auto loan", 1_480_000, 690, 38_900),
+            for (name, group, bal, apr, pay, start) in [
+                (
+                    "Example card",
+                    "Credit card",
+                    420_000,
+                    2_299,
+                    12_600,
+                    640_000,
+                ),
+                (
+                    "Example car loan",
+                    "Auto loan",
+                    1_480_000,
+                    690,
+                    38_900,
+                    3_200_000,
+                ),
                 (
                     "Example student loan",
                     "Student loan",
                     2_150_000,
                     550,
                     24_500,
+                    2_600_000,
                 ),
             ] {
                 debts.push(PayDownDebt {
@@ -282,6 +343,7 @@ impl App {
                     goal: None,
                     image: String::new(),
                     by_date: String::new(),
+                    start_cents: start,
                 });
             }
         }
