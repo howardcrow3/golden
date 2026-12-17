@@ -77,7 +77,7 @@ describe("SimulatedFutures", () => {
     render(SimulatedFutures, { invoke });
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Simulated futures");
     await screen.findByTestId("futures-example");
-    expect(screen.getByTestId("futures-rate").textContent).toBe("67%");
+    expect(screen.getByTestId("tile-rate").textContent).toContain("67%");
     await waitFor(() => expect(screen.getByTestId("future-story").textContent).toContain("lasted"));
     expect(invoke).toHaveBeenCalledWith("simulated_futures", { runs: null, seed: null });
   });
@@ -85,7 +85,7 @@ describe("SimulatedFutures", () => {
   it("jumps to the worst future and explains it", async () => {
     const invoke = fake();
     render(SimulatedFutures, { invoke });
-    await screen.findByTestId("futures-rate");
+    await screen.findByTestId("tile-rate");
     await fireEvent.click(screen.getByRole("button", { name: "Worst" }));
     await waitFor(() => expect(screen.getByTestId("future-story").textContent).toContain("ran out"));
     expect(screen.getByText("Ran out of money")).toBeTruthy();
@@ -94,7 +94,7 @@ describe("SimulatedFutures", () => {
   it("lists a bar's futures when it is picked", async () => {
     const invoke = fake();
     render(SimulatedFutures, { invoke });
-    await screen.findByTestId("futures-rate");
+    await screen.findByTestId("tile-rate");
     await fireEvent.click(screen.getByRole("option", { name: /Ran out of money/ }));
     await waitFor(() => expect(screen.getAllByTestId("future-row")).toHaveLength(1));
     expect(screen.getAllByTestId("future-row")[0].textContent).toContain("Ran out at 84");
@@ -103,7 +103,7 @@ describe("SimulatedFutures", () => {
   it("reruns with the runs asked for, and rejects nonsense", async () => {
     const invoke = fake();
     render(SimulatedFutures, { invoke });
-    await screen.findByTestId("futures-rate");
+    await screen.findByTestId("tile-rate");
     await fireEvent.input(screen.getByLabelText("Futures to run"), { target: { value: "abc" } });
     await fireEvent.click(screen.getByRole("button", { name: "Run again" }));
     expect(screen.getByRole("alert").textContent).toContain("whole numbers");

@@ -2,6 +2,8 @@
   import { saveSurvivor, survivorOutlook, type Invoke, type SurvivorCase, type SurvivorOutlook, type SurvivorRow } from "./api";
   import { formatCents, formatPercent, parseDollars } from "./money";
   import { lineChart } from "./tbchart";
+  import PanelHead from "./PanelHead.svelte";
+  import TbIcon from "../turtlebox/TbIcon.svelte";
 
   /** What happens to the plan if one partner dies first: both partners, and each one dying. */
   let { invoke, onfamily }: { invoke?: Invoke; onfamily?: () => void } = $props();
@@ -135,7 +137,7 @@
 <section class="survivor" aria-label="Surviving partner">
   <header>
     <h1>Surviving partner</h1>
-    <p class="hint">What happens to your plan if one of you dies first: tax filing, Social Security, pensions and spending all change.</p>
+    <p class="sub">What happens to your plan if one of you dies first: tax filing, Social Security, pensions and spending all change.</p>
   </header>
 
   {#if error}<p class="err" role="alert">{error}</p>{/if}
@@ -149,9 +151,12 @@
     {/if}
 
     <div class="cases">
-      {#each o.cases as c (c.key)}
-        <article class="card case" data-testid={`case-${c.key}`}>
-          <h3>{c.label}</h3>
+      {#each o.cases as c, ci (c.key)}
+        <article class="case" class:inverse={ci === 0} data-testid={`case-${c.key}`}>
+          <header class="ch">
+            <span class="tb-icon-tile" data-tone={c.dies === null ? undefined : c.depletedYear ? "danger" : "accent"}><TbIcon name={c.dies === null ? "users" : "user"} weight="duotone" size={18} /></span>
+            <h3>{c.label}</h3>
+          </header>
           {#if c.survivor}<p class="muted">{c.survivor} plans alone from {(c.deathYear ?? 0) + 1}</p>{:else}<p class="muted">Both of you, for the whole plan</p>{/if}
           <p class="rate"><strong>{formatPercent(c.successRate, 0)}</strong> of simulated futures last</p>
           <p class:bad={c.depletedYear}>{outcome(c)}</p>
@@ -175,13 +180,14 @@
 
     {#if chart}
       <figure class="card">
+        <PanelHead icon="chart-line" title="Savings in each case" sub="Median, in today's dollars" />
         <div use:lineChart={chart} data-testid="survivor-chart"></div>
         <figcaption class="hint">Median savings in today's dollars, to the end of the plan with both partners.</figcaption>
       </figure>
     {/if}
 
     <form class="card settings" aria-label="Surviving partner settings" onsubmit={(e) => { e.preventDefault(); save(); }}>
-      <h3>Assumptions</h3>
+      <PanelHead icon="sliders-horizontal" title="Assumptions" />
       <p class="hint">Marked <span class="tag">assumed</span> until you change them.</p>
       <label>
         Age at death <input bind:value={deathAge} inputmode="numeric" size="4" aria-label="Age at death" />
@@ -244,19 +250,31 @@
 
 <style>
   .survivor { display: grid; gap: 16px; }
-  h1 { margin: 0; font-size: 20px; }
-  .cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
-  .case h3 { margin: 0 0 2px; }
-  .rate strong { font-size: 22px; }
-  dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin: 8px 0; font-size: 13px; }
+  h1 { margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0; }
+  figure { margin: 0; }
+  .cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .case { padding: 18px 20px; border-radius: 18px; background: linear-gradient(180deg, var(--raised-2), var(--raised)); box-shadow: var(--sheen), var(--elev-1); min-width: 0; }
+  .case p { margin: 4px 0; }
+  .ch { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .case h3 { margin: 0; }
+  .muted { color: var(--muted); font-size: 12.5px; }
+  .rate strong { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .case.inverse { background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--inverse) 82%, #fff), var(--inverse)); box-shadow: var(--elev-2);
+    --ink: var(--on-inverse); --body: var(--on-inverse); --muted: color-mix(in srgb, var(--on-inverse) 65%, var(--inverse)); color: var(--on-inverse); }
+  .case.inverse .tb-icon-tile { background: color-mix(in srgb, var(--accent) 22%, var(--inverse)); box-shadow: none; }
+  .case.inverse h3 { color: var(--on-inverse); }
+  .case dl { padding: 10px 12px; border-radius: 12px; background: var(--sunken); box-shadow: var(--well); }
+  .case.inverse dl { background: color-mix(in srgb, var(--on-inverse) 8%, transparent); box-shadow: none; }
+  dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 8px 0; font-size: 13px; }
   dt { color: var(--muted); }
   dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   .bad { color: var(--danger); }
   .need { color: var(--danger); }
-  .note { background: var(--selected); border-radius: var(--r-sm); padding: 8px 12px; }
+  .note { background: var(--selected); border-radius: 12px; padding: 10px 14px; margin: 0; }
   .settings { display: grid; gap: 8px; }
   .settings h3 { margin: 8px 0 0; }
-  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; margin-left: 6px; }
+  .tag { font-size: 11px; color: var(--muted); background: var(--sunken); box-shadow: var(--well); border-radius: 999px; padding: 1px 8px; margin-left: 6px; }
   .buttons { display: flex; gap: 8px; }
   .check { display: flex; gap: 6px; align-items: center; }
   .how ul { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }

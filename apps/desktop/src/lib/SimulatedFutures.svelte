@@ -1,6 +1,8 @@
 <script lang="ts">
   import { simulatedFuture, simulatedFutures, type FutureDetail, type Invoke, type SimulatedFutures } from "./api";
   import { amountsHidden, formatCents, formatPercent } from "./money";
+  import ScreenTiles, { type ScreenTile } from "./ScreenTiles.svelte";
+  import PanelHead from "./PanelHead.svelte";
   import { barHeights, groupOf, outcome, parseRuns, rankWords, shortMoney, sparkPoints } from "./futuresView";
 
   let { invoke, onnavigate }: { invoke?: Invoke; onnavigate?: (page: string) => void } = $props();
@@ -97,27 +99,36 @@
   let detailMax = $derived(detail ? Math.max(1, ...detail.summary.balances, ...medianBalances) : 1);
   const money = (c: number) => formatCents(c, { whole: true });
   const short = (c: number) => (amountsHidden() ? money(c) : shortMoney(c));
+  const ending = (f: { depletedAge: number | null; finalCents: number }) => (f.depletedAge !== null ? `Ran out at ${f.depletedAge}` : money(f.finalCents));
+  let tiles = $derived.by((): ScreenTile[] => {
+    if (!view) return [];
+    const out = view.depletionAges.reduce((s, a) => s + a.count, 0);
+    const med = view.futures[view.median], worst = view.futures[view.worst], best = view.futures[view.best];
+    return [
+      { key: "rate", icon: "island", inverse: true, value: formatPercent(view.successRate, 0), label: `Last to age ${view.horizonAge}`, note: `of ${view.runs.toLocaleString()} simulated futures` },
+      { key: "median", icon: "chart-line", tone: "accent", value: med ? ending(med) : "—", label: "Typical future ends with", note: "in today's dollars" },
+      { key: "worst", icon: "chart-line-down", tone: "danger", value: worst ? ending(worst) : "—", label: "Worst future", note: best ? `Best ends with ${short(best.finalCents)}` : "", noteTone: "ok" },
+      { key: "ranout", icon: "hourglass", tone: out ? "warn" : "ok", value: out.toLocaleString(), label: out === 1 ? "Future ran out" : "Futures ran out",
+        note: out && view.medianDepletionAge !== null ? `most often around age ${view.medianDepletionAge}` : "none before the end of the plan", noteTone: out ? "warn" : "ok" },
+    ];
+  });
 </script>
 
 <section class="futures" aria-label="Simulated futures" data-testid="futures">
   <header class="top">
     <div>
       <h1>Simulated futures</h1>
-      {#if view}
-        <p class="fig">
-          <b class="num" data-testid="futures-rate">{formatPercent(view.successRate, 0)}</b>
-          <span class="muted">of {view.runs.toLocaleString()} simulated futures last to age {view.horizonAge}</span>
-        </p>
-      {/if}
+      <p class="sub">Your plan run through hundreds of different markets. Pick any future to see what happened, year by year.</p>
     </div>
     {#if view}
-      <div class="quick" role="group" aria-label="Jump to a future">
-        <button type="button" onclick={() => jump(view!.worst)} class:on={picked === view.worst}>Worst</button>
-        <button type="button" onclick={() => jump(view!.median)} class:on={picked === view.median}>Median</button>
-        <button type="button" onclick={() => jump(view!.best)} class:on={picked === view.best}>Best</button>
+      <div class="tb-seg" role="group" aria-label="Jump to a future">
+        <button type="button" onclick={() => jump(view!.worst)} aria-pressed={picked === view.worst}>Worst</button>
+        <button type="button" onclick={() => jump(view!.median)} aria-pressed={picked === view.median}>Median</button>
+        <button type="button" onclick={() => jump(view!.best)} aria-pressed={picked === view.best}>Best</button>
       </div>
     {/if}
   </header>
+  <ScreenTiles {tiles} label="Futures at a glance" testid="futures-tiles" />
 
   {#if view?.example}
     <p class="banner" data-testid="futures-example">
@@ -131,6 +142,7 @@
 
   {#if view}
     <div class="card assumptions">
+      <PanelHead icon="sliders-horizontal" title="How the futures are drawn" />
       <p class="muted">
         Each future draws a different market return every year: on average
         <b>{formatPercent(view.realReturn)}</b> after inflation, swinging by about <b>{formatPercent(view.volatility)}</b> a year.
@@ -152,7 +164,7 @@
 
     <div class="grid2">
       <div class="card pad">
-        <h2>How the futures end</h2>
+        <PanelHead icon="chart-bar" title="How the futures end" />
         <p class="muted small">Savings left at age {view.horizonAge}, in today's dollars. Each bar starts at the amount under it. Pick a bar to see those futures.</p>
         <div class="bars" role="listbox" aria-label="Futures by how they end">
           {#each view.groups as g, i (g.label)}
@@ -180,7 +192,7 @@
       </div>
 
       <div class="card pad">
-        <h2>When money runs out</h2>
+        <PanelHead icon="hourglass" tone="danger" title="When money runs out" />
         {#if view.depletionAges.length === 0}
           <p class="muted" data-testid="no-depletion">No simulated future ran out of money before age {view.horizonAge}.</p>
         {:else}
@@ -287,7 +299,8 @@
 <style>
   .futures { display: grid; gap: 14px; }
   .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
-  h1 { margin: 0 0 2px; font-size: 13px; color: var(--muted); font-weight: 500; letter-spacing: 0.02em; text-transform: uppercase; }
+  h1 { margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0; }
   h2 { margin: 0 0 6px; font-size: 14px; color: var(--ink); display: flex; align-items: center; gap: 8px; }
   .fig { display: flex; align-items: baseline; gap: 10px; margin: 0; flex-wrap: wrap; }
   .fig b { font-size: 30px; color: var(--ink); letter-spacing: -0.035em; font-weight: 600; }
@@ -297,17 +310,15 @@
   .num { font-variant-numeric: tabular-nums; }
   .bad, .fig b.bad { color: var(--danger); }
   .err { color: var(--danger); }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); }
-  .pad { padding: 12px 14px; min-width: 0; }
-  .assumptions { padding: 10px 14px; display: grid; gap: 8px; }
+  .pad { min-width: 0; }
+  .assumptions { display: grid; gap: 8px; }
+  .assumptions :global(.phead) { margin-bottom: 4px; }
   .banner { margin: 0; padding: 8px 12px; border-radius: var(--r-md); background: var(--accent-soft); color: var(--ink); font-size: 13px; }
   .tag { font-size: 10.5px; font-weight: 500; padding: 1px 6px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--ink); }
   .link { all: unset; color: var(--ink); text-decoration: underline; cursor: pointer; font-size: 12.5px; }
   .runs { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
   .runs label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
   .runs input { width: 140px; }
-  .quick { display: flex; gap: 6px; }
-  .quick button.on { background: var(--accent-soft); }
   .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
   .grid2.main { grid-template-columns: minmax(0, 340px) minmax(0, 1fr); }
   @media (max-width: 900px) { .grid2, .grid2.main { grid-template-columns: 1fr; } }
@@ -315,7 +326,7 @@
   .bars .bar { min-width: 0; }
   .bar { all: unset; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; cursor: pointer; border-radius: 4px; padding: 0 1px; }
   .bar:focus-visible { outline: 2px solid var(--accent); }
-  .bar .fill { width: 100%; background: var(--accent); border-radius: 3px 3px 0 0; opacity: 0.55; transition: opacity 0.15s; }
+  .bar .fill { width: 100%; background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 55%, transparent)); border-radius: 6px 6px 2px 2px; opacity: 0.55; transition: opacity 0.15s; }
   .bar.out .fill, .age .fill.out { background: var(--danger); }
   .bar.sel .fill, .bar:hover .fill { opacity: 1; }
   .bar .count { font-size: 10.5px; color: var(--muted); margin-bottom: 2px; }
@@ -328,8 +339,8 @@
   .age .lbl { position: absolute; bottom: -16px; font-size: 10px; color: var(--muted); }
   .list ul { list-style: none; margin: 0; padding: 0; max-height: 520px; overflow: auto; }
   .row { all: unset; display: grid; grid-template-columns: 80px 120px 1fr; gap: 8px; align-items: center; width: 100%; padding: 5px 6px; border-radius: 6px; cursor: pointer; font-size: 12.5px; box-sizing: border-box; }
-  .row:hover { background: var(--grid); }
-  .row.sel { background: var(--accent-soft); }
+  .row:hover { background: var(--hover); }
+  .row.sel { background: var(--raised-2); box-shadow: var(--sheen), var(--elev-1); }
   .row:focus-visible { outline: 2px solid var(--accent); }
   .row .end { text-align: right; color: var(--ink); }
   .spark { width: 120px; height: 28px; }
@@ -342,6 +353,6 @@
   table { border-collapse: collapse; width: 100%; font-size: 12px; margin-top: 6px; }
   th, td { padding: 4px 6px; text-align: right; border-bottom: 1px solid var(--grid); white-space: nowrap; }
   th:first-child, td:first-child { text-align: left; }
-  th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--surface); }
+  th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--raised); }
   tr.short td { color: var(--danger); }
 </style>
