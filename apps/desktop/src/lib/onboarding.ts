@@ -77,7 +77,8 @@ export function netWorthReveal(points: NetWorthPoint[]): { nowCents: number; cha
 
 /** Subscriptions and bills going out, as a monthly total. */
 export function monthlyOut(rec: Recurring[]): { count: number; monthlyCents: number } {
-  const out = rec.filter((r) => r.typicalCents < 0);
+  // Transfers (card payments, moves to savings) aren't bills, and pay is money in.
+  const out = rec.filter((r) => r.typicalCents < 0 && r.category !== "Transfer");
   return { count: out.length, monthlyCents: Math.round(out.reduce((a, r) => a - r.yearlyCents, 0) / 12) };
 }
 

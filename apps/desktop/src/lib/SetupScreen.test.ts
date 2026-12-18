@@ -29,6 +29,7 @@ const recurring = [
   { payee: "ACME PAYROLL", cadence: "monthly", typicalCents: 384000, timesSeen: 6, lastSeen: "2026-11-01", nextExpected: "2026-12-01", yearlyCents: 4608000 },
   { payee: "NETFLIX.COM", cadence: "monthly", typicalCents: -1549, timesSeen: 6, lastSeen: "2026-11-03", nextExpected: "2026-12-03", yearlyCents: -18588, category: "Subscriptions" },
 ];
+let accounts: { id: number; name: string; kind: string; balanceCents: number }[] = [{ id: 1, name: "Chase checking", kind: "checking", balanceCents: 100000 }];
 /** Leave the one-screen-at-a-time walk for the stage's list. */
 async function toList() {
   await fireEvent.click(await screen.findByRole("button", { name: /^All of stage/ }));
@@ -57,6 +58,9 @@ function fakeApp(start = state(1)) {
     }
     if (cmd === "set_onboarding_pay_name") return { ...state(stage, answers), payNames: { [args!.payee as string]: args!.name as string } };
     if (cmd === "recurring") return recurring;
+    if (cmd === "accounts") return accounts;
+    if (cmd === "downloads_folder") return "/Users/me/Downloads";
+    if (cmd === "watched_folders") return [];
     if (cmd === "cancel_marks") return [];
     if (cmd === "set_cancel_mark") return args!.on ? [args!.payee] : [];
     throw new Error(`not in this test: ${cmd}`);
@@ -102,9 +106,9 @@ describe("Set up Golden", () => {
     render(SetupScreen, { invoke });
     const step = await screen.findByTestId("setup-step");
     expect(step.dataset.step).toBe("pay");
-    expect(screen.getByText("Stage 2 · Entry 1 of 1")).toBeTruthy();
+    expect(screen.getByText("Stage 2 of 3")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Is this your pay?" })).toBeTruthy();
-    expect(await within(step).findByText("ACME PAYROLL")).toBeTruthy();
+    expect(await within(step).findByText("Acme payroll")).toBeTruthy();
     expect(within(step).queryByText("NETFLIX.COM")).toBeNull();
     const whose = within(step).getByLabelText("Whose pay is ACME PAYROLL");
     await fireEvent.change(whose, { target: { value: "Jordan" } });
@@ -113,15 +117,31 @@ describe("Set up Golden", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Finish stage 2" }));
     expect(calls).toContain("finish_onboarding_stage");
   });
-  it("opens a section's screen from the list, and Do it later moves on", async () => {
+  it("opens stage 1 as one Add your accounts screen; Continue leaves what's missing for later and finishes", async () => {
     const { invoke, calls } = fakeApp();
     render(SetupScreen, { invoke });
     await toList();
     await fireEvent.click(await screen.findByRole("button", { name: "Add statements: Loans and mortgage" }));
     const step = await screen.findByTestId("setup-step");
-    expect(step.dataset.step).toBe("loans");
-    await fireEvent.click(screen.getByRole("button", { name: "Do it later" }));
-    expect(calls).toContain("set_onboarding_answer");
+    expect(step.dataset.step).toBe("accounts");
+    expect(screen.getByRole("heading", { name: "Add your accounts" })).toBeTruthy();
+    expect(within(step).getByRole("button", { name: "Connect Chase" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Do it later" })).toBeNull();
+    await fireEvent.click(await screen.findByRole("button", { name: "Continue with 1 account" }));
+    await vi.waitFor(() => expect(calls).toContain("finish_onboarding_stage"));
+    expect(calls.filter((c) => c === "set_onboarding_answer")).toHaveLength(2);
+    expect((await screen.findByRole("dialog")).dataset.stage).toBe("1");
+  });
+  it("greets a first open with the three stages, until Add your accounts", async () => {
+    const { invoke } = fakeApp(state(1, { banks: "open" }));
+    const s = state(1);
+    s.stages[0].sections.forEach((x) => (x.status = "open"));
+    const inv = vi.fn(async (cmd: string, args?: Record<string, unknown>) => (cmd === "onboarding" ? s : invoke(cmd, args)));
+    render(SetupScreen, { invoke: inv });
+    expect(await screen.findByRole("heading", { name: /whole financial picture in three short stages/ })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Add your accounts" }));
+    expect(await screen.findByTestId("setup-step")).toBeTruthy();
+    expect(localStorage.getItem("golden.setup.welcomed")).toBe("1");
   });
   it("finishes a stage into its reveal, and X goes back to the next stage", async () => {
     const { invoke, calls } = fakeApp(state(1, { investments: "none", loans: "none" }));
@@ -139,7 +159,7 @@ describe("Set up Golden", () => {
     // The next stage opens on its first step.
     const step = await screen.findByTestId("setup-step");
     expect(step.dataset.step).toBe("pay");
-    expect(screen.getByText(/Stage 2 · Entry 1/)).toBeTruthy();
+    expect(screen.getByText("Stage 2 of 3")).toBeTruthy();
   });
   it("can skip setup and open everything", async () => {
     const { invoke } = fakeApp();
