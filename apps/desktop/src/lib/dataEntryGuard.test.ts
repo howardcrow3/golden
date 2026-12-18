@@ -35,6 +35,8 @@ describe("data entry guard", () => {
     "./Documents.svelte",
     "./DownloadsPanel.svelte",
     "./PayDown.svelte",
+    // The payoff after a setup stage: no form in it.
+    "./Reveal.svelte",
     "./Settings.svelte",
     "./SideSheet.svelte",
     "./TermsGate.svelte",

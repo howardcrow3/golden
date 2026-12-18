@@ -2313,6 +2313,34 @@ fn setup_progress(state: Shared) -> Result<fin_app::setup::Setup, String> {
     lock(&state)?.setup_progress()
 }
 
+/// Staged setup: where it stands, stage by stage.
+#[tauri::command]
+fn onboarding(state: Shared) -> Result<fin_app::onboarding::Onboarding, String> {
+    lock(&state)?.onboarding()
+}
+
+/// Answer a setup section ("none", "later" or "done"); no answer takes it back.
+#[tauri::command]
+fn set_onboarding_answer(
+    state: Shared,
+    key: String,
+    answer: Option<String>,
+) -> Result<fin_app::onboarding::Onboarding, String> {
+    lock(&state)?.set_onboarding_answer(&key, answer.as_deref())
+}
+
+/// Finish the setup stage being worked on.
+#[tauri::command]
+fn finish_onboarding_stage(state: Shared, stage: u8) -> Result<fin_app::onboarding::Onboarding, String> {
+    lock(&state)?.finish_onboarding_stage(stage)
+}
+
+/// Skip the setup stages and open every screen now.
+#[tauri::command]
+fn skip_onboarding(state: Shared) -> Result<fin_app::onboarding::Onboarding, String> {
+    lock(&state)?.skip_onboarding()
+}
+
 #[tauri::command]
 fn goals(state: Shared) -> Result<Vec<fin_app::goals::GoalRow>, String> {
     lock(&state)?.goals()
@@ -2686,6 +2714,10 @@ pub fn run() {
             quick_plan,
             app_info,
             setup_progress,
+            onboarding,
+            set_onboarding_answer,
+            finish_onboarding_stage,
+            skip_onboarding,
             model_settings,
             model_status,
             suggest_categories,

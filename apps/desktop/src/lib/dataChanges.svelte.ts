@@ -129,6 +129,9 @@ export const WRITES: Record<string, Domain[]> = {
   close_month: ["transactions"],
   reopen_month: ["transactions"],
   set_cancel_mark: ["transactions"],
+  set_onboarding_answer: ["settings"],
+  finish_onboarding_stage: ["settings"],
+  skip_onboarding: ["settings"],
   // Categories and rules
   add_category: ["categories"],
   rename_category: ["categories", "transactions", "budgets"],
@@ -261,7 +264,7 @@ export const READS = new Set<string>(
   pending_suggestions pending_update plan_cards plan_check plan_from_books plan_summary plan_vs_actual
   preview_household preview_smart_rule pricing prior_year_tax progress quarterly_estimate quick_plan read_paystub
   read_ssa_statement recap_notice receipt_folder recently_deleted recurring refine_plan rent_vs_buy retire_when
-  roth_explore rsu_vest run_plan safe_spend saved_views scanner_choice schedule_c schedule_c_lines sepp setup_progress
+  roth_explore rsu_vest run_plan safe_spend saved_views scanner_choice schedule_c schedule_c_lines sepp setup_progress onboarding
   side_suggestions simulated_future simulated_futures smart_rules spending_pace ss_explore statement_corrections
   stress_test student_loan_candidates student_loans_view suggest_allocation suggest_assumptions suggest_categories
   suggested_added survivor_outlook tax_by_rate tax_law tax_plan_search terms_acceptance transaction_history

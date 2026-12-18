@@ -1,6 +1,7 @@
 // The sidebar: top-level screens and folding sections of screens. Open sections are kept on this computer.
 
 export const PAGES = [
+  "Set up Golden",
   "Overview",
   "Net worth",
   "Transactions",
@@ -36,6 +37,8 @@ export type NavEntry = { kind: "page"; item: NavItem } | { kind: "section"; key:
 const page = (p: Page): NavEntry => ({ kind: "page", item: { label: p, page: p } });
 
 export const NAV: NavEntry[] = [
+  // Shown while setup is under way (SideNav hides it once setup is done).
+  page("Set up Golden"),
   page("Overview"),
   {
     kind: "section",
