@@ -20,7 +20,7 @@
   </div>
   <div class="tools"><PeriodBar bind:grain bind:side {invoke} /></div>
 </header>
-<ScreenBody hint="Nothing to show yet. Import a bank or card statement on Documents and your income and spending appear here.">
+<ScreenBody hint="Nothing to show yet. Import a bank or card statement on Documents and your income and spending appear here." actions={[{ label: "Import a statement", to: "Documents" }, { label: "Connect a bank", to: "Banks" }, { label: "Add a transaction", to: "Transactions" }]}>
 <CashFlow {grain} {side} {invoke} />
 <MineYoursOurs {invoke} />
 <NextWeeks />

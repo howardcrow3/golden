@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   import { MONEY, track } from "./dataChanges.svelte";
   import { categoryParents } from "./api";
   import { loadParents, onceEach } from "./categoryTree";
@@ -77,7 +78,7 @@
       {/each}
     </div>
   {:else if rows}
-    <p class="empty">Set a monthly budget to see how the month is going.</p>
+    <p class="empty"><GoLink to="Budget">Set a monthly budget</GoLink> to see how the month is going.</p>
   {/if}
 </WidgetCard>
 

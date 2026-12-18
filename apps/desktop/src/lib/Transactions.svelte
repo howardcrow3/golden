@@ -1,4 +1,6 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
+  import { goTo } from "./goTo";
   import { MONEY, track } from "./dataChanges.svelte";
   import { categoryParents } from "./api";
   import { loadParents } from "./categoryTree";
@@ -86,7 +88,8 @@
       error = e instanceof Error ? e.message : String(e);
     }
   }
-  const go = (page: string) => window.dispatchEvent(new CustomEvent("golden:navigate", { detail: page }));
+  const go = (page: string) => goTo(page);
+  const focusBlank = () => document.querySelector<HTMLInputElement>("[data-testid='blank-payee']")?.focus();
   let showMerchants = $state(false);
   /** The line whose history is open. */
   let historyOf = $state<TxnRow | null>(null);
@@ -665,7 +668,7 @@
           <button type="button" class="link" onclick={() => (onlyTodo = false)}>Show all transactions</button>
         {:else}
           <b>No transactions in these dates.</b>
-          <span><button type="button" class="link" onclick={() => go("Documents")}>Import a statement</button>, <button type="button" class="link" onclick={() => go("Banks")}>connect a bank</button>, or type one into the blank row above.</span>
+          <span><GoLink to="Documents">Import a statement</GoLink>, <GoLink to="Banks">connect a bank</GoLink>, or <GoLink to="add-by-hand" onclick={focusBlank}>type one into the blank row above</GoLink>.</span>
         {/if}
       </div>
     {/snippet}

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import Overview from "./Overview.svelte";
 import TaxCalculator from "./TaxCalculator.svelte";
 
@@ -9,9 +9,11 @@ describe("Overview quick actions", () => {
   it("jumps to Ask, What if and Documents", async () => {
     const go = vi.fn();
     render(Overview, { onnavigate: go });
-    await fireEvent.click(screen.getByRole("button", { name: "Ask about your money" }));
-    await fireEvent.click(screen.getByRole("button", { name: "Try a what if" }));
-    await fireEvent.click(screen.getByRole("button", { name: "Import a statement" }));
+    // Scoped to the quick actions: an empty widget can offer Import a statement too.
+    const quick = within(screen.getByRole("navigation", { name: "Quick actions" }));
+    await fireEvent.click(quick.getByRole("button", { name: "Ask about your money" }));
+    await fireEvent.click(quick.getByRole("button", { name: "Try a what if" }));
+    await fireEvent.click(quick.getByRole("button", { name: "Import a statement" }));
     expect(go.mock.calls.map((c) => c[0])).toEqual(["Ask", "What if", "Documents"]);
   });
 });

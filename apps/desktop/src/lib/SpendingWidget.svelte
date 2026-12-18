@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   import { MONEY, track } from "./dataChanges.svelte";
   import { spendingPace, type Invoke, type SpendingPace } from "./api";
   import { localToday } from "./localDate";
@@ -54,7 +55,7 @@
       ]}
     />
   {:else if failed || pace}
-    <p class="empty">No spending yet this month. Import a statement to see the month build up.</p>
+    <p class="empty">No spending yet this month. <GoLink to="Documents">Import a statement</GoLink> to see the month build up.</p>
   {/if}
 </WidgetCard>
 

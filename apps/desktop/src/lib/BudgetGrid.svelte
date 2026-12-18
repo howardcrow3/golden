@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   import { MONEY, track } from "./dataChanges.svelte";
   // The budget as a spreadsheet: income and expenses by category, one column per month or year.
   // Columns behind today show what happened; columns ahead show the plan, and a month ahead can be typed into.
@@ -222,7 +223,7 @@
     </div>
     <p class="hint">Months behind today show what happened. Months ahead show the plan: your budget, else the bills and paychecks Golden found repeating. Type in a month ahead to change just that month; leave it empty to go back to the usual amount.</p>
   {:else if grid}
-    <div class="tb-empty"><p>Nothing to show yet. Import a statement, or set a budget below.</p></div>
+    <div class="tb-empty"><p>Nothing to show yet. <GoLink to="Documents">Import a statement</GoLink>, or set a budget below.</p></div>
   {/if}
 </section>
 
