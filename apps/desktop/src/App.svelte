@@ -26,6 +26,8 @@
   import PlanExplore from "./lib/PlanExplore.svelte";
   import EstateDocuments from "./lib/EstateDocuments.svelte";
   import SideNav from "./lib/SideNav.svelte";
+  import SetupScreen from "./lib/SetupScreen.svelte";
+  import { SETUP_PAGE } from "./lib/onboarding";
   import { PAGES, defaultTab, isPage, type NavItem, type Page } from "./lib/navTree";
   import ChatDock from "./lib/ChatDock.svelte";
   import Settings, { type SettingsTab } from "./lib/Settings.svelte";
@@ -42,7 +44,7 @@
   import type { Command } from "./lib/paletteCommands";
   import { needsAcceptance } from "./lib/terms";
   import { NAVIGATE_EVENT, settingsTab } from "./lib/goTo";
-  import { aiSettings, backUpNow, savedViews, type SavedView, feedbackAvailable, inTauri, licenseStatus, onLicenseLink, termsAcceptance, type Invoke, type LicenseStatus } from "./lib/api";
+  import { aiSettings, backUpNow, onboarding, SETUP_DONE, savedViews, type SavedView, feedbackAvailable, inTauri, licenseStatus, onLicenseLink, termsAcceptance, type Invoke, type LicenseStatus } from "./lib/api";
 
   let { invoke }: { invoke?: Invoke } = $props();
   import { setHideAmounts } from "./lib/money";
@@ -88,6 +90,21 @@
     aiSettings(invoke)
       .then((s) => (aiSetup = s?.mode === ""))
       .catch(() => (aiSetup = false));
+  });
+  /** Staged setup: 1 to 3 while setting up (the sidebar opens stage by stage), 4 when done.
+   *  Outside the app (no database) everything stays open. A new install lands on Set up Golden. */
+  let setupStage = $state(SETUP_DONE);
+  let landed = false;
+  $effect(() => {
+    track("settings", "accounts");
+    if (!termsChecked || gate !== null) return;
+    onboarding(invoke)
+      .then((o) => {
+        setupStage = o.stage;
+        if (!landed && o.stage < SETUP_DONE) go({ label: SETUP_PAGE, page: SETUP_PAGE });
+        landed = true;
+      })
+      .catch(() => (setupStage = SETUP_DONE));
   });
   let lic = $state<LicenseStatus | null>(null);
   $effect(() => {
@@ -223,7 +240,7 @@
   <nav class="side" aria-label="Main">
     <div class="wm"><svg class="wm-icon" viewBox="103 103 818 818" aria-hidden="true" data-testid="app-icon"><rect x="103" y="103" width="818" height="818" rx="182" fill="#D4A853"/><path d="M252 660H772" fill="none" stroke="#1C1C1C" stroke-width="64" stroke-linecap="round"/><path d="M312 560A200 200 0 0 1 712 560" fill="none" stroke="#1C1C1C" stroke-width="64" stroke-linecap="round"/><circle cx="512" cy="516" r="46" fill="#F0E8D8"/></svg>Golden</div>
     <div class="scroll">
-    <SideNav {page} {tab} ongo={go} />
+    <SideNav {page} {tab} stage={setupStage} ongo={go} />
     <div class="grow"></div>
     </div>
     <div class="acct-foot">
@@ -245,7 +262,8 @@
     {#if paletteNote}<p class="palette-note" role="status">{paletteNote}</p>{/if}
     {#if hide}<p class="hidden-note" role="status">Amounts are hidden for screen sharing. <button onclick={toggleHide}>Show amounts</button></p>{/if}
     {#key hide}
-    {#if page === "Overview"}<Overview onnavigate={goPage} />
+    {#if page === "Set up Golden"}<SetupScreen {invoke} onnavigate={goPage} />
+    {:else if page === "Overview"}<Overview onnavigate={goPage} />
     {:else if page === "Net worth"}<NetWorth onnavigate={goPage} />
     {:else if page === "Transactions"}{#key `${txnSearch}|${txnView}`}<Transactions search={txnSearch} openView={txnView} />{/key}
     {:else if page === "Cash flow"}<CashFlowScreen />

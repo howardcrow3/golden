@@ -63,6 +63,7 @@ pub mod mortgage;
 pub mod needs_wants;
 pub mod net_worth;
 pub mod offset;
+pub mod onboarding;
 pub mod overlay;
 pub mod owners;
 pub mod past_balances;
