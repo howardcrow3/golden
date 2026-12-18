@@ -4,6 +4,7 @@
   import { addHolding, getBalanceSheet, setAccountGroup, HOLDING_KINDS, getNetWorthHistory, listAccounts, setAmountsReversed, setOpeningBalance, type AccountRow, type BalanceSheet, type NetWorthPoint, type Invoke } from "./api";
   import { formatCents, parseDollars } from "./money";
   import AccountOwners from "./AccountOwners.svelte";
+  import { Autosave } from "./autosave.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
   let data = $state<BalanceSheet | null>(null);
@@ -75,25 +76,26 @@
     editing = true;
   }
 
+  /** Starting balances, groups and CSV signs save as you edit (no Save button). */
+  const autosave = new Autosave(save);
+  async function done() {
+    if (autosave.pending) await autosave.flush();
+    if (autosave.state !== "error") editing = false;
+  }
+
   async function save() {
-    error = "";
-    try {
-      for (const a of accounts) {
-        const cents = parseDollars(drafts[a.id] ?? "");
-        if (cents === null) throw new Error(`Enter ${a.name}'s starting balance as a number, like 1250.00.`);
-        if (cents !== a.openingCents) await setOpeningBalance(a.id, cents, invoke);
-        const sign = signDrafts[a.id] ?? "auto";
-        if (sign !== signOf(a.amountsReversed)) {
-          await setAmountsReversed(a.id, sign === "auto" ? null : sign === "reversed", invoke);
-        }
-        const group = (groupDrafts[a.id] ?? "").trim();
-        if (group !== (a.group ?? "")) await setAccountGroup(a.id, group || null, invoke);
+    for (const a of accounts) {
+      const cents = parseDollars(drafts[a.id] ?? "");
+      if (cents === null) throw new Error(`Enter ${a.name}'s starting balance as a number, like 1250.00.`);
+      if (cents !== a.openingCents) await setOpeningBalance(a.id, cents, invoke);
+      const sign = signDrafts[a.id] ?? "auto";
+      if (sign !== signOf(a.amountsReversed)) {
+        await setAmountsReversed(a.id, sign === "auto" ? null : sign === "reversed", invoke);
       }
-      editing = false;
-      await load();
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      const group = (groupDrafts[a.id] ?? "").trim();
+      if (group !== (a.group ?? "")) await setAccountGroup(a.id, group || null, invoke);
     }
+    await load();
   }
 </script>
 
@@ -145,7 +147,7 @@
       <p class="muted"><button class="link" onclick={() => (adding = true)} data-testid="add-holding">Add a vehicle, crypto, private stock or other holding</button></p>
     {/if}
     {#if editing}
-      <div data-testid="opening-editor">
+      <div data-testid="opening-editor" oninput={() => autosave.schedule()} onchange={() => autosave.schedule()}>
         <p class="muted">What each account held before your first imported statement (use a negative number for a card balance you owed). A group, such as Kids or Rental, gives those accounts a subtotal and a Transactions filter.</p>
         <datalist id="account-group-names">{#each groupNames as g}<option value={g}></option>{/each}</datalist>
         {#each accounts as a}
@@ -161,9 +163,9 @@
             </label>
           {/if}
         {/each}
-        {#if error}<p class="err" role="alert">{error}</p>{/if}
-        <button onclick={save}>Save starting balances</button>
-        <button onclick={() => (editing = false)}>Cancel</button>
+        {#if autosave.state === "error"}<p class="err" role="alert">{autosave.error}</p>{/if}
+        <span class="muted" data-testid="opening-save-state">{autosave.state === "saving" ? "Saving…" : autosave.state === "saved" ? "Saved" : "Changes save as you type."}</span>
+        <button onclick={done}>Done</button>
       </div>
     {:else}
       <p class="muted">Based on activity you've imported plus any starting balances. <button class="link" onclick={startEditing}>Set starting balances and groups</button></p>

@@ -56,12 +56,11 @@ describe("StudentLoans", () => {
     render(StudentLoans, { invoke: m.invoke });
     await screen.findByText(/on your balance sheet/);
     await fireEvent.click(screen.getByRole("button", { name: "Add a student loan" }));
-    await fireEvent.click(screen.getByRole("button", { name: "Save loans" }));
-    expect(screen.getByRole("alert").textContent).toContain("enter what you owe");
+    expect(screen.queryByRole("button", { name: /save/i })).toBeNull();
+    expect(screen.getByTestId("loans-draft-note").textContent).toContain("what you owe");
     await fireEvent.input(screen.getByLabelText("Loan 1 balance"), { target: { value: "25,000" } });
     await fireEvent.click(screen.getByLabelText("Loan 1 PSLF"));
     await fireEvent.input(screen.getByLabelText("Loan 1 PSLF payments made"), { target: { value: "40" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save loans" }));
-    await vi.waitFor(() => expect(m.get().studentLoans).toEqual([{ id: "l1", name: "Student loans", person: 0, balanceCents: 2_500_000, plan: "standard", pslf: true, pslfDone: 40 }]));
+    await vi.waitFor(() => expect(m.get().studentLoans).toEqual([{ id: "l1", name: "Student loans", person: 0, balanceCents: 2_500_000, plan: "standard", pslf: true, pslfDone: 40 }]), { timeout: 2000 });
   });
 });

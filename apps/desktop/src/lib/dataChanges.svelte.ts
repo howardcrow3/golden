@@ -103,6 +103,7 @@ export const WRITES: Record<string, Domain[]> = {
   import_folder: BOOKS,
   undo_statement_import: BOOKS,
   add_transaction: ["transactions", "accounts"],
+  update_manual_transaction: ["transactions", "accounts"],
   delete_transactions: ["transactions", "accounts"],
   restore_transaction: ["transactions", "accounts"],
   set_category: ["transactions"],

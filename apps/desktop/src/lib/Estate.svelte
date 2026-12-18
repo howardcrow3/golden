@@ -1,10 +1,14 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   import PanelHead from "./PanelHead.svelte";
   import TbIcon from "../turtlebox/TbIcon.svelte";
   // Reports > Estate: what the estate would hold in a year of the plan being viewed, and where it goes.
   import { estateReport, saveEstate, type EstateHeir, type EstateSettings, type EstateView, type Invoke } from "./api";
   import { formatCents, formatPercent } from "./money";
   import EstateFlow from "./EstateFlow.svelte";
+  import SideSheet from "./SideSheet.svelte";
+  import { Autosave } from "./autosave.svelte";
+  import { untrack } from "svelte";
   import PlanSetupGate from "./PlanSetupGate.svelte";
   import { ASSET_KEYS, ASSET_LABELS, COLORS, insights, shortMoney } from "./estateFlow";
 
@@ -14,8 +18,6 @@
   let year = $state<number | null>(null);
   let editing = $state(false);
   let draft = $state<EstateSettings | null>(null);
-  let saving = $state(false);
-  let saveError = $state("");
 
   async function load() {
     try {
@@ -45,7 +47,8 @@
   function edit() {
     if (!view) return;
     draft = JSON.parse(JSON.stringify(view.settings));
-    saveError = "";
+    shown = JSON.stringify(draft);
+    autosave.state = "idle";
     editing = true;
   }
   function addHeir() {
@@ -59,20 +62,24 @@
   let shareTotal = $derived(draft ? draft.heirs.reduce((s, h) => s + (h.shareBp || 0), 0) : 0);
   const pctIn = (bp: number | undefined) => (bp == null ? "" : String(bp / 100));
   const bpOut = (t: string) => Math.round(Number(t || 0) * 100);
+  // Heirs and giving open in a side sheet that saves as you edit (no Save button).
+  const autosave = new Autosave(save);
+  let shown = "";
+  $effect(() => {
+    const now = draft ? JSON.stringify(draft) : "";
+    if (!editing || now === shown) return;
+    shown = now;
+    untrack(() => autosave.schedule());
+  });
   async function save() {
     if (!draft) return;
-    saving = true;
-    saveError = "";
-    try {
-      const heirs: EstateHeir[] = draft.heirs.map((h) => ({ ...h, name: h.name.trim() }));
-      await saveEstate({ ...draft, heirs }, invoke);
-      editing = false;
-      await load();
-    } catch (e) {
-      saveError = String(e);
-    } finally {
-      saving = false;
-    }
+    const heirs: EstateHeir[] = draft.heirs.map((h) => ({ ...h, name: h.name.trim() }));
+    await saveEstate({ ...draft, heirs }, invoke);
+    await load();
+  }
+  async function close() {
+    if (autosave.pending) await autosave.flush();
+    editing = false;
   }
   const ICONS: Record<string, string> = { people: "users-three", heart: "hand-heart", bank: "bank", clock: "clock", leaf: "leaf" };
   const TONES: Record<string, string> = { people: "accent", heart: "danger", bank: "info", clock: "info", leaf: "ok" };
@@ -119,7 +126,7 @@
   </div>
 
   {#if r.grossCents <= 0}
-    <div class="tb-empty" data-testid="estate-empty"><p>The plan has nothing left in {view.year}. Try an earlier age, or add savings on the Retirement screen.</p></div>
+    <div class="tb-empty" data-testid="estate-empty"><p>The plan has nothing left in {view.year}. Try an earlier age, or add savings on the <GoLink to="Retirement">Retirement screen</GoLink>.</p></div>
   {:else}
     <div class="body">
       <section class="tb-section flow">
@@ -157,7 +164,7 @@
         </tbody>
       </table>
       {#if view.heirsFromFamily}
-        <p class="note">{view.children.length ? "Your children from Settings > Family share equally until you choose otherwise." : "No children in Settings > Family, so the estate goes to unnamed heirs. Use Heirs and giving to name them."}</p>
+        <p class="note">{#if view.children.length}Your children from <GoLink to="Settings > Family">Settings &gt; Family</GoLink> share equally until you choose otherwise.{:else}No children in <GoLink to="Settings > Family">Settings &gt; Family</GoLink>, so the estate goes to unnamed heirs. Use Heirs and giving to name them.{/if}</p>
       {/if}
     </section>
 
@@ -185,9 +192,7 @@
 {/if}
 
 {#if editing && draft && view}
-  <div class="tb-scrim" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) editing = false; }}>
-    <div class="dialog" role="dialog" aria-modal="true" aria-label="Heirs and giving">
-      <h2>Heirs and giving</h2>
+  <SideSheet title="Heirs and giving" sub="Belongs to the plan you are viewing" icon="users-three" saveState={autosave.state} error={autosave.error} onretry={() => autosave.schedule(true)} onclose={close} testid="estate-sheet">
       <p class="note">Shares are relative: 1 and 1 split equally. These settings belong to the plan you are viewing.</p>
       <table class="edit" data-testid="estate-heir-rows">
         <thead><tr><th>Heir</th><th>Relation</th><th class="r">Share %</th><th></th></tr></thead>
@@ -217,14 +222,8 @@
         <label>Estate costs, % <input inputmode="decimal" value={pctIn(draft.adminBp ?? 200)} oninput={(e) => draft && (draft.adminBp = bpOut((e.target as HTMLInputElement).value))} /></label>
         {#if view.hasHome}<label class="check"><input type="checkbox" bind:checked={draft.keepHome} /> Heirs keep the home (no selling costs)</label>{/if}
       </div>
-      <p class="note">Charity is paid from tax-deferred money first, since a charity owes no income tax on it. Your yearly giving and IRA gifts (QCDs) stay on the Retirement screen.</p>
-      {#if saveError}<p class="err" role="alert">{saveError}</p>{/if}
-      <div class="actions">
-        <button type="button" onclick={() => (editing = false)}>Cancel</button>
-        <button type="button" class="primary" onclick={save} disabled={saving} data-testid="estate-save">Save</button>
-      </div>
-    </div>
-  </div>
+      <p class="note">Charity is paid from tax-deferred money first, since a charity owes no income tax on it. Your yearly giving and IRA gifts (QCDs) stay on the <GoLink to="Retirement">Retirement screen</GoLink>.</p>
+  </SideSheet>
 {/if}
 
 <style>
@@ -263,8 +262,6 @@
   .line { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent); font-size: 13px; }
   .notes p, .note { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 4px 0; }
   section { margin-bottom: 16px; }
-  .dialog { max-width: 620px; width: 100%; max-height: 90vh; overflow: auto; background: var(--raised); border: 0; border-radius: 18px; box-shadow: var(--sheen), var(--elev-3); padding: 20px 22px; color: var(--body); }
-  .dialog h2 { margin: 0 0 4px; }
   .edit { width: 100%; font-size: 13px; }
   .edit td, .edit th { padding: 4px 6px; text-align: left; }
   .edit input { width: 100%; }
@@ -273,6 +270,5 @@
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; font-size: 13px; }
   .grid label { display: flex; flex-direction: column; gap: 4px; }
   .grid label.check { flex-direction: row; align-items: center; gap: 8px; grid-column: 1 / -1; }
-  .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
   @media (max-width: 1000px) { .body { grid-template-columns: 1fr; } .tiles { grid-template-columns: 1fr; } }
 </style>

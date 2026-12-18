@@ -47,6 +47,7 @@
     bulk,
     empty,
     detail,
+    newRow,
     actions,
     expand,
   }: {
@@ -87,6 +88,10 @@
     bulk?: Snippet<[Key[], () => void]>;
     empty?: Snippet;
     detail?: Snippet<[T, () => void]>;
+    /** A blank row at the top of the list to type a new item into (docs/DATA-ENTRY.md). Render one
+     *  `<td>` per column id given, in order, so its cells line up with the columns below. Shown
+     *  whenever the list isn't loading, including when it is empty. */
+    newRow?: Snippet<[string[]]>;
     actions?: Snippet<[T]>;
     expand?: Snippet<[T]>;
   } = $props();
@@ -351,6 +356,13 @@
         <!-- Keys bubble up from the focused row (role="row" inside role="grid"), so the body is the one place to handle them. -->
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <tbody bind:this={body} onkeydown={onKey}>
+          {#if newRow && phase !== 'loading'}
+            <tr class="tb-list-new" data-testid="tb-list-new">
+              {#if selectable}<td class="tb-list-pick"></td>{/if}
+              {@render newRow(cols.map((c) => c.id))}
+              {#if actions}<td class="tb-list-acts"></td>{/if}
+            </tr>
+          {/if}
           {#if phase === 'loading'}
             {#each [0, 1, 2, 3, 4, 5] as n (n)}
               <tr class="tb-list-skel" aria-hidden="true">{#each Array.from({ length: span }, (_, i) => i) as c (c)}<td><i></i></td>{/each}</tr>

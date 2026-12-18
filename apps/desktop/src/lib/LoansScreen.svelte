@@ -11,7 +11,7 @@
 
 <div class="head"><h1>Loans</h1><AddButtons asset={false} /></div>
 <p class="sub">Cards, loans and the mortgage: what you owe and how fast it can be paid off.</p>
-<ScreenBody hint="No cards or loans with a balance yet. Import a card or loan statement and Golden shows what you owe and the fastest way to pay it off.">
+<ScreenBody hint="No cards or loans with a balance yet. Import a card or loan statement and Golden shows what you owe and the fastest way to pay it off." actions={[{ label: "Add a debt", to: "Add debt" }, { label: "Import a statement", to: "Documents" }]}>
 <Debts {invoke} />
 </ScreenBody>
 <StudentLoans {invoke} />

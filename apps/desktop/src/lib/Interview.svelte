@@ -227,7 +227,7 @@
       {#if step < STEPS.length - 1}
         <button type="button" onclick={() => (step += 1)}>Next</button>
       {/if}
-      <button type="button" class:primary={step === STEPS.length - 1} disabled={saving} onclick={finish}>{step === STEPS.length - 1 ? "Save my plan" : "Save and finish later"}</button>
+      <button type="button" class:primary={step === STEPS.length - 1} disabled={saving} onclick={finish}>{step === STEPS.length - 1 ? "Finish" : "Finish later"}</button>
       <button type="button" class="link" onclick={() => oncancel?.()}>Cancel</button>
     </div>
     <p class="muted small">Every step can be skipped and changed later. Golden fills in the rest (investment return, healthcare and more) and shows each assumed value under Refine your plan. {thisYear} dollars throughout.</p>

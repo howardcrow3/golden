@@ -1,10 +1,12 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   import { track } from "./dataChanges.svelte";
   // The Pay down tab: every card and loan, without setting anything up. A debt-free date and
   // totals, a payoff timeline, a strategy panel comparing ways to pay, and the debts as cards in
   // payoff order. Rates and payments that are typical figures (not the person's own) are
   // marked, and example debts stand in when there are none yet.
   import { untrack } from "svelte";
+  import { Autosave } from "./autosave.svelte";
   import GoalArt from "./GoalArt.svelte";
   import MortgageForm from "./MortgageForm.svelte";
   import TbCardList from "../turtlebox/TbCardList.svelte";
@@ -41,9 +43,10 @@
     track("accounts", "goals");
     load();
   });
-  // Opening a debt fills its rate and payment for editing.
+  // Opening a debt fills its rate and payment for editing; leaving one saves what was typed.
   $effect(() => {
     const key = opened;
+    untrack(() => (termsSave.pending ? void termsSave.flush() : undefined));
     const d = key == null ? null : untrack(() => p?.debts.find((x) => x.name === String(key)));
     if (d) {
       rate = (d.aprBp / 100).toString();
@@ -74,19 +77,21 @@
     remember({ excluded: [...out] });
   }
 
-  async function saveTerms(d: PayDownDebt) {
+  /** Rate and payment save as you type (no Save button), a moment after typing stops. */
+  let termsFor = "";
+  const termsSave = new Autosave(async () => {
+    const name = termsFor;
     const r = Number(rate.replace("%", "").trim());
     const m = parseDollars(pay);
-    if (!Number.isFinite(r) || r < 0 || r > 100) return void (error = "Enter the rate as a percent, like 19.99.");
-    if (m === null || m < 0) return void (error = "Enter the monthly payment as a number, like 150.");
-    try {
-      await setDebtTerms(d.name, Math.round(r * 100), m, invoke);
-      error = "";
-      opened = null;
-      await load(p?.mode, p?.extraCents);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    }
+    if (!name || rate.trim() === "" || pay.trim() === "") return false;
+    if (!Number.isFinite(r) || r < 0 || r > 100) throw new Error("Enter the rate as a percent, like 19.99.");
+    if (m === null || m < 0) throw new Error("Enter the monthly payment as a number, like 150.");
+    await setDebtTerms(name, Math.round(r * 100), m, invoke);
+    await load(p?.mode, p?.extraCents);
+  });
+  function termsTyped(d: PayDownDebt) {
+    termsFor = d.name;
+    termsSave.schedule();
   }
 
   const whole = (c: number) => formatCents(c, { whole: true });
@@ -172,19 +177,19 @@
   {@const d = byName.get(String(item.key))!}
   {@const goal = goalFor(d)}
   {#if p?.example}
-    <p class="dt-note">An example with a typical rate. Add a card or loan on Loans, or import a statement, and your own debts show here instead.</p>
+    <p class="dt-note">An example with a typical rate. <GoLink to="Add debt">Add a card or loan</GoLink>, or <GoLink to="Documents">import a statement</GoLink>, and your own debts show here instead.</p>
   {:else}
     <div class="dt">
-      <label>Rate % <input bind:value={rate} aria-label={`Rate for ${d.name}`} inputmode="decimal" /></label>
-      <label>Payment $ <input bind:value={pay} aria-label={`Payment for ${d.name}`} inputmode="decimal" /></label>
-      <button class="mini primary" onclick={() => saveTerms(d)}>Save</button>
+      <label>Rate % <input bind:value={rate} oninput={() => termsTyped(d)} aria-label={`Rate for ${d.name}`} inputmode="decimal" /></label>
+      <label>Payment $ <input bind:value={pay} oninput={() => termsTyped(d)} aria-label={`Payment for ${d.name}`} inputmode="decimal" /></label>
+      <span class="save-state" data-testid="terms-save-state">{termsSave.state === "saving" ? "Saving…" : termsSave.state === "saved" ? "Saved" : ""}</span>
       <span class="sp"></span>
       {#if d.group === "Mortgage"}<button class="mini" onclick={() => (mortgage = d)} data-testid="mortgage-details">Mortgage details</button>{/if}
       <button class="mini" onclick={() => onopen?.(goal, d.accountId)}>{goal ? "Goal settings" : "Set a goal"}</button>
       <button class="mini" onclick={() => toggleOut(d)}>{d.excluded ? "Include" : "Leave out"}</button>
     </div>
     {#if d.assumed}<p class="dt-note">The rate and payment are typical for a {d.group.toLowerCase()}. Set your own for a truer date.</p>{/if}
-    {#if error}<p class="err" role="alert">{error}</p>{/if}
+    {#if error || termsSave.state === "error"}<p class="err" role="alert">{error || termsSave.error}</p>{/if}
   {/if}
 {/snippet}
 
@@ -226,7 +231,7 @@
     {#if p.example}
       <div class="gl-note-box" role="note" data-testid="paydown-examples-note">
         <TbIcon name="sparkle" size={16} />
-        <span><b>These are example debts</b> with typical rates. Add a card or loan on Loans, or import a statement, and every debt you owe shows here on its own.</span>
+        <span><b>These are example debts</b> with typical rates. <GoLink to="Add debt">Add a card or loan</GoLink>, or <GoLink to="Documents">import a statement</GoLink>, and every debt you owe shows here on its own.</span>
       </div>
     {/if}
 
@@ -391,7 +396,7 @@
   .dt-note:first-child { margin: 0; }
   .mini { height: auto; font: 500 12px var(--sans); padding: 6px 12px; border-radius: 9px; border: 0; background: var(--raised-2); color: var(--ink); cursor: pointer; box-shadow: var(--sheen), var(--elev-1); }
   .mini:hover { background: var(--hover); }
-  .mini.primary { background: var(--ink); color: var(--on-ink); }
+  .save-state { align-self: center; font-size: 12px; color: var(--muted); min-width: 4em; }
   .err { color: var(--danger); margin: 8px 0 0; font-size: 12px; }
   @media (max-width: 1000px) {
     .split { grid-template-columns: 1fr; }

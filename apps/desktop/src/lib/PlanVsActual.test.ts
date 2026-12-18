@@ -71,15 +71,14 @@ describe("PlanVsActual", () => {
     await screen.findByTestId("pva-headline");
     await fireEvent.click(screen.getByRole("button", { name: "Change" }));
     await fireEvent.input(screen.getByLabelText("Inflation a year"), { target: { value: "lots" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.getByRole("alert").textContent).toContain("Inflation");
     await fireEvent.input(screen.getByLabelText("Inflation a year"), { target: { value: "3" } });
     await fireEvent.input(screen.getByLabelText("Start date"), { target: { value: "2099-01-01" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("already happened"));
     await fireEvent.input(screen.getByLabelText("Start date"), { target: { value: "2026-02-01" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("save_plan_vs_actual", { settings: { start: "2026-02-01", inflation: 0.03 } }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("save_plan_vs_actual", { settings: { start: "2026-02-01", inflation: 0.03 } }), { timeout: 2000 });
   });
 
   it("shows behind in the danger colour", async () => {

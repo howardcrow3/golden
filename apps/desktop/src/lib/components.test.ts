@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import Overview from "./Overview.svelte";
 import TaxCalculator from "./TaxCalculator.svelte";
 
@@ -9,9 +9,11 @@ describe("Overview quick actions", () => {
   it("jumps to Ask, What if and Documents", async () => {
     const go = vi.fn();
     render(Overview, { onnavigate: go });
-    await fireEvent.click(screen.getByRole("button", { name: "Ask about your money" }));
-    await fireEvent.click(screen.getByRole("button", { name: "Try a what if" }));
-    await fireEvent.click(screen.getByRole("button", { name: "Import a statement" }));
+    // Scoped to the quick actions: an empty widget can offer Import a statement too.
+    const quick = within(screen.getByRole("navigation", { name: "Quick actions" }));
+    await fireEvent.click(quick.getByRole("button", { name: "Ask about your money" }));
+    await fireEvent.click(quick.getByRole("button", { name: "Try a what if" }));
+    await fireEvent.click(quick.getByRole("button", { name: "Import a statement" }));
     expect(go.mock.calls.map((c) => c[0])).toEqual(["Ask", "What if", "Documents"]);
   });
 });
@@ -234,7 +236,7 @@ describe("Retirement", () => {
     const spending = (await screen.findByLabelText("Spending per year")) as HTMLInputElement;
     expect(spending.value).toBe("90,000");
     await fireEvent.input(spending, { target: { value: "80,000" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save and run plan" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Run plan" }));
     expect((await screen.findByTestId("success")).textContent).toMatch(/87%/);
     const saved = calls.find(([c]) => c === "save_household")![1] as { household: { spendingCents: number } };
     expect(saved.household.spendingCents).toBe(8_000_000);
@@ -248,7 +250,7 @@ describe("Retirement", () => {
     };
     render(Retirement, { invoke });
     await fireEvent.input(await screen.findByLabelText("Cash"), { target: { value: "lots" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save and run plan" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Run plan" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/Cash: enter a dollar amount/);
     expect(calls).not.toContain("save_household");
   });
@@ -269,7 +271,7 @@ describe("Retirement", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Add one-time income" }));
     await fireEvent.input(screen.getByLabelText("Income name 2"), { target: { value: "Stock vest" } });
     await fireEvent.input(screen.getByLabelText("Income amount 2"), { target: { value: "400,000" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save and run plan" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Run plan" }));
     await screen.findByTestId("success");
     const saved = (calls.find(([c]) => c === "save_household")![1] as { household: Household }).household;
     expect(saved.people.map((p) => p.name)).toEqual(["You", "Sam"]);
@@ -283,7 +285,7 @@ describe("Retirement", () => {
     };
     render(Retirement, { invoke });
     await fireEvent.input(await screen.findByLabelText("First year 1"), { target: { value: "soon" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save and run plan" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Run plan" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/Salary first year: enter a four-digit year/);
     expect(calls).not.toContain("save_household");
   });
@@ -435,7 +437,7 @@ describe("WhatIf", () => {
     };
     render(WhatIf, { invoke });
     await fireEvent.click(screen.getByRole("button", { name: "Spend $80k a year" }));
-    const save = await screen.findByRole("button", { name: "Save as alternate plan" });
+    const save = await screen.findByRole("button", { name: "Make an alternate plan" });
     expect((save as HTMLButtonElement).disabled).toBe(true);
     await fireEvent.input(screen.getByLabelText("Plan name"), { target: { value: "Early" } });
     await fireEvent.click(save);

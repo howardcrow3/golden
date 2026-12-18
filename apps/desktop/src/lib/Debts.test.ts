@@ -61,8 +61,8 @@ describe("Debts", () => {
     await waitFor(() => screen.getByText(/Add each debt's rate/));
     await fireEvent.input(screen.getByLabelText("Visa interest rate"), { target: { value: "22.99" } });
     await fireEvent.input(screen.getByLabelText("Visa minimum payment"), { target: { value: "90" } });
-    await fireEvent.click(screen.getByText("Save"));
-    await waitFor(() => expect(calls.some(([c]) => c === "set_debt_terms")).toBe(true));
+    expect(screen.queryByRole("button", { name: /save/i })).toBeNull();
+    await waitFor(() => expect(calls.some(([c]) => c === "set_debt_terms")).toBe(true), { timeout: 2000 });
     expect(calls.find(([c]) => c === "set_debt_terms")![1]).toEqual({ name: "Visa", aprBp: 2299, minCents: 9000 });
   });
 
@@ -71,10 +71,10 @@ describe("Debts", () => {
     render(Debts, {
       invoke: async (c: string) => (calls.push(c), planWith({ debts: [{ name: "Visa", balanceCents: 1, aprBp: 0, minCents: 0, hasTerms: false }] })),
     });
-    await waitFor(() => screen.getByText("Save"));
+    await waitFor(() => screen.getByLabelText("Visa interest rate"));
     await fireEvent.input(screen.getByLabelText("Visa interest rate"), { target: { value: "lots" } });
-    await fireEvent.click(screen.getByText("Save"));
-    expect(screen.getByRole("alert").textContent).toContain("Visa");
+    await fireEvent.input(screen.getByLabelText("Visa minimum payment"), { target: { value: "90" } });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Visa"), { timeout: 2000 });
     expect(calls).not.toContain("set_debt_terms");
   });
 

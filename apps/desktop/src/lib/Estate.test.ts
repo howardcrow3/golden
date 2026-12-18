@@ -46,7 +46,8 @@ describe("estate report", () => {
     expect(charity.value).toBe("20");
     await fireEvent.input(charity, { target: { value: "10" } });
     await fireEvent.click(screen.getByRole("button", { name: "Remove Leo" }));
-    await fireEvent.click(screen.getByTestId("estate-save"));
+    expect(screen.queryByRole("button", { name: /^save/i })).toBeNull();
+    await fireEvent.click(screen.getByLabelText("Close"));
     await waitFor(() => expect(calls.some(([c]) => c === "save_estate")).toBe(true));
     const saved = calls.find(([c]) => c === "save_estate")![1]!.settings as { charityBp: number; heirs: { name: string }[] };
     expect(saved.charityBp).toBe(1000);

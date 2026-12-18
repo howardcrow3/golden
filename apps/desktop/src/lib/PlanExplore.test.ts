@@ -41,7 +41,7 @@ describe("PlanExplore", () => {
     await fireEvent.click(screen.getByLabelText(/Tax rate on the next dollar/));
     expect(screen.getByTestId("cb-legend").textContent).toBe("Tax rate on the next dollar");
     await fireEvent.input(screen.getByLabelText("Chart name"), { target: { value: "My rate" } });
-    await fireEvent.click(screen.getByText("Save chart"));
+    await fireEvent.click(screen.getByText("Add chart"));
     expect(screen.getByRole("status").textContent).toContain("Saved");
     expect(JSON.parse(localStorage.getItem("golden.planCharts")!)[0]).toEqual({ name: "My rate", keys: ["marginal"], type: "bars" });
     await fireEvent.click(screen.getByLabelText("Delete chart My rate"));
@@ -81,7 +81,7 @@ describe("PlanExplore life map", () => {
     await fireEvent.click(screen.getByText("Add a chapter"));
     await fireEvent.input(screen.getByLabelText("Chapter 4 name"), { target: { value: "Sailing" } });
     await fireEvent.input(screen.getByLabelText("Chapter 4 starts at age"), { target: { value: "70" } });
-    await fireEvent.click(screen.getByText("Save chapters"));
+    await fireEvent.click(screen.getByText("Done"));
     expect(screen.getByTestId("lm-legend").textContent).toContain("Sailing (70–95, 26 yrs)");
     expect(JSON.parse(localStorage.getItem("golden.lifeChapters")!)).toHaveLength(4);
   });

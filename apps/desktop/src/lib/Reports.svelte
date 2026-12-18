@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   import { MONEY, track } from "./dataChanges.svelte";
   import ScreenTiles, { type ScreenTile } from "./ScreenTiles.svelte";
   import PanelHead from "./PanelHead.svelte";
@@ -126,7 +127,7 @@
 <ScreenTiles {tiles} label={`Totals for ${label}`} testid="report-tiles" />
 
 {#if !ready || (inTotal === 0 && outTotal === 0)}
-  <div class="tb-empty" data-testid="report-empty"><p>No income or spending in {label}. Import a statement, or step back to an earlier period.</p></div>
+  <div class="tb-empty" data-testid="report-empty"><p>No income or spending in {label}. <GoLink to="Documents">Import a statement</GoLink>, or step back to an earlier period.</p></div>
 {:else if shown === "map"}
   <section class="tb-section">
     <PanelHead icon="share-network" title={`Where the money went in ${label}`} />

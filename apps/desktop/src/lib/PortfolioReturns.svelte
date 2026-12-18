@@ -53,6 +53,25 @@
     }
   }
 
+  function onKey(e: KeyboardEvent) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      void save();
+    } else if (e.key === "Escape") {
+      start = end = added = "";
+      error = "";
+    }
+  }
+
+  /** Loads a year into the top row so it can be corrected; Enter saves over it. */
+  function edit(y: ReturnsReport["years"][number]) {
+    year = String(y.year);
+    start = y.startCents === 0 && y.returnRate === null ? "" : (y.startCents / 100).toFixed(2);
+    added = (y.addedCents / 100).toFixed(2);
+    end = (y.endCents / 100).toFixed(2);
+    error = "";
+  }
+
   async function remove(y: number) {
     try {
       report = await removePortfolioYear(y, invoke);
@@ -68,35 +87,33 @@
   <div class="returns" data-testid="portfolio-returns">
     <h3>Your yearly return beside the S&amp;P 500</h3>
     <p class="hint">Enter each year's ending value from your year-end statements. Money you added is taken out first, so a deposit isn't counted as growth.</p>
-    {#if report.years.length > 0}
-      <table>
-        <thead><tr><th>Year</th><th>Start</th><th>Added</th><th>End</th><th>You</th><th>S&amp;P 500</th><th></th></tr></thead>
-        <tbody>
-          {#each report.years as y}
-            <tr data-testid="return-row">
-              <td>{y.year}</td>
-              <td class="num">{y.returnRate === null && y.startCents === 0 ? "—" : formatCents(y.startCents, { whole: true })}</td>
-              <td class="num">{formatCents(y.addedCents, { whole: true })}</td>
-              <td class="num">{formatCents(y.endCents, { whole: true })}</td>
-              <td class="num" class:neg={(y.returnRate ?? 0) < 0}>{pct(y.returnRate)}</td>
-              <td class="num" class:neg={(y.sp500Rate ?? 0) < 0} title={y.sp500Rate === null ? `The bundled S&P 500 figures run through ${report.dataThrough}.` : "Total return with dividends"}>{pct(y.sp500Rate)}</td>
-              <td><button class="link" aria-label={`Remove ${y.year}`} onclick={() => remove(y.year)}>Remove</button></td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-      {#if report.yoursTotal !== null && report.sp500Total !== null}
-        <p data-testid="returns-total">Over the years with both figures you grew {formatPercent(report.yoursTotal)} and the S&amp;P 500 grew {formatPercent(report.sp500Total)}{report.yoursTotal >= report.sp500Total ? "." : ". A mix with bonds or cash usually trails an all-stock index in good years and falls less in bad ones."}</p>
-      {/if}
+    <table>
+      <thead><tr><th>Year</th><th>Start</th><th>Added</th><th>End</th><th>You</th><th>S&amp;P 500</th><th></th></tr></thead>
+      <tbody>
+        <tr class="blank" data-testid="returns-blank" onkeydown={onKey}>
+          <td><input aria-label="Return year" bind:value={year} inputmode="numeric" size="5" /></td>
+          <td><input aria-label="Start value" bind:value={start} inputmode="decimal" placeholder={carries ? "Year before's end" : "Jan 1 value"} /></td>
+          <td><input aria-label="Money added" bind:value={added} inputmode="decimal" placeholder="0" /></td>
+          <td><input aria-label="End value" bind:value={end} inputmode="decimal" placeholder="Dec 31 value" /></td>
+          <td colspan="3"><button type="button" class="link" onclick={fillAdded}>Fill added from transfers</button></td>
+        </tr>
+        {#each report.years as y}
+          <tr data-testid="return-row" class="pick" title="Click to change this year" onclick={() => edit(y)}>
+            <td>{y.year}</td>
+            <td class="num">{y.returnRate === null && y.startCents === 0 ? "—" : formatCents(y.startCents, { whole: true })}</td>
+            <td class="num">{formatCents(y.addedCents, { whole: true })}</td>
+            <td class="num">{formatCents(y.endCents, { whole: true })}</td>
+            <td class="num" class:neg={(y.returnRate ?? 0) < 0}>{pct(y.returnRate)}</td>
+            <td class="num" class:neg={(y.sp500Rate ?? 0) < 0} title={y.sp500Rate === null ? `The bundled S&P 500 figures run through ${report.dataThrough}.` : "Total return with dividends"}>{pct(y.sp500Rate)}</td>
+            <td><button class="link" aria-label={`Remove ${y.year}`} onclick={(e) => { e.stopPropagation(); remove(y.year); }}>Remove</button></td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+    <p class="hint">Type a year into the top row and press Enter to add it. Click a year to change it.</p>
+    {#if report.yoursTotal !== null && report.sp500Total !== null}
+      <p data-testid="returns-total">Over the years with both figures you grew {formatPercent(report.yoursTotal)} and the S&amp;P 500 grew {formatPercent(report.sp500Total)}{report.yoursTotal >= report.sp500Total ? "." : ". A mix with bonds or cash usually trails an all-stock index in good years and falls less in bad ones."}</p>
     {/if}
-    <div class="row">
-      <label>Year <input aria-label="Return year" bind:value={year} inputmode="numeric" size="5" /></label>
-      <label>Jan 1 value <input aria-label="Start value" bind:value={start} inputmode="decimal" placeholder={carries ? "Year before's end" : "100000"} /></label>
-      <label>Added (less taken out) <input aria-label="Money added" bind:value={added} inputmode="decimal" placeholder="0" /></label>
-      <label>Dec 31 value <input aria-label="End value" bind:value={end} inputmode="decimal" placeholder="112000" /></label>
-      <button type="button" class="link" onclick={fillAdded}>Fill added from transfers</button>
-      <button type="button" onclick={save}>Save year</button>
-    </div>
     {#if error}<p class="err" role="alert">{error}</p>{/if}
   </div>
 {/if}
@@ -105,8 +122,11 @@
   .returns { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
   h3 { margin: 0 0 4px; font-size: 15px; }
   .hint { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; margin-bottom: 6px; }
-  label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  .blank input { width: 100%; min-width: 0; box-sizing: border-box; border: none; border-bottom: 1px solid var(--accent, #d4a853); background: transparent; color: inherit; font: inherit; padding: 2px 0; }
+  .blank input:focus { outline: none; border-bottom-width: 2px; }
+  .blank td { padding-bottom: 6px; }
+  .pick { cursor: pointer; }
+  .pick:hover { background: var(--raised-2, rgba(127,127,127,.08)); }
   table { border-collapse: collapse; margin: 8px 0; font-size: 14px; }
   th, td { text-align: left; padding: 3px 12px 3px 0; }
   .neg { color: var(--bad); }

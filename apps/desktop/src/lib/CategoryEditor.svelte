@@ -121,7 +121,7 @@
         <li data-testid="category-row" class:hidden={c.hidden}>
           {#if editing?.name === c.name && editing.mode === "rename"}
             <input bind:value={editing.value} aria-label={`New name for ${c.name}`} onkeydown={(e) => { if (e.key === "Enter") void finishEdit(); }} />
-            <button type="button" onclick={finishEdit}>Save</button>
+            <button type="button" onclick={finishEdit}>Done</button>
           {:else if editing?.name === c.name && editing.mode === "merge"}
             Merge {c.name} into
             <select bind:value={editing.value} aria-label={`Merge ${c.name} into`}>

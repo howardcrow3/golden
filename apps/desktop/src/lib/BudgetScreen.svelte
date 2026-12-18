@@ -30,7 +30,7 @@
   </div>
 </header>
 <ScreenTiles {tiles} label="Budget at a glance" testid="budget-tiles" />
-<ScreenBody hint="No limits yet. Once a statement is imported, each spending category shows here with a limit you can set and what is left of it.">
+<ScreenBody hint="No limits yet. Once a statement is imported, each spending category shows here with a limit you can set and what is left of it." actions={[{ label: "Import a statement", to: "Documents" }, { label: "Connect a bank", to: "Banks" }]}>
   <Budgets {grain} {side} {invoke} bind:tiles />
 </ScreenBody>
 <BudgetGrid {side} {invoke} />

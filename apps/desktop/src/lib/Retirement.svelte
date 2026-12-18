@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   import Explain from "./Explain.svelte";
   import { getHousehold, LOCALITIES, runPlan, saveHousehold, type Household, type Invoke, type QuickPlanResult } from "./api";
   import { verdict } from "./chart";
@@ -52,6 +53,7 @@
   import TaxLawScenario from "./TaxLawScenario.svelte";
   import ScreenTiles, { type ScreenTile } from "./ScreenTiles.svelte";
   import PanelHead from "./PanelHead.svelte";
+  import { Autosave } from "./autosave.svelte";
 
   let { invoke, onnavigate }: { invoke?: Invoke; onnavigate?: (page: string) => void } = $props();
   /** The plan being viewed: null for the Base plan. Edits saved here go to it only. */
@@ -132,14 +134,21 @@
     }
   }
 
+  // The household saves as you edit (no Save button); Run plan runs the simulation on what's saved.
+  const autosave = new Autosave(async () => {
+    if (!f) return false;
+    await saveHousehold(fromForm(f), invoke, loaded);
+    loaded = await getHousehold(invoke);
+    saved += 1;
+  });
+
   async function run() {
     if (!f) return;
     busy = true;
     error = "";
     try {
-      await saveHousehold(fromForm(f), invoke, loaded);
-      loaded = await getHousehold(invoke);
-      saved += 1;
+      await autosave.flush();
+      if (autosave.state === "error") throw new Error(autosave.error);
       const before = result;
       result = await runPlan(trials, invoke);
       previous = before;
@@ -183,7 +192,7 @@
     const out: ScreenTile[] = [
       result && v
         ? { key: "chance", icon: "island", inverse: true, value: formatPercent(result.successRate, 0), label: `Chance the money lasts to ${result.horizonAge}`, note: v.label }
-        : { key: "chance", icon: "island", inverse: true, value: "—", label: "Chance the money lasts", note: "Save and run the plan to see it" },
+        : { key: "chance", icon: "island", inverse: true, value: "—", label: "Chance the money lasts", note: "Run the plan to see it" },
       { key: "retire", icon: "calendar-check", tone: "accent", value: retireAge ? String(retireAge) : "—", label: "Retire at",
         note: p?.name ? (years !== null && years > 0 ? `${p.name}, in ${years} ${years === 1 ? "year" : "years"}` : years !== null && years <= 0 ? `${p.name}, retired` : p.name) : "" },
       { key: "spend", icon: "wallet", tone: "info", value: spend ? formatCents(Math.round(spend / 12), { whole: true }) : "—", label: "Spending a month", note: "in today's dollars" },
@@ -220,10 +229,10 @@
   {#if scoreHousehold}<PlannerScore household={scoreHousehold} />{/if}
   <PlanCheck {invoke} version={saved} />
   <Refine {invoke} version={saved} onpick={(key, label) => { if (f) f.picks = { ...f.picks, [key]: label }; rerun(); }} />
-<form onsubmit={(e) => { e.preventDefault(); run(); }}>
+<form oninput={() => autosave.schedule()} onchange={() => autosave.schedule()} onsubmit={(e) => { e.preventDefault(); run(); }}>
   <section class="tb-section" aria-label="People">
     <PanelHead icon="users" title="People" />
-    <p class="hint">Birth dates and children are also in Settings, Family, with a timeline of what comes up when.</p>
+    <p class="hint">Birth dates and children are also in <GoLink to="Settings > Family">Settings, Family</GoLink>, with a timeline of what comes up when.</p>
     {#each f.people as p, i}
       <div class="controls">
         <label>Name <input bind:value={p.name} aria-label={`Name ${i + 1}`} /></label>
@@ -439,12 +448,15 @@
       <CareCostPicker region={f.state} onuse={(d) => { if (f) f.healthDetail.ltcAnnual = d; }} {invoke} />
       <p class="hint">Change these to match your area and plan. Set the start age to 0 to leave long-term care out. Costs differ a lot by state: care often runs $80,000 to $150,000 a year.</p>
     {/if}
-    <button type="submit" disabled={busy}>{busy ? "Running…" : "Save and run plan"}</button>
+    <div class="run-row">
+      <button type="submit" disabled={busy}>{busy ? "Running…" : "Run plan"}</button>
+      <span class="hint" data-testid="plan-save-state">{autosave.state === "saving" ? "Saving…" : autosave.state === "saved" ? "Saved" : "Changes save as you type."}</span>
+    </div>
   </section>
 </form>
 {/if}
 
-{#if error}<p class="err" role="alert">{error}</p>{/if}
+{#if error || autosave.state === "error"}<p class="err" role="alert">{error || autosave.error}</p>{/if}
 {#if result && v}
   <section class="tb-section">
     {#if previous}<PlanDelta before={previous} after={result} ondismiss={() => (previous = null)} />{/if}
@@ -504,6 +516,7 @@
   /* The plans list sits beside the form only when the content column has room for both (the
      sidebar and chat pane take part of the window), so the form never gets squeezed. */
   .plan-wrap { container-type: inline-size; }
+  .run-row { display: flex; gap: 12px; align-items: center; }
   .plan-layout { display: grid; grid-template-columns: minmax(240px, 280px) minmax(0, 1fr); gap: 24px; align-items: start; }
   .plan-layout > :global(nav.plans) { position: sticky; top: 12px; }
   @container (max-width: 940px) { .plan-layout { grid-template-columns: minmax(0, 1fr); } .plan-layout > :global(nav.plans) { position: static; } }

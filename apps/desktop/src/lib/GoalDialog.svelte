@@ -1,7 +1,12 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   // Goal settings: picture, name, target, optional date, what goes in each month, where the
-  // money is counted from, and whether spending lowers progress. One dialog for new goals,
-  // edits and turning an example into a real goal.
+  // money is counted from, and whether spending lowers progress. One side sheet for new goals,
+  // edits and turning an example into a real goal. It saves as you edit (docs/DATA-ENTRY.md):
+  // a new goal stays a draft until it has a name and target, then every change saves.
+  import SideSheet from "./SideSheet.svelte";
+  import { Autosave } from "./autosave.svelte";
+  import { untrack } from "svelte";
   import GoalArt from "./GoalArt.svelte";
   import { PICTURES, isPhoto, shrinkImage, suggestPicture } from "./goalArt";
   import { STATUS, goalMeta, monthYear } from "./goalStatus";
@@ -109,30 +114,32 @@
     } else from = { ...from, [key]: "" };
   }
 
-  async function save() {
-    error = "";
+  class Draft extends Error {}
+
+  /** The goal as typed, or throws: Draft for something still missing, Error for a wrong value. */
+  function build(): Goal {
     const n = name.trim() || (k === "pay_down" && picked ? `Pay off ${picked.name}` : "");
-    if (!n) return void (error = "Give the goal a name.");
+    if (!n) throw new Draft("Give the goal a name to save it.");
     const t = target.trim() ? parseDollars(target) : null;
-    if (target.trim() && (t === null || t <= 0)) return void (error = "Enter the target as a number, like 10000.");
-    if (k === "save" && !t) return void (error = "Enter the amount to save, like 10000.");
+    if (target.trim() && (t === null || t <= 0)) throw new Error("Enter the target as a number, like 10000.");
+    if (k === "save" && !t) throw new Draft("Enter the amount to save, like 10000, to save it.");
     const m = monthly.trim() ? parseDollars(monthly) : null;
-    if (monthly.trim() && (m === null || m < 0)) return void (error = "Enter the monthly amount as a number, like 250.");
-    if ((month && !year) || (!month && year)) return void (error = "Pick both a month and a year, or clear the date.");
+    if (monthly.trim() && (m === null || m < 0)) throw new Error("Enter the monthly amount as a number, like 250.");
+    if ((month && !year) || (!month && year)) throw new Draft("Pick both a month and a year, or clear the date.");
     let links: GoalLink[] = [];
     if (k === "pay_down") {
-      if (!debt) return void (error = "Pick the card or loan to pay down.");
+      if (!debt) throw new Draft("Pick the card or loan to pay down.");
       links = [{ accountId: Number(debt) }];
     } else {
       for (const [id, amt] of Object.entries(from)) {
         const c = amt.trim() ? parseDollars(amt) : null;
-        if (amt.trim() && (c === null || c <= 0)) return void (error = "Enter a set amount as a number, or leave it blank for all of it.");
+        if (amt.trim() && (c === null || c <= 0)) throw new Error("Enter a set amount as a number, or leave it blank for all of it.");
         links.push({ accountId: Number(id), ...(c ? { cents: c } : {}) });
       }
     }
     const s = links.length || k === "pay_down" ? 0 : saved.trim() ? parseDollars(saved) : 0;
-    if (s === null || s < 0) return void (error = "Enter what's saved so far as a number, like 0.");
-    const g: Goal = {
+    if (s === null || s < 0) throw new Error("Enter what's saved so far as a number, like 0.");
+    return {
       name: n,
       kind: k,
       targetCents: t ?? 0,
@@ -144,25 +151,62 @@
       ...(links.length ? { links } : {}),
       ...(editing && start?.started ? { started: start.started } : {}),
     };
-    busy = true;
-    try {
-      // A rename saves under the new name and drops the old one.
+  }
+
+  /** The name the goal is stored under, once it has been saved. */
+  // svelte-ignore state_referenced_locally
+  let savedAs = $state<string | null>(editing ? start!.name : null);
+  let draftNote = $state("");
+  const autosave = new Autosave(
+    async () => {
+      error = "";
+      let g: Goal;
+      try {
+        g = build();
+      } catch (e) {
+        if (e instanceof Draft) {
+          draftNote = e.message;
+          return false;
+        }
+        throw e;
+      }
+      draftNote = "";
       await setGoal(g, invoke);
-      if (editing && start && start.name.toLowerCase() !== n.toLowerCase()) await removeGoal(start.name, invoke);
+      // A rename saves under the new name and drops the old one.
+      if (savedAs && savedAs.toLowerCase() !== g.name.toLowerCase()) await removeGoal(savedAs, invoke);
+      savedAs = g.name;
       onsaved?.();
-      onclose();
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      busy = false;
+    },
+    { draft: !editing },
+  );
+
+  /** Everything the form holds; any change schedules a save. */
+  let snapshot = $derived(JSON.stringify([k, name, image, target, month, year, monthly, saved, debt, from, spendingReduces]));
+  let first = true;
+  $effect(() => {
+    void snapshot;
+    if (first) {
+      first = false;
+      return;
     }
+    untrack(() => autosave.schedule());
+  });
+
+  /** An example is complete already: adopting it saves it as it stands. */
+  function adopt() {
+    autosave.schedule(true);
+  }
+
+  async function close() {
+    if (autosave.pending) await autosave.flush();
+    onclose();
   }
 
   async function remove() {
-    if (!start) return;
+    if (!savedAs) return;
     busy = true;
     try {
-      await removeGoal(start.name, invoke);
+      await removeGoal(savedAs, invoke);
       onsaved?.();
       onclose();
     } catch (e) {
@@ -179,24 +223,27 @@
   }
 
   $effect(() => {
+    // Esc closes the picture picker first; the sheet handles it after that.
     const onkeydown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      if (pickerOpen) pickerOpen = false;
-      else onclose();
+      if (e.key !== "Escape" || !pickerOpen) return;
+      e.preventDefault();
+      pickerOpen = false;
     };
     window.addEventListener("keydown", onkeydown, true);
     return () => window.removeEventListener("keydown", onkeydown, true);
   });
 </script>
 
-<div class="tb-scrim" use:toBody role="presentation" onclick={(e) => e.target === e.currentTarget && onclose()}>
-  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="goal-dlg-title" data-testid="goal-dialog">
-    <header>
-      <h2 id="goal-dlg-title">{editing ? "Goal settings" : example ? "Make this goal yours" : "New goal"}</h2>
-      <button class="x" type="button" aria-label="Close" onclick={onclose}>×</button>
-    </header>
-
+<div class="host" use:toBody>
+<SideSheet
+  title={name.trim() || (editing ? "Goal settings" : example ? "Make this goal yours" : "New goal")}
+  sub={editing ? "Goal settings" : example ? "Make this goal yours" : k === "pay_down" ? "New pay-down goal" : "New goal"}
+  saveState={autosave.state}
+  error={autosave.error}
+  onretry={() => autosave.schedule(true)}
+  onclose={close}
+  testid="goal-dialog"
+>
     <div class="body">
       <div class="hero" data-testid="goal-hero">
         <div class="hero-art"><GoalArt {image} name={name || (k === "pay_down" ? "loan" : "")} payDown={k === "pay_down"} size={128} /></div>
@@ -248,7 +295,7 @@
             {#each debts as a (a.id)}<option value={String(a.id)}>{a.name} · {formatCents(-a.balanceCents, { whole: true })} owed</option>{/each}
           </select>
         </label>
-        {#if !debts.length}<p class="hint">No cards or loans yet. Add one on Loans, or import a statement, and it shows here.</p>{/if}
+        {#if !debts.length}<p class="hint">No cards or loans yet. <GoLink to="Add debt">Add one</GoLink>, or <GoLink to="Documents">import a statement</GoLink>, and it shows here.</p>{/if}
         <label class="field">Amount to pay off <span class="opt">(optional, all of it if blank)</span>
           <input bind:value={target} aria-label="Goal target" inputmode="decimal" placeholder={picked ? formatCents(-picked.balanceCents, { whole: true }) : "$0"} />
         </label>
@@ -313,10 +360,15 @@
       {/if}
 
       {#if error}<p class="err" role="alert">{error}</p>{/if}
+      {#if draftNote && autosave.state === "draft"}<p class="hint" data-testid="goal-draft-note">{draftNote}</p>{/if}
     </div>
 
-    <footer>
-      {#if editing}
+  {#snippet footer()}
+    <div class="gf">
+      {#if example && !savedAs}
+        <button type="button" class="primary" onclick={adopt} data-testid="goal-adopt">Use this goal</button>
+      {/if}
+      {#if savedAs}
         {#if confirmRemove}
           <span class="muted">Remove this goal?</span>
           <button type="button" class="danger" disabled={busy} onclick={remove} data-testid="goal-remove-yes">Remove</button>
@@ -325,20 +377,14 @@
           <button type="button" class="link danger-link" onclick={() => (confirmRemove = true)} data-testid="goal-remove">Remove goal</button>
         {/if}
       {/if}
-      <span class="sp"></span>
-      <button type="button" onclick={onclose}>Cancel</button>
-      <button type="button" class="primary" disabled={busy} onclick={save} data-testid="goal-save">{editing ? "Save" : "Add goal"}</button>
-    </footer>
-  </div>
+    </div>
+  {/snippet}
+</SideSheet>
 </div>
 
 <style>
-  .dlg { width: min(520px, 100%); max-height: min(860px, 100%); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); color: var(--body); font-size: 13px; overflow: hidden; }
-  header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 8px; }
-  header h2 { margin: 0; font-size: 16px; color: var(--ink); font-weight: 600; text-transform: none; letter-spacing: -0.01em; }
-  .x { height: auto; border: 0; background: none; font-size: 22px; line-height: 1; color: var(--muted); cursor: pointer; padding: 2px 6px; border-radius: var(--r-sm); }
   .x:hover { background: var(--hover); color: var(--ink); }
-  .body { overflow: auto; padding: 4px 20px 12px; display: grid; gap: 14px; }
+  .body { padding: 2px; display: grid; gap: 14px; }
   .hero { position: relative; height: 190px; border-radius: var(--r-md); overflow: hidden; background: linear-gradient(180deg, var(--paper), var(--selected)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -10px 30px rgba(28, 24, 18, 0.06); }
   .hero-art { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); }
   .change { height: auto; position: absolute; right: 10px; top: 10px; font-size: 12px; padding: 4px 10px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; box-shadow: 0 1px 2px rgba(28, 24, 18, 0.1); }
@@ -382,11 +428,10 @@
   .switch[aria-checked="true"] { background: var(--accent); }
   .switch i { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 0.15s ease-out; }
   .switch[aria-checked="true"] i { transform: translateX(16px); }
-  footer { display: flex; align-items: center; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--line); }
-  footer .sp { flex: 1; }
-  footer button:not(.link) { height: 32px; font: 500 13px var(--sans); padding: 7px 14px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
-  footer button.primary { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
-  footer button.danger { background: var(--danger); color: var(--on-ink); border-color: var(--danger); }
+  .gf { display: flex; align-items: center; gap: 8px; width: 100%; }
+  .gf button:not(.link) { height: 32px; font: 500 13px var(--sans); padding: 7px 14px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+  .gf button.primary { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+  .gf button.danger { background: var(--danger); color: var(--on-ink); border-color: var(--danger); }
   .link { height: auto; border: 0; background: none; color: var(--body); text-decoration: underline; cursor: pointer; font-size: 12px; padding: 0; }
   .danger-link { color: var(--danger); }
   .muted { color: var(--muted); }
