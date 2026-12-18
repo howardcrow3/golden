@@ -2,6 +2,7 @@
   import { track } from "./dataChanges.svelte";
   import { addOptionsToPlan, deleteOptionGrant, optionGrants, optionsSummary, saveOptionGrant, type Invoke, type OptionKind, type OptionsSummary, type StoredGrant } from "./api";
   import { formatCents, parseDollars } from "./money";
+  import { Autosave } from "./autosave.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
   let summary = $state<OptionsSummary | null>(null);
@@ -35,26 +36,34 @@
       ? { name: g.name, kind: g.kind, shares: String(g.shares), strike: (g.strikeCents / 100).toFixed(2), grantDate: g.grantDate, cliff: String(g.cliffMonths), vest: String(g.vestMonths), exercised: String(g.exercised), price: (g.priceCents / 100).toFixed(2) }
       : { name: "", kind: "iso", shares: "", strike: "", grantDate: "", cliff: "12", vest: "48", exercised: "0", price: "" };
     editing = g ? i : -1;
+    if (g) autosave.state = "idle";
+    else autosave.draft();
   }
 
-  async function save() {
+  /** The grant form saves as you type (no Save button); a new grant is a draft until its numbers are in. */
+  const autosave = new Autosave(save, { draft: true });
+
+  async function save(): Promise<boolean> {
     error = "";
+    if (editing === null) return false;
     const strike = parseDollars(f.strike);
     const price = parseDollars(f.price);
     const whole = (s: string) => (/^\d+$/.test(s.trim()) ? parseInt(s, 10) : NaN);
     const shares = whole(f.shares);
-    if (strike === null || price === null || !Number.isFinite(shares)) {
-      error = "Enter the shares, the strike price and what a share is worth now.";
-      return;
-    }
+    if (!f.shares.trim() || !f.strike.trim() || !f.price.trim()) return false;
+    if (strike === null || price === null || !Number.isFinite(shares)) throw new Error("Enter the shares, the strike price and what a share is worth now as numbers.");
     const grant: StoredGrant = { name: f.name.trim(), kind: f.kind, shares, strikeCents: strike, grantDate: f.grantDate.trim(), cliffMonths: whole(f.cliff) || 0, vestMonths: whole(f.vest) || 0, exercised: whole(f.exercised) || 0, priceCents: price };
-    try {
-      summary = await saveOptionGrant(editing === -1 ? null : editing, grant, invoke);
-      editing = null;
-      await load();
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    }
+    const wasNew = editing === -1;
+    summary = await saveOptionGrant(wasNew ? null : editing, grant, invoke);
+    await load();
+    // A new grant is appended; later edits change it in place.
+    if (wasNew && editing === -1) editing = stored.length - 1;
+    return true;
+  }
+
+  async function done() {
+    if (autosave.pending) await autosave.flush();
+    if (autosave.state !== "error") editing = null;
   }
 
   async function remove(i: number) {
@@ -108,7 +117,7 @@
       </p>
     {/if}
     {#if editing !== null}
-      <div class="row" data-testid="grant-form">
+      <div class="row" data-testid="grant-form" oninput={() => autosave.schedule()} onchange={() => autosave.schedule()}>
         <label>Name <input aria-label="Grant name" bind:value={f.name} placeholder="Acme 2025" /></label>
         <label>Type <select aria-label="Option type" bind:value={f.kind}><option value="iso">ISO</option><option value="nso">NSO</option></select></label>
         <label>Shares <input aria-label="Grant shares" bind:value={f.shares} inputmode="numeric" /></label>
@@ -118,8 +127,8 @@
         <label>Cliff (months) <input aria-label="Cliff months" bind:value={f.cliff} inputmode="numeric" /></label>
         <label>Vesting (months) <input aria-label="Vesting months" bind:value={f.vest} inputmode="numeric" /></label>
         <label>Exercised <input aria-label="Shares exercised" bind:value={f.exercised} inputmode="numeric" /></label>
-        <button onclick={save}>Save grant</button>
-        <button class="link" onclick={() => (editing = null)}>Cancel</button>
+        <span class="state" data-testid="grant-save-state">{autosave.state === "draft" ? "Draft: add the shares, strike and price" : autosave.state === "saving" ? "Saving…" : autosave.state === "saved" ? "Saved" : ""}</span>
+        <button class="link" onclick={done}>Done</button>
       </div>
     {:else}
       <p>
@@ -128,7 +137,7 @@
       </p>
     {/if}
     {#if note}<p class="ok" role="status">{note}</p>{/if}
-    {#if error}<p class="err" role="alert">{error}</p>{/if}
+    {#if error || autosave.state === "error"}<p class="err" role="alert">{error || autosave.error}</p>{/if}
   </div>
 {/if}
 
@@ -137,6 +146,7 @@
   h3 { margin: 12px 0 4px; font-size: 14px; }
   .grant { border-bottom: 1px solid var(--line); padding: 6px 0; }
   .row { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
+  .state { font-size: 12px; color: var(--muted); align-self: center; }
   label { display: inline-flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   input { width: 110px; }
   table { border-collapse: collapse; margin: 4px 0; font-size: 13px; }
