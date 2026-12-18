@@ -46,6 +46,8 @@ describe("reveal figures", () => {
   it("totals money going out on a schedule as a month", () => {
     const r = (typicalCents: number, yearlyCents: number) => ({ payee: "x", cadence: "monthly", typicalCents, timesSeen: 3, lastSeen: "", nextExpected: "", yearlyCents });
     expect(monthlyOut([r(-1549, -18588), r(300000, 3600000), r(-10000, -120000)])).toEqual({ count: 2, monthlyCents: 11549 });
+    // A card payment or a move to savings isn't a bill.
+    expect(monthlyOut([r(-1549, -18588), { ...r(-50000, -600000), category: "Transfer" }])).toEqual({ count: 1, monthlyCents: 1549 });
   });
   it("averages full months of cash flow and skips empty ones", () => {
     const row = (incomeCents: number, spendingCents: number, count: number) => ({ period: "p", incomeCents, spendingCents, netCents: incomeCents + spendingCents, count });
