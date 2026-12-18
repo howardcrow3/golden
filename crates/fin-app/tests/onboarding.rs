@@ -118,3 +118,17 @@ fn finishing_stage_three_finishes_setup() {
     assert_eq!(o.stage, fin_app::onboarding::DONE);
     assert_eq!(o.later.len(), 2);
 }
+
+#[test]
+fn pay_names_are_kept_and_cleared() {
+    let a = app();
+    let o = a
+        .set_onboarding_pay_name("ACME PAYROLL", Some(" Jordan "))
+        .unwrap();
+    assert_eq!(
+        o.pay_names.get("ACME PAYROLL").map(String::as_str),
+        Some("Jordan")
+    );
+    let o = a.set_onboarding_pay_name("ACME PAYROLL", Some("")).unwrap();
+    assert!(o.pay_names.is_empty());
+}

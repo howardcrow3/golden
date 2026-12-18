@@ -22,6 +22,9 @@ struct Saved {
     stage: u8,
     #[serde(default)]
     answers: BTreeMap<String, String>,
+    /** Whose pay each paycheck is, by payee, from the pay step; the household step starts from these names. */
+    #[serde(default)]
+    pay_names: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq, Clone)]
@@ -62,6 +65,8 @@ pub struct Onboarding {
     pub stages: Vec<Stage>,
     /// Sections answered "Do it later", in stage order, so there's always a way back.
     pub later: Vec<Section>,
+    /// Whose pay each paycheck is, by payee (named in the pay step).
+    pub pay_names: BTreeMap<String, String>,
 }
 
 impl App {
@@ -76,7 +81,7 @@ impl App {
         let stage = if self.accounts()?.is_empty() { 1 } else { DONE };
         let s = Saved {
             stage,
-            answers: BTreeMap::new(),
+            ..Saved::default()
         };
         self.onboarding_store(&s)?;
         Ok(s)
@@ -226,6 +231,7 @@ impl App {
             stage: saved.stage,
             stages,
             later,
+            pay_names: saved.pay_names,
         })
     }
 
@@ -270,6 +276,25 @@ impl App {
         }
         let mut saved = self.onboarding_saved()?;
         saved.stage = stage + 1;
+        self.onboarding_store(&saved)?;
+        self.onboarding()
+    }
+
+    /// Say whose pay a paycheck is (by its payee); an empty or missing name forgets it.
+    pub fn set_onboarding_pay_name(
+        &self,
+        payee: &str,
+        name: Option<&str>,
+    ) -> Result<Onboarding, String> {
+        let mut saved = self.onboarding_saved()?;
+        match name.map(str::trim).filter(|n| !n.is_empty()) {
+            Some(n) => {
+                saved.pay_names.insert(payee.to_string(), n.to_string());
+            }
+            None => {
+                saved.pay_names.remove(payee);
+            }
+        }
         self.onboarding_store(&saved)?;
         self.onboarding()
     }

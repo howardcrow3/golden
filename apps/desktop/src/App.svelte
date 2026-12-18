@@ -262,7 +262,7 @@
     {#if paletteNote}<p class="palette-note" role="status">{paletteNote}</p>{/if}
     {#if hide}<p class="hidden-note" role="status">Amounts are hidden for screen sharing. <button onclick={toggleHide}>Show amounts</button></p>{/if}
     {#key hide}
-    {#if page === "Set up Golden"}<SetupScreen {invoke} onnavigate={goPage} />
+    {#if page === "Set up Golden"}<SetupScreen {invoke} onnavigate={goPage} onsettings={(t) => (settings = t as SettingsTab)} />
     {:else if page === "Overview"}<Overview onnavigate={goPage} />
     {:else if page === "Net worth"}<NetWorth onnavigate={goPage} />
     {:else if page === "Transactions"}{#key `${txnSearch}|${txnView}`}<Transactions search={txnSearch} openView={txnView} />{/key}

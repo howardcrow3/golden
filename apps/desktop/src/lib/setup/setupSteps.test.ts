@@ -1,0 +1,85 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import SetupBills from "./SetupBills.svelte";
+import SetupHome from "./SetupHome.svelte";
+import SetupSpending from "./SetupSpending.svelte";
+import SetupTransfers from "./SetupTransfers.svelte";
+import { billRows, cadenceLabel, payRows, perMonth, transferRows } from "./setupData";
+
+afterEach(cleanup);
+
+const rec = (payee: string, typicalCents: number, yearlyCents: number, category?: string) => ({ payee, cadence: "monthly", typicalCents, timesSeen: 6, lastSeen: "2026-11-03", nextExpected: "2026-12-03", yearlyCents, category });
+const recurring = [rec("ACME PAYROLL", 384000, 4608000), rec("NETFLIX.COM", -1549, -18588, "Subscriptions"), rec("PG&E", -21000, -252000, "Utilities"), rec("VANGUARD", -120000, -1440000, "Transfer")];
+
+describe("setup data", () => {
+  it("splits scheduled money into pay, bills and transfers", () => {
+    expect(payRows(recurring).map((r) => r.payee)).toEqual(["ACME PAYROLL"]);
+    expect(billRows(recurring).map((r) => r.payee)).toEqual(["PG&E", "NETFLIX.COM"]);
+    expect(transferRows(recurring).map((r) => r.payee)).toEqual(["VANGUARD"]);
+    expect(perMonth(-18588)).toBe(1549);
+    expect(cadenceLabel("monthly")).toBe("Every month");
+    expect(cadenceLabel("fortnightly")).toBe("Fortnightly");
+  });
+});
+
+describe("bills step", () => {
+  it("totals bills a month and adds up what cancelling the marked ones saves", async () => {
+    let marks: string[] = [];
+    const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === "recurring") return recurring;
+      if (cmd === "cancel_marks") return marks;
+      if (cmd === "set_cancel_mark") return (marks = args!.on ? [...marks, args!.payee as string] : marks.filter((m) => m !== args!.payee));
+      throw new Error(cmd);
+    });
+    render(SetupBills, { invoke });
+    expect(await screen.findByText("$225")).toBeTruthy();
+    expect(screen.getByText("2 found")).toBeTruthy();
+    expect(screen.queryByText("VANGUARD")).toBeNull();
+    await fireEvent.click(screen.getByRole("checkbox", { name: "Mark NETFLIX.COM to cancel" }));
+    expect(await screen.findByText(/Cancelling the 1 you marked saves \$186 a year/)).toBeTruthy();
+  });
+});
+
+describe("transfers step", () => {
+  it("lists only money moved between your own accounts", async () => {
+    render(SetupTransfers, { invoke: async () => recurring });
+    expect(await screen.findByText("VANGUARD")).toBeTruthy();
+    expect(screen.getAllByText("$1,200")).toHaveLength(2);
+    expect(screen.queryByText("PG&E")).toBeNull();
+  });
+});
+
+describe("spending step", () => {
+  it("counts lines sorted for you, leaving out transfers and money in", async () => {
+    const t = (id: number, amountCents: number, category: string | null) => ({ id, day: "2026-11-01", payee: "x", memo: "", amountCents, category, account: "A", note: "", tags: [], splits: [] });
+    const lines = [t(1, -5000, "Groceries"), t(2, -2500, "Groceries"), t(3, -900, null), t(4, -120000, "Transfer"), t(5, 300000, "Paycheck")];
+    const onnavigate = vi.fn();
+    render(SetupSpending, { invoke: async () => lines, onnavigate });
+    expect(await screen.findByText("67%")).toBeTruthy();
+    expect(screen.getByText("1 still need a category.")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Sort the other 1" }));
+    expect(onnavigate).toHaveBeenCalledWith("Transactions");
+  });
+});
+describe("home step", () => {
+  it("fills what's owed from the mortgage statement, shows the equity and saves the home", async () => {
+    const saved: unknown[] = [];
+    const household = { people: [], streams: [], filing: "married_joint", state: "CA", spendingCents: 0, cashCents: 0, taxableCents: 0, traditionalCents: 0, rothCents: 0, picks: {}, home: null };
+    const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === "household") return household;
+      if (cmd === "accounts") return [{ id: 9, name: "Rocket Mortgage", kind: "mortgage", balanceCents: -31860000 }];
+      if (cmd === "save_household") return saved.push(args!.household);
+      throw new Error(cmd);
+    });
+    render(SetupHome, { invoke });
+    const owed = (await screen.findByLabelText("Mortgage still owed")) as HTMLInputElement;
+    await vi.waitFor(() => expect(owed.value).toBe("318600"));
+    const worth = screen.getByLabelText("What the home is worth");
+    await fireEvent.input(worth, { target: { value: "780,000" } });
+    await fireEvent.change(worth, { target: { value: "780,000" } });
+    expect(await screen.findByText("$461,400")).toBeTruthy();
+    expect(screen.getByText("59% of the home is yours")).toBeTruthy();
+    await vi.waitFor(() => expect(saved.length).toBe(1));
+    expect((saved[0] as { home: { valueCents: number; mortgageBalanceCents: number } }).home).toMatchObject({ valueCents: 78000000, mortgageBalanceCents: 31860000 });
+  });
+});

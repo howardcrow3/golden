@@ -2335,6 +2335,16 @@ fn finish_onboarding_stage(state: Shared, stage: u8) -> Result<fin_app::onboardi
     lock(&state)?.finish_onboarding_stage(stage)
 }
 
+/// Say whose pay a paycheck is in setup; no name forgets it.
+#[tauri::command]
+fn set_onboarding_pay_name(
+    state: Shared,
+    payee: String,
+    name: Option<String>,
+) -> Result<fin_app::onboarding::Onboarding, String> {
+    lock(&state)?.set_onboarding_pay_name(&payee, name.as_deref())
+}
+
 /// Skip the setup stages and open every screen now.
 #[tauri::command]
 fn skip_onboarding(state: Shared) -> Result<fin_app::onboarding::Onboarding, String> {
@@ -2718,6 +2728,7 @@ pub fn run() {
             set_onboarding_answer,
             finish_onboarding_stage,
             skip_onboarding,
+            set_onboarding_pay_name,
             model_settings,
             model_status,
             suggest_categories,
