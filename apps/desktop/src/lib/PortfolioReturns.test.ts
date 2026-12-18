@@ -35,9 +35,18 @@ describe("PortfolioReturns", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Fill added from transfers" }));
     await waitFor(() => expect((screen.getByLabelText("Money added") as HTMLInputElement).value).toBe("6000.00"));
     await fireEvent.input(screen.getByLabelText("End value"), { target: { value: "150000" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save year" }));
+    await fireEvent.keyDown(screen.getByLabelText("End value"), { key: "Enter" });
     expect(invoke).toHaveBeenCalledWith("set_portfolio_year", { year: { year: 2025, startCents: null, endCents: 15_000_000, addedCents: 600_000 } });
     await waitFor(() => expect(screen.getAllByTestId("return-row")).toHaveLength(3));
+  });
+
+  it("has no Save button and loads a clicked year into the top row to correct it", async () => {
+    render(PortfolioReturns, { invoke: async () => report });
+    await waitFor(() => expect(screen.getAllByTestId("return-row")).toHaveLength(2));
+    expect(screen.queryByRole("button", { name: /save/i })).toBeNull();
+    await fireEvent.click(screen.getAllByTestId("return-row")[1]);
+    expect((screen.getByLabelText("Return year") as HTMLInputElement).value).toBe("2024");
+    expect((screen.getByLabelText("End value") as HTMLInputElement).value).toBe("132000.00");
   });
 
   it("asks for a starting value when the year before isn't entered", async () => {
@@ -45,7 +54,7 @@ describe("PortfolioReturns", () => {
     render(PortfolioReturns, { invoke, today: new Date(2026, 5, 1) });
     await screen.findByTestId("portfolio-returns");
     await fireEvent.input(screen.getByLabelText("End value"), { target: { value: "150000" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save year" }));
+    await fireEvent.keyDown(screen.getByLabelText("End value"), { key: "Enter" });
     expect(screen.getByRole("alert").textContent).toContain("January 1, 2025");
     expect(invoke).not.toHaveBeenCalledWith("set_portfolio_year", expect.anything());
   });

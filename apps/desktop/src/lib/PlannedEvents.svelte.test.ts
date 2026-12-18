@@ -14,7 +14,7 @@ describe("PlannedEvents", () => {
     await fireEvent.input(screen.getByLabelText("Event year"), { target: { value: "2031" } });
     await fireEvent.change(screen.getByLabelText("Event kind"), { target: { value: "in" } });
     await fireEvent.input(screen.getByLabelText("Event amount"), { target: { value: "50,000" } });
-    await fireEvent.click(screen.getByText("Add"));
+    await fireEvent.keyDown(screen.getByLabelText("Event name"), { key: "Enter" });
     expect(props.events[1]).toEqual({ label: "Inheritance", year: 2031, cents: -5_000_000 });
     await fireEvent.click(screen.getByLabelText("Count Roof in the plan"));
     expect(props.events[0].off).toBe(true);
@@ -24,11 +24,11 @@ describe("PlannedEvents", () => {
 
   it("refuses an event without a name, a good year or an amount", async () => {
     render(PlannedEvents, { props: { events: [], thisYear: 2026 } });
-    await fireEvent.click(screen.getByText("Add"));
+    await fireEvent.keyDown(screen.getByLabelText("Event name"), { key: "Enter" });
     expect(screen.getByRole("alert").textContent).toContain("Name it");
     await fireEvent.input(screen.getByLabelText("Event name"), { target: { value: "Car" } });
     await fireEvent.input(screen.getByLabelText("Event year"), { target: { value: "1999" } });
-    await fireEvent.click(screen.getByText("Add"));
+    await fireEvent.keyDown(screen.getByLabelText("Event name"), { key: "Enter" });
     expect(screen.getByRole("alert").textContent).toContain("from 2026");
   });
 

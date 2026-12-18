@@ -51,6 +51,16 @@
     label = cost = every = "";
   }
 
+  function onKey(e: KeyboardEvent) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addCustom();
+    } else if (e.key === "Escape") {
+      label = cost = every = "";
+      error = "";
+    }
+  }
+
   function update(i: number, patch: Partial<ReplacementRow>) {
     const next = { ...items[i], ...patch };
     for (const k of Object.keys(patch) as (keyof ReplacementRow)[]) {
@@ -89,12 +99,18 @@
   <p class="hint">
     Things you buy again every few years. Costs are in today's dollars and keep pace with inflation unless you set growth above it.
   </p>
-  {#if items.length > 0}
-    <table>
+  <table>
       <thead>
         <tr><th>In plan</th><th>What</th><th>Cost each time</th><th>Every (years)</th><th>Next</th><th>Until age</th><th>Growth above inflation</th><th>Over the plan</th><th></th></tr>
       </thead>
       <tbody>
+        <tr class="blank" data-testid="replacements-blank" onkeydown={onKey}>
+          <td></td>
+          <td><input bind:value={label} placeholder="Add one, like Replace the boat" aria-label="Recurring purchase name" /></td>
+          <td><input class="num" size="9" bind:value={cost} inputmode="numeric" placeholder="20,000" aria-label="Recurring purchase cost" /></td>
+          <td><input class="num" size="3" bind:value={every} inputmode="numeric" placeholder="10" aria-label="Recurring purchase every how many years" /></td>
+          <td colspan="5" class="muted">{label.trim() ? "Press Enter to add" : ""}</td>
+        </tr>
         {#each items as r, i (r.id ?? `${r.label}-${i}`)}
           {@const times = occurrences(r, thisYear, firstBirthYear)}
           <tr class:off={r.off}>
@@ -116,11 +132,12 @@
         {/each}
       </tbody>
     </table>
+  {#if items.length > 0}
     <p class="hint" data-testid="replacements-total">
       {money(lifetime)} in today's dollars over the plan. Untick one and run the plan to see the difference it makes.
     </p>
   {:else}
-    <p class="hint">None yet. Add a common one below; the costs are typical prices you can change.</p>
+    <p class="hint">None yet. Type one into the top row and press Enter, or add a common one below; the costs are typical prices you can change.</p>
   {/if}
   {#if unused.length > 0}
     <div class="presets" aria-label="Common recurring purchases">
@@ -131,12 +148,6 @@
       {/each}
     </div>
   {/if}
-  <div class="add">
-    <input bind:value={label} placeholder="Replace the boat" aria-label="Recurring purchase name" />
-    <input bind:value={cost} inputmode="numeric" placeholder="20,000" aria-label="Recurring purchase cost" />
-    <input bind:value={every} inputmode="numeric" size="4" placeholder="10" aria-label="Recurring purchase every how many years" />
-    <button type="button" onclick={addCustom}>Add recurring purchase</button>
-  </div>
   {#if error}<p class="err" role="alert">{error}</p>{/if}
 </section>
 
@@ -150,7 +161,8 @@
   .presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
   .chip { border-radius: 999px; padding: 3px 10px; }
   .muted { color: var(--muted); }
-  .add { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .blank input { width: 100%; min-width: 0; box-sizing: border-box; border: none; border-bottom: 1px solid var(--accent, #d4a853); background: transparent; color: inherit; font: inherit; }
+  .blank input:focus { outline: none; border-bottom-width: 2px; }
   .hint { color: var(--muted); font-size: 13px; }
   .err { color: var(--bad); }
 </style>

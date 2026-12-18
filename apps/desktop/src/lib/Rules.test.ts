@@ -59,7 +59,7 @@ describe("Rules", () => {
     expect(p.textContent).toContain("Matches 3 lines; 2 would change.");
     expect(p.textContent).toContain("1 in closed months");
     expect(p.textContent).toContain("Groceries → Household");
-    await fireEvent.click(screen.getByText("Save and change these 2"));
+    await fireEvent.click(screen.getByText("Apply and change these 2"));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("save_smart_rule", { rule }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("apply_smart_rule", { id: 2 }));
     expect((await screen.findByRole("status")).textContent).toContain("2 existing lines changed");

@@ -4,6 +4,7 @@
   import { getHoldings, investmentCheckup, parseHoldings, saveHoldings, type AssetClass, type Checkup, type Holding, type Invoke, type RiskProfile } from "./api";
   import { formatCents, formatPercent, parseDollars } from "./money";
   import { loadRisk, saveRisk } from "./investRisk";
+  import { Autosave } from "./autosave.svelte";
 
   let { invoke, onsaved }: { invoke?: Invoke; onsaved?: () => void } = $props();
   /** Shares and price, kept for a holding added by ticker until its value is changed by hand. */
@@ -16,9 +17,41 @@
   let suggested = $derived(profileFrom(answers));
   let result = $state<Checkup | null>(null);
   let error = $state("");
-  let saved = $state(false);
   let edited = false;
   let imported = $state("");
+  /** Holdings save as you edit (no Save button): typing after a pause, choices at once. */
+  const autosave = new Autosave(async () => {
+    await saveHoldings(toHoldings(), invoke);
+    onsaved?.();
+  });
+  function changed(now = false) {
+    edited = true;
+    autosave.schedule(now);
+  }
+  const blank = $state<Row>({ name: "", value: "", class: "stock", fee: "", single: false });
+  let blankError = $state("");
+  let blankName = $state<HTMLInputElement>();
+
+  function addBlank() {
+    blankError = "";
+    if (!blank.name.trim()) return void (blankError = "Name it, like Total stock market fund.");
+    if (parseDollars(blank.value) === null) return void (blankError = "Enter what it's worth in dollars.");
+    const fee = blank.fee.trim() || "0";
+    if (!Number.isFinite(Number(fee)) || Number(fee) < 0) return void (blankError = "Enter the yearly fee as a percentage.");
+    rows.unshift({ name: blank.name.trim(), value: blank.value.trim(), class: blank.class, fee, single: blank.single });
+    Object.assign(blank, { name: "", value: "", class: "stock", fee: "", single: false });
+    changed(true);
+    blankName?.focus();
+  }
+  function blankKey(e: KeyboardEvent) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addBlank();
+    } else if (e.key === "Escape") {
+      Object.assign(blank, { name: "", value: "", class: "stock", fee: "", single: false });
+      blankError = "";
+    }
+  }
 
   function load() {
     getHoldings(invoke)
@@ -83,6 +116,7 @@
           single: x.singleStock,
         });
       }
+      changed(true);
       imported = `Added ${found.length} holding${found.length === 1 ? "" : "s"} from ${file.name}. Check them, then run the check-up.`;
     } catch (e) {
       imported = "";
@@ -92,13 +126,17 @@
 
   async function run() {
     error = "";
-    saved = false;
     result = null;
     try {
-      await saveHoldings(toHoldings(), invoke);
-      saved = true;
+      toHoldings();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+      return;
+    }
+    try {
+      await autosave.flush();
+      if (autosave.state === "error") return;
       saveRisk(risk);
-      onsaved?.();
       result = await investmentCheckup(risk, invoke);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -110,24 +148,47 @@
 <div class="inv" data-testid="investments">
   <h3>Holdings and check-up</h3>
   <p class="hint">List what you hold to compare your mix with a target for your risk profile, see what fees cost, and spot a holding that is too big. Saved on this computer only.</p>
-  {#each rows as r, i}
-    <div class="row" data-testid="holding-row">
-      <label>Name <input bind:value={r.name} aria-label={`Holding ${i + 1} name`} /></label>
-      <label>Value <input bind:value={r.value} aria-label={`Holding ${i + 1} value`} inputmode="numeric" /></label>
-      <label>Type
-        <select bind:value={r.class} aria-label={`Holding ${i + 1} type`}>
-          <option value="stock">Stocks</option><option value="bond">Bonds</option><option value="cash">Cash</option><option value="other">Other</option>
-        </select>
-      </label>
-      <label>Fee % a year <input bind:value={r.fee} aria-label={`Holding ${i + 1} fee`} size="4" /></label>
-      <label class="check"><input type="checkbox" bind:checked={r.single} aria-label={`Holding ${i + 1} is one company`} /> One company</label>
-      <button type="button" onclick={() => { edited = true; rows.splice(i, 1); }}>Remove</button>
-      {#if r.lot?.shares != null && r.lot.priceCents != null}<span class="lot" data-testid="holding-lot">{r.lot.shares} at {formatCents(r.lot.priceCents)}{r.lot.priceDay ? ` on ${r.lot.priceDay}` : ""}</span>{/if}
-    </div>
-  {/each}
-  <label class="file">Import a positions file (CSV) <input type="file" accept=".csv,text/csv" onchange={importFile} data-testid="inv-import" /></label>
+  <div class="tools">
+    <label class="file">Import a positions file (CSV) <input type="file" accept=".csv,text/csv" onchange={importFile} data-testid="inv-import" /></label>
+    <span class="state" data-testid="inv-save-state">{autosave.state === "saving" ? "Saving…" : autosave.state === "saved" ? "Saved" : ""}</span>
+  </div>
   {#if imported}<p class="hint" data-testid="inv-imported">{imported}</p>{/if}
-  <button type="button" onclick={() => { edited = true; rows.push({ name: "", value: "0", class: "stock", fee: "0", single: false }); }}>Add a holding</button>
+  <table class="holdings" oninput={() => changed()}>
+    <thead><tr><th>Name</th><th>Value</th><th>Type</th><th>Fee % a year</th><th>One company</th><th></th></tr></thead>
+    <tbody>
+      <tr class="blank" data-testid="holding-blank" oninput={(e) => e.stopPropagation()} onkeydown={blankKey}>
+        <td><input bind:this={blankName} bind:value={blank.name} placeholder="Add one, like Total stock market fund" aria-label="New holding name" /></td>
+        <td><input bind:value={blank.value} inputmode="numeric" placeholder="25,000" aria-label="New holding value" /></td>
+        <td>
+          <select bind:value={blank.class} aria-label="New holding type">
+            <option value="stock">Stocks</option><option value="bond">Bonds</option><option value="cash">Cash</option><option value="other">Other</option>
+          </select>
+        </td>
+        <td><input bind:value={blank.fee} size="4" placeholder="0" aria-label="New holding fee" /></td>
+        <td><input type="checkbox" bind:checked={blank.single} aria-label="New holding is one company" /></td>
+        <td class="muted">{blank.name.trim() ? "Enter to add" : ""}</td>
+      </tr>
+      {#each rows as r, i}
+        <tr data-testid="holding-row">
+          <td>
+            <input bind:value={r.name} aria-label={`Holding ${i + 1} name`} />
+            {#if r.lot?.shares != null && r.lot.priceCents != null}<div class="lot" data-testid="holding-lot">{r.lot.shares} at {formatCents(r.lot.priceCents)}{r.lot.priceDay ? ` on ${r.lot.priceDay}` : ""}</div>{/if}
+          </td>
+          <td><input bind:value={r.value} aria-label={`Holding ${i + 1} value`} inputmode="numeric" /></td>
+          <td>
+            <select bind:value={r.class} aria-label={`Holding ${i + 1} type`} onchange={() => changed(true)}>
+              <option value="stock">Stocks</option><option value="bond">Bonds</option><option value="cash">Cash</option><option value="other">Other</option>
+            </select>
+          </td>
+          <td><input bind:value={r.fee} aria-label={`Holding ${i + 1} fee`} size="4" /></td>
+          <td><input type="checkbox" bind:checked={r.single} aria-label={`Holding ${i + 1} is one company`} onchange={() => changed(true)} /></td>
+          <td><button type="button" class="link" onclick={() => { rows.splice(i, 1); changed(true); }}>Remove</button></td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+  {#if blankError}<p class="err" role="alert">{blankError}</p>{/if}
+  {#if autosave.state === "error"}<p class="err" role="alert" data-testid="inv-save-error">{autosave.error}</p>{/if}
   <label class="risk">Risk profile
     <select bind:value={risk} aria-label="Risk profile">
       <option value="conservative">Conservative</option><option value="moderate">Moderate</option><option value="aggressive">Aggressive</option>
@@ -186,10 +247,16 @@
   .inv { margin-top: 4px; }
   h3 { margin: 0 0 4px; font-size: 15px; }
   .hint { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; margin-bottom: 6px; }
-  .lot { flex-basis: 100%; font-size: 12px; color: var(--muted); margin-top: -2px; }
+  .tools { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .state { font-size: 12px; color: var(--muted); }
+  .holdings { width: 100%; }
+  .holdings input:not([type="checkbox"]), .holdings select { width: 100%; min-width: 0; box-sizing: border-box; }
+  .blank input:not([type="checkbox"]) { border: none; border-bottom: 1px solid var(--accent, #d4a853); border-radius: 0; background: transparent; color: inherit; font: inherit; }
+  .blank input:focus { outline: none; border-bottom-width: 2px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .link { background: none; border: none; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; }
+  .lot { font-size: 12px; color: var(--muted); margin-top: 2px; }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
-  .check { flex-direction: row; align-items: center; }
   .risk { margin: 8px 0; max-width: 200px; }
   table { border-collapse: collapse; margin: 8px 0; font-size: 14px; }
   th, td { text-align: left; padding: 3px 12px 3px 0; }

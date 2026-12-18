@@ -56,14 +56,32 @@ describe("Investments", () => {
   it("adds and removes rows, and rejects a bad value before saving", async () => {
     const { invoke, calls } = mock();
     render(Investments, { invoke });
-    await fireEvent.click(screen.getByText("Add a holding"));
+    await fireEvent.keyDown(screen.getByLabelText("New holding name"), { key: "Enter" });
+    expect(screen.getByRole("alert").textContent).toContain("Name it");
+    await fireEvent.input(screen.getByLabelText("New holding name"), { target: { value: "Fund" } });
+    await fireEvent.input(screen.getByLabelText("New holding value"), { target: { value: "1000" } });
+    await fireEvent.keyDown(screen.getByLabelText("New holding name"), { key: "Enter" });
     expect(screen.getAllByTestId("holding-row")).toHaveLength(1);
+    await waitFor(() => expect(calls.filter(([c]) => c === "save_holdings")).toHaveLength(1));
+    calls.length = 0;
     await fireEvent.input(screen.getByLabelText("Holding 1 value"), { target: { value: "lots" } });
     await fireEvent.click(screen.getByText("Check my investments"));
     expect((await screen.findByRole("alert")).textContent).toContain("dollar value");
     expect(calls.some(([c]) => c === "save_holdings")).toBe(false);
     await fireEvent.click(screen.getByText("Remove"));
     expect(screen.queryAllByTestId("holding-row")).toHaveLength(0);
+  });
+
+  it("saves edits on its own a moment after typing stops, with no Save button", async () => {
+    const { invoke, calls } = mock([{ name: "Total market", valueCents: 7_000_000, class: "stock", expenseBp: 3, singleStock: false }]);
+    render(Investments, { invoke });
+    await waitFor(() => expect(screen.getAllByTestId("holding-row")).toHaveLength(1));
+    expect(screen.queryByRole("button", { name: /^save/i })).toBeNull();
+    await fireEvent.input(screen.getByLabelText("Holding 1 value"), { target: { value: "80,000" } });
+    await waitFor(() => expect(calls.some(([c]) => c === "save_holdings")).toBe(true), { timeout: 2000 });
+    const save = calls.find(([c]) => c === "save_holdings")![1] as { holdings: Record<string, unknown>[] };
+    expect(save.holdings[0]).toMatchObject({ valueCents: 8_000_000 });
+    await waitFor(() => expect(screen.getByTestId("inv-save-state").textContent).toBe("Saved"));
   });
 
   it("shows an engine error such as an empty list", async () => {
