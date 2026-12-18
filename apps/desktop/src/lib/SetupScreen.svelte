@@ -67,6 +67,8 @@
     walked = current.n;
     step = steps[0]?.key ?? null;
   });
+  /** How many bills the bills step lists, for its button ("Keep these 10"). */
+  let billCount = $state(0);
   /** How many accounts are in, for stage 1's button. */
   let accountCount = $state(0);
   /** First open: the welcome card, until "Add your accounts" or once anything is in. */
@@ -219,7 +221,7 @@
         {#if section.key === "accounts" || section.key === "banks" || section.key === "investments" || section.key === "loans"}
           <SetupImport {invoke} {onnavigate} bind:count={accountCount} />
         {:else if section.key === "pay"}<SetupPay {invoke} />
-        {:else if section.key === "bills"}<SetupBills {invoke} />
+        {:else if section.key === "bills"}<SetupBills {invoke} {onnavigate} bind:count={billCount} />
         {:else if section.key === "spending"}<SetupSpending {invoke} {onnavigate} />
         {:else if section.key === "transfers"}<SetupTransfers {invoke} {onnavigate} />
         {:else if section.key === "household"}<SetupHousehold {invoke} />
@@ -237,11 +239,11 @@
             {accountCount ? `Continue with ${accountCount} ${accountCount === 1 ? "account" : "accounts"}` : "Add an account to continue"}
           </button>
         {:else}
-          {#if !section.found}
-            <button type="button" class="link" disabled={busy} onclick={() => skipStep("none")}>{copy.none ?? "I don't have any"}</button>
+          {#if !section.found && copy.none}
+            <button type="button" class="link" disabled={busy} onclick={() => skipStep("none")}>{copy.none}</button>
           {/if}
           <button type="button" class="link" disabled={busy} onclick={() => skipStep("later")}>Do it later</button>
-          <button type="button" class="go" disabled={busy} onclick={next}>{last ? FINISH[current.n] : copy.go}</button>
+          <button type="button" class="go" disabled={busy} onclick={next}>{last ? FINISH[current.n] : section.key === "bills" && billCount ? `Keep these ${billCount}` : copy.go}</button>
         {/if}
       </div>
     {:else if current}
@@ -329,7 +331,7 @@
   .acts button { height: 28px; font-size: 12.5px; }
   .foot { display: flex; align-items: center; justify-content: flex-end; gap: 16px; margin-top: auto; }
   .foot .back { margin-right: auto; display: inline-flex; gap: 16px; }
-  .link { border: 0; background: none; box-shadow: none; height: auto; min-height: 0; padding: 0; color: color-mix(in srgb, var(--accent) 45%, var(--ink)); font-size: 13.5px; font-weight: 400; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  .link { align-self: center; border: 0; background: none; box-shadow: none; height: auto; min-height: 0; padding: 0; color: color-mix(in srgb, var(--accent) 45%, var(--ink)); font-size: 13.5px; font-weight: 400; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
   .link.quiet { color: var(--muted); font-size: 12.5px; }
   .link:hover:not(:disabled) { color: var(--ink); background: none; }
   .go { display: inline-flex; align-items: center; min-height: 46px; height: auto; padding: 0 22px; border: 0; border-radius: 999px; background: var(--ink); color: var(--raised); box-shadow: none; font-size: 14.5px; font-weight: 600; cursor: pointer; }

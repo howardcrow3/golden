@@ -4,7 +4,7 @@ import SetupBills from "./SetupBills.svelte";
 import SetupHome from "./SetupHome.svelte";
 import SetupSpending from "./SetupSpending.svelte";
 import SetupTransfers from "./SetupTransfers.svelte";
-import { billRows, cadenceLabel, payRows, perMonth, transferRows } from "./setupData";
+import { billRows, cadenceLabel, dayOfMonth, isCardPayment, niceName, payRows, perMonth, spendGroups, transferRows } from "./setupData";
 
 afterEach(cleanup);
 
@@ -19,6 +19,21 @@ describe("setup data", () => {
     expect(perMonth(-18588)).toBe(1549);
     expect(cadenceLabel("monthly")).toBe("Every month");
     expect(cadenceLabel("fortnightly")).toBe("Fortnightly");
+  });
+  it("tidies names, days of the month, card payments and merchant groups like the mocks", () => {
+    expect(niceName("ACME CORP PAYROLL")).toBe("Acme Corp payroll");
+    expect(niceName("Netflix")).toBe("Netflix");
+    expect(niceName("PG&E")).toBe("PG&E");
+    expect(niceName("VENMO J ORTIZ")).toBe("Venmo J Ortiz");
+    expect(dayOfMonth("2026-12-01")).toBe("The 1st");
+    expect(dayOfMonth("2026-12-22")).toBe("The 22nd");
+    expect(dayOfMonth("2026-12-13")).toBe("The 13th");
+    expect(isCardPayment(rec("AMEX PAYMENT", -1, -1))).toBe(true);
+    expect(isCardPayment(rec("ALLY SAVINGS", -1, -1))).toBe(false);
+    const l = (payee: string, c: number, category: string) => ({ payee, amountCents: -c, category });
+    const g = spendGroups([l("Safeway", 600, "Groceries"), l("Costco", 300, "Groceries"), l("Trader Joe's", 200, "Groceries"), l("Aldi", 100, "Groceries"), l("Shell", 1500, "Transport")], 1);
+    expect(g.map((x) => x.category)).toEqual(["Transport", "Groceries"]);
+    expect(g[1]).toMatchObject({ merchants: "Safeway, Costco, Trader Joe's and 1 more", count: 4, monthlyCents: 1200 });
   });
 });
 
@@ -43,8 +58,9 @@ describe("bills step", () => {
 describe("transfers step", () => {
   it("lists only money moved between your own accounts", async () => {
     render(SetupTransfers, { invoke: async () => recurring });
-    expect(await screen.findByText("VANGUARD")).toBeTruthy();
+    expect(await screen.findByText("Vanguard")).toBeTruthy();
     expect(screen.getAllByText("$1,200")).toHaveLength(2);
+    expect(screen.getByText("Saving")).toBeTruthy();
     expect(screen.queryByText("PG&E")).toBeNull();
   });
 });
@@ -56,8 +72,9 @@ describe("spending step", () => {
     const onnavigate = vi.fn();
     render(SetupSpending, { invoke: async () => lines, onnavigate });
     expect(await screen.findByText("67%")).toBeTruthy();
-    expect(screen.getByText("1 still need a category.")).toBeTruthy();
-    await fireEvent.click(screen.getByRole("button", { name: "Sort the other 1" }));
+    expect(screen.getByText("1 transaction Golden wasn't sure about.")).toBeTruthy();
+    expect(screen.getByText("Groceries")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Sort them now" }));
     expect(onnavigate).toHaveBeenCalledWith("Transactions");
   });
 });

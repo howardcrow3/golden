@@ -108,7 +108,7 @@ describe("Set up Golden", () => {
     expect(step.dataset.step).toBe("pay");
     expect(screen.getByText("Stage 2 of 3")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Is this your pay?" })).toBeTruthy();
-    expect(await within(step).findByText("ACME PAYROLL")).toBeTruthy();
+    expect(await within(step).findByText("Acme payroll")).toBeTruthy();
     expect(within(step).queryByText("NETFLIX.COM")).toBeNull();
     const whose = within(step).getByLabelText("Whose pay is ACME PAYROLL");
     await fireEvent.change(whose, { target: { value: "Jordan" } });
