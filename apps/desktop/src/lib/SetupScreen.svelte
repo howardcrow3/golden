@@ -2,8 +2,6 @@
   // "Set up Golden": three stages, each built on the data imported before it. A stage lists a few
   // sections; each is found in the data or answered (I don't have any, Do it later, Done). Finishing
   // a stage shows its reveal and opens more of the sidebar. Left for later keeps a way back.
-  import TbList from "../turtlebox/TbList.svelte";
-  import type { Column } from "../turtlebox/tb-list";
   import { track } from "./dataChanges.svelte";
   import {
     SETUP_DONE,
@@ -24,6 +22,8 @@
   import SetupHousehold from "./setup/SetupHousehold.svelte";
   import SetupHome from "./setup/SetupHome.svelte";
   import SetupWelcome from "./setup/SetupWelcome.svelte";
+  import SectionList from "./setup/SectionList.svelte";
+  import RevealedSoFar from "./setup/RevealedSoFar.svelte";
   import { FINISH, STEP_COPY, stageFill } from "./setup/stepCopy";
 
   let { invoke, onnavigate, onsettings }: { invoke?: Invoke; onnavigate?: (page: string) => void; onsettings?: (tab: string) => void } = $props();
@@ -119,13 +119,6 @@
     if (section?.key === "accounts") return accountCount ? 0.7 : 0.05;
     return section ? stageFill(at, steps.length) : 0.05;
   }
-  const STATUS: Record<OnboardingSection["status"], string> = {
-    found: "Found",
-    open: "Not answered",
-    none: "I don't have any",
-    later: "Left for later",
-    done: "Done",
-  };
 
   async function run(p: Promise<Onboarding>) {
     busy = true;
@@ -148,34 +141,29 @@
     if (error) reveal = null;
   }
   const skip = () => run(skipOnboarding(invoke));
-  const columns: Column<OnboardingSection>[] = [
-    { id: "title", label: "Section", cell: titleCell, nowrap: false, sortable: false },
-    { id: "status", label: "Answer", cell: statusCell, width: "150px", sortable: false },
-    { id: "act", label: "", cell: actCell, width: "330px", align: "right", sortable: false },
-  ];
+  /** The stage's first section still to do, for "Continue with". */
+  let nextOpen = $derived(current?.sections.find((s) => s.status === "open" || s.status === "found") ?? null);
+  let answered = $derived(current ? current.sections.filter((s) => s.status !== "open").length : 0);
+  const REVEAL = ["", "everything you own, minus everything you owe", "where every dollar goes", "your net worth, back and forward"];
 </script>
 
-{#snippet titleCell(s: OnboardingSection)}
-  <span class="sec-title">{s.title}</span><span class="sec-detail">{s.detail}</span>
-{/snippet}
-{#snippet statusCell(s: OnboardingSection)}
-  <span class="chip" data-status={s.status}>{#if s.status === "found" || s.status === "done"}{"✓ "}{/if}{STATUS[s.status]}</span>
-{/snippet}
-{#snippet actCell(s: OnboardingSection)}
-  <span class="acts">
-    {#if s.status === "none" || s.status === "later" || s.status === "done"}
-      <button type="button" class="link" disabled={busy} onclick={() => answer(s, null)} aria-label={`Change the answer for ${s.title}`}>Change</button>
+{#snippet laterCard()}
+  <section class="sidecard" aria-labelledby="later-title" data-testid="left-for-later">
+    <h2 id="later-title">Left for later</h2>
+    {#if setup?.later.length}
+      <p class="sidenote">Nothing here blocks a stage. The plan counts each one as none until you fill it in.</p>
+      <ul class="later">
+        {#each setup.later as s (s.key)}
+          <li>
+            <button type="button" class="lrow" disabled={busy} onclick={() => answer(s, null)} aria-label={`Answer ${s.title} now`}><b>{s.title}</b><small>Stage {s.stage}</small></button>
+          </li>
+        {/each}
+      </ul>
     {:else}
-      <button type="button" onclick={() => (step = stepKey(s.key))} aria-label={`${s.action}: ${s.title}`}>{s.action}</button>
-      {#if s.status === "open"}
-        <button type="button" disabled={busy} onclick={() => answer(s, "done")} aria-label={`${s.title} is done`}>Done</button>
-        <button type="button" disabled={busy} onclick={() => answer(s, "none")} aria-label={`I don't have any ${s.title.toLowerCase()}`}>I don't have any</button>
-        <button type="button" disabled={busy} onclick={() => answer(s, "later")} aria-label={`Do ${s.title.toLowerCase()} later`}>Do it later</button>
-      {/if}
+      <p class="sidenote">Nothing yet. Anything you skip waits here, with a way back.</p>
     {/if}
-  </span>
+  </section>
 {/snippet}
-
 <div class="setup" data-testid="setup-screen">
   {#if error}<p class="err" role="alert">{error}</p>{/if}
   {#if setup && welcome}
@@ -247,40 +235,45 @@
         {/if}
       </div>
     {:else if current}
-      <header class="head">
-        <div>
-          <p class="kicker">Stage {current.n} of 3</p>
-          <h1 id="stage-title">{current.title}</h1>
-          <p class="lede">{current.blurb}</p>
+      <div class="listview">
+        <div class="main">
+          <header class="head">
+            <div>
+              <h1>Set up Golden</h1>
+              <p class="lede">{["No stages", "One of three stages", "Two of three stages"][current.n - 1]} done. {current.blurb}</p>
+            </div>
+          </header>
+          <section class="stepcard" aria-labelledby="stage-title">
+            <div class="cardhead">
+              <div>
+                <p class="kicker">Stage {current.n} of 3</p>
+                <h2 id="stage-title" class="stage-title">{current.title}</h2>
+              </div>
+              <p class="tally">{answered} of {current.sections.length} sections answered<br />Reveal: {REVEAL[current.n]}</p>
+            </div>
+            <SectionList sections={current.sections} label={`Stage ${current.n} sections`} {busy} onstart={(s) => (step = stepKey(s.key))} onanswer={answer} />
+            <div class="cardfoot">
+              {#if nextOpen}
+                <button type="button" class="go" onclick={() => (step = stepKey(nextOpen!.key))}>Continue with {nextOpen.title}</button>
+                <span class="hint">Leave the rest for later and you still get the reveal.</span>
+              {/if}
+              <button type="button" class={nextOpen ? "link finish" : "go"} disabled={busy || !current.canFinish} title={current.whyNot ?? `Finish stage ${current.n} and see what Golden found`} onclick={finish}>
+                {current.n === 3 ? "See your plan" : `Finish stage ${current.n}`}
+              </button>
+            </div>
+          </section>
+          <div class="foot">
+            <span class="back"><button type="button" class="link quiet" disabled={busy} onclick={skip} title="Open every screen now. Your answers are kept and setup stays in Settings.">Skip setup and open everything</button></span>
+          </div>
         </div>
-      </header>
-      <section class="stepcard" aria-labelledby="stage-title">
-        <TbList rows={current.sections} {columns} key={(s) => s.key} label={`Stage ${current.n} sections`} noun={{ one: "section", many: "sections" }} search={false} density="comfortable" />
-      </section>
-      <div class="foot">
-        <span class="back"><button type="button" class="link quiet" disabled={busy} onclick={skip} title="Open every screen now. Your answers are kept and setup stays in Settings.">Skip setup and open everything</button></span>
-        <button type="button" class="go" disabled={busy || !current.canFinish} title={current.whyNot ?? `Finish stage ${current.n} and see what Golden found`} onclick={finish}>
-          {current.n === 3 ? "See your plan" : `Finish stage ${current.n}`}
-        </button>
+        <div class="rail">
+          {@render laterCard()}
+          <RevealedSoFar stage={current.n} {invoke} onopen={(n) => (reveal = n)} />
+        </div>
       </div>
     {/if}
 
-    {#if setup.later.length}
-      <section class="stepcard" aria-labelledby="later-title" data-testid="left-for-later">
-        <h2 id="later-title">Left for later · {setup.later.length}</h2>
-        <ul class="later">
-          {#each setup.later as s (s.key)}
-            <li>
-              <span><b>{s.title}</b><small>Stage {s.stage}</small></span>
-              <span class="acts">
-                <button type="button" onclick={() => onnavigate?.(s.page)} aria-label={`${s.action}: ${s.title}`}>{s.action}</button>
-                <button type="button" class="link" disabled={busy} onclick={() => answer(s, null)} aria-label={`Answer ${s.title} now`}>Answer now</button>
-              </span>
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
+    {#if done && setup.later.length}{@render laterCard()}{/if}
   {:else if !error}
     <p class="muted" role="status">Loading setup…</p>
   {/if}
@@ -321,14 +314,6 @@
   .dots span.on { background: var(--accent); }
   .stepcard { background: var(--raised); border-radius: 20px; box-shadow: var(--sheen), var(--elev-1); padding: 22px 24px; display: flex; flex-direction: column; gap: 14px; container-type: inline-size; }
   .stepcard h2 { margin: 0; font-size: 16px; text-transform: none; letter-spacing: 0; }
-  .sec-title { display: block; font-weight: 600; color: var(--ink); }
-  .sec-detail { display: block; font-size: 12.5px; color: var(--muted); white-space: normal; }
-  .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--sunken); color: var(--body); white-space: nowrap; }
-  .chip[data-status="found"], .chip[data-status="done"] { background: var(--ok-soft); color: var(--ok); }
-  .chip[data-status="later"] { background: var(--accent-soft); color: var(--ink); }
-  .chip[data-status="open"] { background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
-  .acts { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-  .acts button { height: 28px; font-size: 12.5px; }
   .foot { display: flex; align-items: center; justify-content: flex-end; gap: 16px; margin-top: auto; }
   .foot .back { margin-right: auto; display: inline-flex; gap: 16px; }
   .link { align-self: center; border: 0; background: none; box-shadow: none; height: auto; min-height: 0; padding: 0; color: color-mix(in srgb, var(--accent) 45%, var(--ink)); font-size: 13.5px; font-weight: 400; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
@@ -338,9 +323,25 @@
   .go:hover:not(:disabled) { background: var(--ink); opacity: .9; }
   .go:disabled { opacity: .45; cursor: default; }
   .hint { font-size: 13px; color: var(--muted); }
-  .later { list-style: none; margin: 0; padding: 0; }
-  .later li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-  .later small { display: block; color: var(--muted); font-size: 12px; }
+  .listview { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 22px; align-items: start; flex: 1; }
+  .main { display: flex; flex-direction: column; gap: 18px; min-height: 100%; }
+  .rail { display: flex; flex-direction: column; gap: 16px; }
+  .cardhead { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding-bottom: 4px; }
+  .cardhead > div { display: flex; flex-direction: column; gap: 4px; }
+  .stepcard h2.stage-title { font-size: 21px; font-weight: 700; }
+  .tally { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); text-align: right; }
+  .cardfoot { display: flex; align-items: center; gap: 16px; padding-top: 8px; }
+  .cardfoot .finish { margin-left: auto; }
+  .sidecard { background: var(--raised); border-radius: 20px; box-shadow: var(--sheen), var(--elev-1); padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
+  .sidecard h2 { margin: 0; font-size: 15px; text-transform: none; letter-spacing: 0; }
+  .sidenote { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+  .later { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .lrow { all: unset; box-sizing: border-box; width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 12px; background: var(--sunken); cursor: pointer; font-size: 13.5px; }
+  .lrow b { font-weight: 500; color: var(--ink); }
+  .lrow small { font-size: 12px; color: var(--muted); }
+  .lrow:hover { background: var(--raised-2); }
+  .lrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (max-width: 980px) { .listview { grid-template-columns: 1fr; } }
   .err { color: var(--danger); }
   .muted { color: var(--muted); }
 </style>
