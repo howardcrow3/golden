@@ -33,7 +33,7 @@ describe("bills step", () => {
     });
     render(SetupBills, { invoke });
     expect(await screen.findByText("$225")).toBeTruthy();
-    expect(screen.getByText("2 found")).toBeTruthy();
+    expect(screen.getByLabelText("2 found")).toBeTruthy();
     expect(screen.queryByText("VANGUARD")).toBeNull();
     await fireEvent.click(screen.getByRole("checkbox", { name: "Mark NETFLIX.COM to cancel" }));
     expect(await screen.findByText(/Cancelling the 1 you marked saves \$186 a year/)).toBeTruthy();

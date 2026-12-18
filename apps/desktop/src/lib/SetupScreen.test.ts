@@ -102,14 +102,15 @@ describe("Set up Golden", () => {
     render(SetupScreen, { invoke });
     const step = await screen.findByTestId("setup-step");
     expect(step.dataset.step).toBe("pay");
-    expect(within(step).getByText("Stage 2 of 3 · Step 1 of 1")).toBeTruthy();
+    expect(screen.getByText("Stage 2 · Entry 1 of 1")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Is this your pay?" })).toBeTruthy();
     expect(await within(step).findByText("ACME PAYROLL")).toBeTruthy();
     expect(within(step).queryByText("NETFLIX.COM")).toBeNull();
     const whose = within(step).getByLabelText("Whose pay is ACME PAYROLL");
     await fireEvent.change(whose, { target: { value: "Jordan" } });
     expect(calls).toContain("set_onboarding_pay_name");
     // Pay is the only stage 2 section in this fake, so its button finishes the stage.
-    await fireEvent.click(within(step).getByRole("button", { name: "Finish stage 2" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Finish stage 2" }));
     expect(calls).toContain("finish_onboarding_stage");
   });
   it("opens a section's screen from the list, and Do it later moves on", async () => {
@@ -119,7 +120,7 @@ describe("Set up Golden", () => {
     await fireEvent.click(await screen.findByRole("button", { name: "Add statements: Loans and mortgage" }));
     const step = await screen.findByTestId("setup-step");
     expect(step.dataset.step).toBe("loans");
-    await fireEvent.click(within(step).getByRole("button", { name: "Do it later" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Do it later" }));
     expect(calls).toContain("set_onboarding_answer");
   });
   it("finishes a stage into its reveal, and X goes back to the next stage", async () => {
@@ -138,7 +139,7 @@ describe("Set up Golden", () => {
     // The next stage opens on its first step.
     const step = await screen.findByTestId("setup-step");
     expect(step.dataset.step).toBe("pay");
-    expect(within(step).getByText(/Stage 2 of 3/)).toBeTruthy();
+    expect(screen.getByText(/Stage 2 · Entry 1/)).toBeTruthy();
   });
   it("can skip setup and open everything", async () => {
     const { invoke } = fakeApp();

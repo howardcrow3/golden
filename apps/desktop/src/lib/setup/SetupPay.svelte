@@ -47,7 +47,7 @@
   <input class="who" list="setup-pay-names" value={names[r.payee] ?? ""} placeholder="Choose" aria-label={`Whose pay is ${r.payee}`} data-plain onchange={(e) => name(r.payee, e.currentTarget.value)} />
 {/snippet}
 
-<SetupStat value={formatCents(monthly, { whole: true })} label="Comes in each month" sub="Net pay, after taxes and anything taken out before payday." badge={`${rows.length} ${rows.length === 1 ? "paycheck" : "paychecks"}`} />
+<SetupStat value={formatCents(monthly, { whole: true })} unit="net a month" sub={`What lands in your accounts after tax, from ${rows.length} ${rows.length === 1 ? "paycheck" : "paychecks"}.`} badge={String(rows.length)} badgeLabel={rows.length === 1 ? "paycheck" : "paychecks"} />
 <datalist id="setup-pay-names">{#each known as n (n)}<option value={n}></option>{/each}</datalist>
 <TbList {rows} {columns} key={(r) => r.payee} label="Pay Golden found" noun={{ one: "paycheck", many: "paychecks" }} search={false} density="comfortable" emptyTitle="No paychecks found yet" emptyBody="Pay shows here once a few months of statements are in. If you don't get paid on a schedule, choose I don't have any." />
 <p class="hint">Whose pay comes from the deposit's name when Golden can tell. The names you choose start your household in stage 3.</p>

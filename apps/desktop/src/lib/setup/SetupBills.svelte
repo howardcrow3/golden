@@ -50,7 +50,7 @@
   <input type="checkbox" checked={marks.includes(r.payee)} aria-label={`Mark ${r.payee} to cancel`} onchange={(e) => mark(r.payee, e.currentTarget.checked)} />
 {/snippet}
 
-<SetupStat value={formatCents(monthly, { whole: true })} label="A month in bills and subscriptions" badge={`${rows.length} found`} />
+<SetupStat value={formatCents(monthly, { whole: true })} unit="a month" sub={`${rows.length} recurring ${rows.length === 1 ? "payment" : "payments"}.`} badge={String(rows.length)} badgeLabel="found" />
 <TbList {rows} {columns} key={(r) => r.payee} label="Bills and subscriptions Golden found" noun={{ one: "bill", many: "bills" }} search={false} density="comfortable" emptyTitle="No bills found yet" emptyBody="Bills and subscriptions show here once a few months of statements are in." />
 {#if marked > 0}
   <p class="save" role="status">Cancelling the {marked} you marked saves {formatCents(saving, { whole: true })} a year. Golden reminds you before each one renews.</p>

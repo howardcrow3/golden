@@ -142,7 +142,8 @@
   }
   /** Ask and What if are chats themselves, so they do not get the dock beside them. */
   let chatScreen = $derived(page === "Ask" || page === "What if");
-  let showDock = $derived(dockOpen && !chatScreen);
+  /** The setup screen gets the whole width, as in the onboarding mocks: no chat pane beside it. */
+  let showDock = $derived(dockOpen && !chatScreen && page !== SETUP_PAGE);
 
   const KEY = "golden.hideAmounts";
   let remembered = false;
