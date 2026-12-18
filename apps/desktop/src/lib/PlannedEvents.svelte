@@ -29,6 +29,16 @@
     events[i] = v ? { ...rest, payFrom: v as PayFrom } : rest;
   }
 
+  function onKey(e: KeyboardEvent) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      add();
+    } else if (e.key === "Escape") {
+      label = year = amount = "";
+      error = "";
+    }
+  }
+
   function add() {
     error = "";
     const y = Number(year);
@@ -45,45 +55,51 @@
 
 <section class="card" aria-label="Planned costs and windfalls" data-testid="planned-events">
   <h3>Planned costs and windfalls</h3>
+  <ul>
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Enter in any field adds the line) -->
+    <li class="blank" data-testid="events-blank" onkeydown={onKey}>
+      <input bind:value={label} placeholder="Add one, like New roof" aria-label="Event name" />
+      <input bind:value={year} inputmode="numeric" placeholder={String(thisYear + 2)} aria-label="Event year" />
+      <input class="num" bind:value={amount} inputmode="numeric" placeholder="25,000" aria-label="Event amount" />
+      <select bind:value={kind} aria-label="Event kind"><option value="cost">Cost</option><option value="in">Money in</option></select>
+      <span class="muted">{label.trim() ? "Enter to add" : ""}</span>
+      <span></span>
+    </li>
+    {#each events as e, i}
+      <li class:off={e.off}>
+        <label class="check"><input type="checkbox" checked={!e.off} onchange={(ev) => { events[i] = { ...e, off: !ev.currentTarget.checked || undefined }; }} aria-label={`Count ${e.label} in the plan`} /> {e.label}</label>
+        <span>{e.year}</span>
+        <span class="num">{e.cents < 0 ? "+" : ""}{formatCents(Math.abs(e.cents), { whole: true })}</span>
+        <span>
+          {#if e.cents > 0}
+            <select value={e.payFrom ?? ""} onchange={(ev) => setSource(i, ev.currentTarget.value)} aria-label={`Pay ${e.label} from`} title="Which account pays for it">
+              {#each SOURCES as src}<option value={src.value}>{src.label}</option>{/each}
+            </select>
+          {/if}
+        </span>
+        <span><PlanTag {invoke} {plan} {states} {onbase} list="events" id={e.id} label={e.label} /></span>
+        <button type="button" class="link" onclick={() => (events = events.filter((_, j) => j !== i))} aria-label={`Remove ${e.label}`}>Remove</button>
+      </li>
+    {/each}
+  </ul>
   {#if events.length === 0}
-    <p class="hint">Nothing planned yet. Add a roof, a car, tuition, or an inheritance.</p>
+    <p class="hint">Nothing planned yet. Type a roof, a car, tuition, or an inheritance into the top row and press Enter.</p>
   {:else}
-    <ul>
-      {#each events as e, i}
-        <li class:off={e.off}>
-          <label class="check"><input type="checkbox" checked={!e.off} onchange={(ev) => { events[i] = { ...e, off: !ev.currentTarget.checked || undefined }; }} aria-label={`Count ${e.label} in the plan`} /> {e.label}</label>
-          <span>{e.year}</span>
-          <span class="num">{e.cents < 0 ? "+" : ""}{formatCents(Math.abs(e.cents), { whole: true })}</span>
-          <span>
-            {#if e.cents > 0}
-              <select value={e.payFrom ?? ""} onchange={(ev) => setSource(i, ev.currentTarget.value)} aria-label={`Pay ${e.label} from`} title="Which account pays for it">
-                {#each SOURCES as src}<option value={src.value}>{src.label}</option>{/each}
-              </select>
-            {/if}
-          </span>
-          <span><PlanTag {invoke} {plan} {states} {onbase} list="events" id={e.id} label={e.label} /></span>
-          <button type="button" class="link" onclick={() => (events = events.filter((_, j) => j !== i))} aria-label={`Remove ${e.label}`}>Remove</button>
-        </li>
-      {/each}
-    </ul>
     <p class="hint">Untick one and run the plan to see the difference it makes. A cost normally comes from savings in the usual withdrawal order; pick an account to pay it from that one first (pre-tax money is taxed, Roth is not).</p>
   {/if}
-  <div class="add">
-    <input bind:value={label} placeholder="New roof" aria-label="Event name" />
-    <input bind:value={year} size="5" placeholder={String(thisYear + 2)} aria-label="Event year" />
-    <select bind:value={kind} aria-label="Event kind"><option value="cost">Cost</option><option value="in">Money in</option></select>
-    <input bind:value={amount} inputmode="numeric" placeholder="25,000" aria-label="Event amount" />
-    <button type="button" onclick={add}>Add</button>
-  </div>
   {#if error}<p class="err" role="alert">{error}</p>{/if}
 </section>
 
 <style>
   ul { list-style: none; padding: 0; margin: 4px 0; }
-  li { display: grid; grid-template-columns: 1fr auto 7em 14em auto auto; gap: 12px; align-items: center; padding: 3px 0; }
+  li { display: grid; grid-template-columns: 1fr 4em 7em 14em auto auto; gap: 12px; align-items: center; padding: 3px 0; }
   li select { width: 100%; }
   li.off { color: var(--muted); text-decoration: line-through; }
-  .add { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .blank { padding-bottom: 6px; }
+  .blank input { width: 100%; min-width: 0; box-sizing: border-box; border: none; border-bottom: 1px solid var(--accent, #d4a853); background: transparent; color: inherit; font: inherit; }
+  .blank input:focus { outline: none; border-bottom-width: 2px; }
   .hint { color: var(--muted); font-size: 13px; }
   .err { color: var(--bad); }
 </style>

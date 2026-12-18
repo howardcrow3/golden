@@ -47,15 +47,15 @@ describe("Replacements", () => {
   it("adds a custom item and refuses bad input", async () => {
     const props = $state({ items: [] as ReplacementRow[], thisYear: 2026, firstBirthYear: 1981 });
     render(Replacements, { props });
-    await fireEvent.click(screen.getByText("Add recurring purchase"));
+    await fireEvent.keyDown(screen.getByLabelText("Recurring purchase name"), { key: "Enter" });
     expect(screen.getByRole("alert").textContent).toContain("Name it");
     await fireEvent.input(screen.getByLabelText("Recurring purchase name"), { target: { value: "Boat" } });
     await fireEvent.input(screen.getByLabelText("Recurring purchase cost"), { target: { value: "20,000" } });
     await fireEvent.input(screen.getByLabelText("Recurring purchase every how many years"), { target: { value: "0" } });
-    await fireEvent.click(screen.getByText("Add recurring purchase"));
+    await fireEvent.keyDown(screen.getByLabelText("Recurring purchase name"), { key: "Enter" });
     expect(screen.getByRole("alert").textContent).toContain("how often");
     await fireEvent.input(screen.getByLabelText("Recurring purchase every how many years"), { target: { value: "12" } });
-    await fireEvent.click(screen.getByText("Add recurring purchase"));
+    await fireEvent.keyDown(screen.getByLabelText("Recurring purchase name"), { key: "Enter" });
     expect(props.items).toEqual([{ label: "Boat", cents: 2_000_000, everyYears: 12 }]);
   });
 });
