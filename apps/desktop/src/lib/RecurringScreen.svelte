@@ -12,7 +12,7 @@
   <h1>Recurring</h1>
   <p class="sub">Bills, subscriptions and paychecks that repeat, and when the next ones are due.</p>
 </header>
-<ScreenBody hint="No repeating bills or paychecks found yet. Golden spots them once a payee shows up three times on a steady rhythm, so import a few months of statements.">
+<ScreenBody hint="No repeating bills or paychecks found yet. Golden spots them once a payee shows up three times on a steady rhythm, so import a few months of statements." actions={[{ label: "Import a statement", to: "Documents" }, { label: "Connect a bank", to: "Banks" }]}>
 <RecurringList {invoke} />
 <BillsCalendar {invoke} />
 <WatchLists {invoke} />

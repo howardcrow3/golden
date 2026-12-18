@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   import { track } from "./dataChanges.svelte";
   import { addTransaction, listAccounts, type AccountRow, type Invoke } from "./api";
   import { localToday } from "./localDate";
@@ -19,6 +20,7 @@
   let category = $state("");
   let note = $state("");
   let error = $state("");
+  let noAccount = $state(false);
   let done = $state("");
 
   $effect(() => {
@@ -42,7 +44,8 @@
     error = "";
     done = "";
     const cents = toCents(amount);
-    if (account === null) return (error = "Add an account first: import a statement or link a bank.");
+    noAccount = account === null;
+    if (account === null) return;
     if (!cents) return (error = "Enter an amount, like 12.50.");
     try {
       await addTransaction(account, day, direction === "out" ? -cents : cents, payee, category.trim() || null, note, invoke);
@@ -84,6 +87,7 @@
   <button type="button" onclick={save}>Add</button>
   <button type="button" class="link" onclick={() => onclose?.()}>Close</button>
   {#if done}<p class="ok" role="status">{done}</p>{/if}
+  {#if noAccount}<p class="err" role="alert" data-testid="add-needs-account">Add an account first: <GoLink to="Documents">import a statement</GoLink>, <GoLink to="Banks">link a bank</GoLink> or <GoLink to="Add account">add one by hand</GoLink>.</p>{/if}
   {#if error}<p class="err" role="alert">{error}</p>{/if}
 </section>
 

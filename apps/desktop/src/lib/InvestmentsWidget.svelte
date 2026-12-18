@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   import { track } from "./dataChanges.svelte";
   import { getHoldings, getNetWorthSeries, type Holding, type Invoke, type NetWorthSeries } from "./api";
   import { formatCents } from "./money";
@@ -73,7 +74,7 @@
       {/each}
     </ul>
   {:else if loaded}
-    <p class="empty">Add an investment account or your holdings to see them here.</p>
+    <p class="empty"><GoLink to="Add account">Add an investment account</GoLink> or <GoLink to="Investments">your holdings</GoLink> to see them here.</p>
   {/if}
 </WidgetCard>
 

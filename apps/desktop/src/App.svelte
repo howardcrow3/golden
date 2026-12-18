@@ -41,6 +41,7 @@
   import CommandPalette from "./lib/CommandPalette.svelte";
   import type { Command } from "./lib/paletteCommands";
   import { needsAcceptance } from "./lib/terms";
+  import { NAVIGATE_EVENT, settingsTab } from "./lib/goTo";
   import { aiSettings, backUpNow, savedViews, type SavedView, feedbackAvailable, inTauri, licenseStatus, onLicenseLink, termsAcceptance, type Invoke, type LicenseStatus } from "./lib/api";
 
   let { invoke }: { invoke?: Invoke } = $props();
@@ -67,8 +68,8 @@
   // Any screen can send the person somewhere (the plan-setup prompt, for one).
   $effect(() => {
     const to = (e: Event) => goPage(String((e as CustomEvent).detail ?? ""));
-    window.addEventListener("golden:navigate", to);
-    return () => window.removeEventListener("golden:navigate", to);
+    window.addEventListener(NAVIGATE_EVENT, to);
+    return () => window.removeEventListener(NAVIGATE_EVENT, to);
   });
   /** "new" on first launch, "updated" when an older version was accepted, null once accepted. */
   let gate = $state<"new" | "updated" | null>(null);
@@ -167,9 +168,19 @@
     ...viewList.map((v) => ({ id: `view:${v.name}`, label: `View: ${v.name}`, words: `saved view ${v.query}` })),
   ]);
   function goPage(p: string) {
+    // "Settings > Family" opens that Settings tab.
+    const t = settingsTab(p);
+    if (t !== null) {
+      if ((SETTINGS_TABS as readonly string[]).includes(t)) settings = t as SettingsTab;
+      return;
+    }
     // Import and Documents are one screen now; older links still say Import.
     if (p === "Import") p = "Documents";
-    if (isPage(p)) go({ label: p, page: p });
+    if (isPage(p)) {
+      // A link inside Settings (Business, say) closes Settings to show the screen.
+      settings = null;
+      go({ label: p, page: p });
+    }
   }
   function runCommand(c: Command) {
     paletteNote = "";

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   import { MONEY, track } from "./dataChanges.svelte";
   import { localToday } from "./localDate";
   import { budgetStatus, getRecurring, type Invoke } from "./api";
@@ -61,7 +62,7 @@
 {:else if noBudget}
   <section class="tb-section" data-testid="safe-to-spend-hint">
     <h2>Safe to spend today</h2>
-    <p class="muted">Set an overall monthly budget on the Budgets screen and Golden will show what you can spend each day.</p>
+    <p class="muted">Set an overall monthly budget on the <GoLink to="Budget">Budget screen</GoLink> and Golden will show what you can spend each day.</p>
   </section>
 {/if}
 

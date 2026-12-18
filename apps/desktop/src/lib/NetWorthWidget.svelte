@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   import { track } from "./dataChanges.svelte";
   import { getNetWorthSeries, type Invoke, type NetWorthSeries } from "./api";
   import { RANGES } from "./dashboard";
@@ -42,7 +43,7 @@
   {#if values.length > 1}
     <MiniLine label="Net worth over time" count={values.length} {labels} {heads} lines={[{ name: "Net worth", values, color: "var(--s1)" }]} height={150} zero={false} />
   {:else if series}
-    <p class="empty">Add accounts and balances to follow your net worth here.</p>
+    <p class="empty"><GoLink to="Add account">Add accounts and balances</GoLink> to follow your net worth here.</p>
   {/if}
 </WidgetCard>
 

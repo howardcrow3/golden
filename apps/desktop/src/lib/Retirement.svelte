@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   import Explain from "./Explain.svelte";
   import { getHousehold, LOCALITIES, runPlan, saveHousehold, type Household, type Invoke, type QuickPlanResult } from "./api";
   import { verdict } from "./chart";
@@ -222,7 +223,7 @@
 <form onsubmit={(e) => { e.preventDefault(); run(); }}>
   <section class="tb-section" aria-label="People">
     <PanelHead icon="users" title="People" />
-    <p class="hint">Birth dates and children are also in Settings, Family, with a timeline of what comes up when.</p>
+    <p class="hint">Birth dates and children are also in <GoLink to="Settings > Family">Settings, Family</GoLink>, with a timeline of what comes up when.</p>
     {#each f.people as p, i}
       <div class="controls">
         <label>Name <input bind:value={p.name} aria-label={`Name ${i + 1}`} /></label>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   // One category up close, in a panel that slides in from the right: rename it, choose its
   // parent, set its budget and rollover, see a 12-month trend, its subcategories, the rules
   // that file into it and its latest lines, and hide or merge it.
@@ -202,7 +203,7 @@
     {#each filing as r (r.id)}
       <div class="li rule"><TbIcon name="lightning" weight="duotone" size={16} /><span>{r.summary || r.name}</span>{#if !r.enabled}<span class="muted">off</span>{/if}</div>
     {:else}
-      <p class="muted">No rules yet. Recategorize a line and choose "remember" to make one.</p>
+      <p class="muted">No rules yet. <GoLink to="Transactions">Recategorize a line</GoLink> and choose "remember" to make one.</p>
     {/each}
   </section>
 

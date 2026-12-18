@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   import { saveSurvivor, survivorOutlook, type Invoke, type SurvivorCase, type SurvivorOutlook, type SurvivorRow } from "./api";
   import { formatCents, formatPercent, parseDollars } from "./money";
   import { lineChart } from "./tbchart";
@@ -221,7 +222,7 @@
 
       <h3>Count it in this plan</h3>
       <p class="hint">
-        Normally the plan assumes you both live to the end. To compare, make an alternate plan in the plans panel on Retirement, view it, then count the death in it.
+        Normally the plan assumes you both live to the end. To compare, make an alternate plan in the plans panel on <GoLink to="Retirement">Retirement</GoLink>, view it, then count the death in it.
       </p>
       {#if !o.assumedPartner}
         <label>

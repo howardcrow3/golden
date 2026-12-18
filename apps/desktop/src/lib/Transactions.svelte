@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   import { MONEY, track } from "./dataChanges.svelte";
   import { categoryParents } from "./api";
   import { loadParents } from "./categoryTree";
@@ -622,7 +623,7 @@
           <button type="button" class="link" onclick={() => (onlyTodo = false)}>Show all transactions</button>
         {:else}
           <b>No transactions in these dates.</b>
-          <span>Import a statement, connect a bank, or <button type="button" class="link" onclick={() => (showAdd = true)}>add one by hand</button>.</span>
+          <span><GoLink to="Documents">Import a statement</GoLink>, <GoLink to="Banks">connect a bank</GoLink>, or <GoLink to="add-by-hand" onclick={() => (showAdd = true)}>add one by hand</GoLink>.</span>
         {/if}
       </div>
     {/snippet}
