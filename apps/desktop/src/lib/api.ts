@@ -1602,6 +1602,8 @@ export interface Recurring {
   yearlyCents: number;
   /** The side its latest line counts on. */
   side?: Side;
+  /** The category of its latest line, when it has one. */
+  category?: string;
 }
 export interface WatchList {
   name: string;
@@ -1985,6 +1987,8 @@ export interface Onboarding {
   stage: number;
   stages: OnboardingStage[];
   later: OnboardingSection[];
+  /** Whose pay each paycheck is, by payee. */
+  payNames: Record<string, string>;
 }
 export const SETUP_DONE = 4;
 export async function onboarding(invoke?: Invoke): Promise<Onboarding> {
@@ -1996,6 +2000,9 @@ export async function setOnboardingAnswer(key: string, answer: "none" | "later" 
 }
 export async function finishOnboardingStage(stage: number, invoke?: Invoke): Promise<Onboarding> {
   return (await (await resolve(invoke))("finish_onboarding_stage", { stage })) as Onboarding;
+}
+export async function setOnboardingPayName(payee: string, name: string | null, invoke?: Invoke): Promise<Onboarding> {
+  return (await (await resolve(invoke))("set_onboarding_pay_name", { payee, name })) as Onboarding;
 }
 export async function skipOnboarding(invoke?: Invoke): Promise<Onboarding> {
   return (await (await resolve(invoke))("skip_onboarding")) as Onboarding;

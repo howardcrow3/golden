@@ -44,7 +44,8 @@
   import SsaStatement from "./SsaStatement.svelte";
   import Withholding from "./Withholding.svelte";
 
-  let { invoke, onsettings, onfamily }: { invoke?: Invoke; onsettings?: () => void; onfamily?: () => void } = $props();
+  /** compact: only adding files and what was just added (for setup), without the title or the library. */
+  let { invoke, onsettings, onfamily, compact = false }: { invoke?: Invoke; onsettings?: () => void; onfamily?: () => void; compact?: boolean } = $props();
 
   // --- Adding ---
   let busy = $state(false);
@@ -281,8 +282,10 @@
   const size = (n: number) => (n >= 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 </script>
 
+{#if !compact}
 <h1>Documents</h1>
 <p class="sub">Statements, bills, tax forms, paystubs and receipts. However they arrive, Golden names each one by company and date, files it in your Golden folder, keeps a copy in its encrypted vault and brings in its figures, with one duplicate check so nothing counts twice. Everything stays on this computer.</p>
+{/if}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <section
@@ -476,6 +479,7 @@
   {/if}
 </section>
 
+{#if !compact}
 <section class="block" aria-label="All documents">
   <div class="bar">
     <h2>All documents</h2>
@@ -532,6 +536,7 @@
   <SsaStatement {invoke} />
   {#key bump}<Withholding {invoke} />{/key}
 </details>
+{/if}
 
 <style>
   .sub { color: var(--muted); margin: 0 0 16px; max-width: 760px; }
