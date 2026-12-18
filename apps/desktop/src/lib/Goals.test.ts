@@ -91,7 +91,8 @@ describe("Goals", () => {
     const dlg = await screen.findByTestId("goal-dialog");
     expect(dlg.textContent).toContain("Make this goal yours");
     expect((screen.getByLabelText("Goal name") as HTMLInputElement).value).toBe("Emergency fund");
-    await fireEvent.click(screen.getByTestId("goal-save"));
+    expect(screen.queryByRole("button", { name: /^save/i })).toBeNull();
+    await fireEvent.click(screen.getByTestId("goal-adopt"));
     await waitFor(() => expect(calls.some(([c]) => c === "set_goal")).toBe(true));
     const g = (calls.find(([c]) => c === "set_goal")![1] as { goal: Record<string, unknown> }).goal;
     expect(g).toMatchObject({ name: "Emergency fund", kind: "save", targetCents: 2000000, savedCents: 450000, image: "umbrella", monthlyCents: 175000 });
@@ -107,9 +108,10 @@ describe("Goals", () => {
     await fireEvent.change(screen.getByLabelText("Target month"), { target: { value: "1" } });
     await fireEvent.change(screen.getByLabelText("Target year"), { target: { value: "2030" } });
     await fireEvent.input(screen.getByLabelText("Planned each month"), { target: { value: "300" } });
-    await fireEvent.click(screen.getByTestId("goal-save"));
-    await waitFor(() => expect(calls.some(([c]) => c === "set_goal")).toBe(true));
-    expect((calls.find(([c]) => c === "set_goal")![1] as { goal: unknown }).goal).toEqual({
+    await fireEvent.click(screen.getByLabelText("Close"));
+    await waitFor(() => expect(screen.queryByTestId("goal-dialog")).toBeNull());
+    expect(calls.filter(([c]) => c === "remove_goal")).toHaveLength(0);
+    expect((calls.filter(([c]) => c === "set_goal").at(-1)![1] as { goal: unknown }).goal).toEqual({
       name: "Car",
       kind: "save",
       targetCents: 1200000,
@@ -132,9 +134,8 @@ describe("Goals", () => {
     await fireEvent.input(screen.getByLabelText("Amount from Savings"), { target: { value: "1000" } });
     expect(screen.queryByLabelText("Goal saved so far")).toBeNull();
     await fireEvent.click(screen.getByRole("switch"));
-    await fireEvent.click(screen.getByTestId("goal-save"));
-    await waitFor(() => expect(calls.some(([c]) => c === "set_goal")).toBe(true));
-    expect((calls.find(([c]) => c === "set_goal")![1] as { goal: unknown }).goal).toMatchObject({
+    await waitFor(() => expect(screen.getByTestId("goal-dialog-state").textContent).toContain("Saved"), { timeout: 2000 });
+    expect((calls.filter(([c]) => c === "set_goal").at(-1)![1] as { goal: unknown }).goal).toMatchObject({
       name: "Roof",
       savedCents: 0,
       links: [{ accountId: 4, cents: 100000 }],
@@ -147,13 +148,14 @@ describe("Goals", () => {
     render(Goals, { invoke: fake(calls, [row]) });
     await waitFor(() => screen.getByTestId("goal-add"));
     await fireEvent.click(screen.getByTestId("goal-add"));
-    await fireEvent.click(screen.getByTestId("goal-save"));
-    expect(screen.getByRole("alert").textContent).toContain("name");
+    expect(screen.getByTestId("goal-dialog-state").textContent).toContain("Draft");
+    await fireEvent.input(screen.getByLabelText("Goal target"), { target: { value: "lots" } });
+    await waitFor(() => expect(screen.getByTestId("goal-draft-note").textContent).toContain("name"), { timeout: 2000 });
     await fireEvent.input(screen.getByLabelText("Goal name"), { target: { value: "X" } });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("target as a number"), { timeout: 2000 });
     await fireEvent.input(screen.getByLabelText("Goal target"), { target: { value: "100" } });
     await fireEvent.change(screen.getByLabelText("Target month"), { target: { value: "3" } });
-    await fireEvent.click(screen.getByTestId("goal-save"));
-    expect(screen.getByRole("alert").textContent).toContain("month and a year");
+    await waitFor(() => expect(screen.getByTestId("goal-draft-note").textContent).toContain("month and a year"), { timeout: 2000 });
     expect(calls.some(([c]) => c === "set_goal")).toBe(false);
   });
 
