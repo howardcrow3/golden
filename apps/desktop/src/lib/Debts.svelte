@@ -8,6 +8,7 @@
   import TbIcon from "../turtlebox/TbIcon.svelte";
   import { iconFor } from "../turtlebox/tb-icon";
   import { hue, type CardGroup, type CardItem } from "../turtlebox/tb-cards";
+  import { Autosave } from "./autosave.svelte";
 
   // Loans in Design 2.0: three headline tiles, the payoff strategies, then every debt on the card list.
   // A debt opens in place to edit its rate and minimum; one with no terms yet opens by itself.
@@ -33,6 +34,7 @@
       for (const d of p.debts) {
         rates[d.name] ??= d.hasTerms ? (d.aprBp / 100).toFixed(2) : "";
         mins[d.name] ??= d.hasTerms ? (d.minCents / 100).toFixed(2) : "";
+        saver(d.name);
       }
       if (open === null) open = p.debts.find((d) => !d.hasTerms)?.name ?? null;
     } catch {
@@ -44,21 +46,31 @@
     load();
   });
 
-  async function save(name: string) {
+  // Terms save as you type (no Save button): once both are valid, a moment after typing stops.
+  const savers = new Map<string, Autosave>();
+  function saver(name: string): Autosave {
+    let a = savers.get(name);
+    if (!a) {
+      a = new Autosave(() => save(name), { draft: true });
+      savers.set(name, a);
+    }
+    return a;
+  }
+
+  async function save(name: string): Promise<boolean> {
     error = "";
-    const rate = parseFloat(rates[name] ?? "");
-    const min = parseDollars(mins[name] ?? "");
+    const r = (rates[name] ?? "").trim();
+    const m = (mins[name] ?? "").trim();
+    if (r === "" || m === "") return false;
+    const rate = parseFloat(r);
+    const min = parseDollars(m);
     if (!Number.isFinite(rate) || rate < 0 || min === null || min < 0) {
       error = `Enter ${name}'s yearly interest rate (like 22.99) and monthly minimum (like 90).`;
-      return;
+      return false;
     }
-    try {
-      await setDebtTerms(name, Math.round(rate * 100), min, invoke);
-      open = null;
-      await load();
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    }
+    await setDebtTerms(name, Math.round(rate * 100), min, invoke);
+    await load();
+    return true;
   }
 
   const months = (p: Payoff) => (p.feasible ? `${p.months} months` : "never at these payments");
@@ -111,10 +123,11 @@
 {#snippet detail(item: CardItem)}
   {@const d = byName.get(String(item.key))}
   {#if d}
-    <div class="terms" data-testid="debt-terms">
+    {@const a = savers.get(d.name)}
+    <div class="terms" data-testid="debt-terms" oninput={() => saver(d.name).schedule()}>
       <label>Yearly rate %<input aria-label={`${d.name} interest rate`} bind:value={rates[d.name]} inputmode="decimal" placeholder="22.99" /></label>
       <label>Monthly minimum $<input aria-label={`${d.name} minimum payment`} bind:value={mins[d.name]} inputmode="decimal" placeholder="90" /></label>
-      <button class="save" onclick={() => save(d.name)}>Save</button>
+      <span class="state" data-testid="debt-save-state">{a?.state === "saving" ? "Saving…" : a?.state === "saved" ? "Saved" : a?.state === "error" ? a.error : ""}</span>
     </div>
   {/if}
 {/snippet}
@@ -191,8 +204,7 @@
   .terms { display: flex; gap: 14px; align-items: end; flex-wrap: wrap; }
   .terms input { background: var(--raised-2); box-shadow: var(--sheen), var(--elev-1); }
   .terms label { display: inline-flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
-  .save { height: 32px; padding: 0 16px; border: 0; border-radius: 10px; font: 600 13px var(--sans); color: var(--on-accent); cursor: pointer;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 80%, #fff), var(--accent)); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 2px 6px -2px color-mix(in srgb, var(--accent) 70%, transparent); }
+  .state { align-self: center; font-size: 12px; color: var(--muted); min-width: 4em; }
   .medal { width: 100%; height: 100%; display: grid; place-items: center; color: #fff; background: linear-gradient(155deg, hsl(var(--h) 55% 62%), hsl(var(--h) 48% 42%)); }
   .medal :global(.tb-icon) { width: 55%; height: 55%; --tb-icon-duo: #fff; }
   .muted { color: var(--muted); margin: 0; }
