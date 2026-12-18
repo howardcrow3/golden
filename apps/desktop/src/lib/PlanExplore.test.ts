@@ -41,7 +41,7 @@ describe("PlanExplore", () => {
     await fireEvent.click(screen.getByLabelText(/Tax rate on the next dollar/));
     expect(screen.getByTestId("cb-legend").textContent).toBe("Tax rate on the next dollar");
     await fireEvent.input(screen.getByLabelText("Chart name"), { target: { value: "My rate" } });
-    await fireEvent.click(screen.getByText("Save chart"));
+    await fireEvent.click(screen.getByText("Add chart"));
     expect(screen.getByRole("status").textContent).toContain("Saved");
     expect(JSON.parse(localStorage.getItem("golden.planCharts")!)[0]).toEqual({ name: "My rate", keys: ["marginal"], type: "bars" });
     await fireEvent.click(screen.getByLabelText("Delete chart My rate"));

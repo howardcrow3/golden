@@ -27,7 +27,7 @@ describe("MonthClose", () => {
       return report();
     };
     render(MonthClose, { invoke, month: "2026-10" });
-    await fireEvent.click(await screen.findByRole("button", { name: "Save month summary (PDF)" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Export month summary (PDF)" }));
     expect((await screen.findByRole("status")).textContent).toContain("Golden month 2026-10.pdf");
     expect(calls.find(([c]) => c === "categories")![1]).toMatchObject({ day: "2026-10-15", grain: "month" });
     const save = calls.find(([c]) => c === "save_pdf_report")![1]!;

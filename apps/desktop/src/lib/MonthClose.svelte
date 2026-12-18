@@ -68,7 +68,7 @@
     {:else if report.finished}
       <button type="button" disabled={busy} onclick={() => act(closeMonth)}>Close this month</button>
     {/if}
-    <button type="button" onclick={savePdfSummary}>Save month summary (PDF)</button>
+    <button type="button" onclick={savePdfSummary}>Export month summary (PDF)</button>
     {#if saved}<p class="ok" role="status">{saved}</p>{/if}
   </section>
 {/if}

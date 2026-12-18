@@ -437,7 +437,7 @@ describe("WhatIf", () => {
     };
     render(WhatIf, { invoke });
     await fireEvent.click(screen.getByRole("button", { name: "Spend $80k a year" }));
-    const save = await screen.findByRole("button", { name: "Save as alternate plan" });
+    const save = await screen.findByRole("button", { name: "Make an alternate plan" });
     expect((save as HTMLButtonElement).disabled).toBe(true);
     await fireEvent.input(screen.getByLabelText("Plan name"), { target: { value: "Early" } });
     await fireEvent.click(save);

@@ -129,7 +129,7 @@
     </p>
   {/if}
   {#if list.length === 0}
-    <p class="muted">No alternate plans yet. Start one with New plan on <GoLink to="Retirement">Retirement</GoLink>, or <GoLink to="What if">ask a what-if</GoLink> and choose "Save as alternate plan" under its answer.</p>
+    <p class="muted">No alternate plans yet. Start one with New plan on <GoLink to="Retirement">Retirement</GoLink>, or <GoLink to="What if">ask a what-if</GoLink> and choose "Make an alternate plan" under its answer.</p>
   {:else}
     <ul>
       {#each list as s}
@@ -143,7 +143,7 @@
             {/if}
           </label>
           {#if renaming === s.id}
-            <button type="button" onclick={() => saveRename(s)}>Save name</button>
+            <button type="button" onclick={() => saveRename(s)}>Rename</button>
             <button type="button" onclick={() => (renaming = null)}>Cancel</button>
           {:else}
             <button type="button" onclick={() => startRename(s)} aria-label={`Rename ${s.name}`}>Rename</button>

@@ -296,7 +296,7 @@ describe("Documents", () => {
     const { invoke } = mock([w2]);
     render(Documents, { invoke });
     await waitFor(() => screen.getByTestId("doc-row"));
-    await fireEvent.click(screen.getByText("Save a copy"));
+    await fireEvent.click(screen.getByText("Export a copy"));
     await waitFor(() => expect(screen.getByTestId("add-note").textContent).toContain("/Exports/vault-1-w2.pdf"));
     await fireEvent.click(screen.getByLabelText("Delete w2.pdf"));
     await waitFor(() => expect(screen.queryByTestId("doc-row")).toBeNull());

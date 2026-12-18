@@ -151,7 +151,7 @@
     {/if}
     <div><span>Social Security and Medicare</span><b class="num">{formatCents(result.ficaCents, { whole: true })}</b></div>
     <div class="total"><span>Total</span><b class="num">{formatCents(result.totalCents, { whole: true })} · {formatPercent(result.effectiveRate)} of income</b></div>
-    <p><button type="button" onclick={saveTaxPdf}>Save PDF</button>{#if saved} <span class="saved" role="status">{saved}</span>{/if}</p>
+    <p><button type="button" onclick={saveTaxPdf}>Export PDF</button>{#if saved} <span class="saved" role="status">{saved}</span>{/if}</p>
   </section>
 {/if}
 

@@ -147,7 +147,7 @@
         {:else}
           <div class="actions">
             <input bind:value={saveName[i]} aria-label="Plan name" placeholder="Name this plan" />
-            <button type="button" onclick={() => saveAsScenario(i)} disabled={!(saveName[i] ?? "").trim()}>Save as alternate plan</button>
+            <button type="button" onclick={() => saveAsScenario(i)} disabled={!(saveName[i] ?? "").trim()}>Make an alternate plan</button>
           </div>
         {/if}
       {:else}

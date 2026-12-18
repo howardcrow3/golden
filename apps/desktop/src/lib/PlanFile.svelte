@@ -50,7 +50,7 @@
   <h3>Share this plan</h3>
   <p class="hint">Save the plan as a file to send to a spouse or advisor, or open one you were sent. No account and nothing goes online. Opening a file replaces your current plan, so save yours first.</p>
   <div class="row">
-    <button type="button" onclick={save}>Save plan file</button>
+    <button type="button" onclick={save}>Export plan file</button>
     <label class="open">Open a plan file <input type="file" accept=".json" aria-label="Plan file" onchange={open} /></label>
   </div>
   {#if note}<p class="ok" role="status">{note}</p>{/if}
