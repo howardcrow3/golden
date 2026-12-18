@@ -213,7 +213,7 @@
         {:else if section.key === "spending"}<SetupSpending {invoke} {onnavigate} />
         {:else if section.key === "transfers"}<SetupTransfers {invoke} {onnavigate} />
         {:else if section.key === "household"}<SetupHousehold {invoke} />
-        {:else if section.key === "home"}<SetupHome {invoke} />
+        {:else if section.key === "home"}<SetupHome {invoke} {onnavigate} />
         {:else}<p class="lede">{section.detail}</p><button type="button" onclick={() => onnavigate?.(section!.page)}>{section.action}</button>{/if}
       </section>
       <div class="foot">

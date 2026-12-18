@@ -257,7 +257,7 @@
     </div>
   </nav>
   <main>
-    {#if picker.open}<AddPicker kind={picker.open} onclose={closeAddPicker} onnavigate={goPage} onadded={announceAdded} />{/if}
+    {#if picker.open}<AddPicker kind={picker.open} start={picker.start} onclose={closeAddPicker} onnavigate={goPage} onadded={announceAdded} />{/if}
     <UpdateBanner />
     <SuggestionBanner onreview={() => (settings = "Assistants")} />
     {#if paletteNote}<p class="palette-note" role="status">{paletteNote}</p>{/if}

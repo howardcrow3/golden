@@ -93,11 +93,17 @@
     ["head_of_household", "Head of household"],
     ["married_separate", "Married filing separately"],
   ];
-  function addPerson() {
+  /** Add a partner (up to two adults), a child, or a dependent such as a parent you support. */
+  function addPerson(as: "partner" | "child" | "dependent") {
     if (!f) return;
-    if (f.people.length < 2) f.people.push({ ...newPerson(), relationship: "spouse" });
-    else f.children.push(newChild(thisYear));
+    if (as === "partner") f.people.push({ ...newPerson(), relationship: "spouse" });
+    else f.children.push({ ...newChild(thisYear), relationship: as === "dependent" ? "dependent" : "" });
   }
+  const RELATIONS: [string, string][] = [
+    ["", "Child"],
+    ["grandchild", "Grandchild"],
+    ["dependent", "Other dependent"],
+  ];
 </script>
 
 {#if f}
@@ -117,18 +123,27 @@
   </div>
   {#if f.children.length}
     <div class="group">
-      <p class="gh">Children</p>
+      <p class="gh">Children and dependents</p>
       {#each f.children as c, i (i)}
         <div class="person">
           <span class="av" aria-hidden="true">{initial(c.name)}</span>
-          <div class="who"><input class="name" bind:value={c.name} placeholder="Name" aria-label={`Child ${i + 1} name`} data-plain /></div>
+          <div class="who">
+            <input class="name" bind:value={c.name} placeholder="Name" aria-label={`Child ${i + 1} name`} data-plain />
+            <select class="rel" bind:value={c.relationship} aria-label={`${c.name || `Person ${i + 1}`} is your`}>
+              {#each RELATIONS as [v, l] (v)}<option value={v}>{l}</option>{/each}
+            </select>
+          </div>
           <label>Born in<input bind:value={c.birthYear} inputmode="numeric" maxlength="4" placeholder="Year" aria-label={`${c.name || `Child ${i + 1}`} born in`} data-plain /></label>
           <label>College, a year<input bind:value={c.college} inputmode="numeric" placeholder="Dollars" aria-label={`${c.name || `Child ${i + 1}`} college a year`} /></label>
         </div>
       {/each}
     </div>
   {/if}
-  <button type="button" class="add" onclick={addPerson}>+ Add a person</button>
+  <div class="adds">
+    {#if f.people.length < 2}<button type="button" class="add" onclick={() => addPerson("partner")}>+ Add a partner</button>{/if}
+    <button type="button" class="add" onclick={() => addPerson("child")}>+ Add a child</button>
+    <button type="button" class="add" onclick={() => addPerson("dependent")} title="Someone you support, such as a parent. Counts for taxes and the plan.">+ Add a dependent</button>
+  </div>
   <div class="tax">
     <label>How you file taxes
       <select bind:value={f.filing} aria-label="How you file taxes">
@@ -153,13 +168,15 @@
   .person:last-child { border-bottom: 0; }
   @container (max-width: 640px) { .person { grid-template-columns: 44px minmax(0, 1fr); } }
   .av { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; align-self: center; background: var(--accent-soft); color: color-mix(in srgb, var(--accent) 45%, var(--ink)); font-weight: 700; }
-  .who { align-self: center; min-width: 0; }
+  .who { align-self: center; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .nm { display: flex; align-items: center; gap: 8px; }
   .paid { display: block; margin-top: 2px; font-size: 12.5px; color: var(--body); }
   .name { width: auto; min-width: 0; height: 32px; font-size: 15px; font-weight: 600; background: transparent; box-shadow: none; padding: 0 4px; margin-left: -4px; }
   .tag { flex: none; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: color-mix(in srgb, var(--accent) 45%, var(--ink)); }
   label { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--body); }
   label input, label select { height: 44px; width: 100%; box-sizing: border-box; font-size: 15px; }
+  .adds { display: flex; flex-wrap: wrap; gap: 8px; }
+  .rel { align-self: flex-start; height: 26px; min-height: 0; padding: 0 24px 0 8px; font-size: 12px; border-radius: 8px; width: auto; }
   .add { align-self: flex-start; height: 40px; padding: 0 20px; border-radius: 999px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; }
   .tax { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
   .wait { margin: 0; font-size: 12.5px; color: var(--muted); }

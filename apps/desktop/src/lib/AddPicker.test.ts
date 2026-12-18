@@ -35,6 +35,12 @@ describe("AddPicker", () => {
     }
   });
 
+  it("opens straight on one tile's form when asked, such as a second home from setup", () => {
+    render(AddPicker, { kind: "asset", start: "home", invoke: async () => null, onclose: vi.fn() });
+    expect(screen.getByRole("heading", { name: "Real estate" })).toBeTruthy();
+    expect(screen.queryByTestId("tile-bank")).toBeNull();
+  });
+
   it("sends the bank tile to Banks and closes", async () => {
     const { onnavigate, onclose } = setup("asset");
     await fireEvent.click(screen.getByTestId("tile-bank"));

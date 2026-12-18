@@ -1,9 +1,11 @@
 import type { PickerKind } from "./addTiles";
 
 /** Which picker is open, if any. App shows the one dialog; any screen can open it. */
-export const picker = $state<{ open: PickerKind | null }>({ open: null });
+export const picker = $state<{ open: PickerKind | null; start?: string }>({ open: null });
 
-export function openAddPicker(kind: PickerKind): void {
+/** Open the picker; `start` opens straight on one tile's form (such as "home"). */
+export function openAddPicker(kind: PickerKind, start?: string): void {
+  picker.start = start;
   picker.open = kind;
 }
 export function closeAddPicker(): void {
