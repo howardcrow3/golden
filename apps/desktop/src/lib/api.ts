@@ -1960,6 +1960,47 @@ export async function setupProgress(invoke?: Invoke): Promise<Setup> {
   return (await (await resolve(invoke))("setup_progress")) as Setup;
 }
 
+/** A section of staged setup. status: found (seen in the data), open, none, later or done. */
+export interface OnboardingSection {
+  key: string;
+  stage: number;
+  title: string;
+  detail: string;
+  status: "found" | "open" | "none" | "later" | "done";
+  found: boolean;
+  /** Sidebar name of the screen that does it, or "Settings > Family". */
+  page: string;
+  action: string;
+}
+export interface OnboardingStage {
+  n: number;
+  title: string;
+  blurb: string;
+  sections: OnboardingSection[];
+  canFinish: boolean;
+  whyNot: string | null;
+}
+export interface Onboarding {
+  /** 1 to 3 while setting up, 4 once setup is finished. */
+  stage: number;
+  stages: OnboardingStage[];
+  later: OnboardingSection[];
+}
+export const SETUP_DONE = 4;
+export async function onboarding(invoke?: Invoke): Promise<Onboarding> {
+  return (await (await resolve(invoke))("onboarding")) as Onboarding;
+}
+/** Answer a section: "none", "later" or "done"; null takes the answer back. */
+export async function setOnboardingAnswer(key: string, answer: "none" | "later" | "done" | null, invoke?: Invoke): Promise<Onboarding> {
+  return (await (await resolve(invoke))("set_onboarding_answer", { key, answer })) as Onboarding;
+}
+export async function finishOnboardingStage(stage: number, invoke?: Invoke): Promise<Onboarding> {
+  return (await (await resolve(invoke))("finish_onboarding_stage", { stage })) as Onboarding;
+}
+export async function skipOnboarding(invoke?: Invoke): Promise<Onboarding> {
+  return (await (await resolve(invoke))("skip_onboarding")) as Onboarding;
+}
+
 export interface ModelStatus {
   ramGb: number;
   id: string;

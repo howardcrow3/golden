@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { EventRow, Invoke, PayFrom } from "./api";
   import PlanTag from "./PlanTag.svelte";
+  import PanelHead from "./PanelHead.svelte";
   import { formatCents, parseDollars } from "./money";
 
   /** The plan's one-off costs and windfalls; switch one off to see the plan without it. */
@@ -53,8 +54,8 @@
   }
 </script>
 
-<section class="card" aria-label="Planned costs and windfalls" data-testid="planned-events">
-  <h3>Planned costs and windfalls</h3>
+<section class="tb-section" aria-label="Planned costs and windfalls" data-testid="planned-events">
+  <PanelHead icon="calendar-dots" title="Planned costs and windfalls" />
   <ul>
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Enter in any field adds the line) -->
     <li class="blank" data-testid="events-blank" onkeydown={onKey}>

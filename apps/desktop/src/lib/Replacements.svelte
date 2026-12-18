@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PanelHead from "./PanelHead.svelte";
   import type { Invoke, ReplacementRow } from "./api";
   import PlanTag from "./PlanTag.svelte";
   import { formatCents, parseDollars } from "./money";
@@ -94,12 +95,12 @@
   }
 </script>
 
-<section class="card" aria-label="Recurring purchases and replacements" data-testid="replacements">
-  <h3>Recurring purchases and replacements</h3>
+<section class="tb-section" aria-label="Recurring purchases and replacements" data-testid="replacements">
+  <PanelHead icon="arrows-clockwise" title="Recurring purchases and replacements" />
   <p class="hint">
     Things you buy again every few years. Costs are in today's dollars and keep pace with inflation unless you set growth above it.
   </p>
-  <table>
+  <div class="scroll"><table>
       <thead>
         <tr><th>In plan</th><th>What</th><th>Cost each time</th><th>Every (years)</th><th>Next</th><th>Until age</th><th>Growth above inflation</th><th>Over the plan</th><th></th></tr>
       </thead>
@@ -131,7 +132,7 @@
           </tr>
         {/each}
       </tbody>
-    </table>
+    </table></div>
   {#if items.length > 0}
     <p class="hint" data-testid="replacements-total">
       {money(lifetime)} in today's dollars over the plan. Untick one and run the plan to see the difference it makes.
@@ -158,7 +159,8 @@
   tr.off td { color: var(--muted); }
   tr.off input:not([type="checkbox"]) { text-decoration: line-through; }
   .num { text-align: right; font-variant-numeric: tabular-nums; }
-  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .scroll { overflow-x: auto; }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { border-radius: 999px; padding: 3px 10px; }
   .muted { color: var(--muted); }
   .blank input { width: 100%; min-width: 0; box-sizing: border-box; border: none; border-bottom: 1px solid var(--accent, #d4a853); background: transparent; color: inherit; font: inherit; }

@@ -66,3 +66,36 @@ describe("side nav", () => {
     expect(ongo).toHaveBeenCalledWith({ label: "Loans", page: "Loans" });
   });
 });
+
+describe("side nav during setup", () => {
+  it("locks screens a stage hasn't opened, says which stage opens them, and hides setup once done", async () => {
+    const ongo = vi.fn();
+    const { unmount } = render(SideNav, { page: "Set up Golden", stage: 1, ongo });
+    // A section with nothing open yet folds into one locked row.
+    const money = screen.getByRole("button", { name: /Money, locked/ }) as HTMLButtonElement;
+    expect(money.disabled).toBe(true);
+    expect(money.title).toBe("Opens after stage 1");
+    expect((screen.getByRole("button", { name: /Plan, locked/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: /Overview, locked/ }) as HTMLButtonElement).disabled).toBe(true);
+    await fireEvent.click(screen.getByRole("button", { name: "Documents" }));
+    expect(ongo).toHaveBeenCalledWith({ label: "Documents", page: "Documents" });
+    unmount();
+    // Part of a section open: the rest of it shows locked, saying which stage opens it.
+    const second = render(SideNav, { page: "Set up Golden", stage: 2, ongo });
+    const budget = screen.getByRole("button", { name: /Budget, locked/ }) as HTMLButtonElement;
+    expect(budget.disabled).toBe(true);
+    expect(budget.title).toBe("Opens after stage 2, Tidy what came in");
+    second.unmount();
+    render(SideNav, { page: "Overview", stage: 4, ongo });
+    expect(screen.queryByRole("button", { name: "Set up Golden" })).toBeNull();
+    expect(document.querySelector("[data-locked]")).toBeNull();
+  });
+  it("marks screens the last stage opened as New until visited", async () => {
+    const ongo = vi.fn();
+    render(SideNav, { page: "Set up Golden", stage: 2, ongo });
+    const nw = screen.getByRole("button", { name: /^Net worth/ });
+    expect(nw.textContent).toContain("New");
+    await fireEvent.click(nw);
+    expect(screen.getByRole("button", { name: /^Net worth/ }).textContent).not.toContain("New");
+  });
+});

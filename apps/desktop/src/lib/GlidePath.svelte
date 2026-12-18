@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PanelHead from "./PanelHead.svelte";
   import { onDataChange, PLAN } from "./dataChanges.svelte";
   import { glidePath, saveGlidePath, type GlideRow, type GlideView, type Invoke } from "./api";
   import { lineChart } from "./tbchart";
@@ -145,7 +146,7 @@
 </script>
 
 <section class="card glide" aria-label="Glide path" data-testid="glide-path">
-  <h3>Glide path</h3>
+  <PanelHead icon="chart-line-down" title="Glide path" />
   <p class="hint">
     Most people hold more stocks while young and shift toward bonds near retirement. With a glide path, each year's return
     follows the mix you hold that year, in the plan and in every simulated future.
@@ -191,7 +192,6 @@
 
 <style>
   .glide { margin: 16px 0; }
-  h3 { margin: 0 0 4px; font-size: 15px; }
   .hint, .note, .muted { color: var(--muted); font-size: 13px; }
   .assumed { font-size: 13px; padding: 6px 10px; border-radius: var(--r-sm); background: var(--accent-soft); }
   .fields { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin: 8px 0; }
