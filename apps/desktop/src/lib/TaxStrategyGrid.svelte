@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   import { PLAN, track } from "./dataChanges.svelte";
   // Compare tax strategies: every withdrawal order against every Roth conversion strategy, as a heatmap.
   import { taxPlanSearch, type Invoke, type TaxPlanRow, type TaxPlanSearch } from "./api";
@@ -88,7 +89,7 @@
     {#if picked}
       <p class="cardx" data-testid="ts-picked">{ORDER[picked.withdrawalOrder] ?? picked.withdrawalOrder}, {picked.conversion}: lifetime tax {formatCents(picked.lifetimeTaxCents, { whole: true })}, left after tax {formatCents(picked.legacyCents, { whole: true })}, chance {formatPercent(picked.successRate, 0)}.</p>
     {/if}
-    <p class="hint">Tried {data.tried} combinations. Change the withdrawal order on Retirement; plan conversions with the Roth explorer there.</p>
+    <p class="hint">Tried {data.tried} combinations. Change the withdrawal order on <GoLink to="Retirement">Retirement</GoLink>; plan conversions with the Roth explorer there.</p>
   {/if}
 </div>
 

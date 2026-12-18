@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   import PanelHead from "./PanelHead.svelte";
   import TbIcon from "../turtlebox/TbIcon.svelte";
   // Reports > Estate: what the estate would hold in a year of the plan being viewed, and where it goes.
@@ -119,7 +120,7 @@
   </div>
 
   {#if r.grossCents <= 0}
-    <div class="tb-empty" data-testid="estate-empty"><p>The plan has nothing left in {view.year}. Try an earlier age, or add savings on the Retirement screen.</p></div>
+    <div class="tb-empty" data-testid="estate-empty"><p>The plan has nothing left in {view.year}. Try an earlier age, or add savings on the <GoLink to="Retirement">Retirement screen</GoLink>.</p></div>
   {:else}
     <div class="body">
       <section class="tb-section flow">
@@ -157,7 +158,7 @@
         </tbody>
       </table>
       {#if view.heirsFromFamily}
-        <p class="note">{view.children.length ? "Your children from Settings > Family share equally until you choose otherwise." : "No children in Settings > Family, so the estate goes to unnamed heirs. Use Heirs and giving to name them."}</p>
+        <p class="note">{#if view.children.length}Your children from <GoLink to="Settings > Family">Settings &gt; Family</GoLink> share equally until you choose otherwise.{:else}No children in <GoLink to="Settings > Family">Settings &gt; Family</GoLink>, so the estate goes to unnamed heirs. Use Heirs and giving to name them.{/if}</p>
       {/if}
     </section>
 
@@ -217,7 +218,7 @@
         <label>Estate costs, % <input inputmode="decimal" value={pctIn(draft.adminBp ?? 200)} oninput={(e) => draft && (draft.adminBp = bpOut((e.target as HTMLInputElement).value))} /></label>
         {#if view.hasHome}<label class="check"><input type="checkbox" bind:checked={draft.keepHome} /> Heirs keep the home (no selling costs)</label>{/if}
       </div>
-      <p class="note">Charity is paid from tax-deferred money first, since a charity owes no income tax on it. Your yearly giving and IRA gifts (QCDs) stay on the Retirement screen.</p>
+      <p class="note">Charity is paid from tax-deferred money first, since a charity owes no income tax on it. Your yearly giving and IRA gifts (QCDs) stay on the <GoLink to="Retirement">Retirement screen</GoLink>.</p>
       {#if saveError}<p class="err" role="alert">{saveError}</p>{/if}
       <div class="actions">
         <button type="button" onclick={() => (editing = false)}>Cancel</button>

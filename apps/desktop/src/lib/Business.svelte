@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   import { track } from "./dataChanges.svelte";
   import { businessEnabled, listAccounts, setAccountSide, setBusinessEnabled, type AccountRow, type Invoke, type Side } from "./api";
 
@@ -67,7 +68,7 @@
     <h3>Accounts</h3>
     <p class="muted">Lines in a business account count as Business unless you move one by hand.</p>
     {#if accounts.length === 0}
-      <p class="muted" data-testid="no-accounts">Import a statement first, then choose its side here.</p>
+      <p class="muted" data-testid="no-accounts"><GoLink to="Documents">Import a statement</GoLink> first, then choose its side here.</p>
     {:else}
       <ul class="list">
         {#each accounts as a (a.id)}

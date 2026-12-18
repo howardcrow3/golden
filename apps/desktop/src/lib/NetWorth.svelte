@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { goTo } from "./goTo";
   import { onDataChange, PLAN, track } from "./dataChanges.svelte";
   import { fade } from "svelte/transition";
   import {
@@ -283,6 +284,7 @@
     <section class="card empty">
       <p>Import a statement or add an account to see your net worth over time.</p>
       {#if onnavigate}<button onclick={() => onnavigate?.("Import")}>Import a statement</button>{/if}
+      <button onclick={() => goTo("Add account")}>Add an account</button>
     </section>
   {/if}
   <details class="edit" data-testid="nw-past" ontoggle={(e) => (pastOpen = (e.currentTarget as HTMLDetailsElement).open)}>

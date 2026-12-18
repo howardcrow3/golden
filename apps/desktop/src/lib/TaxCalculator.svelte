@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   import { track } from "./dataChanges.svelte";
   import { estimateTax, gainsFromDocuments, getMortgageTaxYear, savePdf, type Invoke, type TaxEstimate, type TaxRequest, type YearGains } from "./api";
   import { taxPdf } from "./pdfDocs";
@@ -137,7 +138,7 @@
   </p>
 {/if}
 {#if fromMortgage}
-  <p class="forms" data-testid="tax-from-mortgage">Mortgage interest, property tax and PMI for the next 12 months come from your {fromMortgage === 1 ? "mortgage" : `${fromMortgage} mortgages`} on Loans. Interest is already limited to the first $750,000 of the loan.</p>
+  <p class="forms" data-testid="tax-from-mortgage">Mortgage interest, property tax and PMI for the next 12 months come from your {fromMortgage === 1 ? "mortgage" : `${fromMortgage} mortgages`} on <GoLink to="Loans">Loans</GoLink>. Interest is already limited to the first $750,000 of the loan.</p>
 {/if}
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 {#if result}

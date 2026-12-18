@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   import { PLAN, track } from "./dataChanges.svelte";
   import {
     compareScenarios,
@@ -128,7 +129,7 @@
     </p>
   {/if}
   {#if list.length === 0}
-    <p class="muted">No alternate plans yet. Start one with New plan on Retirement, or ask a what-if and choose "Save as alternate plan" under its answer.</p>
+    <p class="muted">No alternate plans yet. Start one with New plan on <GoLink to="Retirement">Retirement</GoLink>, or <GoLink to="What if">ask a what-if</GoLink> and choose "Save as alternate plan" under its answer.</p>
   {:else}
     <ul>
       {#each list as s}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoLink from "./GoLink.svelte";
   // Life map: everyone's life in years, months or weeks, coloured by chapter, with the plan's milestones.
   import type { Milestone, PersonRow } from "./api";
   import { ASSUMED_AGE, birthOrAssumed, chapterSpans, defaultChapters, lifeCells, loadChapters, milestoneSpots, perRow, saveChapters, tidy, type Chapter, type LifeUnit } from "./lifeMap";
@@ -58,7 +59,7 @@
   </div>
 
   {#if b.assumed}
-    <p class="assume" data-testid="lm-assumed">No birth date yet, so this map assumes {person?.name || "you"} {person?.name ? "is" : "are"} {ASSUMED_AGE} today. Add birth dates on Retirement or in Settings &gt; Family.</p>
+    <p class="assume" data-testid="lm-assumed">No birth date yet, so this map assumes {person?.name || "you"} {person?.name ? "is" : "are"} {ASSUMED_AGE} today. Add birth dates on <GoLink to="Retirement">Retirement</GoLink> or in <GoLink to="Settings > Family">Settings &gt; Family</GoLink>.</p>
   {/if}
 
   {#if editing}
