@@ -27,7 +27,7 @@
   ];
 </script>
 
-<SetupStat value={formatCents(monthly, { whole: true })} label="Moved between your accounts each month" sub="Saving, investing and card payments. None of it counts as spending." badge={`${rows.length} found`} />
+<SetupStat value={formatCents(monthly, { whole: true })} unit="moved a month" sub="Saving, investing and card payments. None of it counts as spending." badge={String(rows.length)} badgeLabel="found" />
 <TbList {rows} {columns} key={(r) => r.payee} label="Transfers Golden found" noun={{ one: "transfer", many: "transfers" }} search={false} density="comfortable" emptyTitle="No regular transfers found" emptyBody="If you move money to savings or pay a card each month, file one of those lines under Transfer and Golden finds the rest." />
 <p class="hint">Something here that's really spending, or a transfer Golden missed? <button type="button" class="link" onclick={() => onnavigate?.("Transactions")}>Change its category in Transactions</button>.</p>
 

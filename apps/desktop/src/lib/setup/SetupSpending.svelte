@@ -39,7 +39,7 @@
   ];
 </script>
 
-<SetupStat value={sorted.length.toLocaleString("en-US")} label="Sorted for you" sub={left ? `${left.toLocaleString("en-US")} still need a category.` : "Every line has a category."} badge={`${share}%`} />
+<SetupStat value={sorted.length.toLocaleString("en-US")} unit="sorted for you" sub={left ? `${left.toLocaleString("en-US")} still need a category.` : "Every line has a category."} badge={`${share}%`} />
 <TbList rows={cats} {columns} key={(c) => c.category} label="Spending by category" noun={{ one: "category", many: "categories" }} search={false} density="comfortable" maxHeight="360px" emptyTitle="No spending yet" emptyBody="Categories show here once statements are in." />
 {#if left > 0}
   <p class="more">

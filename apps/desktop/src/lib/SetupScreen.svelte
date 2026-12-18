@@ -23,6 +23,7 @@
   import SetupTransfers from "./setup/SetupTransfers.svelte";
   import SetupHousehold from "./setup/SetupHousehold.svelte";
   import SetupHome from "./setup/SetupHome.svelte";
+  import { FINISH, STEP_COPY, stageFill } from "./setup/stepCopy";
 
   let { invoke, onnavigate, onsettings }: { invoke?: Invoke; onnavigate?: (page: string) => void; onsettings?: (tab: string) => void } = $props();
 
@@ -58,7 +59,8 @@
   let steps = $derived(current?.sections ?? []);
   let at = $derived(steps.findIndex((s) => s.key === step));
   let section = $derived(at >= 0 ? steps[at] : null);
-  const NONE_LABEL: Record<string, string> = { home: "We rent" };
+  let copy = $derived(section ? (STEP_COPY[section.key] ?? { title: section.title, lede: section.detail, go: "Continue" }) : null);
+  let last = $derived(at === steps.length - 1);
   async function next() {
     if (!section || !current) return;
     if (section.status === "open") await run(setOnboardingAnswer(section.key, "done", invoke));
@@ -72,7 +74,12 @@
     if (at < steps.length - 1) step = steps[at + 1].key;
     else step = null;
   }
-  const MINUTES = ["", "about 5 min", "about 4 min", "about 3 min"];
+  /** How full each stage's bar is: done stages are full, the current one fills as its steps go by. */
+  function fill(n: number): number {
+    if (done || n < stageNo) return 1;
+    if (n > stageNo) return 0;
+    return section ? stageFill(at, steps.length) : 0.05;
+  }
   const STATUS: Record<OnboardingSection["status"], string> = {
     found: "Found",
     open: "Not answered",
@@ -133,73 +140,85 @@
 <div class="setup" data-testid="setup-screen">
   {#if error}<p class="err" role="alert">{error}</p>{/if}
   {#if setup}
-    <ol class="stages" aria-label="Setup stages">
+    <ol class="bars" aria-label="Setup stages">
       {#each setup.stages as s (s.n)}
-        <li class:on={!done && s.n === stageNo} class:past={done || s.n < stageNo} aria-current={!done && s.n === stageNo ? "step" : undefined}>
-          <span class="num" aria-hidden="true">{done || s.n < stageNo ? "✓" : s.n}</span>
-          <span><b>{s.title}</b><small>{done || s.n < stageNo ? "Done" : s.n === stageNo ? MINUTES[s.n] : "Next"}</small></span>
+        {@const past = done || s.n < stageNo}
+        {@const on = !done && s.n === stageNo}
+        <li class:on class:past aria-current={on ? "step" : undefined}>
+          <span class="bar" style={`--fill: ${Math.round(fill(s.n) * 100)}%`} aria-hidden="true"></span>
+          <span class="bl">{s.n} · {s.title}<span class="sr">{past ? ", done" : on ? ", under way" : ""}</span></span>
         </li>
       {/each}
     </ol>
 
     {#if done}
-      <section class="tb-section">
-        <p class="kicker">Setup is done</p>
-        <h1>Everything in Golden is open</h1>
-        <p class="blurb">Change any answer below, or pick up what you left for later.</p>
-        <div class="foot">
-          <button type="button" onclick={() => (reveal = 3)}>See your net worth again</button>
-          <button type="button" class="primary" onclick={() => onnavigate?.("Overview")}>Go to Overview</button>
+      <header class="head">
+        <div>
+          <p class="kicker">Setup is done</p>
+          <h1>Everything in Golden is open</h1>
+          <p class="lede">Change any answer below, or pick up what you left for later.</p>
         </div>
+      </header>
+      <div class="foot">
+        <button type="button" class="link" onclick={() => (reveal = 3)}>See your net worth again</button>
+        <button type="button" class="go" onclick={() => onnavigate?.("Overview")}>Go to Overview</button>
+      </div>
+    {:else if current && section && copy}
+      <header class="head">
+        <div>
+          <p class="kicker">Stage {current.n} · {current.n === 2 ? "Entry" : "Step"} {at + 1} of {steps.length}</p>
+          <h1 id="step-title">{copy.title}</h1>
+          <p class="lede">{copy.lede}</p>
+        </div>
+        {#if steps.length > 1}
+          <span class="dots" aria-label={`Step ${at + 1} of ${steps.length}`}>
+            {#each steps as s, i (s.key)}<span class:past={i < at} class:on={i === at}></span>{/each}
+          </span>
+        {/if}
+      </header>
+      <section class="stepcard" aria-labelledby="step-title" data-testid="setup-step" data-step={section.key}>
+        {#if section.key === "banks" || section.key === "investments" || section.key === "loans"}
+          <SetupImport {invoke} {onnavigate} onsettings={() => onsettings?.("Folders")} onfamily={() => onsettings?.("Family")} />
+        {:else if section.key === "pay"}<SetupPay {invoke} />
+        {:else if section.key === "bills"}<SetupBills {invoke} />
+        {:else if section.key === "spending"}<SetupSpending {invoke} {onnavigate} />
+        {:else if section.key === "transfers"}<SetupTransfers {invoke} {onnavigate} />
+        {:else if section.key === "household"}<SetupHousehold {invoke} />
+        {:else if section.key === "home"}<SetupHome {invoke} />
+        {:else}<p class="lede">{section.detail}</p><button type="button" onclick={() => onnavigate?.(section!.page)}>{section.action}</button>{/if}
       </section>
-    {:else if current && section}
-      <section class="tb-section guided" aria-labelledby="step-title" data-testid="setup-step" data-step={section.key}>
-        <p class="kicker">Stage {current.n} of 3 · Step {at + 1} of {steps.length}</p>
-        <div class="step-head">
-          <h1 id="step-title">{section.title}</h1>
-          <span class="chip" data-status={section.status}>{#if section.status === "found" || section.status === "done"}{"✓ "}{/if}{STATUS[section.status]}</span>
-        </div>
-        <div class="step-body">
-          {#if section.key === "banks" || section.key === "investments" || section.key === "loans"}
-            <p class="blurb">{section.detail}</p>
-            <SetupImport {invoke} {onnavigate} onsettings={() => onsettings?.("Folders")} onfamily={() => onsettings?.("Family")} />
-          {:else if section.key === "pay"}<SetupPay {invoke} />
-          {:else if section.key === "bills"}<SetupBills {invoke} />
-          {:else if section.key === "spending"}<SetupSpending {invoke} {onnavigate} />
-          {:else if section.key === "transfers"}<SetupTransfers {invoke} {onnavigate} />
-          {:else if section.key === "household"}<SetupHousehold {invoke} />
-          {:else if section.key === "home"}<SetupHome {invoke} />
-          {:else}<p class="blurb">{section.detail}</p><button type="button" onclick={() => onnavigate?.(section!.page)}>{section.action}</button>{/if}
-        </div>
-        <div class="foot">
-          <button type="button" class="link skip" onclick={() => (step = null)}>All of stage {current.n}</button>
-          {#if at > 0}<button type="button" onclick={() => (step = steps[at - 1].key)}>Back</button>{/if}
-          {#if !section.found}
-            <button type="button" disabled={busy} onclick={() => skipStep("none")}>{NONE_LABEL[section.key] ?? "I don't have any"}</button>
-          {/if}
-          <button type="button" disabled={busy} onclick={() => skipStep("later")}>Do it later</button>
-          <button type="button" class="primary" disabled={busy} onclick={next}>
-            {at < steps.length - 1 ? "Next" : current.n === 3 ? "See your plan" : `Finish stage ${current.n}`}
-          </button>
-        </div>
-      </section>
+      <div class="foot">
+        <span class="back">
+          {#if at > 0}<button type="button" class="link quiet" onclick={() => (step = steps[at - 1].key)}>Back</button>{/if}
+          <button type="button" class="link quiet" onclick={() => (step = null)}>All of stage {current.n}</button>
+        </span>
+        {#if !section.found}
+          <button type="button" class="link" disabled={busy} onclick={() => skipStep("none")}>{copy.none ?? "I don't have any"}</button>
+        {/if}
+        <button type="button" class="link" disabled={busy} onclick={() => skipStep("later")}>Do it later</button>
+        <button type="button" class="go" disabled={busy} onclick={next}>{last ? FINISH[current.n] : copy.go}</button>
+      </div>
     {:else if current}
-      <section class="tb-section" aria-labelledby="stage-title">
-        <p class="kicker">Stage {current.n} of 3</p>
-        <h1 id="stage-title">{current.title}</h1>
-        <p class="blurb">{current.blurb}</p>
-        <TbList rows={current.sections} {columns} key={(s) => s.key} label={`Stage ${current.n} sections`} noun={{ one: "section", many: "sections" }} search={false} density="comfortable" />
-        <div class="foot">
-          <button type="button" class="link skip" disabled={busy} onclick={skip} title="Open every screen now. Your answers are kept and setup stays in Settings.">Skip setup and open everything</button>
-          <button type="button" class="primary" disabled={busy || !current.canFinish} title={current.whyNot ?? `Finish stage ${current.n} and see what Golden found`} onclick={finish}>
-            {current.n === 3 ? "See your plan" : `Finish stage ${current.n}`}
-          </button>
+      <header class="head">
+        <div>
+          <p class="kicker">Stage {current.n} of 3</p>
+          <h1 id="stage-title">{current.title}</h1>
+          <p class="lede">{current.blurb}</p>
         </div>
+      </header>
+      <section class="stepcard" aria-labelledby="stage-title">
+        <TbList rows={current.sections} {columns} key={(s) => s.key} label={`Stage ${current.n} sections`} noun={{ one: "section", many: "sections" }} search={false} density="comfortable" />
       </section>
+      <div class="foot">
+        <span class="back"><button type="button" class="link quiet" disabled={busy} onclick={skip} title="Open every screen now. Your answers are kept and setup stays in Settings.">Skip setup and open everything</button></span>
+        <button type="button" class="go" disabled={busy || !current.canFinish} title={current.whyNot ?? `Finish stage ${current.n} and see what Golden found`} onclick={finish}>
+          {current.n === 3 ? "See your plan" : `Finish stage ${current.n}`}
+        </button>
+      </div>
     {/if}
 
     {#if setup.later.length}
-      <section class="tb-section" aria-labelledby="later-title" data-testid="left-for-later">
+      <section class="stepcard" aria-labelledby="later-title" data-testid="left-for-later">
         <h2 id="later-title">Left for later · {setup.later.length}</h2>
         <ul class="later">
           {#each setup.later as s (s.key)}
@@ -232,19 +251,28 @@
 {/if}
 
 <style>
-  .setup { display: flex; flex-direction: column; gap: 4px; }
-  .stages { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .stages li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--sunken); color: var(--muted); }
-  .stages li.on { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 2px var(--accent); }
-  .stages li.past { color: var(--body); }
-  .stages b { display: block; font-size: 13px; font-weight: 600; }
-  .stages small { font-size: 12px; }
-  .num { width: 26px; height: 26px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 12.5px; font-weight: 700; background: var(--raised-2); }
-  .stages li.on .num { background: var(--ink); color: var(--accent); }
-  .stages li.past .num { background: var(--ok); color: var(--on-ok); }
-  .kicker { margin: 0 0 4px; font-size: 11.5px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
-  h1 { margin: 0 0 4px; }
-  .blurb { margin: 0 0 14px; color: var(--body); }
+  /* The setup frame, as in the onboarding mocks: three stage bars, a question with a sentence under
+     it and step dots, the step in one wide card, and the buttons under the card, bottom right. */
+  .setup { display: flex; flex-direction: column; gap: 22px; min-height: calc(100vh - 56px); }
+  .bars { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .bars li { display: flex; flex-direction: column; gap: 7px; }
+  .bar { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--fill), var(--sunken) var(--fill)); }
+  .bars li.past .bar { background: var(--ok); }
+  .bl { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .bars li.on .bl { color: var(--ink); }
+  .bars li.past .bl { color: var(--ok); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; }
+  .head > div { display: flex; flex-direction: column; gap: 6px; }
+  .kicker { margin: 0; font-size: 11.5px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.01em; text-transform: none; }
+  .lede { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--body); max-width: 620px; }
+  .dots { display: flex; gap: 5px; flex: none; }
+  .dots span { width: 26px; height: 6px; border-radius: 3px; background: var(--sunken); }
+  .dots span.past { background: var(--ok); }
+  .dots span.on { background: var(--accent); }
+  .stepcard { background: var(--raised); border-radius: 20px; box-shadow: var(--sheen), var(--elev-1); padding: 22px 24px; display: flex; flex-direction: column; gap: 14px; container-type: inline-size; }
+  .stepcard h2 { margin: 0; font-size: 16px; text-transform: none; letter-spacing: 0; }
   .sec-title { display: block; font-weight: 600; color: var(--ink); }
   .sec-detail { display: block; font-size: 12.5px; color: var(--muted); white-space: normal; }
   .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--sunken); color: var(--body); white-space: nowrap; }
@@ -253,13 +281,14 @@
   .chip[data-status="open"] { background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
   .acts { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
   .acts button { height: 28px; font-size: 12.5px; }
-  .foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 16px; }
-  .foot .skip { margin-right: auto; }
-  .step-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-  .step-head h1 { margin: 0; }
-  .step-body { container-type: inline-size; }
-  .link { border: 0; background: none; height: auto; padding: 0; color: var(--muted); font-size: 12.5px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-  .link:hover:not(:disabled) { color: var(--ink); }
+  .foot { display: flex; align-items: center; justify-content: flex-end; gap: 16px; margin-top: auto; }
+  .foot .back { margin-right: auto; display: inline-flex; gap: 16px; }
+  .link { border: 0; background: none; box-shadow: none; height: auto; min-height: 0; padding: 0; color: color-mix(in srgb, var(--accent) 45%, var(--ink)); font-size: 13.5px; font-weight: 400; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  .link.quiet { color: var(--muted); font-size: 12.5px; }
+  .link:hover:not(:disabled) { color: var(--ink); background: none; }
+  .go { display: inline-flex; align-items: center; min-height: 46px; height: auto; padding: 0 22px; border: 0; border-radius: 999px; background: var(--ink); color: var(--raised); box-shadow: none; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+  .go:hover:not(:disabled) { background: var(--ink); opacity: .9; }
+  .go:disabled { opacity: .45; cursor: default; }
   .later { list-style: none; margin: 0; padding: 0; }
   .later li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .later small { display: block; color: var(--muted); font-size: 12px; }
