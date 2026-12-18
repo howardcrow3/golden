@@ -4,12 +4,13 @@
   import { loadParents } from "./categoryTree";
   import { untrack } from "svelte";
   import { localToday } from "./localDate";
-  import { businessEnabled, categoryChoices, deleteTransactions, deleteView, saveView, savedViews, type SavedView, restoreTransaction, exportHouseholdWorkbook, householdStatus, setTxnPrivate, exportTransactions, exportTransactionsXlsx, listAccounts, listTransactions, ownerChoices, setTxnOwner, saveSplit, setCategory, setHidden, setNoteTags, setSplits, setTxnSide, undoCategory, type CategoryUndo, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow } from "./api";
+  import { businessEnabled, categoryChoices, deleteTransactions, deleteView, saveView, savedViews, type SavedView, restoreTransaction, exportHouseholdWorkbook, householdStatus, setTxnPrivate, exportTransactions, exportTransactionsXlsx, listAccounts, listTransactions, ownerChoices, setTxnOwner, saveSplit, setCategory, setHidden, setNoteTags, setSplits, setTxnSide, undoCategory, type CategoryUndo, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow, type AccountRow } from "./api";
   import CategorySuggest from "./CategorySuggest.svelte";
   import Rules from "./Rules.svelte";
   import CategoryEditor from "./CategoryEditor.svelte";
   import RecentlyDeleted from "./RecentlyDeleted.svelte";
-  import AddTransaction from "./AddTransaction.svelte";
+  import TxnBlankRow from "./TxnBlankRow.svelte";
+  import TransactionSheet from "./TransactionSheet.svelte";
   import TxnHistory from "./TxnHistory.svelte";
   import Logo from "./Logo.svelte";
   import MerchantMerge from "./MerchantMerge.svelte";
@@ -56,7 +57,36 @@
   let showRules = $state(false);
   let showCategories = $state(false);
   let showDeleted = $state(false);
-  let showAdd = $state(false);
+  // The side sheet: a new transaction (row null) or one clicked in the list.
+  let sheet = $state<{ row: TxnRow | null; n: number } | null>(null);
+  let sheets = 0;
+  const openSheet = (row: TxnRow | null) => (sheet = { row, n: ++sheets });
+  let accounts = $state<AccountRow[]>([]);
+  // A line just added from the blank row flashes for a moment, with Undo in the status line.
+  let justAdded = $state<number | null>(null);
+  let justTimer: ReturnType<typeof setTimeout> | undefined;
+  function added(id: number, payee: string) {
+    justAdded = id;
+    clearTimeout(justTimer);
+    justTimer = setTimeout(() => (justAdded = null), 1800);
+    lastDeleted = null;
+    addedRow = { id, payee };
+    note = `Added ${payee}.`;
+    void load();
+  }
+  let addedRow = $state<{ id: number; payee: string } | null>(null);
+  async function undoAdd() {
+    if (!addedRow) return;
+    try {
+      await deleteTransactions([addedRow.id], invoke);
+      note = `Removed ${addedRow.payee}.`;
+      addedRow = null;
+      await load();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+  const go = (page: string) => window.dispatchEvent(new CustomEvent("golden:navigate", { detail: page }));
   let showMerchants = $state(false);
   /** The line whose history is open. */
   let historyOf = $state<TxnRow | null>(null);
@@ -180,7 +210,10 @@
       const who = await ownerChoices(invoke).catch(() => [] as OwnerChoice[]);
       if (mine === loads) owners = who;
       const accts = await listAccounts(invoke).catch(() => []);
-      if (mine === loads) groups = accountGroups(Array.isArray(accts) ? accts : []);
+      if (mine === loads) {
+        accounts = Array.isArray(accts) ? accts : [];
+        groups = accountGroups(accounts);
+      }
     } catch (e) {
       if (mine !== loads) return;
       error = e instanceof Error ? e.message : String(e);
@@ -430,6 +463,9 @@
 {#snippet payeeCell(r: TxnRow)}
   <span class="payee"><Logo name={r.merchant ?? r.payee} size={22} /> <span title={r.merchant ? `Bank text: ${r.payee}` : undefined}>{r.merchant ?? r.payee}</span>{#if r.byHand} <span class="badge" data-testid="by-hand-tag" title="Entered by hand. When the statement or bank line arrives it takes this one over, keeping your category and note.">Entered by hand</span>{/if}{#if r.private} <span class="badge" data-testid="private-tag" title="Your partner sees only its date, amount and account.">Private</span>{/if}{#if r.hidden} <span class="badge" data-testid="hidden-tag" title="Left out of spending, income and budgets. Still in the balance.">Hidden</span>{/if}{#if r.refunded} <span class="badge" title="This purchase and its refund cancel out, so neither counts in spending or income.">Refunded</span>{/if}{#if r.partialRefund} <span class="badge" title="Money back for part of an earlier purchase from this shop. It lowers spending instead of counting as income.">Part refund</span>{/if}{#if business && r.side === "business"} <span class="badge biz" data-testid="business-tag">Business</span>{/if}</span>
 {/snippet}
+{#snippet blankRow(ids: string[])}
+  <TxnBlankRow {ids} {invoke} {rows} categories={choices} {accounts} onadded={added} />
+{/snippet}
 {#snippet amountCell(r: TxnRow)}<span class="num" class:neg={r.amountCents < 0}>{formatCents(r.amountCents)}</span>{/snippet}
 {#snippet categoryCell(r: TxnRow)}
   <input class="tb-list-edit cat" list="categories" value={r.category ?? ""} placeholder="Choose…" aria-label={`Category for ${label(r)}`} data-plain onchange={(e) => change(r, e.currentTarget.value)} />
@@ -497,7 +533,12 @@
     <p class="sub" data-testid="txn-range">{rangeText(fromDay, toDay, rows.length)}</p>
   </div>
   <div class="acts">
-    <button type="button" class="primary" aria-pressed={showAdd} onclick={() => (showAdd = !showAdd)}>Add a transaction</button>
+    <MoreMenu label="Import">
+      <button type="button" role="menuitem" onclick={() => go("Documents")} data-testid="import-statement">Import a statement</button>
+      <button type="button" role="menuitem" onclick={() => go("Documents")}>Scan a receipt or bill</button>
+      <button type="button" role="menuitem" onclick={() => go("Banks")}>Connect a bank</button>
+    </MoreMenu>
+    <button type="button" class="primary" onclick={() => openSheet(null)} data-testid="add-transaction">+ Add a transaction</button>
     <MoreMenu>
       <div class="grp">Export these dates</div>
       <button type="button" role="menuitem" onclick={() => exportCsv()}>Export CSV</button>
@@ -555,7 +596,7 @@
   </div>
 {/if}
 
-{#if showAdd}<AddTransaction {invoke} categories={choices} onadded={load} onclose={() => (showAdd = false)} />{/if}
+{#if sheet}{#key sheet.n}<TransactionSheet {invoke} row={sheet.row} {accounts} categories={choices} onclose={() => (sheet = null)} onadded={() => void load()} ondelete={(r) => void remove(r)} />{/key}{/if}
 {#if showCategories}<CategoryEditor {invoke} onchange={load} />{/if}
 {#if historyOf}{#key historyOf.id}<TxnHistory {invoke} id={historyOf.id} label={`${historyOf.merchant ?? historyOf.payee} on ${historyOf.day}`} onchange={load} onclose={() => (historyOf = null)} />{/key}{/if}
 {#if showMerchants}<MerchantMerge {invoke} onchange={load} />{/if}
@@ -565,7 +606,7 @@
 {#if business}<SideSuggest {invoke} ondone={load} />{/if}
 
 {#if error}<p class="err" role="alert">{error}</p>{/if}
-{#if note}<p role="status">{note}{#if undos.length > 0 && note === undoNote} <button type="button" class="link" onclick={undoLast}>Undo</button>{/if}{#if lastDeleted && note.startsWith("Deleted ")} <button type="button" class="link" onclick={undoDelete}>Undo</button>{/if}</p>{/if}
+{#if note}<p role="status">{note}{#if undos.length > 0 && note === undoNote} <button type="button" class="link" onclick={undoLast}>Undo</button>{/if}{#if lastDeleted && note.startsWith("Deleted ")} <button type="button" class="link" onclick={undoDelete}>Undo</button>{/if}{#if addedRow && note === `Added ${addedRow.payee}.`} <button type="button" class="link" onclick={undoAdd} data-testid="undo-add">Undo</button>{/if}</p>{/if}
 
 <datalist id="categories">{#each choices as c}<option value={c}></option>{/each}</datalist>
 
@@ -601,7 +642,9 @@
     bind:selected
     expanded={splitting}
     rowLabel={label}
-    rowClass={(r) => (r.hidden ? "is-hidden" : "")}
+    rowClass={(r) => [r.hidden ? "is-hidden" : "", r.id === justAdded ? "tb-list-just" : ""].join(" ").trim()}
+    onopen={(r) => openSheet(r)}
+    newRow={view === "list" ? blankRow : undefined}
     maxHeight="calc(100vh - 230px)"
     {actions}
     expand={splitEditor}>
@@ -622,7 +665,7 @@
           <button type="button" class="link" onclick={() => (onlyTodo = false)}>Show all transactions</button>
         {:else}
           <b>No transactions in these dates.</b>
-          <span>Import a statement, connect a bank, or <button type="button" class="link" onclick={() => (showAdd = true)}>add one by hand</button>.</span>
+          <span><button type="button" class="link" onclick={() => go("Documents")}>Import a statement</button>, <button type="button" class="link" onclick={() => go("Banks")}>connect a bank</button>, or type one into the blank row above.</span>
         {/if}
       </div>
     {/snippet}
