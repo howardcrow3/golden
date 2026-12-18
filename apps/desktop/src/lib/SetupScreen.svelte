@@ -23,6 +23,7 @@
   import SetupTransfers from "./setup/SetupTransfers.svelte";
   import SetupHousehold from "./setup/SetupHousehold.svelte";
   import SetupHome from "./setup/SetupHome.svelte";
+  import SetupWelcome from "./setup/SetupWelcome.svelte";
   import { FINISH, STEP_COPY, stageFill } from "./setup/stepCopy";
 
   let { invoke, onnavigate, onsettings }: { invoke?: Invoke; onnavigate?: (page: string) => void; onsettings?: (tab: string) => void } = $props();
@@ -51,18 +52,53 @@
   let current = $derived(setup?.stages.find((s) => s.n === stageNo) ?? null);
   let done = $derived((setup?.stage ?? 0) >= SETUP_DONE);
   // Each stage opens on its first section, one screen at a time (the list is one click away).
+  // Stage 1 is one screen (as in the mocks): banks, investments and loans all come in the same way.
+  let steps = $derived.by((): OnboardingSection[] => {
+    if (!current) return [];
+    if (current.n !== 1) return current.sections;
+    const first = current.sections[0];
+    if (!first) return [];
+    const found = current.sections.some((s) => s.found);
+    return [{ ...first, key: "accounts", title: "Add your accounts", found, status: found ? "found" : "open" }];
+  });
+  const stepKey = (key: string) => (current?.n === 1 ? "accounts" : key);
   $effect(() => {
     if (!current || done || reveal !== null || walked === current.n) return;
     walked = current.n;
-    step = current.sections[0]?.key ?? null;
+    step = steps[0]?.key ?? null;
   });
-  let steps = $derived(current?.sections ?? []);
+  /** How many accounts are in, for stage 1's button. */
+  let accountCount = $state(0);
+  /** First open: the welcome card, until "Add your accounts" or once anything is in. */
+  const WELCOMED = "golden.setup.welcomed";
+  let welcomed = $state(((): boolean => {
+    try {
+      return localStorage.getItem(WELCOMED) === "1";
+    } catch {
+      return false;
+    }
+  })());
+  function startSetup() {
+    welcomed = true;
+    try {
+      localStorage.setItem(WELCOMED, "1");
+    } catch {
+      /* shown again next time, no harm */
+    }
+  }
+  let welcome = $derived(!welcomed && !!setup && setup.stage === 1 && !!current && current.sections.every((s) => s.status === "open"));
   let at = $derived(steps.findIndex((s) => s.key === step));
   let section = $derived(at >= 0 ? steps[at] : null);
   let copy = $derived(section ? (STEP_COPY[section.key] ?? { title: section.title, lede: section.detail, go: "Continue" }) : null);
   let last = $derived(at === steps.length - 1);
   async function next() {
     if (!section || !current) return;
+    if (section.key === "accounts") {
+      // Whatever didn't turn up (no loan statements yet, say) waits under Left for later.
+      for (const s of current.sections) if (s.status === "open") await run(setOnboardingAnswer(s.key, "later", invoke));
+      if (!error) await finish();
+      return;
+    }
     if (section.status === "open") await run(setOnboardingAnswer(section.key, "done", invoke));
     if (at < steps.length - 1) step = steps[at + 1].key;
     else if (current.canFinish) await finish();
@@ -78,6 +114,7 @@
   function fill(n: number): number {
     if (done || n < stageNo) return 1;
     if (n > stageNo) return 0;
+    if (section?.key === "accounts") return accountCount ? 0.7 : 0.05;
     return section ? stageFill(at, steps.length) : 0.05;
   }
   const STATUS: Record<OnboardingSection["status"], string> = {
@@ -127,7 +164,7 @@
     {#if s.status === "none" || s.status === "later" || s.status === "done"}
       <button type="button" class="link" disabled={busy} onclick={() => answer(s, null)} aria-label={`Change the answer for ${s.title}`}>Change</button>
     {:else}
-      <button type="button" onclick={() => (step = s.key)} aria-label={`${s.action}: ${s.title}`}>{s.action}</button>
+      <button type="button" onclick={() => (step = stepKey(s.key))} aria-label={`${s.action}: ${s.title}`}>{s.action}</button>
       {#if s.status === "open"}
         <button type="button" disabled={busy} onclick={() => answer(s, "done")} aria-label={`${s.title} is done`}>Done</button>
         <button type="button" disabled={busy} onclick={() => answer(s, "none")} aria-label={`I don't have any ${s.title.toLowerCase()}`}>I don't have any</button>
@@ -139,7 +176,9 @@
 
 <div class="setup" data-testid="setup-screen">
   {#if error}<p class="err" role="alert">{error}</p>{/if}
-  {#if setup}
+  {#if setup && welcome}
+    <SetupWelcome onstart={startSetup} onlook={skip} />
+  {:else if setup}
     <ol class="bars" aria-label="Setup stages">
       {#each setup.stages as s (s.n)}
         {@const past = done || s.n < stageNo}
@@ -166,7 +205,7 @@
     {:else if current && section && copy}
       <header class="head">
         <div>
-          <p class="kicker">Stage {current.n} · {current.n === 2 ? "Entry" : "Step"} {at + 1} of {steps.length}</p>
+          <p class="kicker">{steps.length === 1 ? `Stage ${current.n} of 3` : `Stage ${current.n} · ${current.n === 2 ? "Entry" : "Step"} ${at + 1} of ${steps.length}`}</p>
           <h1 id="step-title">{copy.title}</h1>
           <p class="lede">{copy.lede}</p>
         </div>
@@ -177,8 +216,8 @@
         {/if}
       </header>
       <section class="stepcard" aria-labelledby="step-title" data-testid="setup-step" data-step={section.key}>
-        {#if section.key === "banks" || section.key === "investments" || section.key === "loans"}
-          <SetupImport {invoke} {onnavigate} onsettings={() => onsettings?.("Folders")} onfamily={() => onsettings?.("Family")} />
+        {#if section.key === "accounts" || section.key === "banks" || section.key === "investments" || section.key === "loans"}
+          <SetupImport {invoke} {onnavigate} bind:count={accountCount} />
         {:else if section.key === "pay"}<SetupPay {invoke} />
         {:else if section.key === "bills"}<SetupBills {invoke} />
         {:else if section.key === "spending"}<SetupSpending {invoke} {onnavigate} />
@@ -192,11 +231,18 @@
           {#if at > 0}<button type="button" class="link quiet" onclick={() => (step = steps[at - 1].key)}>Back</button>{/if}
           <button type="button" class="link quiet" onclick={() => (step = null)}>All of stage {current.n}</button>
         </span>
-        {#if !section.found}
-          <button type="button" class="link" disabled={busy} onclick={() => skipStep("none")}>{copy.none ?? "I don't have any"}</button>
+        {#if section.key === "accounts"}
+          <span class="hint">You can connect more banks any time from Banks.</span>
+          <button type="button" class="go" disabled={busy || accountCount === 0} title={accountCount ? undefined : "Add at least one account first: everything else is built from it."} onclick={next}>
+            {accountCount ? `Continue with ${accountCount} ${accountCount === 1 ? "account" : "accounts"}` : "Add an account to continue"}
+          </button>
+        {:else}
+          {#if !section.found}
+            <button type="button" class="link" disabled={busy} onclick={() => skipStep("none")}>{copy.none ?? "I don't have any"}</button>
+          {/if}
+          <button type="button" class="link" disabled={busy} onclick={() => skipStep("later")}>Do it later</button>
+          <button type="button" class="go" disabled={busy} onclick={next}>{last ? FINISH[current.n] : copy.go}</button>
         {/if}
-        <button type="button" class="link" disabled={busy} onclick={() => skipStep("later")}>Do it later</button>
-        <button type="button" class="go" disabled={busy} onclick={next}>{last ? FINISH[current.n] : copy.go}</button>
       </div>
     {:else if current}
       <header class="head">
@@ -289,6 +335,7 @@
   .go { display: inline-flex; align-items: center; min-height: 46px; height: auto; padding: 0 22px; border: 0; border-radius: 999px; background: var(--ink); color: var(--raised); box-shadow: none; font-size: 14.5px; font-weight: 600; cursor: pointer; }
   .go:hover:not(:disabled) { background: var(--ink); opacity: .9; }
   .go:disabled { opacity: .45; cursor: default; }
+  .hint { font-size: 13px; color: var(--muted); }
   .later { list-style: none; margin: 0; padding: 0; }
   .later li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .later small { display: block; color: var(--muted); font-size: 12px; }

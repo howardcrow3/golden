@@ -12,6 +12,11 @@ export interface StepCopy {
 }
 
 export const STEP_COPY: Record<string, StepCopy> = {
+  accounts: {
+    title: "Add your accounts",
+    lede: "Connect your banks and Golden keeps everything up to date by itself. Statements fill in older history or banks that can't connect.",
+    go: "Continue",
+  },
   banks: {
     title: "Add your accounts",
     lede: "Connect your banks and Golden keeps everything up to date by itself. Statements fill in older history or banks that can't connect.",
