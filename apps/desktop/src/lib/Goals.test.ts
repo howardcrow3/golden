@@ -193,6 +193,19 @@ describe("Goals", () => {
     expect((calls.filter(([c]) => c === "set_pay_down_settings")[1][1] as { settings: { excluded: number[] } }).settings.excluded).toEqual([8]);
   });
 
+  it("saves a debt's rate and payment as you type, with no Save button", async () => {
+    const calls: [string, unknown][] = [];
+    render(Goals, { invoke: fake(calls) });
+    await waitFor(() => screen.getByTestId("tab-pay"));
+    await fireEvent.click(screen.getByTestId("tab-pay"));
+    await waitFor(() => openCard("Car"));
+    await fireEvent.click(openCard("Car"));
+    expect(screen.queryByRole("button", { name: /^save$/i })).toBeNull();
+    await fireEvent.input(screen.getByLabelText("Rate for Car"), { target: { value: "6.25" } });
+    await waitFor(() => expect(calls.some(([c]) => c === "set_debt_terms")).toBe(true), { timeout: 2000 });
+    expect(calls.find(([c]) => c === "set_debt_terms")![1]).toMatchObject({ name: "Car", aprBp: 625 });
+  });
+
   it("opens a mortgage's full details from its card", async () => {
     const calls: [string, unknown][] = [];
     const home = { accountId: 9, name: "Home loan", group: "Mortgage", balanceCents: 28000000, aprBp: 650, paymentCents: 189621, assumed: false, excluded: false, paidOff: "2051-12", goal: null, image: "", byDate: "", startCents: 30000000 };
