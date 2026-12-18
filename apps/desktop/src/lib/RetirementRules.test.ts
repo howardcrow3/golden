@@ -46,7 +46,7 @@ describe("retirement spending rule and withdrawal order", () => {
     render(Retirement, { invoke });
     await fireEvent.change(await screen.findByLabelText("Spending rule"), { target: { value: "guardrails" } });
     await fireEvent.change(screen.getByLabelText("Withdrawal order"), { target: { value: "roth_first" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save and run plan" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Run plan" }));
     await screen.findByTestId("success");
     const saved = (calls.find(([c]) => c === "save_household")![1] as { household: Household }).household;
     expect(saved.spendingRule).toBe("guardrails");
@@ -66,7 +66,7 @@ describe("retirement spending rule and withdrawal order", () => {
       return undefined;
     };
     render(Retirement, { invoke });
-    await fireEvent.click(await screen.findByRole("button", { name: "Save and run plan" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Run plan" }));
     await screen.findByTestId("success");
     await fireEvent.change(screen.getByLabelText("Simulated futures"), { target: { value: "1000" } });
     await vi.waitFor(() => expect(runs).toEqual([400, 1000]));
@@ -91,7 +91,7 @@ describe("retirement risk level and needs floor", () => {
     await fireEvent.change(screen.getByLabelText("Spending rule"), { target: { value: "guardrails" } });
     await fireEvent.click(await screen.findByText("Never cut below my needs"));
     expect((screen.getByLabelText("Needs per year") as HTMLInputElement).value).toBe("40000");
-    await fireEvent.click(screen.getByRole("button", { name: "Save and run plan" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Run plan" }));
     await screen.findByTestId("success");
     const saved = (calls.find(([c]) => c === "save_household")![1] as { household: Household }).household;
     expect(saved.picks).toMatchObject({ real_return: "Cautious", return_volatility: "Gentle" });
@@ -123,7 +123,7 @@ describe("retirement state move", () => {
     render(Retirement, { invoke });
     await fireEvent.input(await screen.findByLabelText("Move to state"), { target: { value: "nv" } });
     await fireEvent.input(screen.getByLabelText("Move year"), { target: { value: "2031" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save and run plan" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Run plan" }));
     await screen.findByTestId("success");
     const saved = (calls.find(([c]) => c === "save_household")![1] as { household: Household }).household;
     expect(saved.moveTo).toEqual({ year: 2031, state: "NV" });
