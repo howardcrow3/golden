@@ -151,7 +151,7 @@
 
       <div class="save">
         <input placeholder="Chart name" aria-label="Chart name" bind:value={name} />
-        <button type="button" onclick={save}>Save chart</button>
+        <button type="button" onclick={save}>Add chart</button>
         <button type="button" disabled={!keys.length} onclick={copyCsv}>Copy as CSV</button>
         {#if note}<span class="muted" role="status">{note}</span>{/if}
       </div>

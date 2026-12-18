@@ -4,6 +4,7 @@
   import { amountsHidden, formatCents, formatPercent } from "./money";
   import { band, chartPoints, headline, line, niceTicks, parseRate, scales, startReason } from "./planActual";
   import { shortMoney } from "./futuresView";
+  import { Autosave } from "./autosave.svelte";
 
   let { invoke, onnavigate }: { invoke?: Invoke; onnavigate?: (page: string) => void } = $props();
 
@@ -48,8 +49,15 @@
     editing = true;
   }
 
-  async function save(e: Event) {
-    e.preventDefault();
+  // The settings save as you edit (no Save button); Done closes them.
+  const autosave = new Autosave(save);
+  async function done() {
+    if (autosave.pending) await autosave.flush();
+    if (!formError) editing = false;
+  }
+
+  async function save() {
+    formError = "";
     const inflation = parseRate(inflationText);
     if (Number.isNaN(inflation)) {
       formError = "Inflation: enter a yearly percent like 2.5, or leave it empty for the default.";
@@ -57,7 +65,6 @@
     }
     try {
       await savePlanVsActual({ start: startText.trim() || null, inflation }, invoke);
-      editing = false;
       await load();
     } catch (err) {
       formError = err instanceof Error ? err.message : String(err);
@@ -216,7 +223,7 @@
     </div>
 
     {#if editing}
-      <form class="card form" onsubmit={save} aria-label="Plan vs actual settings">
+      <form class="card form" oninput={() => autosave.schedule()} onsubmit={(e) => { e.preventDefault(); void done(); }} aria-label="Plan vs actual settings">
         <label>Start date
           <input type="date" bind:value={startText} aria-label="Start date" />
           <span class="muted small">Empty uses {v.defaultStart} ({startReason(v.startSource === "chosen" ? "statements" : v.startSource)}).</span>
@@ -225,9 +232,9 @@
           <input bind:value={inflationText} inputmode="decimal" placeholder={`${formatPercent(v.defaultInflation)} (default)`} aria-label="Inflation a year" />
         </label>
         <div class="acts">
-          <button type="submit">Save</button>
           <button type="button" onclick={useDefaults}>Use defaults</button>
-          <button type="button" onclick={() => (editing = false)}>Cancel</button>
+          <button type="submit">Done</button>
+          <span class="muted small" data-testid="pva-save-state">{autosave.state === "saving" ? "Saving…" : autosave.state === "saved" && !formError ? "Saved" : ""}</span>
         </div>
         {#if formError}<p class="err" role="alert">{formError}</p>{/if}
       </form>

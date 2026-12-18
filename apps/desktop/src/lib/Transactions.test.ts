@@ -72,9 +72,9 @@ describe("Transactions notes and tags", () => {
     render(Transactions, { invoke, today: new Date(Date.UTC(2026, 11, 14, 12)) });
     await fireEvent.input(await screen.findByLabelText("Search transactions"), { target: { value: "cafe -gas" } });
     await fireEvent.click(screen.getByRole("button", { name: "More" }));
-    await fireEvent.click(screen.getByRole("menuitem", { name: "Save this view…" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Keep this view…" }));
     await fireEvent.input(screen.getByLabelText("View name"), { target: { value: "Coffee" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Keep view" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("save_view", { view: { name: "Coffee", query: "cafe -gas", onlyUncategorized: false, side: "all", days: 365 } }));
     expect((await screen.findByRole("status")).textContent).toContain("the last 365 days");
     cleanup();
@@ -106,10 +106,10 @@ describe("Transactions notes and tags", () => {
     await fireEvent.input(screen.getByLabelText("Part 1 amount"), { target: { value: "7.50" } });
     await fireEvent.input(screen.getByLabelText("Part 2 category"), { target: { value: "Fun" } });
     await fireEvent.input(screen.getByLabelText("Part 2 amount"), { target: { value: "2" } });
-    await fireEvent.click(screen.getByText("Save split"));
+    await fireEvent.click(screen.getByText("Apply split"));
     await screen.findByText("The parts must add up to the full amount.");
     await fireEvent.input(screen.getByLabelText("Part 2 amount"), { target: { value: "3" } });
-    await fireEvent.click(screen.getByText("Save split"));
+    await fireEvent.click(screen.getByText("Apply split"));
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("set_splits", { id: 7, parts: [{ category: "Food", cents: -750 }, { category: "Fun", cents: -300 }] }),
     );
@@ -180,7 +180,7 @@ describe("Transactions split sides", () => {
     await fireEvent.input(screen.getByLabelText("Part 2 category"), { target: { value: "Phone" } });
     await fireEvent.input(screen.getByLabelText("Part 2 amount"), { target: { value: "36.00" } });
     await fireEvent.click(screen.getByLabelText("Split VERIZON WIRELESS this way from now on"));
-    await fireEvent.click(screen.getByText("Save split"));
+    await fireEvent.click(screen.getByText("Apply split"));
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("set_splits", {
         id: 11,

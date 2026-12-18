@@ -12,7 +12,7 @@ describe("PlanFile", () => {
       return cmd === "export_plan_file" ? '{"format":"golden-plan"}' : "/Exports/plan.json";
     });
     render(PlanFile, { invoke });
-    await fireEvent.click(screen.getByText("Save plan file"));
+    await fireEvent.click(screen.getByText("Export plan file"));
     await waitFor(() => expect(screen.getByRole("status").textContent).toContain("/Exports/plan.json"));
     expect(calls.find(([c]) => c === "save_report")![1]).toMatchObject({ kind: "json", content: '{"format":"golden-plan"}' });
   });

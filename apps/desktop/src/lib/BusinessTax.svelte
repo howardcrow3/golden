@@ -17,6 +17,7 @@
   import { dollarsToCents } from "./splitMath";
   import { untrack } from "svelte";
   import EstPayments from "./EstPayments.svelte";
+  import { Autosave } from "./autosave.svelte";
 
   let { invoke, year: startYear }: { invoke?: Invoke; year?: number } = $props();
   const thisYear = new Date().getFullYear();
@@ -75,8 +76,13 @@
       }
     }
   });
-  async function savePrior(e: Event) {
-    e.preventDefault();
+  // Last year's return saves as you type, once both figures are in (no Save button).
+  const priorSave = new Autosave(async () => {
+    if (!priorTax.trim() || !priorAgi.trim()) return false;
+    await savePrior();
+  });
+  async function savePrior(e?: Event) {
+    e?.preventDefault();
     const t = dollarsToCents(priorTax.replace(/,/g, ""));
     const a = dollarsToCents(priorAgi.replace(/,/g, ""));
     if (t === null || a === null) {
@@ -179,11 +185,11 @@
         {/if}
         An estimate, not tax advice{est.stateIsEstimate ? ", and your state's schedule is approximate" : ""}.
       </p>
-      <form class="prior" onsubmit={savePrior} aria-label="Last year's federal return">
+      <form class="prior" oninput={() => priorSave.schedule()} onsubmit={(e) => { e.preventDefault(); void priorSave.flush(); }} aria-label="Last year's federal return">
         <span>Last year's return:</span>
         <input aria-label="Last year's total tax" placeholder="Total tax (line 24)" bind:value={priorTax} />
         <input aria-label="Last year's AGI" placeholder="AGI (line 11)" bind:value={priorAgi} />
-        <button type="submit">Save</button>
+        <span class="muted" data-testid="prior-save-state">{priorSave.state === "saving" ? "Saving…" : priorSave.state === "saved" ? "Saved" : ""}</span>
         {#if est.priorYear}<button type="button" onclick={clearPrior}>Forget</button>{/if}
       </form>
       <EstPayments {invoke} year={est.year} onchange={load} />

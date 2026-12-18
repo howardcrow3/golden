@@ -2,6 +2,7 @@
   import GoLink from "./GoLink.svelte";
   // Life map: everyone's life in years, months or weeks, coloured by chapter, with the plan's milestones.
   import type { Milestone, PersonRow } from "./api";
+  import { untrack } from "svelte";
   import { ASSUMED_AGE, birthOrAssumed, chapterSpans, defaultChapters, lifeCells, loadChapters, milestoneSpots, perRow, saveChapters, tidy, type Chapter, type LifeUnit } from "./lifeMap";
 
   let { people = [], milestones = [], horizonAge = 95, today = new Date() }: { people?: PersonRow[]; milestones?: Milestone[]; horizonAge?: number; today?: Date } = $props();
@@ -29,13 +30,19 @@
 
   function startEdit() {
     draft = chapters.map((c) => ({ ...c }));
+    opened = JSON.stringify(draft);
     editing = true;
   }
-  function keep() {
-    own = tidy(draft);
-    saveChapters(own);
-    editing = false;
-  }
+  // Edits apply and save as you type (no Save button); Done closes the editor.
+  let opened = "";
+  $effect(() => {
+    if (!editing || JSON.stringify(draft) === opened) return;
+    const next = tidy(draft.map((c) => ({ ...c })));
+    untrack(() => {
+      own = next;
+      saveChapters(next);
+    });
+  });
   function reset() {
     own = null;
     saveChapters(null);
@@ -74,9 +81,8 @@
       {/each}
       <div class="row">
         <button type="button" onclick={() => (draft = [...draft, { name: "New chapter", start: Math.min(120, (draft.at(-1)?.start ?? 0) + 5) }])}>Add a chapter</button>
-        <button type="button" onclick={keep}>Save chapters</button>
         <button type="button" class="link" onclick={reset}>Use the plan's chapters</button>
-        <button type="button" class="link" onclick={() => (editing = false)}>Cancel</button>
+        <button type="button" onclick={() => (editing = false)}>Done</button>
       </div>
     </div>
   {/if}

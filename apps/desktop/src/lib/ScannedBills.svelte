@@ -70,7 +70,7 @@
                   const n = await renameBiller(b.documentId, draft, invoke);
                   note = `Renamed ${n} ${n === 1 ? "bill" : "bills"}. Later bills from ${draft.trim()} will be named this way too.`;
                   fixing = null;
-                })}>Save name</button>
+                })}>Rename</button>
                 <button type="button" class="link" onclick={() => (fixing = null)}>Cancel</button>
               </span>
             {:else}

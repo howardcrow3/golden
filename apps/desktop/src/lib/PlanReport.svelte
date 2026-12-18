@@ -39,10 +39,10 @@
   <h3>Take the plan with you</h3>
   <p class="hint">Saved to your Exports folder.</p>
   <div class="row">
-    <button type="button" onclick={savePlanPdf}>Save PDF</button>
-    <button type="button" onclick={() => save("html")}>Save report (HTML)</button>
-    <button type="button" onclick={() => save("csv")}>Save table (CSV)</button>
-    <button type="button" onclick={() => save("json")}>Save data (JSON)</button>
+    <button type="button" onclick={savePlanPdf}>Export PDF</button>
+    <button type="button" onclick={() => save("html")}>Export report (HTML)</button>
+    <button type="button" onclick={() => save("csv")}>Export table (CSV)</button>
+    <button type="button" onclick={() => save("json")}>Export data (JSON)</button>
   </div>
   {#if note}<p class="ok" role="status">{note}</p>{/if}
   {#if error}<p class="err" role="alert">{error}</p>{/if}

@@ -522,7 +522,7 @@
       <button type="button" onclick={() => (drafts = [...drafts, { category: "", amount: "", side: "" }])}>Add a part</button>
       <span class="muted" data-testid="split-left">{formatCents(splitLeftCents(r.amountCents, drafts))} left</span>
       <label class="check"><input type="checkbox" bind:checked={rememberSplit} /> Split {r.payee} this way from now on</label>
-      <button type="button" onclick={() => saveSplitFor(r)}>Save split</button>
+      <button type="button" onclick={() => saveSplitFor(r)}>Apply split</button>
       {#if (r.splits ?? []).length}<button type="button" onclick={() => clearSplit(r)}>Remove split</button>{/if}
       <button type="button" onclick={() => (splitting = null)}>Cancel</button>
     </div>
@@ -554,7 +554,7 @@
       <button type="button" role="menuitem" onclick={() => (showMerchants = !showMerchants)}>{showMerchants ? "Close look-alike merchants" : "Look-alike merchants"}</button>
       <button type="button" role="menuitem" onclick={() => (showDeleted = !showDeleted)}>{showDeleted ? "Close recently deleted" : "Recently deleted"}</button>
       <hr />
-      <button type="button" role="menuitem" onclick={() => { viewName = currentView; naming = true; }}>Save this view…</button>
+      <button type="button" role="menuitem" onclick={() => { viewName = currentView; naming = true; }}>Keep this view…</button>
       {#if currentView}<button type="button" role="menuitem" onclick={removeView}>Delete the view "{currentView}"</button>{/if}
       <hr />
       <button type="button" role="menuitemcheckbox" aria-checked={remember} onclick={() => (remember = !remember)} title="When you change a category, also change other lines from the same merchant, now and later"><span class="tick" aria-hidden="true">{remember ? "✓" : ""}</span>Remember this merchant for next time</button>
@@ -594,7 +594,7 @@
 {#if naming}
   <div class="naming">
     <label>Name this view <input bind:value={viewName} aria-label="View name" data-plain /></label>
-    <button type="button" class="primary" disabled={!viewName.trim()} onclick={saveCurrentView}>Save</button>
+    <button type="button" class="primary" disabled={!viewName.trim()} onclick={saveCurrentView}>Keep view</button>
     <button type="button" class="link" onclick={() => (naming = false)}>Cancel</button>
   </div>
 {/if}
