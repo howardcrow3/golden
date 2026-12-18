@@ -74,7 +74,7 @@ describe("Set up Golden", () => {
     render(SetupScreen, { invoke });
     await toList();
     expect(await screen.findByRole("heading", { name: "Stage 1 title" })).toBeTruthy();
-    expect(screen.getByRole("grid", { name: "Stage 1 sections" })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Stage 1 sections" })).toBeTruthy();
     expect(screen.getByText(/Found/)).toBeTruthy();
     expect(screen.getAllByText("Not answered")).toHaveLength(2);
     // Stage 2 and 3 sections wait for their stage.
@@ -93,13 +93,25 @@ describe("Set up Golden", () => {
     expect(within(await screen.findByTestId("left-for-later")).getByText("Loans and mortgage")).toBeTruthy();
     expect(((await screen.findByRole("button", { name: "Finish stage 1" })) as HTMLButtonElement).disabled).toBe(false);
   });
+  it("lists a stage like the Setup mock: Continue with the next section, and what's been revealed so far", async () => {
+    const { invoke } = fakeApp(state(2));
+    render(SetupScreen, { invoke });
+    await toList();
+    expect(await screen.findByRole("heading", { name: "Set up Golden" })).toBeTruthy();
+    expect(screen.getByText(/One of three stages done/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: /^Continue with / }));
+    expect((await screen.findByTestId("setup-step")).dataset.step).toBe("pay");
+    await toList();
+    await fireEvent.click(screen.getByRole("button", { name: "See your money, all in one place again" }));
+    expect((await screen.findByRole("dialog")).dataset.stage).toBe("1");
+  });
   it("takes an answer back from Left for later", async () => {
     const { invoke } = fakeApp();
     render(SetupScreen, { invoke });
     await toList();
     await fireEvent.click(await screen.findByRole("button", { name: "Do loans and mortgage later" }));
     await fireEvent.click(await screen.findByRole("button", { name: "Answer Loans and mortgage now" }));
-    await vi.waitFor(() => expect(screen.queryByTestId("left-for-later")).toBeNull());
+    await vi.waitFor(() => expect(within(screen.getByTestId("left-for-later")).queryByText("Loans and mortgage")).toBeNull());
   });
   it("walks a stage one screen at a time: pay names, bills to cancel, then on", async () => {
     const { invoke, calls } = fakeApp(state(2));

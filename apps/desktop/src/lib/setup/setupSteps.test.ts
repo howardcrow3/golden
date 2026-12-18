@@ -99,6 +99,19 @@ describe("home step", () => {
     await vi.waitFor(() => expect(saved.length).toBe(1));
     expect((saved[0] as { home: { valueCents: number; mortgageBalanceCents: number } }).home).toMatchObject({ valueCents: 78000000, mortgageBalanceCents: 31860000 });
   });
+  it("lists other homes and opens the real estate form for another", async () => {
+    const { picker } = await import("../addPickerState.svelte");
+    const invoke = vi.fn(async (cmd: string) => {
+      if (cmd === "household") return { people: [], streams: [], filing: "single", state: "CA", spendingCents: 0, cashCents: 0, taxableCents: 0, traditionalCents: 0, rothCents: 0, picks: {}, home: null };
+      if (cmd === "accounts") return [{ id: 4, name: "Lake cabin", kind: "property", balanceCents: 25000000 }];
+      return null;
+    });
+    render(SetupHome, { invoke });
+    expect(await screen.findByText("Lake cabin")).toBeTruthy();
+    expect(screen.getByText("$250,000")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "+ Add another home" }));
+    expect(picker).toMatchObject({ open: "asset", start: "home" });
+  });
 });
 describe("household step", () => {
   it("starts the adults from the names on the pay and saves birth years, filing and state as you type", async () => {
@@ -120,5 +133,21 @@ describe("household step", () => {
     await fireEvent.change(screen.getByLabelText("State you live in"), { target: { value: "CA" } });
     await vi.waitFor(() => expect(saved.at(-1)?.state).toBe("CA"), { timeout: 3000 });
     expect(saved.at(-1)!.people.map((p) => [p.name, p.birthDate.slice(0, 4)])).toEqual([["Jordan", "1984"], ["Sam", "1986"]]);
+  });
+  it("adds a dependent, such as a parent you support, and saves them as one", async () => {
+    const { default: SetupHousehold } = await import("./SetupHousehold.svelte");
+    const saved: { children?: { name: string; relationship?: string }[] }[] = [];
+    const household = { people: [{ name: "Jordan", birthDate: "1984-07-01", retireAge: 65, ssAnnualCents: 0 }], streams: [], filing: "single", state: "CA", spendingCents: 0, cashCents: 0, taxableCents: 0, traditionalCents: 0, rothCents: 0, picks: {}, home: null };
+    const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === "onboarding") return { stage: 3, stages: [], later: [], payNames: {} };
+      if (cmd === "household") return household;
+      if (cmd === "save_household") return saved.push(args!.household as (typeof saved)[number]);
+      return null;
+    });
+    render(SetupHousehold, { invoke });
+    await fireEvent.click(await screen.findByRole("button", { name: "+ Add a dependent" }));
+    await fireEvent.input(screen.getByLabelText("Child 1 name"), { target: { value: "Pat" } });
+    expect((screen.getByLabelText("Pat is your") as HTMLSelectElement).value).toBe("dependent");
+    await vi.waitFor(() => expect(saved.at(-1)?.children?.[0]).toMatchObject({ name: "Pat", relationship: "dependent" }), { timeout: 3000 });
   });
 });

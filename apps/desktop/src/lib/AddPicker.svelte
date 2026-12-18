@@ -15,7 +15,8 @@
     onclose,
     onnavigate,
     onadded,
-  }: { kind: PickerKind; invoke?: Invoke; onclose: () => void; onnavigate?: (page: string) => void; onadded?: () => void } = $props();
+    start,
+  }: { kind: PickerKind; start?: string; invoke?: Invoke; onclose: () => void; onnavigate?: (page: string) => void; onadded?: () => void } = $props();
 
   // svelte-ignore state_referenced_locally
   let mode = $state<PickerKind>(kind);
@@ -44,6 +45,11 @@
   let describe = $state("");
   let estimate = $state<ValueEstimate | null>(null);
 
+  // Opened for one thing (a second home from setup, say): go straight to its form.
+  $effect.pre(() => {
+    const t = start ? tiles.find((x) => x.id === start) : undefined;
+    if (t && !tile) pick(t);
+  });
   function pick(t: Tile) {
     error = "";
     done = "";
