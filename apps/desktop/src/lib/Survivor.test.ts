@@ -68,8 +68,8 @@ describe("Surviving partner", () => {
     render(Survivor, { invoke });
     await waitFor(() => screen.getByLabelText("Age at death"));
     await fireEvent.input(screen.getByLabelText("Age at death"), { target: { value: "78" } });
-    await fireEvent.click(screen.getByText("Save and recalculate"));
-    await waitFor(() => expect(calls.some(([c]) => c === "save_survivor")).toBe(true));
+    expect(screen.queryByRole("button", { name: /save/i })).toBeNull();
+    await waitFor(() => expect(calls.some(([c]) => c === "save_survivor")).toBe(true), { timeout: 2000 });
     const row = calls.find(([c]) => c === "save_survivor")![1]!.row as SurvivorRow;
     expect(row).toEqual({ person: 0, deathAge: 78 });
   });
@@ -89,7 +89,6 @@ describe("Surviving partner", () => {
     render(Survivor, { invoke });
     await waitFor(() => screen.getByLabelText("Age at death"));
     await fireEvent.input(screen.getByLabelText("Age at death"), { target: { value: "5" } });
-    await fireEvent.click(screen.getByText("Save and recalculate"));
-    expect(screen.getByRole("alert").textContent).toContain("between 18 and 120");
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("between 18 and 120"), { timeout: 2000 });
   });
 });

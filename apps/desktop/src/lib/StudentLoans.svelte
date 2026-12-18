@@ -2,6 +2,7 @@
   import { getHousehold, saveHousehold, studentLoanCandidates, studentLoansView, type Household, type Invoke, type LoanCandidate, type LoanView, type StudentLoanRow } from "./api";
   import { formatCents } from "./money";
   import { centsOrUndefined, cheapest, DEFAULT_RATE_BP, endsText, intOrUndefined, isIncomeDriven, newLoan, planLabel, PLANS, rateOrUndefined } from "./loanPlans";
+  import { Autosave } from "./autosave.svelte";
 
   /**
    * Student loans in the plan: what is owed, the repayment plan, PSLF, and a side-by-side of every
@@ -112,21 +113,29 @@
     return () => window.removeEventListener("golden:household-saved", again);
   });
 
-  async function save(next?: LoanForm[]) {
+  async function save(next?: LoanForm[], auto = false) {
     error = "";
     savedNote = "";
+    const list = next ?? loans;
+    if (auto && list.some((l) => l.balance.trim() === "")) {
+      draftNote = "Enter what you owe on each loan and it saves.";
+      return;
+    }
+    draftNote = "";
     let rows: StudentLoanRow[];
     try {
-      rows = (next ?? loans).map(fromForm);
+      rows = list.map(fromForm);
     } catch (e) {
       return void (error = e instanceof Error ? e.message : String(e));
     }
+    const at = edits;
     saving = true;
     try {
       const h = await getHousehold(invoke);
       await saveHousehold({ ...h, studentLoans: rows }, invoke);
       window.dispatchEvent(new CustomEvent("golden:household-saved"));
-      await load();
+      // Don't refill the form over what was typed while saving.
+      if (at === edits) await load();
       savedNote = "Saved. Run the plan to see the effect.";
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -141,6 +150,17 @@
     l.balance = "";
     loans = [...loans, l];
     dirty = true;
+    draftNote = "Enter what you owe and it saves.";
+  }
+
+  // Loans save as you type (no Save button). A loan with no balance yet waits as a draft.
+  let edits = 0;
+  let draftNote = $state("");
+  const autosave = new Autosave(() => save(undefined, true));
+  function touch(now: unknown = false) {
+    edits++;
+    dirty = true;
+    autosave.schedule(now === true);
   }
 
   function usePlan(i: number, plan: string) {
@@ -170,18 +190,18 @@
     {@const v = viewFor(l)}
     <div class="loan" data-testid="student-loan">
       <div class="row">
-        <label>Name <input bind:value={l.name} oninput={() => (dirty = true)} aria-label={`Loan ${i + 1} name`} /></label>
+        <label>Name <input bind:value={l.name} oninput={touch} aria-label={`Loan ${i + 1} name`} /></label>
         {#if (household?.people.length ?? 1) > 1}
           <label>Whose
-            <select bind:value={l.person} onchange={() => (dirty = true)} aria-label={`Loan ${i + 1} borrower`}>
+            <select bind:value={l.person} onchange={() => touch(true)} aria-label={`Loan ${i + 1} borrower`}>
               {#each household?.people ?? [] as p, pi}<option value={pi}>{p.name || `Person ${pi + 1}`}</option>{/each}
             </select>
           </label>
         {/if}
-        <label>Owed now <input bind:value={l.balance} oninput={() => (dirty = true)} inputmode="numeric" size="10" aria-label={`Loan ${i + 1} balance`} /></label>
-        <label>Rate % <input bind:value={l.rate} oninput={() => (dirty = true)} size="5" placeholder={String(DEFAULT_RATE_BP / 100)} aria-label={`Loan ${i + 1} rate`} /></label>
+        <label>Owed now <input bind:value={l.balance} oninput={touch} inputmode="numeric" size="10" aria-label={`Loan ${i + 1} balance`} /></label>
+        <label>Rate % <input bind:value={l.rate} oninput={touch} size="5" placeholder={String(DEFAULT_RATE_BP / 100)} aria-label={`Loan ${i + 1} rate`} /></label>
         <label>Repayment plan
-          <select bind:value={l.plan} onchange={() => (dirty = true)} aria-label={`Loan ${i + 1} repayment plan`}>
+          <select bind:value={l.plan} onchange={() => touch(true)} aria-label={`Loan ${i + 1} repayment plan`}>
             {#each PLANS as p}<option value={p.key}>{p.label}</option>{/each}
           </select>
         </label>
@@ -191,22 +211,22 @@
         <summary>More details</summary>
         <div class="row">
           {#if !isIncomeDriven(l.plan)}
-            <label>Payment per month <input bind:value={l.payment} oninput={() => (dirty = true)} inputmode="numeric" size="8" placeholder="worked out" aria-label={`Loan ${i + 1} monthly payment`} /></label>
-            <label>Months left <input bind:value={l.monthsLeft} oninput={() => (dirty = true)} size="5" placeholder={l.plan === "extended" ? "300" : l.plan === "tiered_standard" ? "by balance" : "120"} aria-label={`Loan ${i + 1} months left`} /></label>
+            <label>Payment per month <input bind:value={l.payment} oninput={touch} inputmode="numeric" size="8" placeholder="worked out" aria-label={`Loan ${i + 1} monthly payment`} /></label>
+            <label>Months left <input bind:value={l.monthsLeft} oninput={touch} size="5" placeholder={l.plan === "extended" ? "300" : l.plan === "tiered_standard" ? "by balance" : "120"} aria-label={`Loan ${i + 1} months left`} /></label>
           {:else}
-            <label>Payments made toward forgiveness <input bind:value={l.idrDone} oninput={() => (dirty = true)} size="5" placeholder="0" aria-label={`Loan ${i + 1} payments made`} /></label>
+            <label>Payments made toward forgiveness <input bind:value={l.idrDone} oninput={touch} size="5" placeholder="0" aria-label={`Loan ${i + 1} payments made`} /></label>
           {/if}
-          <label>Repayment starts (year) <input bind:value={l.repayFrom} oninput={() => (dirty = true)} size="5" placeholder="already" aria-label={`Loan ${i + 1} repayment starts`} /></label>
-          <label>Extra each month <input bind:value={l.extra} oninput={() => (dirty = true)} inputmode="numeric" size="8" placeholder="0" aria-label={`Loan ${i + 1} extra payment`} /></label>
+          <label>Repayment starts (year) <input bind:value={l.repayFrom} oninput={touch} size="5" placeholder="already" aria-label={`Loan ${i + 1} repayment starts`} /></label>
+          <label>Extra each month <input bind:value={l.extra} oninput={touch} inputmode="numeric" size="8" placeholder="0" aria-label={`Loan ${i + 1} extra payment`} /></label>
         </div>
         <div class="row">
-          <label class="check"><input type="checkbox" bind:checked={l.pslf} onchange={() => (dirty = true)} aria-label={`Loan ${i + 1} PSLF`} /> I work for government or a nonprofit (PSLF)</label>
+          <label class="check"><input type="checkbox" bind:checked={l.pslf} onchange={() => touch(true)} aria-label={`Loan ${i + 1} PSLF`} /> I work for government or a nonprofit (PSLF)</label>
           {#if l.pslf}
-            <label>Qualifying payments made <input bind:value={l.pslfDone} oninput={() => (dirty = true)} size="5" placeholder="0" aria-label={`Loan ${i + 1} PSLF payments made`} /></label>
-            <label>Last year of that work <input bind:value={l.pslfUntil} oninput={() => (dirty = true)} size="5" placeholder="until forgiven" aria-label={`Loan ${i + 1} last PSLF year`} /></label>
+            <label>Qualifying payments made <input bind:value={l.pslfDone} oninput={touch} size="5" placeholder="0" aria-label={`Loan ${i + 1} PSLF payments made`} /></label>
+            <label>Last year of that work <input bind:value={l.pslfUntil} oninput={touch} size="5" placeholder="until forgiven" aria-label={`Loan ${i + 1} last PSLF year`} /></label>
           {/if}
         </div>
-        <label class="check"><input type="checkbox" bind:checked={l.inSpending} onchange={() => (dirty = true)} aria-label={`Loan ${i + 1} already in spending`} /> My spending figure already includes this payment</label>
+        <label class="check"><input type="checkbox" bind:checked={l.inSpending} onchange={() => touch(true)} aria-label={`Loan ${i + 1} already in spending`} /> My spending figure already includes this payment</label>
       </details>
 
       {#if v && !dirty}
@@ -235,13 +255,13 @@
           <p class="hint">Total cost is what you pay plus a rough 27% tax on a taxable forgiveness. Income-driven payments use the income in your plan; new loans from July 2026 can only use Tiered Standard or RAP.</p>
         </details>
       {/if}
-      <button type="button" class="link" onclick={() => { loans = loans.filter((_, j) => j !== i); dirty = true; }} aria-label={`Remove loan ${i + 1}`}>Remove</button>
+      <button type="button" class="link" onclick={() => { loans = loans.filter((_, j) => j !== i); touch(true); }} aria-label={`Remove loan ${i + 1}`}>Remove</button>
     </div>
   {/each}
 
   <div class="actions">
     <button type="button" onclick={() => add()}>Add a student loan</button>
-    {#if dirty}<button type="button" class="primary" onclick={() => save()} disabled={saving}>Save loans</button>{/if}
+    {#if draftNote}<span class="hint" data-testid="loans-draft-note">{draftNote}</span>{/if}
     {#if savedNote}<span class="hint" role="status">{savedNote}</span>{/if}
   </div>
   {#if error}<p class="err" role="alert">{error}</p>{/if}

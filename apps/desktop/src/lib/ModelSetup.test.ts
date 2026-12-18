@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import ModelSetup from "./ModelSetup.svelte";
 
 afterEach(cleanup);
@@ -26,18 +26,18 @@ describe("ModelSetup", () => {
     await new Promise((r) => setTimeout(r, 5)); // let the saved settings load first
     await fireEvent.input(screen.getByLabelText("Model address"), { target: { value: "http://127.0.0.1:11434/api/generate" } });
     await fireEvent.input(screen.getByLabelText("Model name"), { target: { value: "llama3.2" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect((await screen.findByRole("status")).textContent).toMatch(/asks that model first/);
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/asks that model first/), { timeout: 2000 });
     expect(log.find(([c]) => c === "set_model")![1]).toEqual({ endpoint: "http://127.0.0.1:11434/api/generate", name: "llama3.2" });
   });
   it("says it is turned off when the address is cleared", async () => {
     render(ModelSetup, { invoke: fake([]) });
-    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect((await screen.findByRole("status")).textContent).toMatch(/Turned off/);
+    await fireEvent.input(screen.getByLabelText("Model address"), { target: { value: "" } });
+    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/Turned off/), { timeout: 2000 });
   });
   it("shows why an address was refused", async () => {
     render(ModelSetup, { invoke: fake([], { endpoint: "", name: "" }, "Golden only talks to a model running on this computer") });
-    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/only talks to a model running on this computer/);
+    await fireEvent.input(screen.getByLabelText("Model address"), { target: { value: "http://example.com" } });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/only talks to a model running on this computer/), { timeout: 2000 });
   });
 });

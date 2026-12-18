@@ -5,6 +5,7 @@
   import { lineChart } from "./tbchart";
   import PanelHead from "./PanelHead.svelte";
   import TbIcon from "../turtlebox/TbIcon.svelte";
+  import { Autosave } from "./autosave.svelte";
 
   /** What happens to the plan if one partner dies first: both partners, and each one dying. */
   let { invoke, onfamily }: { invoke?: Invoke; onfamily?: () => void } = $props();
@@ -101,6 +102,21 @@
     }
   }
 
+  // The settings save and recalculate as you type (no Save button). A save doesn't refill
+  // the fields if more was typed while it ran.
+  let edits = 0;
+  const autosave = new Autosave(async () => {
+    const at = edits;
+    const r = await saveSurvivor(fromForm(o?.inPlan ?? false), invoke);
+    if (at === edits) fill(r);
+    else o = r;
+  });
+  function changed() {
+    edits++;
+    error = "";
+    autosave.schedule();
+  }
+
   async function reset() {
     error = "";
     busy = true;
@@ -147,7 +163,7 @@
     <p class="sub">What happens to your plan if one of you dies first: tax filing, Social Security, pensions and spending all change.</p>
   </header>
 
-  {#if error}<p class="err" role="alert">{error}</p>{/if}
+  {#if error || autosave.state === "error"}<p class="err" role="alert">{error || autosave.error}</p>{/if}
 
   {#if o}
     {#if o.assumedPartner}
@@ -193,7 +209,7 @@
       </figure>
     {/if}
 
-    <form class="card settings" aria-label="Surviving partner settings" onsubmit={(e) => { e.preventDefault(); save(); }}>
+    <form class="card settings" aria-label="Surviving partner settings" oninput={changed} onsubmit={(e) => { e.preventDefault(); void autosave.flush(); }}>
       <PanelHead icon="sliders-horizontal" title="Assumptions" />
       <p class="hint">Marked <span class="tag">assumed</span> until you change them.</p>
       <label>
@@ -216,7 +232,7 @@
         Life insurance already in place <input bind:value={insurance} inputmode="numeric" size="9" placeholder="0" aria-label="Life insurance" />
       </label>
       <div class="buttons">
-        <button type="submit" disabled={busy}>Save and recalculate</button>
+        <span class="hint" data-testid="survivor-save-state">{autosave.state === "saving" ? "Recalculating…" : autosave.state === "saved" ? "Saved and recalculated" : "Changes save and recalculate as you type."}</span>
         <button type="button" class="link" disabled={busy} onclick={reset}>Go back to Golden's assumptions</button>
       </div>
 

@@ -81,7 +81,7 @@ describe("PlanExplore life map", () => {
     await fireEvent.click(screen.getByText("Add a chapter"));
     await fireEvent.input(screen.getByLabelText("Chapter 4 name"), { target: { value: "Sailing" } });
     await fireEvent.input(screen.getByLabelText("Chapter 4 starts at age"), { target: { value: "70" } });
-    await fireEvent.click(screen.getByText("Save chapters"));
+    await fireEvent.click(screen.getByText("Done"));
     expect(screen.getByTestId("lm-legend").textContent).toContain("Sailing (70–95, 26 yrs)");
     expect(JSON.parse(localStorage.getItem("golden.lifeChapters")!)).toHaveLength(4);
   });
