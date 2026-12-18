@@ -198,6 +198,7 @@
 <p class="sub">Can you retire when you want, and spend what you want? Change a number, then run the plan.</p>
 <ScreenTiles tiles={tiles} label="Retirement at a glance" testid="retire-tiles" />
 
+<div class="plan-wrap">
 <div class="plan-layout">
 <PlanPanel
   {invoke}
@@ -497,11 +498,19 @@
 {#key viewing.id}<Assumptions {invoke} onchange={rerun} />{/key}
 </div>
 </div>
+</div>
 
 <style>
+  /* The plans list sits beside the form only when the content column has room for both (the
+     sidebar and chat pane take part of the window), so the form never gets squeezed. */
+  .plan-wrap { container-type: inline-size; }
   .plan-layout { display: grid; grid-template-columns: minmax(240px, 280px) minmax(0, 1fr); gap: 24px; align-items: start; }
   .plan-layout > :global(nav.plans) { position: sticky; top: 12px; }
-  @media (max-width: 900px) { .plan-layout { grid-template-columns: 1fr; } .plan-layout > :global(nav.plans) { position: static; } }
+  @container (max-width: 940px) { .plan-layout { grid-template-columns: minmax(0, 1fr); } .plan-layout > :global(nav.plans) { position: static; } }
+  /* Every card on the page, including those from child components, sits 16px apart. */
+  .plan-main { container-type: inline-size; min-width: 0; }
+  .plan-main, .plan-main > form { display: flex; flex-direction: column; gap: 16px; }
+  .plan-main > :global(*), .plan-main > form > :global(*) { margin-top: 0; margin-bottom: 0; }
   .viewing-note { margin: 0 0 16px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--accent-soft); }
   .sub { color: var(--muted); margin: 0 0 20px; }
   .controls { display: flex; gap: 16px; flex-wrap: wrap; align-items: end; margin-bottom: 12px; }
@@ -509,9 +518,11 @@
   .formula { font-size: 13px; }
   .hint.over { color: var(--danger, #b42318); }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  /* A checkbox sits before its words on one line, not above them. */
+  label.check { flex-direction: row; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink); }
+  input[type="checkbox"] { width: auto; }
   input[type="number"] { width: 130px; }
   input { width: 150px; }
-  section { margin-bottom: 16px; }
   .big { font-size: 36px; font-weight: 600; }
   .big span { font-size: 14px; font-weight: 500; margin-left: 8px; }
   .good { color: var(--good); } .ok { color: var(--muted); } .bad { color: var(--bad); }

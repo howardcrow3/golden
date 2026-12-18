@@ -110,7 +110,7 @@
 </script>
 
 <details class="cot" data-testid="change-over-time">
-  <summary aria-label={`Change over time for ${what}`}><span class="cue">Change over time:</span> {describeSchedule(schedule)}{#if isFlat(schedule)} <span class="default">(default)</span>{/if}</summary>
+  <summary aria-label={`Change over time for ${what}`}><span class="cue">Change over time:</span> {describeSchedule(schedule)}{#if isFlat(schedule)}{" "}<span class="default">(default)</span>{/if}</summary>
   <div class="body">
     <p class="hint">Golden plans in today's dollars, so by default {what} keeps pace with inflation. Pick a pattern or set your own.</p>
     <div class="row">

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { EventRow, Invoke, PayFrom } from "./api";
   import PlanTag from "./PlanTag.svelte";
+  import PanelHead from "./PanelHead.svelte";
   import { formatCents, parseDollars } from "./money";
 
   /** The plan's one-off costs and windfalls; switch one off to see the plan without it. */
@@ -43,8 +44,8 @@
   }
 </script>
 
-<section class="card" aria-label="Planned costs and windfalls" data-testid="planned-events">
-  <h3>Planned costs and windfalls</h3>
+<section class="tb-section" aria-label="Planned costs and windfalls" data-testid="planned-events">
+  <PanelHead icon="calendar-dots" title="Planned costs and windfalls" />
   {#if events.length === 0}
     <p class="hint">Nothing planned yet. Add a roof, a car, tuition, or an inheritance.</p>
   {:else}
@@ -83,7 +84,11 @@
   li { display: grid; grid-template-columns: 1fr auto 7em 14em auto auto; gap: 12px; align-items: center; padding: 3px 0; }
   li select { width: 100%; }
   li.off { color: var(--muted); text-decoration: line-through; }
-  .add { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
-  .hint { color: var(--muted); font-size: 13px; }
+  /* Name, year, kind, amount, Add: one row while there is room, then two. */
+  .add { display: grid; grid-template-columns: minmax(10em, 2fr) minmax(5em, 1fr) minmax(7em, 1fr) minmax(7em, 1.4fr) auto; gap: 8px; align-items: center; }
+  .add > * { min-width: 0; width: 100%; }
+  .add > button { width: auto; }
+  @container (max-width: 520px) { .add { grid-template-columns: 1fr 1fr; } .add > :first-child { grid-column: 1 / -1; } }
+  .hint { color: var(--muted); font-size: 13px; margin: 0; }
   .err { color: var(--bad); }
 </style>

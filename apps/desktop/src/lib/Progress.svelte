@@ -53,7 +53,7 @@
 </script>
 
 {#if loaded}
-  <section class="progress" aria-label="Progress against the plan" data-testid="progress">
+  <section class="tb-section progress" aria-label="Progress against the plan" data-testid="progress">
     <h3>Progress against the plan</h3>
     {#if !report}
       <p class="hint">Start tracking to see, month by month, how your real net worth moves against what the plan projected from today. It uses the statements you import.</p>

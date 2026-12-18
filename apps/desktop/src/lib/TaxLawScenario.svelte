@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PanelHead from "./PanelHead.svelte";
   import { onDataChange, PLAN } from "./dataChanges.svelte";
   import { saveTaxLaw, taxLaw, type Invoke, type TaxLawRow, type TaxLawView } from "./api";
   import { columnsChart } from "./tbchart";
@@ -122,7 +123,7 @@
 </script>
 
 <section class="card taxlaw" aria-label="Tax law change" data-testid="tax-law">
-  <h3>What if tax law changes?</h3>
+  <PanelHead icon="gavel" title="What if tax law changes?" />
   <p class="hint">Today's federal rates have no end date, but Congress can change them. Run your plan both ways to see how much a change would matter.</p>
   {#if view?.assumed}
     <p class="assumed" data-testid="tax-law-assumed">Example what-if: every federal rate a tenth higher from 2030. Pick another change or set your own.</p>
@@ -172,7 +173,6 @@
 
 <style>
   .taxlaw { margin: 16px 0; }
-  h3 { margin: 0 0 4px; font-size: 15px; }
   .hint, .note, .detail, .rates { color: var(--muted); font-size: 13px; }
   .assumed { font-size: 13px; padding: 6px 10px; border-radius: var(--r-sm); background: var(--accent-soft); }
   .presets { display: flex; gap: 14px; flex-wrap: wrap; margin: 6px 0; font-size: 13px; }
