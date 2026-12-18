@@ -53,7 +53,7 @@ describe("the app follows a link", () => {
 });
 
 describe("Transactions empty state", () => {
-  it("makes import, connect and add by hand all work", async () => {
+  it("makes import, connect and the blank row all work", async () => {
     const invoke = vi.fn(async (cmd: string) => (cmd === "transactions" ? [] : cmd === "category_choices" ? [] : undefined));
     render(Transactions, { invoke });
     const empty = await screen.findByTestId("empty");
@@ -62,9 +62,9 @@ describe("Transactions empty state", () => {
     await fireEvent.click(empty.querySelector('[data-goto="Banks"]')!);
     l.stop();
     expect(l.seen).toEqual(["Documents", "Banks"]);
-    const byHand = [...empty.querySelectorAll("button")].find((b) => b.textContent === "add one by hand")!;
+    const byHand = [...empty.querySelectorAll("button")].find((b) => b.textContent === "type one into the blank row above")!;
     await fireEvent.click(byHand);
-    expect(await screen.findByRole("region", { name: "Add a transaction" })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByTestId("blank-payee"));
     expect(empty.querySelectorAll("button").length).toBe(3);
   });
 });

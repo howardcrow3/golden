@@ -1240,6 +1240,12 @@ fn add_transaction(state: Shared, account_id: i64, day: String, cents: i64, paye
     lock(&state)?.add_transaction(account_id, &day, cents, &payee, category.as_deref(), &note)
 }
 
+/// Change a hand-entered transaction (the side sheet autosaves it).
+#[tauri::command]
+fn update_manual_transaction(state: Shared, id: i64, account_id: i64, day: String, cents: i64, payee: String) -> Result<(), String> {
+    lock(&state)?.update_manual_transaction(id, account_id, &day, cents, &payee)
+}
+
 /// Correct the company Golden read on a bill; remembered for later bills too.
 #[tauri::command]
 fn rename_biller(state: Shared, document_id: i64, name: String) -> Result<usize, String> {
@@ -2918,6 +2924,7 @@ pub fn run() {
             match_bills,
             rename_biller,
             add_transaction,
+            update_manual_transaction,
             link_bill,
             unlink_bill,
             link_receipt,

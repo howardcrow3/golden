@@ -3587,6 +3587,10 @@ export async function fileScan(pages: Uint8Array[], stamp: string, invoke?: Invo
 export async function addTransaction(accountId: number, day: string, cents: number, payee: string, category: string | null, note: string, invoke?: Invoke): Promise<number> {
   return (await (await resolve(invoke))("add_transaction", { accountId, day, cents, payee, category, note })) as number;
 }
+/** Change a hand-entered transaction's account, date, amount (negative = spent) and payee. */
+export async function updateManualTransaction(id: number, accountId: number, day: string, cents: number, payee: string, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("update_manual_transaction", { id, accountId, day, cents, payee });
+}
 /** Correct the company Golden read on a bill; later bills that read the same get it too. */
 export async function renameBiller(documentId: number, name: string, invoke?: Invoke): Promise<number> {
   return (await (await resolve(invoke))("rename_biller", { documentId, name })) as number;

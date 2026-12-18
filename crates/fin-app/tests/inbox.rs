@@ -564,3 +564,51 @@ fn only_files_inside_the_golden_folder_can_be_opened() {
     assert!(a.filed_file("Tax/2025/missing.pdf").is_err());
     assert!(a.filed_file("").is_err());
 }
+
+#[test]
+fn a_hand_entered_transaction_can_be_corrected_until_the_bank_copy_arrives() {
+    let root = tempfile::tempdir().unwrap();
+    let mut a = app(root.path());
+    a.import_statement(
+        b"Date,Description,Amount\n10/01/2026,PAYROLL ACME,5000.00\n",
+        "Chase Checking 4821",
+        "checking",
+    )
+    .unwrap();
+    let acct = a.accounts().unwrap()[0].id;
+    let id = a
+        .add_transaction(
+            acct,
+            "2026-10-04",
+            -1_500,
+            "Farmers mkt",
+            Some("Groceries"),
+            "",
+        )
+        .unwrap();
+    a.update_manual_transaction(id, acct, "2026-10-05", -1_840, "Farmers market")
+        .unwrap();
+    let rows = a.all_transactions("2026-01-01", "2026-12-31").unwrap();
+    let r = rows.iter().find(|r| r.id == id).unwrap();
+    assert_eq!(
+        (r.day.as_str(), r.amount_cents, r.payee.as_str()),
+        ("2026-10-05", -1_840, "Farmers market")
+    );
+    assert_eq!(r.category.as_deref(), Some("Groceries"));
+    assert!(r.by_hand);
+    // Bad input is refused and changes nothing.
+    assert!(a
+        .update_manual_transaction(id, acct, "2026-10-05", 0, "x")
+        .is_err());
+    assert!(a
+        .update_manual_transaction(id, acct, "2026-10-05", -5, " ")
+        .is_err());
+    assert!(a
+        .update_manual_transaction(id, 9999, "2026-10-05", -5, "x")
+        .is_err());
+    // A line from the statement keeps the bank's values.
+    let bank = rows.iter().find(|r| !r.by_hand).unwrap().id;
+    assert!(a
+        .update_manual_transaction(bank, acct, "2026-10-01", -1, "x")
+        .is_err());
+}

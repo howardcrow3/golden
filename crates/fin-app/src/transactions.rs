@@ -366,6 +366,53 @@ impl App {
         Ok(id)
     }
 
+    /// Change a transaction entered by hand (account, date, amount, payee), as the side sheet
+    /// autosaves it. Lines that came from a statement, a scan or a bank keep the bank's values.
+    pub fn update_manual_transaction(
+        &mut self,
+        id: i64,
+        account_id: i64,
+        day: &str,
+        cents: i64,
+        payee: &str,
+    ) -> Result<(), String> {
+        self.require_edit()?;
+        let day = parse_day(day)?;
+        self.ensure_open(day)?;
+        let payee = payee.trim();
+        if payee.is_empty() {
+            return Err("Say who it was paid to or received from.".into());
+        }
+        if cents == 0 {
+            return Err("Enter an amount.".into());
+        }
+        if cents.abs() > 100_000_000_000 {
+            return Err("That amount is too large.".into());
+        }
+        if !self
+            .db
+            .accounts()
+            .map_err(|e| e.to_string())?
+            .iter()
+            .any(|a| a.0 .0 == account_id)
+        {
+            return Err("Choose an account.".into());
+        }
+        if !self.db.is_manual(id).map_err(|e| e.to_string())? {
+            return Err("This line came from your bank or a statement, so its amount, date and payee stay as the bank has them.".into());
+        }
+        let ok = self
+            .db
+            .update_manual_txn(id, fin_db::ledger::AccountId(account_id), day, cents, payee)
+            .map_err(|e| e.to_string())?;
+        if !ok {
+            return Err("That transaction is gone.".into());
+        }
+        self.mark_transfers()?;
+        self.apply_side_rules()?;
+        Ok(())
+    }
+
     pub fn set_category(
         &mut self,
         id: i64,

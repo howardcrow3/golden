@@ -120,6 +120,26 @@ impl Db {
             .unwrap_or(false))
     }
 
+    /// Change a row that is still only hand-entered: its account, date, amount and payee.
+    /// Returns false (and changes nothing) when the row is gone or a bank copy has taken it over.
+    pub fn update_manual_txn(
+        &self,
+        id: i64,
+        account: AccountId,
+        day: NaiveDate,
+        cents: i64,
+        payee: &str,
+    ) -> Result<bool> {
+        let k = period_keys(day);
+        let n = self.conn.execute(
+            "UPDATE txn SET account_id = ?2, day = ?3, week_key = ?4, month_key = ?5, quarter_key = ?6,
+                year_key = ?7, cents = ?8, payee = ?9
+             WHERE id = ?1 AND dedupe_key LIKE 'manual|%'",
+            params![id, account.0, day, k[0], k[1], k[2], k[3], cents, payee],
+        )?;
+        Ok(n == 1)
+    }
+
     /// Ids of rows that are still only hand-entered.
     pub fn manual_ids(&self) -> Result<Vec<i64>> {
         let mut st = self
