@@ -4,7 +4,7 @@
   // account. Amount, date, payee and account can be changed on lines entered by hand; lines from a
   // bank or a statement keep the bank's values and only their category, note and tags change.
   import { untrack } from "svelte";
-  import SideSheet from "./SideSheet.svelte";
+  import TbSheet from "../turtlebox/TbSheet.svelte";
   import { Autosave } from "./autosave.svelte";
   import {
     addTransaction, setCategory, setNoteTags, updateManualTransaction,
@@ -108,7 +108,7 @@
   );
 </script>
 
-<SideSheet {title} {sub} icon="arrows-left-right" saveState={saver.state} error={saver.error} onretry={() => saver.flush()} onclose={close} testid="txn-sheet">
+<TbSheet {title} {sub} icon="arrows-left-right" saveState={saver.state} error={saver.error} onretry={() => saver.flush()} onclose={close} testid="txn-sheet">
   {#if editableCore}
     <div class="tb-seg seg" role="group" aria-label="Money out or in">
       <button type="button" aria-pressed={dir === "out"} onclick={() => { dir = "out"; saver.schedule(true); }}>Spent</button>
@@ -151,7 +151,7 @@
     {:else}<span></span>{/if}
     <span>Esc to close</span>
   {/snippet}
-</SideSheet>
+</TbSheet>
 
 <style>
   label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 500; }

@@ -1,5 +1,5 @@
 // One data entry pattern (turtlebox-ui docs/DATA-ENTRY.md, agreed with Howard 2026-12-17):
-// lists add through a blank row, items open in the shared SideSheet, and everything saves as
+// lists add through a blank row, items open in the shared TbSheet, and everything saves as
 // you edit. These sweeps fail when a screen brings back a Save button or a hand-made dialog.
 import { describe, expect, it } from "vitest";
 
@@ -23,7 +23,7 @@ describe("data entry guard", () => {
   });
 
   // Dialogs that are not data entry forms: consent, pickers, the command palette, the camera.
-  // A new form opens in SideSheet.svelte instead of a dialog of its own.
+  // A new form opens in the shared TbSheet (turtlebox/TbSheet.svelte) instead of a dialog of its own.
   const DIALOGS = new Set([
     "./AddPicker.svelte",
     "./AiSetup.svelte",
@@ -38,7 +38,6 @@ describe("data entry guard", () => {
     // The payoff after a setup stage: no form in it.
     "./Reveal.svelte",
     "./Settings.svelte",
-    "./SideSheet.svelte",
     "./TermsGate.svelte",
   ]);
 
@@ -46,6 +45,6 @@ describe("data entry guard", () => {
     const found = Object.entries(sources)
       .filter(([file, src]) => /role="dialog"/.test(src) && !DIALOGS.has(file))
       .map(([file]) => file);
-    expect(found, "Open item forms in SideSheet.svelte (docs/DATA-ENTRY.md)").toEqual([]);
+    expect(found, "Open item forms in TbSheet (docs/DATA-ENTRY.md)").toEqual([]);
   });
 });
