@@ -978,6 +978,14 @@ impl App {
     }
 }
 
+fn capitalise(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => String::new(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -995,13 +1003,5 @@ mod tests {
         assert!(same_name("alex sample", "ALEX SAMPLE"));
         assert!(!same_name("Alex Sample", "Jordan Sample"));
         assert!(same_name("Alex", "Alex Sample"));
-    }
-}
-
-fn capitalise(s: &str) -> String {
-    let mut c = s.chars();
-    match c.next() {
-        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
-        None => String::new(),
     }
 }
