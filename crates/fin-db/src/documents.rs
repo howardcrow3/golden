@@ -99,11 +99,7 @@ impl Db {
 
     /// Documents whose text prints this payee or any of these amounts, with their text, so a
     /// line can be traced to the statement it came from.
-    pub fn documents_for_line(
-        &self,
-        payee: &str,
-        amounts: &[String],
-    ) -> Result<Vec<LineDoc>> {
+    pub fn documents_for_line(&self, payee: &str, amounts: &[String]) -> Result<Vec<LineDoc>> {
         let mut pats = vec![];
         let t = payee.trim().replace(['%', '_'], "");
         if t.len() >= 3 {
