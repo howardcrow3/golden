@@ -69,6 +69,3 @@ export const STEP_COPY: Record<string, StepCopy> = {
 
 /** The main button on the last step of a stage. */
 export const FINISH = ["", "See what Golden found", "Finish stage 2", "See your plan"];
-
-/** How far through the current stage the bar is filled, 0 to 1, from the step being shown. */
-export const stageFill = (at: number, steps: number) => (steps > 0 ? Math.min(1, ((Math.max(0, at) + 1) / steps) * 0.9) : 0);
