@@ -12,7 +12,7 @@
 .side .acct-foot{flex:none;position:relative;padding-top:6px;margin-top:2px;border-top:1px solid var(--line)}
 .recent{color:var(--body);font-size:12.5px;padding:0 8px;height:28px;display:flex;align-items:center;border-radius:var(--r-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 .recent:hover{background:var(--hover)}
-.acct{display:flex;align-items:center;gap:10px;padding:8px;border-radius:var(--r-md);border:0;background:transparent;cursor:pointer;width:100%;text-align:left;font:inherit;color:var(--ink)}
+.acct{display:flex;align-items:center;justify-content:flex-start;gap:10px;padding:8px;border-radius:var(--r-md);border:0;background:transparent;cursor:pointer;width:100%;text-align:left;font:inherit;color:var(--ink)}
 .acct:hover,.acct[aria-expanded="true"]{background:var(--hover)}
 .av{width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-weight:600;font-size:12px;flex:none}
 .acct .n{font-weight:500;font-size:13px;line-height:1.2}
