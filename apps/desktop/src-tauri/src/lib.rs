@@ -2351,6 +2351,12 @@ fn skip_onboarding(state: Shared) -> Result<fin_app::onboarding::Onboarding, Str
     lock(&state)?.skip_onboarding()
 }
 
+/// "I'm done with setup": take Set up Golden out of the sidebar (false brings it back).
+#[tauri::command]
+fn hide_onboarding(state: Shared, hidden: bool) -> Result<fin_app::onboarding::Onboarding, String> {
+    lock(&state)?.hide_onboarding(hidden)
+}
+
 #[tauri::command]
 fn goals(state: Shared) -> Result<Vec<fin_app::goals::GoalRow>, String> {
     lock(&state)?.goals()
@@ -2728,6 +2734,7 @@ pub fn run() {
             set_onboarding_answer,
             finish_onboarding_stage,
             skip_onboarding,
+            hide_onboarding,
             set_onboarding_pay_name,
             model_settings,
             model_status,

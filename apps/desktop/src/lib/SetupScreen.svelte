@@ -9,6 +9,7 @@
     onboarding,
     setOnboardingAnswer,
     skipOnboarding,
+    hideOnboarding,
     type Invoke,
     type Onboarding,
     type OnboardingSection,
@@ -114,7 +115,12 @@
   }
   /** How full each stage's bar is: done stages are full, the current one fills as its steps go by. */
   function fill(n: number): number {
-    if (done || n < stageNo) return 1;
+    if (done) {
+      // Skipped setup: each bar shows how much of its stage is answered.
+      const secs = setup?.stages.find((s) => s.n === n)?.sections ?? [];
+      return secs.length ? secs.filter((s) => s.status !== "open").length / secs.length : 1;
+    }
+    if (n < stageNo) return 1;
     if (n > stageNo) return 0;
     if (section?.key === "accounts") return accountCount ? 0.7 : 0.05;
     return section ? stageFill(at, steps.length) : 0.05;
@@ -140,7 +146,18 @@
     await run(finishOnboardingStage(n, invoke));
     if (error) reveal = null;
   }
-  const skip = () => run(skipOnboarding(invoke));
+  /** Skip (or "Look around first"): open every screen and go look at them, starting on Overview. */
+  async function skip() {
+    await run(skipOnboarding(invoke));
+    if (!error) onnavigate?.("Overview");
+  }
+  /** "I'm done with setup": Set up Golden leaves the sidebar (Settings > About brings it back). */
+  async function doneWithSetup() {
+    await run(hideOnboarding(true, invoke));
+    if (!error) onnavigate?.("Overview");
+  }
+  /** Sections no one has answered yet, across all stages: setup was skipped or is still unfinished. */
+  let unanswered = $derived(setup ? setup.stages.flatMap((s) => s.sections).filter((s) => s.status === "open").length : 0);
   /** The stage's first section still to do, for "Continue with". */
   let nextOpen = $derived(current?.sections.find((s) => s.status === "open" || s.status === "found") ?? null);
   let answered = $derived(current ? current.sections.filter((s) => s.status !== "open").length : 0);
@@ -171,7 +188,7 @@
   {:else if setup}
     <ol class="bars" aria-label="Setup stages">
       {#each setup.stages as s (s.n)}
-        {@const past = done || s.n < stageNo}
+        {@const past = done ? s.sections.every((x) => x.status !== "open") : s.n < stageNo}
         {@const on = !done && s.n === stageNo}
         <li class:on class:past aria-current={on ? "step" : undefined}>
           <span class="bar" style={`--fill: ${Math.round(fill(s.n) * 100)}%`} aria-hidden="true"></span>
@@ -183,14 +200,32 @@
     {#if done}
       <header class="head">
         <div>
-          <p class="kicker">Setup is done</p>
+          <p class="kicker">{unanswered ? "Setup isn't finished" : "Setup is done"}</p>
           <h1>Everything in Golden is open</h1>
-          <p class="lede">Change any answer below, or pick up what you left for later.</p>
+          <p class="lede">{unanswered ? `Every screen is open. ${unanswered} ${unanswered === 1 ? "part of setup is" : "parts of setup are"} still to do: start any of them below, whenever you like.` : "Change any answer below, or pick up what you left for later."}</p>
         </div>
       </header>
-      <div class="foot">
-        <button type="button" class="link" onclick={() => (reveal = 3)}>See your net worth again</button>
-        <button type="button" class="go" onclick={() => onnavigate?.("Overview")}>Go to Overview</button>
+      <div class="listview">
+        <div class="main">
+          {#each setup.stages as st (st.n)}
+            <section class="stepcard" aria-labelledby={`done-stage-${st.n}`}>
+              <div class="cardhead">
+                <div>
+                  <p class="kicker">Stage {st.n} of 3</p>
+                  <h2 id={`done-stage-${st.n}`} class="stage-title">{st.title}</h2>
+                </div>
+                <p class="tally">{st.sections.filter((x) => x.status !== "open").length} of {st.sections.length} sections answered</p>
+              </div>
+              <SectionList sections={st.sections} label={`Stage ${st.n} sections`} {busy} onstart={(x) => onnavigate?.(x.page)} onanswer={answer} />
+            </section>
+          {/each}
+          <div class="foot">
+            <span class="back"><button type="button" class="link quiet" disabled={busy} onclick={doneWithSetup} title="Take Set up Golden out of the sidebar. Bring it back any time from Settings, About.">I'm done with setup</button></span>
+            {#if !unanswered}<button type="button" class="link" onclick={() => (reveal = 3)}>See your net worth again</button>{/if}
+            <button type="button" class="go" onclick={() => onnavigate?.("Overview")}>Go to Overview</button>
+          </div>
+        </div>
+        <div class="rail">{@render laterCard()}</div>
       </div>
     {:else if current && section && copy}
       <header class="head">
@@ -263,7 +298,7 @@
             </div>
           </section>
           <div class="foot">
-            <span class="back"><button type="button" class="link quiet" disabled={busy} onclick={skip} title="Open every screen now. Your answers are kept and setup stays in Settings.">Skip setup and open everything</button></span>
+            <span class="back"><button type="button" class="link quiet" disabled={busy} onclick={skip} title="Open every screen now. Your answers are kept and Set up Golden stays in the sidebar.">Skip setup and open everything</button><button type="button" class="link quiet" disabled={busy} onclick={doneWithSetup} title="Open every screen and take Set up Golden out of the sidebar. Bring it back any time from Settings, About.">I'm done with setup</button></span>
           </div>
         </div>
         <div class="rail">
@@ -273,7 +308,6 @@
       </div>
     {/if}
 
-    {#if done && setup.later.length}{@render laterCard()}{/if}
   {:else if !error}
     <p class="muted" role="status">Loading setup…</p>
   {/if}

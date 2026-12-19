@@ -94,6 +94,8 @@
   /** Staged setup: 1 to 3 while setting up (the sidebar opens stage by stage), 4 when done.
    *  Outside the app (no database) everything stays open. A new install lands on Set up Golden. */
   let setupStage = $state(SETUP_DONE);
+  /** Set up Golden in the sidebar: until it's all answered or the person says they're done with it. */
+  let setupInSidebar = $state(false);
   let landed = false;
   $effect(() => {
     track("settings", "accounts");
@@ -101,6 +103,7 @@
     onboarding(invoke)
       .then((o) => {
         setupStage = o.stage;
+        setupInSidebar = o.inSidebar ?? o.stage < SETUP_DONE;
         if (!landed && o.stage < SETUP_DONE) go({ label: SETUP_PAGE, page: SETUP_PAGE });
         landed = true;
       })
@@ -241,7 +244,7 @@
   <nav class="side" aria-label="Main">
     <div class="wm"><svg class="wm-icon" viewBox="103 103 818 818" aria-hidden="true" data-testid="app-icon"><rect x="103" y="103" width="818" height="818" rx="182" fill="#D4A853"/><path d="M252 660H772" fill="none" stroke="#1C1C1C" stroke-width="64" stroke-linecap="round"/><path d="M312 560A200 200 0 0 1 712 560" fill="none" stroke="#1C1C1C" stroke-width="64" stroke-linecap="round"/><circle cx="512" cy="516" r="46" fill="#F0E8D8"/></svg>Golden</div>
     <div class="scroll">
-    <SideNav {page} {tab} stage={setupStage} ongo={go} />
+    <SideNav {page} {tab} stage={setupStage} setup={setupInSidebar} ongo={go} />
     <div class="grow"></div>
     </div>
     <div class="acct-foot">

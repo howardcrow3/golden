@@ -12,13 +12,15 @@
     tab = "",
     nav = NAV,
     stage = 4,
+    setup = stage < 4,
     ongo,
-  }: { page: Page; tab?: string; nav?: NavEntry[]; stage?: number; ongo: (item: NavItem) => void } = $props();
+  }: { page: Page; tab?: string; nav?: NavEntry[]; stage?: number; setup?: boolean; ongo: (item: NavItem) => void } = $props();
   let closed = $state<string[]>(loadClosed());
   let seen = $state<string[]>(loadSeen());
   let holding = $derived(sectionOf(page, nav));
-  // "Set up Golden" leaves the sidebar once setup is done (it stays in Settings and the palette).
-  let shown = $derived(nav.filter((e) => !(e.kind === "page" && e.item.page === SETUP_PAGE && stage > 3)));
+  // "Set up Golden" stays while anything is left to answer, even after skipping, until the person
+  // says they're done with it (it comes back from Settings > About, and is always in the palette).
+  let shown = $derived(nav.filter((e) => !(e.kind === "page" && e.item.page === SETUP_PAGE && !setup)));
   const isOpen = (key: string) => key === holding || !closed.includes(key);
   function flip(key: string) {
     if (key === holding && !closed.includes(key)) return;

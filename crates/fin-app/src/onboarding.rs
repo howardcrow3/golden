@@ -25,6 +25,9 @@ struct Saved {
     /** Whose pay each paycheck is, by payee, from the pay step; the household step starts from these names. */
     #[serde(default)]
     pay_names: BTreeMap<String, String>,
+    /** The person said they're done with setup: Set up Golden leaves the sidebar. */
+    #[serde(default)]
+    hidden: bool,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq, Clone)]
@@ -67,6 +70,9 @@ pub struct Onboarding {
     pub later: Vec<Section>,
     /// Whose pay each paycheck is, by payee (named in the pay step).
     pub pay_names: BTreeMap<String, String>,
+    /// Whether Set up Golden stays in the sidebar: until setup is finished with nothing left to
+    /// answer, or the person says they're done with it.
+    pub in_sidebar: bool,
 }
 
 impl App {
@@ -194,7 +200,7 @@ impl App {
                 "Who's in it and the home, so the plan fits you.",
             ),
         ];
-        let stages = (1..=3u8)
+        let stages: Vec<Stage> = (1..=3u8)
             .map(|n| {
                 let sections: Vec<Section> = all.iter().filter(|s| s.stage == n).cloned().collect();
                 let open: Vec<&str> = sections
@@ -227,11 +233,17 @@ impl App {
             })
             .collect();
         let later = all.into_iter().filter(|s| s.status == "later").collect();
+        let open_left = stages
+            .iter()
+            .flat_map(|s| &s.sections)
+            .any(|s| s.status == "open");
+        let in_sidebar = !saved.hidden && (saved.stage < DONE || open_left);
         Ok(Onboarding {
             stage: saved.stage,
             stages,
             later,
             pay_names: saved.pay_names,
+            in_sidebar,
         })
     }
 
@@ -303,6 +315,18 @@ impl App {
     pub fn skip_onboarding(&self) -> Result<Onboarding, String> {
         let mut saved = self.onboarding_saved()?;
         saved.stage = DONE;
+        self.onboarding_store(&saved)?;
+        self.onboarding()
+    }
+
+    /// "I'm done with setup" (true) takes Set up Golden out of the sidebar and opens every screen;
+    /// false brings it back (from Settings). Answers are kept either way.
+    pub fn hide_onboarding(&self, hidden: bool) -> Result<Onboarding, String> {
+        let mut saved = self.onboarding_saved()?;
+        saved.hidden = hidden;
+        if hidden {
+            saved.stage = DONE;
+        }
         self.onboarding_store(&saved)?;
         self.onboarding()
     }

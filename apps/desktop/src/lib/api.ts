@@ -1989,6 +1989,8 @@ export interface Onboarding {
   later: OnboardingSection[];
   /** Whose pay each paycheck is, by payee. */
   payNames: Record<string, string>;
+  /** Set up Golden shows in the sidebar: until setup is finished with nothing left, or "I'm done with setup". */
+  inSidebar?: boolean;
 }
 export const SETUP_DONE = 4;
 export async function onboarding(invoke?: Invoke): Promise<Onboarding> {
@@ -2003,6 +2005,10 @@ export async function finishOnboardingStage(stage: number, invoke?: Invoke): Pro
 }
 export async function setOnboardingPayName(payee: string, name: string | null, invoke?: Invoke): Promise<Onboarding> {
   return (await (await resolve(invoke))("set_onboarding_pay_name", { payee, name })) as Onboarding;
+}
+/** "I'm done with setup" (true) takes Set up Golden out of the sidebar; false brings it back. */
+export async function hideOnboarding(hidden: boolean, invoke?: Invoke): Promise<Onboarding> {
+  return (await (await resolve(invoke))("hide_onboarding", { hidden })) as Onboarding;
 }
 export async function skipOnboarding(invoke?: Invoke): Promise<Onboarding> {
   return (await (await resolve(invoke))("skip_onboarding")) as Onboarding;
