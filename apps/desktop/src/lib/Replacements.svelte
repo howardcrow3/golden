@@ -1,5 +1,5 @@
 <script lang="ts">
-  import PanelHead from "./PanelHead.svelte";
+  import TbPanelHead from "../turtlebox/TbPanelHead.svelte";
   import type { Invoke, ReplacementRow } from "./api";
   import PlanTag from "./PlanTag.svelte";
   import { formatCents, parseDollars } from "./money";
@@ -96,7 +96,7 @@
 </script>
 
 <section class="tb-section" aria-label="Recurring purchases and replacements" data-testid="replacements">
-  <PanelHead icon="arrows-clockwise" title="Recurring purchases and replacements" />
+  <TbPanelHead icon="arrows-clockwise" title="Recurring purchases and replacements" />
   <p class="hint">
     Things you buy again every few years. Costs are in today's dollars and keep pace with inflation unless you set growth above it.
   </p>

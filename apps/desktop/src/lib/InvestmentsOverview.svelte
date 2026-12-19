@@ -2,7 +2,7 @@
   import { track } from "./dataChanges.svelte";
   import { getHoldings, investmentCheckup, yearlyReturns, type Checkup, type Holding, type Invoke, type ReturnsReport, type RiskProfile } from "./api";
   import { formatCents } from "./money";
-  import ScreenTiles from "./ScreenTiles.svelte";
+  import TbStatTiles from "../turtlebox/TbStatTiles.svelte";
   import { CLASS_COLOR, CLASS_NAME, holdingGroups, investTiles, mixRows, type HoldingCard } from "./investView";
   import { loadRisk } from "./investRisk";
   import TbCardList from "../turtlebox/TbCardList.svelte";
@@ -67,7 +67,7 @@
 {/snippet}
 
 {#if holdings.length}
-  <ScreenTiles {tiles} label="Investments at a glance" testid="invest-tiles" />
+  <TbStatTiles {tiles} label="Investments at a glance" testid="invest-tiles" />
   <div class="pair">
     <section class="tb-section mix" data-testid="invest-mix">
       <header class="ph"><h2>Your mix</h2>{#if checkup}<span class="muted">{risk[0].toUpperCase()}{risk.slice(1)} target</span>{/if}</header>

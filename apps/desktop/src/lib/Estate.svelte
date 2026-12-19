@@ -1,6 +1,6 @@
 <script lang="ts">
-  import GoLink from "./GoLink.svelte";
-  import PanelHead from "./PanelHead.svelte";
+  import TbGoLink from "../turtlebox/TbGoLink.svelte";
+  import TbPanelHead from "../turtlebox/TbPanelHead.svelte";
   import TbIcon from "../turtlebox/TbIcon.svelte";
   // Reports > Estate: what the estate would hold in a year of the plan being viewed, and where it goes.
   import { estateReport, saveEstate, type EstateHeir, type EstateSettings, type EstateView, type Invoke } from "./api";
@@ -126,11 +126,11 @@
   </div>
 
   {#if r.grossCents <= 0}
-    <div class="tb-empty" data-testid="estate-empty"><p>The plan has nothing left in {view.year}. Try an earlier age, or add savings on the <GoLink to="Retirement">Retirement screen</GoLink>.</p></div>
+    <div class="tb-empty" data-testid="estate-empty"><p>The plan has nothing left in {view.year}. Try an earlier age, or add savings on the <TbGoLink to="Retirement">Retirement screen</TbGoLink>.</p></div>
   {:else}
     <div class="body">
       <section class="tb-section flow">
-        <PanelHead icon="share-network" title="Estate flow" sub="From what you own to what each heir keeps" />
+        <TbPanelHead icon="share-network" title="Estate flow" sub="From what you own to what each heir keeps" />
         <EstateFlow report={r} />
       </section>
       <aside class="cards" data-testid="estate-insights">
@@ -144,9 +144,9 @@
     </div>
 
     <section class="tb-section">
-      <PanelHead icon="users-three" title="Heirs">
+      <TbPanelHead icon="users-three" title="Heirs">
         {#snippet tools()}<button type="button" onclick={edit} data-testid="estate-edit">Heirs and giving…</button>{/snippet}
-      </PanelHead>
+      </TbPanelHead>
       <table class="heirs" data-testid="estate-heirs">
         <thead><tr><th>Heir</th><th class="r">Share</th><th class="r">Inherits</th><th class="r">Inheritance tax</th><th class="r">Income tax</th><th class="r">Keeps</th><th class="r">Inherited IRA a year</th></tr></thead>
         <tbody>
@@ -164,12 +164,12 @@
         </tbody>
       </table>
       {#if view.heirsFromFamily}
-        <p class="note">{#if view.children.length}Your children from <GoLink to="Settings > Family">Settings &gt; Family</GoLink> share equally until you choose otherwise.{:else}No children in <GoLink to="Settings > Family">Settings &gt; Family</GoLink>, so the estate goes to unnamed heirs. Use Heirs and giving to name them.{/if}</p>
+        <p class="note">{#if view.children.length}Your children from <TbGoLink to="Settings > Family">Settings &gt; Family</TbGoLink> share equally until you choose otherwise.{:else}No children in <TbGoLink to="Settings > Family">Settings &gt; Family</TbGoLink>, so the estate goes to unnamed heirs. Use Heirs and giving to name them.{/if}</p>
       {/if}
     </section>
 
     <section class="tb-section">
-      <PanelHead icon="receipt" tone="warn" title="Taxes and costs" />
+      <TbPanelHead icon="receipt" tone="warn" title="Taxes and costs" />
       <div class="costs" data-testid="estate-costs">
         <div class="line"><span>Federal estate tax <span class="muted">(exemption {shortMoney(r.federalExemptionCents)})</span></span><b class="num">{formatCents(r.federalTaxCents, { whole: true })}</b></div>
         <div class="line"><span>{r.state} estate tax{r.stateCliff ? " (cliff)" : ""}</span><b class="num">{formatCents(r.stateTaxCents, { whole: true })}</b></div>
@@ -222,7 +222,7 @@
         <label>Estate costs, % <input inputmode="decimal" value={pctIn(draft.adminBp ?? 200)} oninput={(e) => draft && (draft.adminBp = bpOut((e.target as HTMLInputElement).value))} /></label>
         {#if view.hasHome}<label class="check"><input type="checkbox" bind:checked={draft.keepHome} /> Heirs keep the home (no selling costs)</label>{/if}
       </div>
-      <p class="note">Charity is paid from tax-deferred money first, since a charity owes no income tax on it. Your yearly giving and IRA gifts (QCDs) stay on the <GoLink to="Retirement">Retirement screen</GoLink>.</p>
+      <p class="note">Charity is paid from tax-deferred money first, since a charity owes no income tax on it. Your yearly giving and IRA gifts (QCDs) stay on the <TbGoLink to="Retirement">Retirement screen</TbGoLink>.</p>
   </TbSheet>
 {/if}
 

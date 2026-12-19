@@ -1,5 +1,5 @@
 <script lang="ts">
-  import GoLink from "./GoLink.svelte";
+  import TbGoLink from "../turtlebox/TbGoLink.svelte";
   import { track } from "./dataChanges.svelte";
   // The Pay down tab: every card and loan, without setting anything up. A debt-free date and
   // totals, a payoff timeline, a strategy panel comparing ways to pay, and the debts as cards in
@@ -177,7 +177,7 @@
   {@const d = byName.get(String(item.key))!}
   {@const goal = goalFor(d)}
   {#if p?.example}
-    <p class="dt-note">An example with a typical rate. <GoLink to="Add debt">Add a card or loan</GoLink>, or <GoLink to="Documents">import a statement</GoLink>, and your own debts show here instead.</p>
+    <p class="dt-note">An example with a typical rate. <TbGoLink to="Add debt">Add a card or loan</TbGoLink>, or <TbGoLink to="Documents">import a statement</TbGoLink>, and your own debts show here instead.</p>
   {:else}
     <div class="dt">
       <label>Rate % <input bind:value={rate} oninput={() => termsTyped(d)} aria-label={`Rate for ${d.name}`} inputmode="decimal" /></label>
@@ -231,7 +231,7 @@
     {#if p.example}
       <div class="gl-note-box" role="note" data-testid="paydown-examples-note">
         <TbIcon name="sparkle" size={16} />
-        <span><b>These are example debts</b> with typical rates. <GoLink to="Add debt">Add a card or loan</GoLink>, or <GoLink to="Documents">import a statement</GoLink>, and every debt you owe shows here on its own.</span>
+        <span><b>These are example debts</b> with typical rates. <TbGoLink to="Add debt">Add a card or loan</TbGoLink>, or <TbGoLink to="Documents">import a statement</TbGoLink>, and every debt you owe shows here on its own.</span>
       </div>
     {/if}
 

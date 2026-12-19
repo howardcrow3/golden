@@ -1,5 +1,5 @@
 <script lang="ts">
-  import GoLink from "./GoLink.svelte";
+  import TbGoLink from "../turtlebox/TbGoLink.svelte";
   import { forgetStatementCorrection, statementCorrections, type Invoke, type StatementCorrection } from "./api";
 
   let { invoke }: { invoke?: Invoke } = $props();
@@ -27,7 +27,7 @@
 
 <section class="card" aria-label="Statement corrections">
   <h2>Statement corrections</h2>
-  <p class="muted">When you fix a statement's company on <GoLink to="Documents">Documents</GoLink>, Golden remembers it for that account number and files the account's next statements under it.</p>
+  <p class="muted">When you fix a statement's company on <TbGoLink to="Documents">Documents</TbGoLink>, Golden remembers it for that account number and files the account's next statements under it.</p>
   {#if list.length}
     <ul data-testid="corrections">
       {#each list as c (c.last4)}

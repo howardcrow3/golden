@@ -14,13 +14,13 @@
   import { upcoming } from "./upcoming";
   import { STARTER } from "./budgetGrid";
   import { budgetGroups, budgetTiles, type BudgetCard } from "./budgetView";
-  import type { ScreenTile } from "./ScreenTiles.svelte";
+  import type { StatTile } from "../turtlebox/TbStatTiles.svelte";
   import TbCardList from "../turtlebox/TbCardList.svelte";
   import TbIcon from "../turtlebox/TbIcon.svelte";
   import { iconFor } from "../turtlebox/tb-icon";
   import { hue } from "../turtlebox/tb-cards";
 
-  let { grain, side = "all", today = localToday(), invoke, tiles = $bindable([]) }: { grain: Grain; side?: SideFilter; today?: Date; invoke?: Invoke; tiles?: ScreenTile[] } = $props();
+  let { grain, side = "all", today = localToday(), invoke, tiles = $bindable([]) }: { grain: Grain; side?: SideFilter; today?: Date; invoke?: Invoke; tiles?: StatTile[] } = $props();
   let rows = $state<BudgetRow[]>([]);
   let parents = $state<Parents>({});
   $effect(() => {

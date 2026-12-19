@@ -1,7 +1,7 @@
 // Headline tiles, mix and holding cards for the Investments screen (Design 2.0).
 import type { AssetClass, Checkup, Holding, ReturnsReport } from "./api";
 import { formatCents } from "./money";
-import type { ScreenTile } from "./ScreenTiles.svelte";
+import type { StatTile } from "../turtlebox/TbStatTiles.svelte";
 import type { CardGroup, CardItem } from "../turtlebox/tb-cards";
 
 const whole = (c: number) => formatCents(c, { whole: true });
@@ -28,7 +28,7 @@ export function mixRows(holdings: Holding[], checkup: Checkup | null): { class: 
 const pct = (r: number, digits = 0) => `${(r * 100).toFixed(digits)}%`;
 
 /** Invested (the dark tile), last year's return, average fee and the stock share. */
-export function investTiles(holdings: Holding[], returns: ReturnsReport | null, checkup: Checkup | null, risk: string): ScreenTile[] {
+export function investTiles(holdings: Holding[], returns: ReturnsReport | null, checkup: Checkup | null, risk: string): StatTile[] {
   if (!holdings.length) return [];
   const total = holdings.reduce((s, h) => s + h.valueCents, 0);
   const fee = averageFee(holdings);

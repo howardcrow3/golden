@@ -2,8 +2,8 @@
   import { PLAN, track } from "./dataChanges.svelte";
   import { simulatedFuture, simulatedFutures, type FutureDetail, type Invoke, type SimulatedFutures } from "./api";
   import { amountsHidden, formatCents, formatPercent } from "./money";
-  import ScreenTiles, { type ScreenTile } from "./ScreenTiles.svelte";
-  import PanelHead from "./PanelHead.svelte";
+  import TbStatTiles, { type StatTile } from "../turtlebox/TbStatTiles.svelte";
+  import TbPanelHead from "../turtlebox/TbPanelHead.svelte";
   import { barHeights, groupOf, outcome, parseRuns, rankWords, shortMoney, sparkPoints } from "./futuresView";
 
   let { invoke, onnavigate }: { invoke?: Invoke; onnavigate?: (page: string) => void } = $props();
@@ -103,7 +103,7 @@
   const money = (c: number) => formatCents(c, { whole: true });
   const short = (c: number) => (amountsHidden() ? money(c) : shortMoney(c));
   const ending = (f: { depletedAge: number | null; finalCents: number }) => (f.depletedAge !== null ? `Ran out at ${f.depletedAge}` : money(f.finalCents));
-  let tiles = $derived.by((): ScreenTile[] => {
+  let tiles = $derived.by((): StatTile[] => {
     if (!view) return [];
     const out = view.depletionAges.reduce((s, a) => s + a.count, 0);
     const med = view.futures[view.median], worst = view.futures[view.worst], best = view.futures[view.best];
@@ -131,7 +131,7 @@
       </div>
     {/if}
   </header>
-  <ScreenTiles {tiles} label="Futures at a glance" testid="futures-tiles" />
+  <TbStatTiles {tiles} label="Futures at a glance" testid="futures-tiles" />
 
   {#if view?.example}
     <p class="banner" data-testid="futures-example">
@@ -145,7 +145,7 @@
 
   {#if view}
     <div class="card assumptions">
-      <PanelHead icon="sliders-horizontal" title="How the futures are drawn" />
+      <TbPanelHead icon="sliders-horizontal" title="How the futures are drawn" />
       <p class="muted">
         Each future draws a different market return every year: on average
         <b>{formatPercent(view.realReturn)}</b> after inflation, swinging by about <b>{formatPercent(view.volatility)}</b> a year.
@@ -167,7 +167,7 @@
 
     <div class="grid2">
       <div class="card pad">
-        <PanelHead icon="chart-bar" title="How the futures end" />
+        <TbPanelHead icon="chart-bar" title="How the futures end" />
         <p class="muted small">Savings left at age {view.horizonAge}, in today's dollars. Each bar starts at the amount under it. Pick a bar to see those futures.</p>
         <div class="bars" role="listbox" aria-label="Futures by how they end">
           {#each view.groups as g, i (g.label)}
@@ -195,7 +195,7 @@
       </div>
 
       <div class="card pad">
-        <PanelHead icon="hourglass" tone="danger" title="When money runs out" />
+        <TbPanelHead icon="hourglass" tone="danger" title="When money runs out" />
         {#if view.depletionAges.length === 0}
           <p class="muted" data-testid="no-depletion">No simulated future ran out of money before age {view.horizonAge}.</p>
         {:else}
@@ -315,7 +315,7 @@
   .err { color: var(--danger); }
   .pad { min-width: 0; }
   .assumptions { display: grid; gap: 8px; }
-  .assumptions :global(.phead) { margin-bottom: 4px; }
+  .assumptions :global(.tb-phead) { margin-bottom: 4px; }
   .banner { margin: 0; padding: 8px 12px; border-radius: var(--r-md); background: var(--accent-soft); color: var(--ink); font-size: 13px; }
   .tag { font-size: 10.5px; font-weight: 500; padding: 1px 6px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--ink); }
   .link { all: unset; color: var(--ink); text-decoration: underline; cursor: pointer; font-size: 12.5px; }

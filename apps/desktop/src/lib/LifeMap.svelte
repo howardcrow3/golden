@@ -1,5 +1,5 @@
 <script lang="ts">
-  import GoLink from "./GoLink.svelte";
+  import TbGoLink from "../turtlebox/TbGoLink.svelte";
   // Life map: everyone's life in years, months or weeks, coloured by chapter, with the plan's milestones.
   import type { Milestone, PersonRow } from "./api";
   import { untrack } from "svelte";
@@ -66,7 +66,7 @@
   </div>
 
   {#if b.assumed}
-    <p class="assume" data-testid="lm-assumed">No birth date yet, so this map assumes {person?.name || "you"} {person?.name ? "is" : "are"} {ASSUMED_AGE} today. Add birth dates on <GoLink to="Retirement">Retirement</GoLink> or in <GoLink to="Settings > Family">Settings &gt; Family</GoLink>.</p>
+    <p class="assume" data-testid="lm-assumed">No birth date yet, so this map assumes {person?.name || "you"} {person?.name ? "is" : "are"} {ASSUMED_AGE} today. Add birth dates on <TbGoLink to="Retirement">Retirement</TbGoLink> or in <TbGoLink to="Settings > Family">Settings &gt; Family</TbGoLink>.</p>
   {/if}
 
   {#if editing}

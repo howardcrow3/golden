@@ -1,8 +1,9 @@
 <script lang="ts">
-  // The dark card beside the setup list: each reveal seen so far in one line, and the next one.
-  // Click a line to see that reveal again.
+  // The dark card beside the setup list (turtlebox-ui TbRevealedSoFar): each reveal seen so far in
+  // one line, and the next one. Golden works out the lines; click one to see that reveal again.
   import { cashFlow, getNetWorthSeries, getRecurring, listAccounts, type Invoke } from "../api";
   import { formatCents } from "../money";
+  import TbRevealedSoFar from "../../turtlebox/TbRevealedSoFar.svelte";
   import { cashFlowReveal } from "../onboarding";
   import { isCardPayment, recurringWindow, perMonth, transferRows } from "./setupData";
 
@@ -40,25 +41,9 @@
   });
 </script>
 
-<section class="revealed" aria-labelledby="revealed-title">
-  <h2 id="revealed-title">Revealed so far</h2>
-  {#if stage < 2}<p class="none">Finish stage 1 to see everything you own, minus everything you owe.</p>{/if}
-  {#each [1, 2, 3].filter((n) => n < stage) as n (n)}
-    <button type="button" class="line" onclick={() => onopen(n)} aria-label={`See ${NAMES[n].toLowerCase()} again`}>
-      <b>{NAMES[n]}</b>{#if lines[n]}<small>{lines[n]}</small>{/if}
-    </button>
-  {/each}
-  {#if stage <= 3}<p class="next">Next: {NAMES[stage].toLowerCase()}</p>{/if}
-</section>
-
-<style>
-  .revealed { background: #1c1b18; color: #f3eee4; border-radius: 20px; padding: 20px 22px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--elev-1); }
-  h2 { margin: 0 0 2px; font-size: 15px; font-weight: 600; color: #f3eee4; text-transform: none; letter-spacing: 0; }
-  .line { all: unset; display: flex; flex-direction: column; gap: 2px; cursor: pointer; }
-  .line b { font-size: 13.5px; font-weight: 600; }
-  .line small { font-size: 12.5px; color: #b5ad9f; }
-  .line:hover b { text-decoration: underline; }
-  .line:focus-visible { outline: 2px solid #d4a853; outline-offset: 4px; border-radius: 4px; }
-  .none { margin: 0; font-size: 12.5px; color: #b5ad9f; line-height: 1.5; }
-  .next { margin: 2px 0 0; font-size: 12.5px; color: #d4a853; }
-</style>
+<TbRevealedSoFar
+  seen={[1, 2, 3].filter((n) => n < stage).map((n) => ({ n, name: NAMES[n], line: lines[n] }))}
+  next={stage <= 3 ? NAMES[stage] : ""}
+  empty={stage < 2 ? "Finish stage 1 to see everything you own, minus everything you owe." : ""}
+  {onopen}
+/>

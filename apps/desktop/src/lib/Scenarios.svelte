@@ -1,5 +1,5 @@
 <script lang="ts">
-  import GoLink from "./GoLink.svelte";
+  import TbGoLink from "../turtlebox/TbGoLink.svelte";
   import { PLAN, track } from "./dataChanges.svelte";
   import {
     compareScenarios,
@@ -129,7 +129,7 @@
     </p>
   {/if}
   {#if list.length === 0}
-    <p class="muted">No alternate plans yet. Start one with New plan on <GoLink to="Retirement">Retirement</GoLink>, or <GoLink to="What if">ask a what-if</GoLink> and choose "Make an alternate plan" under its answer.</p>
+    <p class="muted">No alternate plans yet. Start one with New plan on <TbGoLink to="Retirement">Retirement</TbGoLink>, or <TbGoLink to="What if">ask a what-if</TbGoLink> and choose "Make an alternate plan" under its answer.</p>
   {:else}
     <ul>
       {#each list as s}

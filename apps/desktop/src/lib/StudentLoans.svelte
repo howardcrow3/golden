@@ -1,7 +1,7 @@
 <script lang="ts">
   import { getHousehold, saveHousehold, studentLoanCandidates, studentLoansView, type Household, type Invoke, type LoanCandidate, type LoanView, type StudentLoanRow } from "./api";
   import { formatCents } from "./money";
-  import PanelHead from "./PanelHead.svelte";
+  import TbPanelHead from "../turtlebox/TbPanelHead.svelte";
   import { centsOrUndefined, cheapest, DEFAULT_RATE_BP, endsText, intOrUndefined, isIncomeDriven, newLoan, planLabel, PLANS, rateOrUndefined } from "./loanPlans";
   import { Autosave } from "./autosave.svelte";
 
@@ -173,7 +173,7 @@
 </script>
 
 <section class="tb-section" aria-label="Student loans" data-testid="student-loans">
-  <PanelHead icon="graduation-cap" title="Student loans" />
+  <TbPanelHead icon="graduation-cap" title="Student loans" />
   <p class="hint">Payments come out of your plan each year. Income-driven plans follow your income in the plan, and anything forgiven is shown with its tax. Leave a field empty to use Golden's default.</p>
 
   {#each candidates as c}

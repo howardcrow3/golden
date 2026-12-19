@@ -1,5 +1,5 @@
 <script lang="ts">
-  import GoLink from "./GoLink.svelte";
+  import TbGoLink from "../turtlebox/TbGoLink.svelte";
   // Goal settings: picture, name, target, optional date, what goes in each month, where the
   // money is counted from, and whether spending lowers progress. One side sheet for new goals,
   // edits and turning an example into a real goal. It saves as you edit (docs/DATA-ENTRY.md):
@@ -295,7 +295,7 @@
             {#each debts as a (a.id)}<option value={String(a.id)}>{a.name} · {formatCents(-a.balanceCents, { whole: true })} owed</option>{/each}
           </select>
         </label>
-        {#if !debts.length}<p class="hint">No cards or loans yet. <GoLink to="Add debt">Add one</GoLink>, or <GoLink to="Documents">import a statement</GoLink>, and it shows here.</p>{/if}
+        {#if !debts.length}<p class="hint">No cards or loans yet. <TbGoLink to="Add debt">Add one</TbGoLink>, or <TbGoLink to="Documents">import a statement</TbGoLink>, and it shows here.</p>{/if}
         <label class="field">Amount to pay off <span class="opt">(optional, all of it if blank)</span>
           <input bind:value={target} aria-label="Goal target" inputmode="decimal" placeholder={picked ? formatCents(-picked.balanceCents, { whole: true }) : "$0"} />
         </label>

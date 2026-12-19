@@ -14,6 +14,8 @@
     type Invoke,
   } from "./api";
   import { formatCents } from "./money";
+  import TbReveal from "../turtlebox/TbReveal.svelte";
+  import { countUp } from "../turtlebox/tb-setup.js";
   import { historyRows, projectionRows, type NwRow } from "./netWorthView";
   import { NAV, type NavItem } from "./navTree";
   import { isCardPayment, merchantName, payRows, perMonth, recurringWindow, transferRows } from "./setup/setupData";
@@ -172,37 +174,15 @@
   let shown = $state(0);
   $effect(() => {
     if (heroCents === null) return;
-    const to = heroCents;
-    const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (still || typeof requestAnimationFrame !== "function") {
-      shown = to;
-      return;
-    }
-    const t0 = performance.now();
-    let id = 0;
-    const step = (t: number) => {
-      const k = Math.min(1, (t - t0) / 900);
-      shown = Math.round(to * (1 - Math.pow(1 - k, 3)));
-      if (k < 1) id = requestAnimationFrame(step);
-    };
-    id = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(id);
+    return countUp(heroCents, (n) => (shown = n));
   });
 
+  // The frame (whole window, ✕ and Esc, findings, opened screens, the button on) is turtlebox-ui's TbReveal.
   onMount(() => {
     (stage === 1 ? stage1() : stage === 2 ? stage2() : stage3())
       .catch((e) => (note = `Golden couldn't add this up: ${e instanceof Error ? e.message : String(e)}`))
       .finally(() => (loaded = true));
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onclose();
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
   });
-
-  // Lift the reveal out of the screen to the top of the page, so it covers the sidebar and chat pane too.
-  function portal(el: HTMLElement) {
-    document.body.appendChild(el);
-    return { destroy: () => el.remove() };
-  }
 
   const W = 880;
   const H = 210;
@@ -247,15 +227,18 @@
   });
 </script>
 
-<div class="scrim" role="presentation" use:portal>
-  <span class="ring r1" aria-hidden="true"></span><span class="ring r2" aria-hidden="true"></span>
-  <div class="reveal" role="dialog" aria-modal="true" aria-labelledby="reveal-kicker" data-testid="reveal" data-stage={stage}>
-    <button type="button" class="x" aria-label="Close" title="Close (Esc). You can see this again from Set up Golden." onclick={onclose}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
-    </button>
-    <p class="kicker" id="reveal-kicker">{kicker}</p>
-    <p class="heading">{heading}</p>
-
+<TbReveal
+  {kicker}
+  {heading}
+  {findings}
+  opened={opened.map((i) => ({ label: i.label, onclick: () => onnavigate(i.page) }))}
+  openedNote={stage === 3 ? "All of Golden is open now." : "Now open in the sidebar. Click one to look around."}
+  primary={stage === 3 ? "Go to Overview" : next}
+  onprimary={stage === 3 ? () => onnavigate("Overview") : onclose}
+  {onclose}
+  closeTitle="Close (Esc). You can see this again from Set up Golden."
+  {stage}
+>
     {#if bars.length}
       <div class="split">
         <div class="left">
@@ -303,48 +286,9 @@
       <p class="assumed"><strong>Assumed for now:</strong> growth, inflation, Social Security and spending in retirement use Golden's base assumptions until you change them. <button type="button" class="check" onclick={() => onnavigate("Retirement")}>Check these</button></p>
     {/if}
     {#if note}<p class="note">{note}</p>{/if}
-
-    {#if findings.length}
-      <div class="finds">
-        {#each findings as f (f.title)}
-          <div class="find"><p class="fk">Found</p><p class="ft">{f.title}</p><p class="fb">{f.body}</p></div>
-        {/each}
-      </div>
-    {/if}
-
-    <div class="foot">
-      <div>
-        {#if opened.length}
-          <p class="opens">{stage === 3 ? "All of Golden is open now." : "Now open in the sidebar. Click one to look around."}</p>
-          <div class="chips">
-            {#each opened.slice(0, 3) as i (i.label)}<button type="button" class="chip" onclick={() => onnavigate(i.page)}>{i.label}</button>{/each}
-            {#if opened.length > 3}<span class="chip more">+ {opened.length - 3} more</span>{/if}
-          </div>
-        {/if}
-      </div>
-      <div class="go">
-        {#if stage === 3}
-          <button type="button" class="primary" onclick={() => onnavigate("Overview")}>Go to Overview</button>
-        {:else}
-          <button type="button" class="primary" onclick={onclose}>{next}</button>
-        {/if}
-      </div>
-    </div>
-  </div>
-</div>
+</TbReveal>
 
 <style>
-  /* The whole window: the payoff gets the screen to itself. */
-  .scrim { position: fixed; inset: 0; z-index: 200; background: #171614; overflow: auto; display: flex; justify-content: center; }
-  .ring { position: fixed; border-radius: 50%; border: 1px solid #2c2925; pointer-events: none; }
-  .r1 { width: 760px; height: 760px; top: -260px; right: -200px; }
-  .r2 { width: 560px; height: 560px; top: -120px; right: -60px; }
-  .reveal { position: relative; width: min(1040px, 100%); min-height: 100vh; box-sizing: border-box; color: #f3eee4; padding: 56px 56px 40px; display: flex; flex-direction: column; gap: 14px; font-family: var(--sans); }
-  .x { position: fixed; top: 22px; right: 22px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: #262421; color: #c9c1b2; display: grid; place-items: center; cursor: pointer; padding: 0; z-index: 1; }
-  .x:hover { color: #f3eee4; }
-  .x svg { width: 18px; height: 18px; }
-  .kicker { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #d4a853; }
-  .heading { margin: 0; font-size: 21px; color: #e4ddd0; }
   .hero { margin: 0; font-size: 80px; line-height: 1; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
   .sub { margin: 0; font-size: 14.5px; line-height: 1.5; color: #e4ddd0; max-width: 720px; }
   .hero + .sub { margin-top: 10px; }
@@ -381,23 +325,8 @@
   .assumed strong { color: #d4a853; font-weight: 600; }
   .check { all: unset; color: #d4a853; text-decoration: underline; cursor: pointer; }
   .note { margin: 0; font-size: 13.5px; color: #c9c1b2; }
-  .finds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 10px; }
-  .find { background: #24221f; border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 6px; animation: rise .6s ease both; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03); }
-  .find:nth-child(2) { animation-delay: .12s; }
-  .find:nth-child(3) { animation-delay: .24s; }
-  .fk { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: #968e80; }
-  .ft { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.3; }
-  .fb { margin: 0; font-size: 13px; line-height: 1.5; color: #c9c1b2; }
-  .foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; border-top: 1px solid #2f2c28; padding-top: 22px; margin-top: auto; }
-  .opens { margin: 0 0 8px; font-size: 13.5px; color: #c9c1b2; }
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-  .chip { height: auto; font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 0; background: #3a3121; color: #f1e3bd; cursor: pointer; }
-  .chip.more { cursor: default; }
-  .go { display: flex; align-items: center; gap: 16px; margin-left: auto; }
-  .go .primary { min-height: 46px; padding: 0 24px; border-radius: 999px; background: #d4a853; color: #1c1c1c; border: 0; font-weight: 600; font-size: 15px; box-shadow: none; }
 
-  @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
   @keyframes grow { from { transform: scaleX(0); } }
-  @media (prefers-reduced-motion: reduce) { .find, .fill { animation: none; } }
-  @media (max-width: 820px) { .split { grid-template-columns: 1fr; } .finds { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) { .fill { animation: none; } }
+  @media (max-width: 820px) { .split { grid-template-columns: 1fr; } }
 </style>

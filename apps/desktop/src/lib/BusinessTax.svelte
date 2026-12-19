@@ -1,5 +1,5 @@
 <script lang="ts">
-  import GoLink from "./GoLink.svelte";
+  import TbGoLink from "../turtlebox/TbGoLink.svelte";
   import { track } from "./dataChanges.svelte";
   import {
     quarterlyEstimate,
@@ -199,7 +199,7 @@
   {#if sc}
     <h3>Schedule C, {sc.year}</h3>
     {#if sc.grossReceiptsCents === 0 && sc.lines.length === 0}
-      <p class="muted" data-testid="schedule-c-empty">No business lines this year yet. Put an account or a line on the <GoLink to="Settings > Business">Business side</GoLink> to see them here.</p>
+      <p class="muted" data-testid="schedule-c-empty">No business lines this year yet. Put an account or a line on the <TbGoLink to="Settings > Business">Business side</TbGoLink> to see them here.</p>
     {:else}
       <table data-testid="schedule-c">
         <tbody>

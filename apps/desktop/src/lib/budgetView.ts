@@ -3,7 +3,7 @@ import type { BudgetRow } from "./api";
 import { nestRows, onceEach, type Parents } from "./categoryTree";
 import type { Grain } from "./grain";
 import { formatCents } from "./money";
-import type { ScreenTile } from "./ScreenTiles.svelte";
+import type { StatTile } from "../turtlebox/TbStatTiles.svelte";
 import { daysLeftInMonth, safeToSpend } from "./spendToday";
 import type { CardGroup, CardItem } from "../turtlebox/tb-cards";
 
@@ -22,12 +22,12 @@ export function overall(rows: BudgetRow[], parents: Parents): { budgetCents: num
 }
 
 /** Left to spend (the dark tile), budgeted, spent so far and how many categories are over. */
-export function budgetTiles(rows: BudgetRow[], parents: Parents, grain: Grain, today: string, incomeCents: number | null): ScreenTile[] {
+export function budgetTiles(rows: BudgetRow[], parents: Parents, grain: Grain, today: string, incomeCents: number | null): StatTile[] {
   const all = overall(rows, parents);
   if (!all || all.budgetCents <= 0) return [];
   const over = rows.filter((r) => r.category !== "Total" && r.budgetCents > 0 && r.remainingCents < 0);
   const usedPct = Math.round((all.spentCents / all.budgetCents) * 100);
-  const tiles: ScreenTile[] = [];
+  const tiles: StatTile[] = [];
   if (grain === "month") {
     const safe = safeToSpend(all.remainingCents, 0, today);
     const month = MONTHS[Number(today.slice(5, 7)) - 1];
@@ -47,7 +47,7 @@ export function budgetTiles(rows: BudgetRow[], parents: Parents, grain: Grain, t
     note: incomeCents !== null && grain === "month" ? `${whole(incomeCents)} income expected` : `this ${grain}`,
   });
   let pace: string = `${usedPct}% of the budget`;
-  let paceTone: ScreenTile["noteTone"] = usedPct > 100 ? "danger" : undefined;
+  let paceTone: StatTile["noteTone"] = usedPct > 100 ? "danger" : undefined;
   if (grain === "month") {
     const [y, m] = today.split("-").map(Number);
     const days = new Date(Date.UTC(y, m, 0)).getUTCDate();

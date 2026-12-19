@@ -1,5 +1,5 @@
 <script lang="ts">
-  import PanelHead from "./PanelHead.svelte";
+  import TbPanelHead from "../turtlebox/TbPanelHead.svelte";
   import { suggestAllocation, type Allocation, type Invoke } from "./api";
   import { formatCents, parseDollars } from "./money";
 
@@ -25,7 +25,7 @@
 </script>
 
 <section class="tb-section" data-testid="allocate">
-  <PanelHead icon="piggy-bank" title="Where should new savings go?" tone="ok" />
+  <TbPanelHead icon="piggy-bank" title="Where should new savings go?" tone="ok" />
   <p class="muted">A starting order, not advice: emergency cash, then your workplace plan, then an IRA, then a taxable account. It doesn't know about employer matches or income limits.</p>
   <label>Saved per year
     <input bind:value={amount} inputmode="decimal" aria-label="Yearly savings" placeholder="20,000" />

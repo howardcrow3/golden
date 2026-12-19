@@ -1,7 +1,7 @@
 // Headline tiles for Transactions (Design 2.0): money in and out for what's shown, what needs a category, and where most went.
 import type { TxnRow } from "./api";
 import { formatCents } from "./money";
-import type { ScreenTile } from "./ScreenTiles.svelte";
+import type { StatTile } from "../turtlebox/TbStatTiles.svelte";
 import { groupByCategory, sumTxns } from "./txnFilter";
 
 const whole = (c: number) => formatCents(c, { whole: true });
@@ -16,7 +16,7 @@ export function rangeText(from: string, to: string, count: number): string {
   return `${day(from)} to ${day(to)} · ${count} ${count === 1 ? "transaction" : "transactions"}`;
 }
 
-export function txnTiles(shown: TxnRow[], todo: number, review?: () => void): ScreenTile[] {
+export function txnTiles(shown: TxnRow[], todo: number, review?: () => void): StatTile[] {
   if (!shown.length && !todo) return [];
   const t = sumTxns(shown);
   const counted = shown.filter((r) => !r.hidden);

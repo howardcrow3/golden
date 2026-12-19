@@ -10,7 +10,7 @@
   import Scenarios from "./Scenarios.svelte";
   import EngineChip from "./EngineChip.svelte";
   import AiNoticeBanner from "./AiNoticeBanner.svelte";
-  import PanelHead from "./PanelHead.svelte";
+  import TbPanelHead from "../turtlebox/TbPanelHead.svelte";
   import TbIcon from "../turtlebox/TbIcon.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
@@ -88,7 +88,7 @@
 <p class="sub">Ask in plain words. Golden runs your plan with and without the change and shows both. Nothing is saved until you keep it.</p>
 
 <section class="tb-section ask" aria-label="Ask a what if">
-  <PanelHead icon="magic-wand" title="Try a change" sub="Retire later, spend less, a market crash, a bonus: say it the way you would to a friend." />
+  <TbPanelHead icon="magic-wand" title="Try a change" sub="Retire later, spend less, a market crash, a bonus: say it the way you would to a friend." />
   <form class="tb-composer" onsubmit={(e) => { e.preventDefault(); ask(text); }}>
     <input bind:value={text} aria-label="What if question" placeholder="What if I retire at 65?" />
     {#if scenarios.length}

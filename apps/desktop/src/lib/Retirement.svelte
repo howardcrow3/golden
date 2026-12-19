@@ -1,5 +1,5 @@
 <script lang="ts">
-  import GoLink from "./GoLink.svelte";
+  import TbGoLink from "../turtlebox/TbGoLink.svelte";
   import Explain from "./Explain.svelte";
   import { getHousehold, LOCALITIES, runPlan, saveHousehold, type Household, type Invoke, type QuickPlanResult } from "./api";
   import { verdict } from "./chart";
@@ -51,8 +51,8 @@
   import StudentLoans from "./StudentLoans.svelte";
   import GlidePath from "./GlidePath.svelte";
   import TaxLawScenario from "./TaxLawScenario.svelte";
-  import ScreenTiles, { type ScreenTile } from "./ScreenTiles.svelte";
-  import PanelHead from "./PanelHead.svelte";
+  import TbStatTiles, { type StatTile } from "../turtlebox/TbStatTiles.svelte";
+  import TbPanelHead from "../turtlebox/TbPanelHead.svelte";
   import { Autosave } from "./autosave.svelte";
 
   let { invoke, onnavigate }: { invoke?: Invoke; onnavigate?: (page: string) => void } = $props();
@@ -182,14 +182,14 @@
   });
   let v = $derived(result ? verdict(result.successRate) : null);
   /** Headline tiles: the chance (the one dark tile), when the first person retires, spending, and what is left. */
-  let tiles = $derived.by((): ScreenTile[] => {
+  let tiles = $derived.by((): StatTile[] => {
     if (!f) return [];
     const p = f.people[0];
     const born = Number((p?.birthDate ?? "").slice(0, 4));
     const retireAge = Number(p?.retireAge);
     const years = born && retireAge ? born + retireAge - thisYear : null;
     const spend = parseDollars(String(f.spending ?? ""));
-    const out: ScreenTile[] = [
+    const out: StatTile[] = [
       result && v
         ? { key: "chance", icon: "island", inverse: true, value: formatPercent(result.successRate, 0), label: `Chance the money lasts to ${result.horizonAge}`, note: v.label }
         : { key: "chance", icon: "island", inverse: true, value: "—", label: "Chance the money lasts", note: "Run the plan to see it" },
@@ -205,7 +205,7 @@
 
 <h1>Retirement</h1>
 <p class="sub">Can you retire when you want, and spend what you want? Change a number, then run the plan.</p>
-<ScreenTiles tiles={tiles} label="Retirement at a glance" testid="retire-tiles" />
+<TbStatTiles tiles={tiles} label="Retirement at a glance" testid="retire-tiles" />
 
 <div class="plan-wrap">
 <div class="plan-layout">
@@ -231,8 +231,8 @@
   <Refine {invoke} version={saved} onpick={(key, label) => { if (f) f.picks = { ...f.picks, [key]: label }; rerun(); }} />
 <form oninput={() => autosave.schedule()} onchange={() => autosave.schedule()} onsubmit={(e) => { e.preventDefault(); run(); }}>
   <section class="tb-section" aria-label="People">
-    <PanelHead icon="users" title="People" />
-    <p class="hint">Birth dates and children are also in <GoLink to="Settings > Family">Settings, Family</GoLink>, with a timeline of what comes up when.</p>
+    <TbPanelHead icon="users" title="People" />
+    <p class="hint">Birth dates and children are also in <TbGoLink to="Settings > Family">Settings, Family</TbGoLink>, with a timeline of what comes up when.</p>
     {#each f.people as p, i}
       <div class="controls">
         <label>Name <input bind:value={p.name} aria-label={`Name ${i + 1}`} /></label>
@@ -246,7 +246,7 @@
   </section>
 
   <section class="tb-section" aria-label="Home">
-    <PanelHead icon="house" title="Home" />
+    <TbPanelHead icon="house" title="Home" />
     {#if f.home}
       <p class="hint">Your yearly spending should already include the mortgage payment; the plan frees that money once the loan is paid off. Leave "Year to sell" empty to stay put.</p>
       <div class="controls">
@@ -270,7 +270,7 @@
   </section>
 
   <section class="tb-section" aria-label="Children">
-    <PanelHead icon="baby" title="Children" />
+    <TbPanelHead icon="baby" title="Children" />
     <p class="hint">Costs here are on top of your everyday spending: childcare from birth through age 12, and college for four years from age 18. The child tax credit is counted until 17.</p>
     {#each f.children as c, i}
       <div class="controls" data-testid="child-row">
@@ -286,7 +286,7 @@
   </section>
 
   <section class="tb-section" aria-label="Income">
-    <PanelHead icon="money-wavy" title="Income" tone="ok" />
+    <TbPanelHead icon="money-wavy" title="Income" tone="ok" />
     <p class="hint">Leave the years empty to earn until that person retires. For a bonus or a stock vest, use "Add one-time income".</p>
     {#each f.streams as s, i}
       <div class="controls">
@@ -348,7 +348,7 @@
   <TaxLawScenario {invoke} bind:law={f.taxLaw} version={saved} onchange={rerun} />
 
   <section class="card controls" aria-label="Household">
-    <PanelHead icon="sliders-horizontal" title="Savings, spending and taxes" sub="Where you live, what you spend and how the plan draws on your accounts." />
+    <TbPanelHead icon="sliders-horizontal" title="Savings, spending and taxes" sub="Where you live, what you spend and how the plan draws on your accounts." />
     <label>State <input bind:value={f.state} maxlength="2" size="3" aria-label="State" /></label>
     {#if LOCALITIES.some((l) => l.state === f!.state.trim().toUpperCase())}
       <label>City or county tax
@@ -460,7 +460,7 @@
 {#if result && v}
   <section class="tb-section">
     {#if previous}<PlanDelta before={previous} after={result} ondismiss={() => (previous = null)} />{/if}
-    <PanelHead icon="chart-line-up" title={`Chance the money lasts to ${result.horizonAge}`} sub="Every simulated future, with the typical path and a bad case" />
+    <TbPanelHead icon="chart-line-up" title={`Chance the money lasts to ${result.horizonAge}`} sub="Every simulated future, with the typical path and a bad case" />
     <div class="big num" data-testid="success">{formatPercent(result.successRate, 0)} <span class={v.tone}>{v.label}</span></div>
     <p class="range num">
       Middle outcome {formatCents(result.p50Cents, { whole: true })} at the end; a rough decade {formatCents(result.p10Cents, { whole: true })},
