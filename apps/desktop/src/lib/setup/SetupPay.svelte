@@ -9,7 +9,7 @@
   import LineDetail from "./LineDetail.svelte";
   import { formatCents } from "../money";
   import SetupStat from "./SetupStat.svelte";
-  import { cadenceLabel, lastYear, recurringWindow, merchantName, merchantGroups, notPayRows, payLandsIn, looksLikeInvesting, payRows, perMonth, type MerchantGroup } from "./setupData";
+  import { cadenceLabel, lastYear, recurringWindow, merchantName, merchantGroups, notPayRows, payLandsIn, looksLikeInvesting, looksLikePayroll, payRows, perMonth, type MerchantGroup } from "./setupData";
 
   let { invoke }: { invoke?: Invoke } = $props();
   let all = $state<Recurring[]>([]);
@@ -56,13 +56,19 @@
   const perYearOf = (c: string) => CADENCES.find((x) => x[0] === c)?.[2] ?? 0;
   const sourceMonthly = (p: PaySource) => Math.round((p.netCents * perYearOf(p.cadence)) / 12);
   // Deposits not already counted as pay, by merchant, biggest first.
-  let added = $derived(new Set(sources.map((p) => p.label.toLowerCase())));
+  // Money out of investments (a 529, an IRA, a sale) is never pay. Transfers stay listed:
+  // an owner's draw from their own business is one.
+  let added = $derived(new Set([...sources.map((p) => p.label.toLowerCase()), ...rows.map((r) => merchantName(r.payee).toLowerCase())]));
+  let payroll = $derived(new Set(deposits.filter((l) => looksLikePayroll(l.payee)).map((l) => merchantName(l.payee).toLowerCase())));
   let cameIn = $derived(
     merchantGroups(
-      deposits.filter((l) => (cash.has(l.account) || cash.size === 0) && !looksLikeInvesting(l.payee)).map((l) => ({ ...l, amountCents: -l.amountCents })),
+      deposits
+        .filter((l) => (cash.has(l.account) || cash.size === 0) && !looksLikeInvesting(l.payee))
+        .map((l) => ({ ...l, amountCents: -l.amountCents })),
     )
-      .map((g) => ({ ...g, monthlyCents: g.monthlyCents }))
       .filter((g) => !added.has(g.merchant.toLowerCase()))
+      // What says payroll first, then the biggest.
+      .sort((a, b) => Number(payroll.has(b.merchant.toLowerCase())) - Number(payroll.has(a.merchant.toLowerCase())) || b.monthlyCents - a.monthlyCents)
       .slice(0, 10),
   );
   function guessCadence(count: number): string {
@@ -187,7 +193,7 @@
 {#snippet srcWhose(p: PaySource)}<input class="who" list="setup-pay-names" value={p.whose} placeholder="Choose" aria-label={`Whose pay is ${p.label}`} data-plain onchange={(e) => update(p, { whose: e.currentTarget.value })} />{/snippet}
 {#snippet srcNet(p: PaySource)}<input class="who amt-in" inputmode="decimal" value={(p.netCents / 100).toFixed(2)} aria-label={`What ${p.label} pays each time`} data-plain onchange={(e) => update(p, { netCents: parseDollars(e.currentTarget.value) ?? p.netCents })} />{/snippet}
 {#snippet srcRemove(p: PaySource)}<button type="button" class="quiet" aria-label={`Remove ${p.label}`} onclick={() => act(removePaySource(p.id, invoke))}>Remove</button>{/snippet}
-{#snippet cameName(g: MerchantGroup)}<span class="name"><span class="chev" aria-hidden="true">{openCame === g.merchant ? "▾" : "▸"}</span>{g.merchant}</span>{#if g.category}<span class="acct">{g.category}</span>{/if}{/snippet}
+{#snippet cameName(g: MerchantGroup)}<span class="name"><span class="chev" aria-hidden="true">{openCame === g.merchant ? "▾" : "▸"}</span>{g.merchant}</span>{#if payroll.has(g.merchant.toLowerCase())}<span class="acct">Looks like pay</span>{:else if g.category}<span class="acct">{g.category}</span>{/if}{/snippet}
 {#snippet cameMonth(g: MerchantGroup)}<b class="amt">{formatCents(g.monthlyCents, { whole: true })}</b>{/snippet}
 {#snippet cameIsPay(g: MerchantGroup)}<button type="button" class="quiet" aria-label={`${g.merchant} is pay`} onclick={() => isPay(g)}>This is pay</button>{/snippet}
 {#snippet cameDrill(g: MerchantGroup)}<LineDetail {invoke} label={`Lines behind ${g.merchant}`} load={() => getLineSources(g.ids, invoke)} />{/snippet}
@@ -213,9 +219,9 @@
     <button type="submit" class="tb-setup-go small">Add</button>
   </form>
 {/if}
-{#if rows.length === 0 && cameIn.length}
-  <h3 class="head">Money that came in over the last year</h3>
-  <p class="line small">None of it looked like a regular paycheck. If one of these is your pay (for example draws from your business), choose This is pay. Click one to see each deposit.</p>
+{#if cameIn.length}
+  <h3 class="head">{rows.length ? "Other money that came in over the last year" : "Money that came in over the last year"}</h3>
+  <p class="line small">{rows.length ? "Pay Golden missed may be here, such as a new job's first paychecks." : "None of it looked like a regular paycheck."} If one of these is your pay (for example draws from your business), choose This is pay. Money taken out of investments, such as a 529, is left out. Click one to see each deposit.</p>
   <TbList rows={cameIn} columns={cameColumns} key={(g) => g.merchant} bind:expanded={openCame} onopen={(g) => (openCame = openCame === g.merchant ? null : g.merchant)} expand={cameDrill} actions={cameIsPay} label="Money that came in" noun={{ one: "source", many: "sources" }} search={false} density="comfortable" />
 {/if}
 {#if notPay.length}

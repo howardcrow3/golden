@@ -9,6 +9,7 @@ export interface Upcoming {
 const STEP_DAYS: Record<string, number> = {
   weekly: 7,
   "every two weeks": 14,
+  "twice a month": 15,
   monthly: 30,
   quarterly: 91,
   yearly: 365,
