@@ -1604,6 +1604,37 @@ export interface Recurring {
   side?: Side;
   /** The category of its latest line, when it has one. */
   category?: string;
+  /** The account its latest line is in, and that account's kind. */
+  account?: string;
+  accountKind?: string;
+  /** Money in that lands in checking or savings, and that the person hasn't said isn't pay. */
+  pay?: boolean;
+}
+/** One line behind a setup figure, with where it came from. */
+export interface LineSource {
+  id: number;
+  day: string;
+  account: string;
+  accountKind: string;
+  /** The description as the statement or bank printed it. */
+  payee: string;
+  memo: string;
+  cents: number;
+  category?: string;
+  /** The statement in Documents that prints this line. */
+  statement?: { id: number; name: string };
+}
+export async function getRecurringLines(payee: string, moneyIn: boolean, from: string, to: string, invoke?: Invoke): Promise<LineSource[]> {
+  return (await (await resolve(invoke))("recurring_lines", { payee, moneyIn, from, to })) as LineSource[];
+}
+export async function getLineSources(ids: number[], invoke?: Invoke): Promise<LineSource[]> {
+  return (await (await resolve(invoke))("line_sources", { ids })) as LineSource[];
+}
+export async function setNotPay(payee: string, notPay: boolean, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("set_not_pay", { payee, notPay });
+}
+export async function vaultOpen(id: number, invoke?: Invoke): Promise<void> {
+  await (await resolve(invoke))("vault_open", { id });
 }
 export interface WatchList {
   name: string;

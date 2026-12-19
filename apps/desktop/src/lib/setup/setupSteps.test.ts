@@ -2,9 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import SetupBills from "./SetupBills.svelte";
 import SetupHome from "./SetupHome.svelte";
+import SetupPay from "./SetupPay.svelte";
 import SetupSpending from "./SetupSpending.svelte";
 import SetupTransfers from "./SetupTransfers.svelte";
-import { billRows, cadenceLabel, dayOfMonth, isCardPayment, niceName, payRows, perMonth, spendGroups, transferRows } from "./setupData";
+import { billRows, cadenceLabel, dayOfMonth, isCardPayment, niceName, notPayRows, payRows, perMonth, spendGroups, transferRows } from "./setupData";
 
 afterEach(cleanup);
 
@@ -34,6 +35,37 @@ describe("setup data", () => {
     const g = spendGroups([l("Safeway", 600, "Groceries"), l("Costco", 300, "Groceries"), l("Trader Joe's", 200, "Groceries"), l("Aldi", 100, "Groceries"), l("Shell", 1500, "Transport")], 1);
     expect(g.map((x) => x.category)).toEqual(["Transport", "Groceries"]);
     expect(g[1]).toMatchObject({ merchants: "Safeway, Costco, Trader Joe's and 1 more", count: 4, monthlyCents: 1200 });
+  });
+});
+
+describe("pay step", () => {
+  const k401 = { ...rec("Participant Cur Yr", 32300, 839800), cadence: "every two weeks", account: "Fidelity 401k", accountKind: "retirement", pay: false };
+  const payroll = { ...rec("ACME PAYROLL", 384000, 4608000), account: "Checking", accountKind: "checking", pay: true };
+  const venmo = { ...rec("VENMO CASHOUT", 5000, 60000), account: "Checking", accountKind: "checking", pay: false };
+  it("counts only money into checking or savings that wasn't marked not pay", () => {
+    expect(payRows([k401, payroll, venmo]).map((r) => r.payee)).toEqual(["ACME PAYROLL"]);
+    expect(notPayRows([k401, payroll, venmo]).map((r) => r.payee)).toEqual(["VENMO CASHOUT"]);
+  });
+  it("opens a deposit to its lines and statement, and marks one not pay", async () => {
+    const calls: [string, Record<string, unknown> | undefined][] = [];
+    const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+      calls.push([cmd, args]);
+      if (cmd === "recurring") return [payroll, k401];
+      if (cmd === "onboarding") return { payNames: {} };
+      if (cmd === "recurring_lines") return [{ id: 1, day: "2026-11-03", account: "Checking", accountKind: "checking", payee: "ACME CORP PAYROLL PPD 8812", memo: "", cents: 384000, statement: { id: 7, name: "Chase checking 2026-11.pdf" } }];
+      if (cmd === "vault_open" || cmd === "set_not_pay") return null;
+      throw new Error(cmd);
+    });
+    render(SetupPay, { invoke });
+    expect(await screen.findByText("Acme payroll")).toBeTruthy();
+    expect(screen.queryByText("Participant Cur Yr")).toBeNull();
+    await fireEvent.click(screen.getByText("Acme payroll"));
+    expect(await screen.findByText("ACME CORP PAYROLL PPD 8812")).toBeTruthy();
+    expect(calls.find(([c]) => c === "recurring_lines")![1]).toMatchObject({ payee: "ACME PAYROLL", moneyIn: true });
+    await fireEvent.click(screen.getByRole("button", { name: "Chase checking 2026-11.pdf" }));
+    expect(calls.find(([c]) => c === "vault_open")![1]).toEqual({ id: 7 });
+    await fireEvent.click(screen.getByRole("button", { name: "Acme payroll is not pay" }));
+    expect(calls.find(([c]) => c === "set_not_pay")![1]).toEqual({ payee: "ACME PAYROLL", notPay: true });
   });
 });
 

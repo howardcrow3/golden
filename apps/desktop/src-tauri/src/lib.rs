@@ -2033,6 +2033,37 @@ fn recurring(
     lock(&state)?.recurring(&from, &to)
 }
 
+/// The lines behind one recurring item, with their account and statement.
+#[tauri::command]
+fn recurring_lines(
+    state: Shared,
+    payee: String,
+    money_in: bool,
+    from: String,
+    to: String,
+) -> Result<Vec<fin_app::recurring::LineSource>, String> {
+    lock(&state)?.recurring_lines(&payee, money_in, &from, &to)
+}
+
+/// These lines with their account and statement.
+#[tauri::command]
+fn line_sources(state: Shared, ids: Vec<i64>) -> Result<Vec<fin_app::recurring::LineSource>, String> {
+    lock(&state)?.line_sources(&ids)
+}
+
+/// Say a regular deposit is not pay, or is after all.
+#[tauri::command]
+fn set_not_pay(state: Shared, payee: String, not_pay: bool) -> Result<(), String> {
+    lock(&state)?.set_not_pay(&payee, not_pay)
+}
+
+/// Open a document kept in Documents in the computer's viewer (from a copy in Exports).
+#[tauri::command]
+fn vault_open(app: tauri::AppHandle, state: Shared, id: i64) -> Result<(), String> {
+    let path = vault_export(app, state, id)?;
+    open_in_browser(&path)
+}
+
 /// Raise an operating-system notification. The text is generic on purpose: banners can show
 /// on a locked screen, so no amounts or names go into them.
 #[tauri::command]
@@ -2829,6 +2860,10 @@ pub fn run() {
             os_notify,
             set_debt_terms,
             recurring,
+            recurring_lines,
+            line_sources,
+            set_not_pay,
+            vault_open,
             set_opening_balance,
             set_amounts_reversed,
             read_paystub,

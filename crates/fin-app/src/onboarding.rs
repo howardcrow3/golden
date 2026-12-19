@@ -119,7 +119,7 @@ impl App {
         } else {
             self.recurring(&from.to_string(), &today.to_string())?
         };
-        let pay = recurring.iter().filter(|r| r.typical_cents > 0).count();
+        let pay = recurring.iter().filter(|r| r.is_pay()).count();
         let bills = recurring.iter().filter(|r| r.typical_cents < 0).count();
         let has_txns = self.db.txn_count().map_err(|e| e.to_string())? > 0;
         let uncategorized = if has_txns {

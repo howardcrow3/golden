@@ -3,9 +3,10 @@
   import TbList from "../../turtlebox/TbList.svelte";
   import type { Column } from "../../turtlebox/tb-list";
   import { MONEY, track } from "../dataChanges.svelte";
-  import { getCancelMarks, getRecurring, setCancelMark, type Invoke, type Recurring } from "../api";
+  import { getCancelMarks, getRecurring, getRecurringLines, setCancelMark, type Invoke, type Recurring } from "../api";
   import { formatCents } from "../money";
   import SetupStat from "./SetupStat.svelte";
+  import LineDetail from "./LineDetail.svelte";
   import { billRows, lastYear, niceName, perMonth, whenLabel } from "./setupData";
 
   let { invoke, onnavigate, count = $bindable(0) }: { invoke?: Invoke; onnavigate?: (page: string) => void; count?: number } = $props();
@@ -46,7 +47,13 @@
     { id: "cancel", label: "Cancel?", cell: cancelCell, width: "100px", sortable: false },
     { id: "yearlyCents", label: "Monthly", align: "right", cell: monthCell, width: "100px" },
   ];
+  let expanded = $state<string | null>(null);
+  const toggle = (r: Recurring) => (expanded = expanded === r.payee ? null : r.payee);
 </script>
+
+{#snippet drill(r: Recurring)}
+  <LineDetail {invoke} label={`Lines behind ${niceName(r.payee)}`} load={() => getRecurringLines(r.payee, false, ...lastYear(), invoke)} />
+{/snippet}
 
 {#snippet payeeCell(r: Recurring)}<span class="name">{niceName(r.payee)}</span>{/snippet}
 {#snippet monthCell(r: Recurring)}<b class="amt">{formatCents(perMonth(r.yearlyCents), { whole: true })}</b>{/snippet}
@@ -57,7 +64,7 @@
 
 <SetupStat value={formatCents(monthly, { whole: true })} unit="a month" sub={`${rows.length} recurring ${rows.length === 1 ? "payment" : "payments"}.`} badge={String(rows.length)} badgeLabel="found" />
 {#if marked > 0}<p class="count">{marked} marked to cancel</p>{/if}
-<TbList {rows} {columns} key={(r) => r.payee} label="Bills and subscriptions Golden found" noun={{ one: "bill", many: "bills" }} search={false} density="comfortable" emptyTitle="No bills found yet" emptyBody="Bills and subscriptions show here once a few months of statements are in." />
+<TbList {rows} {columns} key={(r) => r.payee} bind:expanded onopen={toggle} expand={drill} label="Bills and subscriptions Golden found" noun={{ one: "bill", many: "bills" }} search={false} density="comfortable" emptyTitle="No bills found yet" emptyBody="Bills and subscriptions show here once a few months of statements are in." />
 <div class="line">
   {#if marked > 0}<b class="save" role="status">Cancelling the {marked} you marked saves {formatCents(saving, { whole: true })} a year.</b>{/if}
   <span>Golden never cancels anything for you. It only shows bills it has seen at least three times.</span>

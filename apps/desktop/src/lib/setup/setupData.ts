@@ -8,8 +8,10 @@ export function lastYear(today = new Date()): [string, string] {
   from.setFullYear(from.getFullYear() - 1);
   return [iso(from), iso(today)];
 }
-/** Money in on a schedule: paychecks and the like. */
-export const payRows = (r: Recurring[]) => r.filter((x) => x.typicalCents > 0).sort((a, b) => b.yearlyCents - a.yearlyCents);
+/** Regular money in that is pay: into checking or savings, and not marked "not pay". */
+export const payRows = (r: Recurring[]) => r.filter((x) => (x.pay === undefined ? x.typicalCents > 0 : x.pay)).sort((a, b) => b.yearlyCents - a.yearlyCents);
+/** Money in on a schedule into checking or savings that the person said is not pay. */
+export const notPayRows = (r: Recurring[]) => r.filter((x) => x.pay === false && x.typicalCents > 0 && ["checking", "savings", "other", ""].includes(x.accountKind ?? ""));
 /** Money out on a schedule that isn't a transfer: bills and subscriptions. */
 export const billRows = (r: Recurring[]) => r.filter((x) => x.typicalCents < 0 && x.category !== "Transfer").sort((a, b) => a.yearlyCents - b.yearlyCents);
 /** Money moved between your own accounts on a schedule: saving, investing, card payments. */
