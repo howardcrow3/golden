@@ -42,16 +42,53 @@ pub struct Recurring {
 /// paycheck.
 pub const PAY_ACCOUNT_KINDS: [&str; 3] = ["checking", "savings", "other"];
 
-/// Money in that comes from investing, not work: dividends, interest, sales.
+/// Money in that comes from investing or savings, not work: dividends, interest, sales, and
+/// money taken out of a 529, IRA, 401(k) or another brokerage ("DEPOSIT VGI 529 ACH DEPOSIT").
 pub fn looks_like_investing(payee: &str) -> bool {
     let p = payee.to_ascii_lowercase();
-    [
+    let phrases = [
         "dividend",
         "reinvest",
         "interest",
         "you sold",
         "cap gain",
         "redemption",
+        "withdrawal",
+        "distribution",
+        "rollover",
+        "vanguard",
+        "fidelity",
+        "schwab",
+        "brokerage",
+        "edward jones",
+        "e*trade",
+        "etrade",
+    ];
+    let words = [
+        "529", "vgi", "ira", "401k", "hsa", "transfer", "xfer", "trnsfr",
+    ];
+    phrases.iter().any(|w| p.contains(w))
+        || p.split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|w| words.contains(&w))
+}
+
+/// Words employers' payroll deposits carry ("MICROSOFT EDIPAYMENT", "ACME PAYROLL").
+pub fn looks_like_payroll(payee: &str) -> bool {
+    let p = payee.to_ascii_lowercase();
+    [
+        "payroll",
+        "edipayment",
+        "edi pymnt",
+        "edi payment",
+        "salary",
+        "direct dep",
+        "dir dep",
+        "paycheck",
+        "paychk",
+        "net pay",
+        "adp",
+        "gusto",
+        "paychex",
     ]
     .iter()
     .any(|w| p.contains(w))
@@ -120,9 +157,11 @@ type Seen = (
     i64,
 );
 
-const CADENCES: [(&str, i64, i64); 6] = [
+const CADENCES: [(&str, i64, i64); 7] = [
     ("weekly", 7, 52),
     ("every two weeks", 14, 26),
+    // Pay on the 15th and the last day: gaps of 13 to 17 days, a median of 15.
+    ("twice a month", 15, 24),
     ("monthly", 30, 12),
     ("quarterly", 91, 4),
     ("twice a year", 182, 2),
@@ -191,7 +230,12 @@ fn classify(days: &[(NaiveDate, i64)]) -> Option<(&'static str, i64)> {
         .collect();
     let m = median(&mut gaps.clone());
     let (name, nominal, per_year) = CADENCES.iter().min_by_key(|(_, n, _)| (n - m).abs())?;
-    let tol = (nominal / 8).max(3);
+    // Twice-a-month pay (the 15th and the last day, moved for weekends) swings a little more.
+    let tol = if *nominal == 15 {
+        4
+    } else {
+        (nominal / 8).max(3)
+    };
     if (nominal - m).abs() > tol {
         return None;
     }
@@ -299,7 +343,9 @@ impl App {
             let seasonal = g.len() >= 4
                 && g.iter()
                     .all(|x| x.1.abs() * 3 >= typical.abs() && x.1.abs() <= typical.abs() * 3);
-            if close * 4 < g.len() * 3 && !seasonal {
+            // Payroll varies with bonuses and stock vests, so its amounts don't have to agree.
+            let payroll = typical > 0 && looks_like_payroll(&g.last().unwrap().2);
+            if close * 4 < g.len() * 3 && !seasonal && !payroll {
                 continue;
             }
             let last = g.last().unwrap();
@@ -309,9 +355,17 @@ impl App {
                 .4
                 .as_deref()
                 .is_some_and(crate::categories::is_pay_category);
+            // Pay comes at least monthly. Two big deposits half a year apart are something
+            // else (a withdrawal, a bonus, a refund) unless they say payroll.
+            let often = matches!(
+                cadence,
+                "weekly" | "every two weeks" | "twice a month" | "monthly"
+            );
             let pay = typical > 0
                 && (filed_pay
-                    || (pay_lands_in(&account, &account_kind) && !looks_like_investing(&last.2)))
+                    || ((often || payroll)
+                        && pay_lands_in(&account, &account_kind)
+                        && !looks_like_investing(&last.2)))
                 && !not_pay.contains(&key);
             let step = CADENCES.iter().find(|c| c.0 == cadence).unwrap().1;
             out.push(Recurring {
@@ -363,31 +417,10 @@ impl App {
     pub fn line_sources(&self, ids: &[i64]) -> Result<Vec<LineSource>, String> {
         let labels = self.db.account_labels().map_err(|e| e.to_string())?;
         let rows = self.db.txns_by_ids(ids).map_err(|e| e.to_string())?;
-        let mut docs: std::collections::HashMap<String, Vec<(i64, String, Option<i32>)>> =
-            std::collections::HashMap::new();
         let mut out = vec![];
         for t in rows {
-            let found = match docs.get(&t.payee) {
-                Some(d) => d,
-                None => {
-                    let d = self
-                        .db
-                        .documents_mentioning(&t.payee)
-                        .map_err(|e| e.to_string())?;
-                    docs.entry(t.payee.clone()).or_insert(d)
-                }
-            };
-            // The statement for the line's year when there is one, else the newest that prints it.
-            let year = chrono::Datelike::year(&t.day);
-            let statement = found
-                .iter()
-                .find(|d| d.2 == Some(year))
-                .or_else(|| found.first())
-                .map(|d| StatementRef {
-                    id: d.0,
-                    name: d.1.clone(),
-                });
             let (account, account_kind) = labels.get(&t.account.0).cloned().unwrap_or_default();
+            let statement = self.statement_for(&t, &account)?;
             out.push(LineSource {
                 id: t.id,
                 day: t.day.format("%Y-%m-%d").to_string(),
@@ -401,6 +434,82 @@ impl App {
             });
         }
         Ok(out)
+    }
+
+    /// The statement a line came from: one that prints its amount, preferring the one for its
+    /// account (by the account's last digits), its date and its year. None when no statement
+    /// prints the amount: a wrong statement is worse than none.
+    fn statement_for(
+        &self,
+        t: &fin_db::ledger::Txn,
+        account: &str,
+    ) -> Result<Option<StatementRef>, String> {
+        use chrono::Datelike;
+        let c = t.amount.cents().abs();
+        let plain = format!("{}.{:02}", c / 100, c % 100);
+        let mut whole = (c / 100).to_string();
+        let mut i = whole.len() as i64 - 3;
+        while i > 0 {
+            whole.insert(i as usize, ',');
+            i -= 3;
+        }
+        let commas = format!("{whole}.{:02}", c % 100);
+        let amounts = if commas == plain {
+            vec![plain]
+        } else {
+            vec![plain, commas]
+        };
+        let docs = self
+            .db
+            .documents_for_line(&t.payee, &amounts)
+            .map_err(|e| e.to_string())?;
+        let digits: String = account
+            .split(|ch: char| !ch.is_ascii_digit())
+            .rfind(|w| w.len() >= 3)
+            .unwrap_or("")
+            .to_string();
+        let d = t.day;
+        let dates = [
+            d.format("%m/%d").to_string(),
+            format!("{}/{}", d.month(), d.day()),
+            d.format("%b %d").to_string().to_lowercase(),
+            d.format("%b %-d").to_string().to_lowercase(),
+            d.format("%Y-%m-%d").to_string(),
+        ];
+        let payee = t.payee.to_lowercase();
+        let best = docs
+            .iter()
+            .filter(|doc| amounts.iter().any(|a| doc.3.contains(a.as_str())))
+            .map(|doc| {
+                let body = doc.3.to_lowercase();
+                let name = doc.1.to_lowercase();
+                let mut score = 0;
+                if !digits.is_empty() && (name.contains(&digits) || body.contains(&digits)) {
+                    score += 4;
+                }
+                if dates.iter().any(|x| body.contains(x.as_str())) {
+                    score += 2;
+                }
+                if doc.2 == Some(d.year()) {
+                    score += 1;
+                }
+                if body.contains(&payee) {
+                    score += 1;
+                }
+                (score, doc)
+            })
+            // Highest score; on a tie the newest document (the query's order) wins.
+            .fold(
+                None::<(i32, &(i64, String, Option<i32>, String))>,
+                |acc, x| match acc {
+                    Some(a) if a.0 >= x.0 => Some(a),
+                    _ => Some(x),
+                },
+            );
+        Ok(best.map(|(_, doc)| StatementRef {
+            id: doc.0,
+            name: doc.1.clone(),
+        }))
     }
 
     fn not_pay(&self) -> Result<std::collections::BTreeSet<String>, String> {

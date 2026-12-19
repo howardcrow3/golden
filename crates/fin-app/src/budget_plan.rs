@@ -90,6 +90,7 @@ fn hits_in_month(cadence: &str, last: NaiveDate, m: PeriodKey) -> f64 {
     match cadence {
         "weekly" => 52.0 / 12.0,
         "every two weeks" => 26.0 / 12.0,
+        "twice a month" => 2.0,
         "monthly" => 1.0,
         "quarterly" | "yearly" => {
             let step = if cadence == "quarterly" { 3 } else { 12 };

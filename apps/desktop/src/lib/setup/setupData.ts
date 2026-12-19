@@ -14,7 +14,7 @@ export function recurringWindow(today = new Date()): [string, string] {
   from.setFullYear(from.getFullYear() - 2);
   return [iso(from), iso(today)];
 }
-const STEP_DAYS: Record<string, number> = { weekly: 7, "every two weeks": 14, biweekly: 14, monthly: 30, quarterly: 91, "twice a year": 182, yearly: 365 };
+const STEP_DAYS: Record<string, number> = { weekly: 7, "every two weeks": 14, biweekly: 14, "twice a month": 15, semimonthly: 15, monthly: 30, quarterly: 91, "twice a year": 182, yearly: 365 };
 /**
  * Leave out what has stopped: an item whose last payment is more than two of its steps (and two
  * weeks) before the newest one Golden has seen. Measured from the newest line, not today, so
@@ -42,7 +42,11 @@ export function payLandsIn(name: string, kind: string): boolean {
   return k === "investment" || k.includes("brokerage");
 }
 /** Brokerage money in that is investing, not income: trades, dividends, interest. */
-export const looksLikeInvesting = (payee: string) => /\b(you sold|sold|sell|dividend|reinvest|interest|cap gain|redemption)\b/i.test(payee);
+export const looksLikeInvesting = (payee: string) =>
+  /(dividend|reinvest|interest|you sold|cap gain|redemption|withdrawal|distribution|rollover|vanguard|fidelity|schwab|brokerage|edward jones|e\*trade|etrade)/i.test(payee) ||
+  /\b(sold|sell|529|vgi|ira|401k|hsa)\b/i.test(payee);
+/** Payroll words employers' deposits carry ("MICROSOFT EDIPAYMENT"). Mirrors looks_like_payroll in recurring.rs. */
+export const looksLikePayroll = (payee: string) => /(payroll|edipayment|edi pymnt|edi payment|salary|direct dep|dir dep|paycheck|paychk|net pay|\badp\b|gusto|paychex)/i.test(payee);
 /** Money in on a schedule, where pay lands, that the person said is not pay. */
 export const notPayRows = (r: Recurring[]) => stillGoing(r).filter((x) => x.pay === false && x.typicalCents > 0 && payLandsIn(x.account ?? "", x.accountKind ?? ""));
 /** Money out on a schedule that isn't a transfer: bills and subscriptions. */
@@ -54,7 +58,7 @@ export const perMonth = (yearlyCents: number) => Math.round(Math.abs(yearlyCents
 /** "Monthly", "Every 2 weeks"... from the cadence the app reports. */
 export function cadenceLabel(c: string): string {
   const k = c.toLowerCase();
-  const map: Record<string, string> = { weekly: "Every week", biweekly: "Every 2 weeks", "every two weeks": "Every 2 weeks", "twice a year": "Twice a year", semimonthly: "Twice a month", monthly: "Every month", quarterly: "Every 3 months", yearly: "Every year", annual: "Every year" };
+  const map: Record<string, string> = { weekly: "Every week", biweekly: "Every 2 weeks", "every two weeks": "Every 2 weeks", "twice a year": "Twice a year", semimonthly: "Twice a month", "twice a month": "Twice a month", monthly: "Every month", quarterly: "Every 3 months", yearly: "Every year", annual: "Every year" };
   return map[k] ?? c.charAt(0).toUpperCase() + c.slice(1);
 }
 

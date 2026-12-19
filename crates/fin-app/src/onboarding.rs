@@ -104,7 +104,7 @@ pub fn per_year(cadence: &str) -> i64 {
     match cadence {
         "weekly" => 52,
         "biweekly" | "every two weeks" => 26,
-        "semimonthly" => 24,
+        "semimonthly" | "twice a month" => 24,
         "monthly" | "irregular" => 12,
         "quarterly" => 4,
         "yearly" => 1,

@@ -5,7 +5,7 @@ import SetupHome from "./SetupHome.svelte";
 import SetupPay from "./SetupPay.svelte";
 import SetupSpending from "./SetupSpending.svelte";
 import SetupTransfers from "./SetupTransfers.svelte";
-import { billRows, cadenceLabel, dayOfMonth, guessCategory, isCardPayment, merchantName, niceName, looksLikeInvesting, notPayRows, payLandsIn, payRows, perMonth, spendGroups, transferRows } from "./setupData";
+import { billRows, cadenceLabel, dayOfMonth, guessCategory, isCardPayment, merchantName, niceName, looksLikeInvesting, looksLikePayroll, notPayRows, payLandsIn, payRows, perMonth, spendGroups, transferRows } from "./setupData";
 
 afterEach(cleanup);
 
@@ -102,6 +102,25 @@ describe("pay step with no paychecks found", () => {
     expect(stub.textContent).toMatch(/Gross pay\$4,000\.00/);
     expect(stub.textContent).toMatch(/Social Security tax-\$248\.00/);
     expect(stub.textContent).toMatch(/Net pay\$2,664\.00/);
+  });
+});
+
+describe("pay step with pay found", () => {
+  it("still lists other deposits, payroll first, and leaves out 529 withdrawals", async () => {
+    const t = (id: number, payee: string, amountCents: number) => ({ id, day: "2026-11-27", payee, memo: "", amountCents, category: null, account: "Fidelity Joint brokerage 1464", note: "", tags: [], splits: [] });
+    const invoke = vi.fn(async (cmd: string) => {
+      if (cmd === "recurring") return [{ payee: "ACME PAYROLL", cadence: "every two weeks", typicalCents: 200000, timesSeen: 10, lastSeen: "2026-11-20", nextExpected: "2026-12-04", yearlyCents: 5200000, side: "personal", account: "Checking", accountKind: "checking", pay: true }];
+      if (cmd === "onboarding") return { payNames: {}, paySources: [] };
+      if (cmd === "all_transactions") return [t(1, "Deposit Vgi 529 Ach Deposit", 4800000), t(2, "Big Gift", 900000), t(3, "Deposit Microsoft Edipayment", 744018), t(4, "Deposit Microsoft Edipayment", 963796)];
+      if (cmd === "accounts") return [{ id: 1, name: "Fidelity Joint brokerage 1464", kind: "investment" }, { id: 2, name: "Checking", kind: "checking" }];
+      return [];
+    });
+    render(SetupPay, { invoke });
+    expect(await screen.findByText("Other money that came in over the last year")).toBeTruthy();
+    expect(screen.getByText("Looks like pay")).toBeTruthy();
+    const pays = screen.getAllByRole("button", { name: / is pay$/ }).map((b) => b.getAttribute("aria-label"));
+    expect(pays[0]).toMatch(/Microsoft/);
+    expect(pays.some((p) => /Vgi/i.test(p ?? ""))).toBe(false);
   });
 });
 
@@ -280,5 +299,8 @@ describe("where pay lands", () => {
     expect(payLandsIn("Visa", "credit")).toBe(false);
     expect(looksLikeInvesting("DIVIDEND RECEIVED VTI")).toBe(true);
     expect(looksLikeInvesting("Deposit Microsoft Edipayment")).toBe(false);
+    expect(looksLikeInvesting("Deposit Vgi 529 Ach Deposit")).toBe(true);
+    expect(looksLikePayroll("Deposit Microsoft Edipayment")).toBe(true);
+    expect(looksLikePayroll("Deposit Vgi 529 Ach Deposit")).toBe(false);
   });
 });

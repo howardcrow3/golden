@@ -455,3 +455,126 @@ fn a_deposit_filed_as_paycheck_is_pay_wherever_it_lands() {
     assert_eq!(pay.len(), 1);
     assert_eq!(pay[0].category.as_deref(), Some("Paycheck"));
 }
+
+#[test]
+fn a_529_withdrawal_twice_a_year_is_not_pay() {
+    let mut app = App::in_memory().unwrap();
+    let s = lines_csv(&[
+        (
+            "01/28/2026".into(),
+            "Deposit Vgi 529 Ach Deposit",
+            "45594.00".into(),
+        ),
+        (
+            "07/22/2026".into(),
+            "Deposit Vgi 529 Ach Deposit",
+            "48000.00".into(),
+        ),
+        ("01/20/2026".into(), "Big Refund Co", "5000.00".into()),
+        ("07/20/2026".into(), "Big Refund Co", "5000.00".into()),
+    ]);
+    app.import_statement(s.as_bytes(), "Fidelity Joint brokerage 1464", "investment")
+        .unwrap();
+    let r = app.recurring(ALL.0, ALL.1).unwrap();
+    assert!(r.iter().all(|x| !x.is_pay()), "{r:?}");
+}
+
+#[test]
+fn payroll_twice_a_month_with_a_bonus_is_pay() {
+    let mut app = App::in_memory().unwrap();
+    let mut rows: Vec<(String, &str, String)> = vec![];
+    for m in 1..=11u32 {
+        rows.push((
+            format!("{m:02}/15/2026"),
+            "Deposit Microsoft Edipayment",
+            "7440.18".into(),
+        ));
+        let amount = if m == 9 { "21000.00" } else { "7440.18" };
+        rows.push((
+            (chrono::NaiveDate::from_ymd_opt(2026, m + 1, 1).unwrap() - chrono::Duration::days(1))
+                .format("%m/%d/%Y")
+                .to_string(),
+            "Deposit Microsoft Edipayment",
+            amount.into(),
+        ));
+    }
+    app.import_statement(
+        lines_csv(&rows).as_bytes(),
+        "Fidelity Joint brokerage 1464",
+        "investment",
+    )
+    .unwrap();
+    let r = app.recurring(ALL.0, ALL.1).unwrap();
+    let ms = r
+        .iter()
+        .find(|x| x.payee == "Deposit Microsoft Edipayment")
+        .expect("found");
+    assert!(ms.is_pay());
+    assert_eq!(ms.cadence, "twice a month");
+}
+
+#[test]
+fn each_line_links_to_the_statement_that_prints_it() {
+    let mut app = App::in_memory().unwrap();
+    app.import_statement(
+        lines_csv(&[(
+            "01/28/2026".into(),
+            "Deposit Vgi 529 Ach Deposit",
+            "45594.00".into(),
+        )])
+        .as_bytes(),
+        "Fidelity Joint brokerage 2300",
+        "investment",
+    )
+    .unwrap();
+    app.import_statement(
+        lines_csv(&[
+            (
+                "07/22/2026".into(),
+                "Deposit Vgi 529 Ach Deposit",
+                "48000.00".into(),
+            ),
+            (
+                "08/22/2026".into(),
+                "Deposit Vgi 529 Ach Deposit",
+                "1234.00".into(),
+            ),
+        ])
+        .as_bytes(),
+        "Fidelity Joint brokerage 1464",
+        "investment",
+    )
+    .unwrap();
+    app.vault_add(
+        "2026 July 31 Fidelity Joint brokerage 1464.txt",
+        b"Fidelity account ending 1464 July 2026\n07/22 Deposit Vgi 529 Ach Deposit 48,000.00\n",
+    )
+    .unwrap();
+    app.vault_add(
+        "2026 January 31 Fidelity Joint brokerage 2300.txt",
+        b"Fidelity account ending 2300 January 2026\n01/28 DEPOSIT VGI 529 ACH\n45,594.00\n",
+    )
+    .unwrap();
+    let lines = app
+        .recurring_lines("Deposit Vgi 529 Ach Deposit", true, ALL.0, ALL.1)
+        .unwrap();
+    let by_day = |d: &str| {
+        lines
+            .iter()
+            .find(|l| l.day == d)
+            .unwrap()
+            .statement
+            .as_ref()
+            .map(|s| s.name.clone())
+    };
+    assert_eq!(
+        by_day("2026-01-28").as_deref(),
+        Some("2026 January 31 Fidelity Joint brokerage 2300.txt")
+    );
+    assert_eq!(
+        by_day("2026-07-22").as_deref(),
+        Some("2026 July 31 Fidelity Joint brokerage 1464.txt")
+    );
+    // No statement prints this one's amount, so none is named rather than a wrong one.
+    assert_eq!(by_day("2026-08-22"), None);
+}
