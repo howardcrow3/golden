@@ -17,7 +17,6 @@
   import Reveal from "./Reveal.svelte";
   import SetupImport from "./setup/SetupImport.svelte";
   import SetupPay from "./setup/SetupPay.svelte";
-  import SetupBills from "./setup/SetupBills.svelte";
   import SetupSpending from "./setup/SetupSpending.svelte";
   import SetupTransfers from "./setup/SetupTransfers.svelte";
   import SetupHousehold from "./setup/SetupHousehold.svelte";
@@ -68,8 +67,6 @@
     walked = current.n;
     step = steps[0]?.key ?? null;
   });
-  /** How many bills the bills step lists, for its button ("Keep these 10"). */
-  let billCount = $state(0);
   /** How many accounts are in, for stage 1's button. */
   let accountCount = $state(0);
   /** First open: the welcome card, until "Add your accounts" or once anything is in. */
@@ -244,7 +241,6 @@
         {#if section.key === "accounts" || section.key === "banks" || section.key === "investments" || section.key === "loans"}
           <SetupImport {invoke} {onnavigate} bind:count={accountCount} />
         {:else if section.key === "pay"}<SetupPay {invoke} />
-        {:else if section.key === "bills"}<SetupBills {invoke} {onnavigate} bind:count={billCount} />
         {:else if section.key === "spending"}<SetupSpending {invoke} {onnavigate} />
         {:else if section.key === "transfers"}<SetupTransfers {invoke} {onnavigate} />
         {:else if section.key === "household"}<SetupHousehold {invoke} />
@@ -266,7 +262,7 @@
             <button type="button" class="link" disabled={busy} onclick={() => skipStep("none")}>{copy.none}</button>
           {/if}
           <button type="button" class="link" disabled={busy} onclick={() => skipStep("later")}>Do it later</button>
-          <button type="button" class="go" disabled={busy} onclick={next}>{last ? FINISH[current.n] : section.key === "bills" && billCount ? `Keep these ${billCount}` : copy.go}</button>
+          <button type="button" class="go" disabled={busy} onclick={next}>{last ? FINISH[current.n] : copy.go}</button>
         {/if}
       </div>
     {:else if current}

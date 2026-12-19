@@ -262,3 +262,145 @@ fn recurring_lines_show_each_line_and_its_statement() {
         .unwrap()
         .is_empty());
 }
+
+fn lines_csv(rows: &[(String, &str, String)]) -> String {
+    let mut s = String::from("Date,Description,Amount\n");
+    for (d, p, a) in rows {
+        s += &format!("{d},{p},{a}\n");
+    }
+    s
+}
+
+#[test]
+fn finds_the_bills_a_real_checking_account_hides() {
+    let mut rows: Vec<(String, &str, String)> = vec![];
+    for m in 1..=11u32 {
+        // Card subscriptions behind the bank's own words: each is its own bill.
+        rows.push((
+            format!("{m:02}/04/2026"),
+            "RECURRING DEBIT CARD PURCHASE SPOTIFY USA",
+            "-11.99".into(),
+        ));
+        rows.push((
+            format!("{m:02}/09/2026"),
+            "RECURRING DEBIT CARD PURCHASE HULU 877-8244858 CA",
+            "-17.99".into(),
+        ));
+        // A power bill that swings with the seasons.
+        let power = [
+            182.0, 171.0, 140.0, 98.0, 74.0, 66.0, 81.0, 88.0, 70.0, 95.0, 150.0,
+        ][m as usize - 1];
+        rows.push((
+            format!("{m:02}/20/2026"),
+            "ONLINE PMT PUGET SOUND ENERGY",
+            format!("-{power:.2}"),
+        ));
+    }
+    // Car insurance every six months, seen twice.
+    rows.push(("01/15/2026".into(), "DEBIT GEICO AUTO", "-642.10".into()));
+    rows.push(("07/15/2026".into(), "DEBIT GEICO AUTO", "-655.40".into()));
+    // A yearly membership, seen twice.
+    rows.push(("02/02/2025".into(), "COSTCO MEMBERSHIP", "-65.00".into()));
+    rows.push(("02/02/2026".into(), "COSTCO MEMBERSHIP", "-65.00".into()));
+    // Two one-off purchases at the same shop are not a bill.
+    rows.push(("03/03/2026".into(), "BEST BUY 00123", "-499.00".into()));
+    rows.push(("05/19/2026".into(), "BEST BUY 00123", "-89.00".into()));
+    let mut app = App::in_memory().unwrap();
+    app.import_statement(lines_csv(&rows).as_bytes(), "Checking", "checking")
+        .unwrap();
+    let r = app.recurring("2025-01-01", "2026-12-31").unwrap();
+    let found = |p: &str| {
+        r.iter()
+            .find(|x| x.payee.contains(p))
+            .map(|x| x.cadence.clone())
+    };
+    assert_eq!(found("SPOTIFY").as_deref(), Some("monthly"));
+    assert_eq!(found("HULU").as_deref(), Some("monthly"));
+    assert_eq!(found("PUGET").as_deref(), Some("monthly"));
+    assert_eq!(found("GEICO").as_deref(), Some("twice a year"));
+    assert_eq!(found("COSTCO").as_deref(), Some("yearly"));
+    assert_eq!(found("BEST BUY"), None);
+}
+
+#[test]
+fn a_mortgage_paid_as_two_lines_a_month_is_one_bill_filed_as_mortgage() {
+    let mut rows: Vec<(String, &str, String)> = vec![];
+    for m in 1..=11u32 {
+        rows.push((
+            format!("{m:02}/01/2026"),
+            "Carrington Mortgage Ser P ******4350",
+            "-3980.00".into(),
+        ));
+        rows.push((
+            format!("{m:02}/02/2026"),
+            "Carrington Mortgage Ser ******4350",
+            "-625.00".into(),
+        ));
+    }
+    let mut app = App::in_memory().unwrap();
+    app.import_statement(lines_csv(&rows).as_bytes(), "Checking", "checking")
+        .unwrap();
+    let r = app.recurring("2025-01-01", "2026-12-31").unwrap();
+    assert_eq!(r.len(), 1, "{r:?}");
+    assert_eq!(r[0].cadence, "monthly");
+    assert_eq!(r[0].typical_cents, -460_500);
+    assert_eq!(r[0].category.as_deref(), Some("Mortgage"));
+    assert!(app
+        .category_choices()
+        .unwrap()
+        .contains(&"Mortgage".to_string()));
+}
+
+#[test]
+fn lines_picked_as_a_group_get_one_category_and_their_merchant_is_learned() {
+    let rows: Vec<(String, &str, String)> = (1..=3u32)
+        .map(|m| {
+            (
+                format!("{m:02}/06/2026"),
+                "Debit Keybank Na Loan Pmt",
+                "-3381.00".to_string(),
+            )
+        })
+        .collect();
+    let mut app = App::in_memory().unwrap();
+    app.import_statement(lines_csv(&rows).as_bytes(), "Checking", "checking")
+        .unwrap();
+    let ids: Vec<i64> = app
+        .recurring_lines(
+            "Debit Keybank Na Loan Pmt",
+            false,
+            "2026-01-01",
+            "2026-12-31",
+        )
+        .unwrap()
+        .iter()
+        .map(|l| l.id)
+        .collect();
+    assert_eq!(app.set_lines_category(&ids, "Mortgage").unwrap(), 3);
+    let r = app.recurring("2026-01-01", "2026-12-31").unwrap();
+    assert_eq!(r[0].category.as_deref(), Some("Mortgage"));
+    // The next statement's line follows.
+    app.import_statement(
+        lines_csv(&[(
+            "04/06/2026".into(),
+            "Debit Keybank Na Loan Pmt",
+            "-3381.00".into(),
+        )])
+        .as_bytes(),
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    let lines = app
+        .recurring_lines(
+            "Debit Keybank Na Loan Pmt",
+            false,
+            "2026-01-01",
+            "2026-12-31",
+        )
+        .unwrap();
+    assert_eq!(lines.len(), 4);
+    assert!(lines
+        .iter()
+        .all(|l| l.category.as_deref() == Some("Mortgage")));
+}

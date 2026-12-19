@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
-import SetupBills from "./SetupBills.svelte";
 import SetupHome from "./SetupHome.svelte";
 import SetupPay from "./SetupPay.svelte";
 import SetupSpending from "./SetupSpending.svelte";
 import SetupTransfers from "./SetupTransfers.svelte";
-import { billRows, cadenceLabel, dayOfMonth, isCardPayment, niceName, notPayRows, payRows, perMonth, spendGroups, transferRows } from "./setupData";
+import { billRows, cadenceLabel, dayOfMonth, guessCategory, isCardPayment, merchantName, niceName, notPayRows, payRows, perMonth, spendGroups, transferRows } from "./setupData";
 
 afterEach(cleanup);
 
@@ -35,6 +34,24 @@ describe("setup data", () => {
     const g = spendGroups([l("Safeway", 600, "Groceries"), l("Costco", 300, "Groceries"), l("Trader Joe's", 200, "Groceries"), l("Aldi", 100, "Groceries"), l("Shell", 1500, "Transport")], 1);
     expect(g.map((x) => x.category)).toEqual(["Transport", "Groceries"]);
     expect(g[1]).toMatchObject({ merchants: "Safeway, Costco, Trader Joe's and 1 more", count: 4, monthlyCents: 1200 });
+  });
+});
+
+describe("merchant names", () => {
+  it("turns bank text into the names from Howard's statements and keeps transfers out of bills", () => {
+    expect(merchantName("Paypal *Ny Times Nytim 402-935-7733 Ny Authid:092956vcc")).toBe("NY Times");
+    expect(merchantName("Paypal *Netflix.com 402-935-7733 Ca Authid:204472vcc")).toBe("Netflix");
+    expect(merchantName("Debit Liberty Mutual Ins Prem")).toBe("Liberty Mutual insurance");
+    expect(merchantName("Debit Keybank Na Loan Pmt")).toBe("KeyBank loan");
+    expect(merchantName("Debit JPMorgan Chase Ext Trnsfr")).toBe("Chase transfer");
+    expect(merchantName("POS DEBIT TRADER JOE'S #123 SEATTLE WA")).toBe("Trader Joe's");
+    expect(merchantName("ACME PAYROLL")).toBe("Acme payroll");
+    expect(guessCategory("Debit Keybank Na Loan Pmt")).toBe("Loan payment");
+    expect(guessCategory("Debit Liberty Mutual Ins Prem")).toBe("Insurance");
+    expect(guessCategory("Paypal *Ny Times Nytim 402-935-7733")).toBe("Subscriptions");
+    const chase = rec("Debit JPMorgan Chase Ext Trnsfr", -61600, -739200);
+    expect(billRows([chase])).toEqual([]);
+    expect(transferRows([chase]).map((r) => r.payee)).toEqual([chase.payee]);
   });
 });
 
@@ -69,24 +86,6 @@ describe("pay step", () => {
   });
 });
 
-describe("bills step", () => {
-  it("totals bills a month and adds up what cancelling the marked ones saves", async () => {
-    let marks: string[] = [];
-    const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
-      if (cmd === "recurring") return recurring;
-      if (cmd === "cancel_marks") return marks;
-      if (cmd === "set_cancel_mark") return (marks = args!.on ? [...marks, args!.payee as string] : marks.filter((m) => m !== args!.payee));
-      throw new Error(cmd);
-    });
-    render(SetupBills, { invoke });
-    expect(await screen.findByText("$225")).toBeTruthy();
-    expect(screen.getByLabelText("2 found")).toBeTruthy();
-    expect(screen.queryByText("VANGUARD")).toBeNull();
-    await fireEvent.click(screen.getByRole("checkbox", { name: "Mark NETFLIX.COM to cancel" }));
-    expect(await screen.findByText(/Cancelling the 1 you marked saves \$186 a year/)).toBeTruthy();
-  });
-});
-
 describe("transfers step", () => {
   it("lists only money moved between your own accounts", async () => {
     render(SetupTransfers, { invoke: async () => recurring });
@@ -97,17 +96,49 @@ describe("transfers step", () => {
   });
 });
 
-describe("spending step", () => {
-  it("counts lines sorted for you, leaving out transfers and money in", async () => {
-    const t = (id: number, amountCents: number, category: string | null) => ({ id, day: "2026-11-01", payee: "x", memo: "", amountCents, category, account: "A", note: "", tags: [], splits: [] });
-    const lines = [t(1, -5000, "Groceries"), t(2, -2500, "Groceries"), t(3, -900, null), t(4, -120000, "Transfer"), t(5, 300000, "Paycheck")];
-    const onnavigate = vi.fn();
-    render(SetupSpending, { invoke: async () => lines, onnavigate });
-    expect(await screen.findByText("67%")).toBeTruthy();
-    expect(screen.getByText("1 transaction Golden wasn't sure about.")).toBeTruthy();
-    expect(screen.getByText("Groceries")).toBeTruthy();
-    await fireEvent.click(screen.getByRole("button", { name: "Sort them now" }));
-    expect(onnavigate).toHaveBeenCalledWith("Transactions");
+describe("bills and spending step", () => {
+  it("lists bills, then merchants with cleaned names, sends mortgages home, counts honestly and files a category for a whole merchant", async () => {
+    const calls: [string, Record<string, unknown> | undefined][] = [];
+    const t = (id: number, payee: string, amountCents: number, category: string | null) => ({ id, day: "2026-11-01", payee, memo: "", amountCents, category, account: "A", note: "", tags: [], splits: [] });
+    const lines = [
+      t(1, "Paypal *Netflix.com 402-935-7733 Ca Authid:204472vcc", -1549, "Subscriptions"),
+      t(2, "Paypal *Netflix.com 402-935-7733 Ca Authid:655093vcc", -1549, "Subscriptions"),
+      t(3, "Safeway #3006 Issaquah Wa Authid:730748vcc", -5000, null),
+      t(4, "SAFEWAY #3006 ISSAQUAH WA AUTHID:111", -2500, "Groceries"),
+      t(5, "Carrington Mortgage Ser P ******4350", -460500, "Mortgage"),
+      t(6, "ALLY SAVINGS", -120000, "Transfer"),
+      t(7, "ACME PAYROLL", 300000, "Paycheck"),
+    ];
+    const rec2 = [
+      { ...rec("Paypal *Netflix.com 402-935-7733 Ca Authid:204472vcc", -1549, -18588, "Subscriptions") },
+      { ...rec("Debit Liberty Mutual Ins Prem", -15880, -190560) },
+      { ...rec("Carrington Mortgage Ser P ******4350", -460500, -5526000, "Mortgage") },
+    ];
+    const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+      calls.push([cmd, args]);
+      if (cmd === "recurring") return rec2;
+      if (cmd === "all_transactions") return lines;
+      if (cmd === "category_choices") return ["Groceries", "Insurance", "Mortgage", "Subscriptions"];
+      if (cmd === "set_lines_category") return 2;
+      throw new Error(cmd);
+    });
+    render(SetupSpending, { invoke, onnavigate: vi.fn() });
+    expect(await screen.findByText("Liberty Mutual insurance")).toBeTruthy();
+    // Safeway lines with different auth codes are one merchant; Netflix is a bill, not listed twice.
+    expect(await screen.findByText("Safeway")).toBeTruthy();
+    expect(screen.getAllByText("Netflix")).toHaveLength(1);
+    expect(screen.getByText(/Carrington.*go(es)? to the home step/)).toBeTruthy();
+    // 4 of the 5 spending lines have a category: honest, not "100%".
+    expect(screen.getByText("80%")).toBeTruthy();
+    expect(screen.getByText(/1 transaction has no category yet/)).toBeTruthy();
+    // No category yet: Golden's guess shows, and picking one files the merchant's lines.
+    const liberty = screen.getByRole("combobox", { name: "Category for Liberty Mutual insurance" }) as HTMLSelectElement;
+    expect(liberty.options[0].textContent).toBe("Insurance?");
+    const safeway = screen.getByRole("combobox", { name: "Category for Safeway" });
+    await fireEvent.change(safeway, { target: { value: "Groceries" } });
+    expect(calls.find(([c]) => c === "set_lines_category")![1]).toEqual({ ids: [3, 4], category: "Groceries" });
+    expect(await screen.findByText(/Safeway: 2 lines filed under Groceries/)).toBeTruthy();
+    expect(screen.queryByText(/cut|cancel/i)).toBeNull();
   });
 });
 describe("home step", () => {

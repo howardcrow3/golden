@@ -100,6 +100,7 @@ impl App {
 
     /// Where setup stands: the stage, each stage's sections and what's left for later.
     pub fn onboarding(&self) -> Result<Onboarding, String> {
+        let _ = self.file_mortgages_once();
         let saved = self.onboarding_saved()?;
         let accounts = self.accounts()?;
         let count = |f: &dyn Fn(&str) -> bool| accounts.iter().filter(|a| f(&a.kind)).count();
@@ -161,14 +162,11 @@ impl App {
             sec("pay", 2, "Pay", pay > 0,
                 if pay > 0 { format!("Found {}. Check whose pay each one is.", plural(pay, "paycheck", "paychecks")) } else { "Paychecks and other money that comes in on a schedule.".into() },
                 "Recurring", "Check pay"),
-            sec("bills", 2, "Bills and subscriptions", bills > 0,
-                if bills > 0 { format!("Found {}. Mark any to cancel.", plural(bills, "bill or subscription", "bills and subscriptions")) } else { "Rent, utilities, insurance and subscriptions.".into() },
-                "Recurring", "Check bills"),
-            sec("spending", 2, "Spending categories", has_txns && uncategorized == 0,
-                if !has_txns { "Groceries, dining, travel and the rest.".into() }
-                else if uncategorized == 0 { "Every transaction has a category".into() }
-                else { format!("{} still need a category", plural(uncategorized, "transaction", "transactions")) },
-                "Transactions", "Sort spending"),
+            sec("spending", 2, "Bills and spending", bills > 0 || (has_txns && uncategorized == 0),
+                if !has_txns { "Bills, subscriptions, groceries, dining and the rest.".into() }
+                else if uncategorized == 0 { format!("{} found, and every transaction has a category", plural(bills, "bill", "bills")) }
+                else { format!("{} found. {} still need a category", plural(bills, "bill", "bills"), plural(uncategorized, "transaction", "transactions")) },
+                "Transactions", "Check spending"),
             sec("transfers", 2, "Transfers and savings", false,
                 "Money moved to savings, investments and card payments, so it doesn't count as spending.".into(),
                 "Transactions", "Check transfers"),
@@ -193,7 +191,7 @@ impl App {
             ),
             (
                 "Tidy what came in",
-                "Check what Golden found: pay, bills, spending and transfers.",
+                "Check what Golden found: pay, bills and spending, and transfers.",
             ),
             (
                 "Your household",

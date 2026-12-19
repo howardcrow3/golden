@@ -294,6 +294,7 @@ impl App {
         // Parents (including starter ones nothing is filed in yet) can be picked too.
         v.extend(self.category_parents().into_values());
         v.push("Transfer".into());
+        v.push("Mortgage".into());
         let hidden = self.hidden_categories();
         v.retain(|c| !hidden.contains(c));
         v.sort();
@@ -457,6 +458,76 @@ impl App {
                 rules_before,
             },
         })
+    }
+
+    /// Give these lines one category (a merchant or bill picked as a whole), and learn each
+    /// merchant so its future lines follow. Lines in a closed month are left as they are.
+    /// Returns how many changed.
+    pub fn set_lines_category(&mut self, ids: &[i64], category: &str) -> Result<usize, String> {
+        self.require_edit()?;
+        let category = category.trim();
+        if category.is_empty() {
+            return Err("Choose or type a category.".into());
+        }
+        let mut changed = 0;
+        let mut payees: Vec<String> = vec![];
+        for t in self.db.txns_by_ids(ids).map_err(|e| e.to_string())? {
+            if self.is_month_closed(t.day)? {
+                continue;
+            }
+            self.db
+                .set_txn_category(t.id, Some(category))
+                .map_err(|e| e.to_string())?;
+            changed += 1;
+            if !payees.contains(&t.payee) {
+                payees.push(t.payee);
+            }
+        }
+        if !payees.is_empty() {
+            for p in &payees {
+                self.rules.learn(p, category);
+            }
+            let json =
+                serde_json::to_string(&self.rules.user_rules()).map_err(|e| e.to_string())?;
+            self.db
+                .set_setting(RULES_KEY, &json)
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(changed)
+    }
+
+    /// Mortgage payments used to be filed under Housing by the built-in rules. Once, move the
+    /// lines a rule would now file under Mortgage there, so the home step and the bills see them.
+    pub fn file_mortgages_once(&self) -> Result<(), String> {
+        const DONE: &str = "mortgage_category_v1";
+        if self
+            .db
+            .get_setting(DONE)
+            .map_err(|e| e.to_string())?
+            .is_some()
+            || self.require_edit().is_err()
+        {
+            return Ok(());
+        }
+        let first = self.db.first_txn_day().map_err(|e| e.to_string())?;
+        if let Some(first) = first {
+            let last = (self.clock)() + chrono::Duration::days(366);
+            for t in self
+                .db
+                .txns_between(first, last)
+                .map_err(|e| e.to_string())?
+            {
+                if t.category.as_deref() == Some("Housing")
+                    && self.rules.categorize(&t.payee, t.amount) == Some("Mortgage")
+                    && !self.is_month_closed(t.day)?
+                {
+                    self.db
+                        .set_txn_category(t.id, Some("Mortgage"))
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+        }
+        self.db.set_setting(DONE, "1").map_err(|e| e.to_string())
     }
 
     /// File other uncategorized lines by the remembered rules (after learning a merchant).

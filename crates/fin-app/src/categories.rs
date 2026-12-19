@@ -477,10 +477,11 @@ pub fn by_order(names: &mut [String], order: &[String]) {
 
 /// Parents Golden starts with for its own categories, so totals roll up with no setup.
 /// The person can move or clear any of them.
-pub const DEFAULT_PARENTS: [(&str, &str); 11] = [
+pub const DEFAULT_PARENTS: [(&str, &str); 12] = [
     ("Groceries", "Food"),
     ("Dining out", "Food"),
     ("Housing", "Home"),
+    ("Mortgage", "Home"),
     ("Utilities", "Home"),
     ("Phone and internet", "Home"),
     ("Gas", "Transportation"),

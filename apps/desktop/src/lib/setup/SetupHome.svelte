@@ -6,10 +6,12 @@
   import { formatCents, parseDollars } from "../money";
   import { onAdded, openAddPicker } from "../addPickerState.svelte";
 
-  import { lastYear, niceName } from "./setupData";
+  import { billRows, isMortgage, merchantName, perMonth, recurringWindow } from "./setupData";
   let { invoke, onnavigate }: { invoke?: Invoke; onnavigate?: (page: string) => void } = $props();
   /** A rent payment seen in the statements, so renters are told they can skip this step. */
   let rent = $state("");
+  /** Mortgage payments seen in the statements (the bills step sends them here). */
+  let payments = $state<{ name: string; monthlyCents: number }[]>([]);
   let loaded: Household | null = null;
   let h = $state<Household | null>(null);
   let value = $state("");
@@ -42,10 +44,11 @@
         // A mortgage from the statements fills in what's still owed.
         const mortgage = accounts.find((a) => /mortgage/i.test(a.kind) || /mortgage/i.test(a.name));
         lender = mortgage?.name ?? "";
+        const rec = await getRecurring(...recurringWindow(), invoke).catch(() => []);
+        payments = billRows(rec).filter(isMortgage).map((r) => ({ name: merchantName(r.payee), monthlyCents: perMonth(r.yearlyCents) }));
         if (!mortgage) {
-          const rec = await getRecurring(...lastYear(), invoke).catch(() => []);
           const r = rec.find((x) => x.typicalCents < 0 && (/^rent$/i.test(x.category ?? "") || /\brent\b/i.test(x.payee)));
-          rent = r ? niceName(r.payee) : "";
+          rent = r ? merchantName(r.payee) : "";
         }
         const owedCents = home?.mortgageBalanceCents || (mortgage ? Math.abs(mortgage.balanceCents) : 0);
         value = home?.valueCents ? String(Math.round(home.valueCents / 100)) : "";
@@ -95,8 +98,13 @@
     <label class="worth">Your best guess is fine
       <span class="dollar"><span aria-hidden="true">$</span><input bind:value={value} onchange={save} inputmode="numeric" placeholder="Dollars" aria-label="What the home is worth" /></span>
     </label>
-    <p class="k mort"><span>Mortgage{lender ? ` · ${lender}` : ""}</span>{#if lender}<span class="tag">From your statements</span>{:else}<span class="tag none">None found in your statements</span>{/if}</p>
-    {#if !lender}
+    <p class="k mort"><span>Mortgage{lender ? ` · ${lender}` : ""}</span>{#if lender}<span class="tag">From your statements</span>{:else if payments.length}<span class="tag">Payments found</span>{:else}<span class="tag none">None found in your statements</span>{/if}</p>
+    {#if !lender && payments.length}
+      <p class="hint">
+        Golden sees mortgage {payments.length === 1 ? "payments" : "payments to"} {payments.map((p) => `${p.name} (${formatCents(p.monthlyCents, { whole: true })} a month)`).join(" and ")}. Type what's still owed{payments.length > 1 ? " on all of them" : ""}, or
+        <button type="button" class="inl" onclick={() => onnavigate?.("Documents")}>add the mortgage {payments.length === 1 ? "statement" : "statements"}</button> and Golden fills it in.
+      </p>
+    {:else if !lender}
       <p class="hint">
         {#if rent}Golden sees rent going to {rent}. If you rent, choose <b>We rent</b> below and skip this.{:else}Own it outright? Leave these blank. Still paying it off? Type what's owed, or{/if}
         {#if !rent}<button type="button" class="inl" onclick={() => onnavigate?.("Documents")}>add a mortgage statement</button> and Golden fills it in.{/if}

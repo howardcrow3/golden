@@ -88,21 +88,61 @@ type Seen = (
     i64,
 );
 
-const CADENCES: [(&str, i64, i64); 5] = [
+const CADENCES: [(&str, i64, i64); 6] = [
     ("weekly", 7, 52),
     ("every two weeks", 14, 26),
     ("monthly", 30, 12),
     ("quarterly", 91, 4),
+    ("twice a year", 182, 2),
     ("yearly", 365, 1),
 ];
 
-/// "NETFLIX.COM 8005551212" and "Netflix.com 800-555" group together; store numbers are dropped.
+/// Words banks put in front of the merchant ("RECURRING DEBIT CARD PURCHASE NETFLIX"). Left in,
+/// they would make every card purchase one payee and hide every subscription behind them.
+const LEAD_NOISE: [&str; 24] = [
+    "pos",
+    "debit",
+    "credit",
+    "purchase",
+    "card",
+    "checkcard",
+    "visa",
+    "mastercard",
+    "recurring",
+    "payment",
+    "pmt",
+    "ach",
+    "web",
+    "online",
+    "electronic",
+    "preauthorized",
+    "withdrawal",
+    "bill",
+    "autopay",
+    "auto",
+    "pay",
+    "to",
+    "dbt",
+    "crd",
+];
+
+/// "NETFLIX.COM 8005551212" and "Netflix.com 800-555" group together; store numbers are dropped,
+/// and so are the bank's own words in front of the name.
 fn key_of(payee: &str) -> String {
-    payee
+    let words: Vec<String> = payee
         .to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty() && !w.chars().any(|c| c.is_ascii_digit()))
+        .map(String::from)
+        .collect();
+    let start = words
+        .iter()
+        .position(|w| !LEAD_NOISE.contains(&w.as_str()))
+        .unwrap_or(0);
+    words[start..]
+        .iter()
         .take(3)
+        .cloned()
         .collect::<Vec<_>>()
         .join(" ")
 }
@@ -188,22 +228,46 @@ impl App {
         let not_pay = self.not_pay()?;
         let mut out = vec![];
         for ((key, _), mut g) in groups {
-            if g.len() < 3 {
+            if g.len() < 2 {
                 continue;
             }
             g.sort_by_key(|x| x.0);
+            // One payment can print as two lines a day or two apart (a mortgage's principal and
+            // escrow, "CARRINGTON MORTGAGE SER" and "... SER P"): count them as one.
+            let mut merged: Vec<Seen> = vec![];
+            for x in g {
+                match merged.last_mut() {
+                    Some(m) if (x.0 - m.0).num_days() <= 3 => m.1 += x.1,
+                    _ => merged.push(x),
+                }
+            }
+            let g = merged;
+            if g.len() < 2 {
+                continue;
+            }
             let days: Vec<(NaiveDate, i64)> = g.iter().map(|x| (x.0, x.1)).collect();
             let Some((cadence, per_year)) = classify(&days) else {
                 continue;
             };
+            // Three sightings make a rhythm. A bill that comes once or twice a year can't show
+            // three in the statements most people have, so two at the right distance do.
+            let rare = matches!(cadence, "twice a year" | "yearly");
+            if g.len() < 3 && !(rare && g.len() == 2) {
+                continue;
+            }
             let mut amounts: Vec<i64> = g.iter().map(|x| x.1).collect();
             let typical = median(&mut amounts);
-            // Amounts must stay within 30% of the typical one (utilities drift; a one-off doesn't).
+            // Amounts stay within 30% of the typical one (a one-off doesn't)...
             let close = g
                 .iter()
                 .filter(|x| (x.1 - typical).abs() * 10 <= typical.abs() * 3)
                 .count();
-            if close * 4 < g.len() * 3 {
+            // ...or, for a bill seen four or more times on a steady rhythm, within a third to
+            // three times it: power and gas bills swing with the seasons and still recur.
+            let seasonal = g.len() >= 4
+                && g.iter()
+                    .all(|x| x.1.abs() * 3 >= typical.abs() && x.1.abs() <= typical.abs() * 3);
+            if close * 4 < g.len() * 3 && !seasonal {
                 continue;
             }
             let last = g.last().unwrap();

@@ -82,6 +82,7 @@ export const WRITES: Record<string, Domain[]> = {
   set_account_owner: ["accounts", "transactions"],
   set_account_side: ["accounts", "transactions"],
   set_not_pay: ["transactions"],
+  set_lines_category: ["transactions", "categories", "budgets"],
   set_account_visibility: ["accounts", "transactions"],
   set_debt_terms: ["accounts"],
   add_mortgage: ["accounts", "household", "tax"],

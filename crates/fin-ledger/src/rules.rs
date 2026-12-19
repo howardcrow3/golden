@@ -59,7 +59,17 @@ impl RuleSet {
             ("cvs", "Health"),
             ("walgreens", "Health"),
             ("rent", "Housing"),
-            ("mortgage", "Housing"),
+            ("mortgage", "Mortgage"),
+            ("carrington", "Mortgage"),
+            ("mr. cooper", "Mortgage"),
+            ("mr cooper", "Mortgage"),
+            ("nationstar", "Mortgage"),
+            ("pennymac", "Mortgage"),
+            ("newrez", "Mortgage"),
+            ("shellpoint", "Mortgage"),
+            ("loancare", "Mortgage"),
+            ("cenlar", "Mortgage"),
+            ("lakeview loan", "Mortgage"),
             ("irs", "Taxes"),
         ];
         for (c, cat) in table {

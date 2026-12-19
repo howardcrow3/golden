@@ -2051,6 +2051,12 @@ fn line_sources(state: Shared, ids: Vec<i64>) -> Result<Vec<fin_app::recurring::
     lock(&state)?.line_sources(&ids)
 }
 
+/// Give these lines one category and learn their merchants. Returns how many changed.
+#[tauri::command]
+fn set_lines_category(state: Shared, ids: Vec<i64>, category: String) -> Result<usize, String> {
+    lock(&state)?.set_lines_category(&ids, &category)
+}
+
 /// Say a regular deposit is not pay, or is after all.
 #[tauri::command]
 fn set_not_pay(state: Shared, payee: String, not_pay: bool) -> Result<(), String> {
@@ -2863,6 +2869,7 @@ pub fn run() {
             recurring_lines,
             line_sources,
             set_not_pay,
+            set_lines_category,
             vault_open,
             set_opening_balance,
             set_amounts_reversed,

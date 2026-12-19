@@ -1630,6 +1630,10 @@ export async function getRecurringLines(payee: string, moneyIn: boolean, from: s
 export async function getLineSources(ids: number[], invoke?: Invoke): Promise<LineSource[]> {
   return (await (await resolve(invoke))("line_sources", { ids })) as LineSource[];
 }
+/** Give these lines one category and learn their merchants. Returns how many changed. */
+export async function setLinesCategory(ids: number[], category: string, invoke?: Invoke): Promise<number> {
+  return Number((await (await resolve(invoke))("set_lines_category", { ids, category })) ?? 0);
+}
 export async function setNotPay(payee: string, notPay: boolean, invoke?: Invoke): Promise<void> {
   await (await resolve(invoke))("set_not_pay", { payee, notPay });
 }

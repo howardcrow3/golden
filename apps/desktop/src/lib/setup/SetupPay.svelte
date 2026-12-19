@@ -8,7 +8,7 @@
   import LineDetail from "./LineDetail.svelte";
   import { formatCents } from "../money";
   import SetupStat from "./SetupStat.svelte";
-  import { cadenceLabel, lastYear, niceName, notPayRows, payRows, perMonth } from "./setupData";
+  import { cadenceLabel, recurringWindow, merchantName, notPayRows, payRows, perMonth } from "./setupData";
 
   let { invoke }: { invoke?: Invoke } = $props();
   let all = $state<Recurring[]>([]);
@@ -20,7 +20,7 @@
 
   $effect(() => {
     track(...MONEY);
-    getRecurring(...lastYear(), invoke)
+    getRecurring(...recurringWindow(), invoke)
       .then((r) => (all = Array.isArray(r) ? r : []))
       .catch(() => (all = []));
   });
@@ -58,10 +58,10 @@
   ];
 </script>
 
-{#snippet payeeCell(r: Recurring)}<span class="name"><span class="chev" aria-hidden="true">{expanded === r.payee ? "▾" : "▸"}</span>{niceName(r.payee)}</span>{#if r.account}<span class="acct">Into {r.account}</span>{/if}{/snippet}
-{#snippet notPayBtn(r: Recurring)}<button type="button" class="quiet" aria-label={`${niceName(r.payee)} is not pay`} onclick={() => markNotPay(r.payee, true)}>Not pay</button>{/snippet}
+{#snippet payeeCell(r: Recurring)}<span class="name"><span class="chev" aria-hidden="true">{expanded === r.payee ? "▾" : "▸"}</span>{merchantName(r.payee)}</span>{#if r.account}<span class="acct">Into {r.account}</span>{/if}{/snippet}
+{#snippet notPayBtn(r: Recurring)}<button type="button" class="quiet" aria-label={`${merchantName(r.payee)} is not pay`} onclick={() => markNotPay(r.payee, true)}>Not pay</button>{/snippet}
 {#snippet drill(r: Recurring)}
-  <LineDetail {invoke} label={`Lines behind ${niceName(r.payee)}`} load={() => getRecurringLines(r.payee, true, ...lastYear(), invoke)} />
+  <LineDetail {invoke} label={`Lines behind ${merchantName(r.payee)}`} load={() => getRecurringLines(r.payee, true, ...recurringWindow(), invoke)} />
 {/snippet}
 {#snippet eachCell(r: Recurring)}<b class="amt">{formatCents(r.typicalCents, { whole: true })}</b>{/snippet}
 {#snippet whoseCell(r: Recurring)}
@@ -73,7 +73,7 @@
 <TbList {rows} {columns} key={(r) => r.payee} bind:expanded onopen={toggle} expand={drill} actions={notPayBtn} label="Pay Golden found" noun={{ one: "paycheck", many: "paychecks" }} search={false} density="comfortable" emptyTitle="No paychecks found yet" emptyBody="Pay shows here once a few months of statements are in. If you don't get paid on a schedule, choose I have no regular pay." />
 {#if notPay.length}
   <p class="later">Not counted as pay:
-    {#each notPay as r, i (r.payee)}{#if i}, {/if}{niceName(r.payee)} <button type="button" class="undo" aria-label={`Count ${niceName(r.payee)} as pay again`} onclick={() => markNotPay(r.payee, false)}>Undo</button>{/each}
+    {#each notPay as r, i (r.payee)}{#if i}, {/if}{merchantName(r.payee)} <button type="button" class="undo" aria-label={`Count ${merchantName(r.payee)} as pay again`} onclick={() => markNotPay(r.payee, false)}>Undo</button>{/each}
   </p>
 {/if}
 <p class="line">Click a deposit to see each line and the statement it came from. If one isn't pay, choose Not pay. Whose pay comes from the deposit's name when Golden can tell, and Golden saves the names for stage 3.</p>

@@ -5,7 +5,6 @@
   import { onMount } from "svelte";
   import {
     cashFlow,
-    getCancelMarks,
     getHousehold,
     getNetWorthSeries,
     getRecurring,
@@ -17,7 +16,7 @@
   import { formatCents } from "./money";
   import { historyRows, projectionRows, type NwRow } from "./netWorthView";
   import { NAV, type NavItem } from "./navTree";
-  import { billRows, isCardPayment, niceName, payRows, perMonth, transferRows } from "./setup/setupData";
+  import { isCardPayment, merchantName, payRows, perMonth, recurringWindow, transferRows } from "./setup/setupData";
   import { cashFlowReveal, justOpened, monthName, monthlyOut, netWorthReveal, revealPaths, shortMoney, type ChartPoint } from "./onboarding";
 
   let { stage, invoke, onclose, onnavigate }: { stage: number; invoke?: Invoke; onclose: () => void; onnavigate: (page: string) => void } = $props();
@@ -67,7 +66,7 @@
     const [series, accounts, rec] = await Promise.all([
       getNetWorthSeries("month", 0, null, "all", invoke),
       listAccounts(invoke),
-      getRecurring(...lastFullMonths(12), invoke).catch(() => []),
+      getRecurring(...recurringWindow(), invoke).catch(() => []),
     ]);
     const nw = netWorthReveal(series.periods.map((p) => ({ month: p.period, netWorthCents: p.netWorthCents })));
     heroCents = nw?.nowCents ?? 0;
@@ -80,7 +79,7 @@
         ? { title: `${nw.changeCents >= 0 ? "Up" : "Down"} ${money(Math.abs(nw.changeCents))} since ${monthName(nw.since)}`, body: "Net worth month by month is on the Net worth screen now." }
         : { title: "Your first month is in", body: "Add older statements and Golden shows how net worth has moved." },
       bills.count
-        ? { title: `${plural(bills.count, "bill or subscription", "bills and subscriptions")}, ${money(bills.monthlyCents)} a month`, body: "Stage 2 lets you check them and mark any to cancel." }
+        ? { title: `${plural(bills.count, "bill or subscription", "bills and subscriptions")}, ${money(bills.monthlyCents)} a month`, body: "Stage 2 lets you check each one and see where it came from." }
         : { title: "No bills found yet", body: "Golden spots a bill once it has seen it three times. Stage 2 lets you add one by hand." },
       loans.length
         ? { title: loanTitle(loans.map((l) => l.kind)), body: "Already waiting for you in stage 3, so you won't type them in." }
@@ -92,10 +91,9 @@
     heading = "Where every dollar goes";
     heroLabel = "Coming in each month";
     const [from, to] = lastFullMonths(3);
-    const [rows, rec, marks] = await Promise.all([
+    const [rows, rec] = await Promise.all([
       cashFlow(from, to, "month", invoke),
-      getRecurring(...lastFullMonths(12), invoke).catch(() => []),
-      getCancelMarks(invoke).catch(() => [] as string[]),
+      getRecurring(...recurringWindow(), invoke).catch(() => []),
     ]);
     const cf = cashFlowReveal(rows);
     if (!cf) {
@@ -113,23 +111,19 @@
     const everyday = Math.max(0, cf.outCents - bills.monthlyCents);
     const left = Math.max(0, cf.leftCents - savedCents);
     const total = Math.max(1, cf.inCents);
-    const names = saving.slice(0, 3).map((r) => niceName(r.payee));
+    const names = saving.slice(0, 3).map((r) => merchantName(r.payee));
     bars = [
       { label: "Bills and subscriptions", cents: bills.monthlyCents, share: bills.monthlyCents / total, note: `${bills.count} found`, tone: "bills" },
       { label: "Everyday spending", cents: everyday, share: everyday / total, note: "Groceries, dining and the rest", tone: "everyday" },
       { label: "Saved on purpose", cents: savedCents, share: savedCents / total, note: names.length ? `Moved to ${names.join(", ")}` : "No regular moves to savings found", tone: "saved" },
       { label: "Not spent yet", cents: left, share: left / total, note: "Piling up in checking, no job yet", tone: "left" },
     ];
-    const marked = billRows(rec).filter((r) => marks.includes(r.payee));
-    const cut = marked.reduce((a, r) => a + Math.abs(r.yearlyCents), 0);
     findings = [
       cf.leftCents - savedCents >= 0
         ? { title: `${money(left)} a month with no job yet`, body: "It piles up in checking. Give it a job, like more saving or a plan, once setup is done." }
         : { title: `${money(savedCents - cf.leftCents)} a month more out than in`, body: "Check transfers: card payments and moves to savings shouldn't count as spending." },
       { title: `Saving ${Math.round((savedCents / total) * 100)}% of pay`, body: `${money(savedCents)} you move each month. Planners often suggest 15% or more, counting retirement savings taken out before payday.` },
-      marked.length
-        ? { title: `${money(cut)} a year to cut`, body: `The ${marked.length === 1 ? "one" : marked.length} you marked to cancel. Golden never cancels anything for you.` }
-        : { title: `${money(bills.monthlyCents * 12)} a year in bills and subscriptions`, body: "Recurring shows each one, with a mark for the ones to cancel." },
+      { title: `${money(bills.monthlyCents * 12)} a year in bills and subscriptions`, body: `${plural(bills.count, "bill or subscription", "bills and subscriptions")} that come back on a schedule. Recurring shows each one.` },
     ];
   }
 

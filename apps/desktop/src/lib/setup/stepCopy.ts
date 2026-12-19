@@ -40,12 +40,12 @@ export const STEP_COPY: Record<string, StepCopy> = {
   },
   bills: {
     title: "Bills and subscriptions",
-    lede: "Everything that comes back on a schedule, from the mortgage to a $5 app. Golden reminds you before each one is due. Mark any you mean to cancel and it shows what that saves.",
+    lede: "Everything that comes back on a schedule, from the mortgage to a $5 app. Golden reminds you before each one is due.",
     go: "Keep these",
   },
   spending: {
-    title: "Where most of it goes",
-    lede: "Golden sorted your transactions into groups. The biggest ones are worth a look. The rest can wait.",
+    title: "Where your money goes",
+    lede: "Bills that come back on a schedule, then everything else by merchant. Check each one is right and fix any category right here.",
     go: "These look right",
   },
   transfers: {

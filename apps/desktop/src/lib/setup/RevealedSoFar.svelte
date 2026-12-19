@@ -4,7 +4,7 @@
   import { cashFlow, getNetWorthSeries, getRecurring, listAccounts, type Invoke } from "../api";
   import { formatCents } from "../money";
   import { cashFlowReveal } from "../onboarding";
-  import { isCardPayment, lastYear, perMonth, transferRows } from "./setupData";
+  import { isCardPayment, recurringWindow, perMonth, transferRows } from "./setupData";
 
   let { stage, invoke, onopen }: { stage: number; invoke?: Invoke; onopen: (n: number) => void } = $props();
 
@@ -30,7 +30,7 @@
       })
       .catch(() => {});
     if (done < 3) return;
-    Promise.all([cashFlow(...lastFullMonths(3), "month", invoke), getRecurring(...lastYear(), invoke)])
+    Promise.all([cashFlow(...lastFullMonths(3), "month", invoke), getRecurring(...recurringWindow(), invoke)])
       .then(([rows, rec]) => {
         const cf = cashFlowReveal(rows);
         const saved = transferRows(rec).filter((r) => !isCardPayment(r)).reduce((a, r) => a + perMonth(r.yearlyCents), 0);
