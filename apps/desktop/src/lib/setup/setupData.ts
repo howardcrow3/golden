@@ -30,8 +30,21 @@ export function stillGoing<T extends Recurring>(r: T[]): T[] {
 export const payRows = (r: Recurring[]) => stillGoing(r).filter((x) => (x.pay === undefined ? x.typicalCents > 0 : x.pay)).sort((a, b) => b.yearlyCents - a.yearlyCents);
 /** Bank text for money moved to another account of yours ("JPMORGAN CHASE EXT TRNSFR", "ONLINE TRANSFER"). */
 export const looksLikeTransfer = (payee: string) => /\b(ext\.?\s*trnsfr|trnsfr|xfer|transfer|tfr)\b/i.test(payee);
-/** Money in on a schedule into checking or savings that the person said is not pay. */
-export const notPayRows = (r: Recurring[]) => stillGoing(r).filter((x) => x.pay === false && x.typicalCents > 0 && ["checking", "savings", "other", ""].includes(x.accountKind ?? ""));
+/**
+ * Whether pay can land in this account: checking, savings, or a taxable brokerage account (a
+ * cash management account takes direct deposit like checking), never a 401(k), IRA or HSA.
+ * Mirrors pay_lands_in in recurring.rs.
+ */
+export function payLandsIn(name: string, kind: string): boolean {
+  const k = (kind ?? "").toLowerCase();
+  if (["", "checking", "savings", "other"].includes(k)) return true;
+  if (/retire|ira|401|403|457|hsa|roth|pension|529/.test(`${k} ${(name ?? "").toLowerCase()}`)) return false;
+  return k === "investment" || k.includes("brokerage");
+}
+/** Brokerage money in that is investing, not income: trades, dividends, interest. */
+export const looksLikeInvesting = (payee: string) => /\b(you sold|sold|sell|dividend|reinvest|interest|cap gain|redemption)\b/i.test(payee);
+/** Money in on a schedule, where pay lands, that the person said is not pay. */
+export const notPayRows = (r: Recurring[]) => stillGoing(r).filter((x) => x.pay === false && x.typicalCents > 0 && payLandsIn(x.account ?? "", x.accountKind ?? ""));
 /** Money out on a schedule that isn't a transfer: bills and subscriptions. */
 export const billRows = (r: Recurring[]) => stillGoing(r).filter((x) => x.typicalCents < 0 && x.category !== "Transfer" && !looksLikeTransfer(x.payee)).sort((a, b) => a.yearlyCents - b.yearlyCents);
 /** Money moved between your own accounts on a schedule: saving, investing, card payments. */

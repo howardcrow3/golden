@@ -2024,6 +2024,8 @@ export interface Onboarding {
   later: OnboardingSection[];
   /** Whose pay each paycheck is, by payee. */
   payNames: Record<string, string>;
+  /** Pay added in the pay step (paystubs, by hand, picked from deposits). */
+  paySources?: PaySource[];
   /** Set up Golden shows in the sidebar: until setup is finished with nothing left, or "I'm done with setup". */
   inSidebar?: boolean;
 }
@@ -2044,6 +2046,32 @@ export async function setOnboardingPayName(payee: string, name: string | null, i
 /** "I'm done with setup" (true) takes Set up Golden out of the sidebar; false brings it back. */
 export async function hideOnboarding(hidden: boolean, invoke?: Invoke): Promise<Onboarding> {
   return (await (await resolve(invoke))("hide_onboarding", { hidden })) as Onboarding;
+}
+/** Pay added in setup's pay step, per paycheck. */
+export interface PaySource {
+  id: string;
+  label: string;
+  whose: string;
+  /** weekly, biweekly, semimonthly, monthly, yearly or irregular (then amounts are per month). */
+  cadence: string;
+  netCents: number;
+  grossCents: number;
+  retirementCents: number;
+  source: "paystub" | "hand" | "deposits";
+  documentId?: number | null;
+  payDate?: string | null;
+}
+export async function backOnboardingStage(stage: number, invoke?: Invoke): Promise<Onboarding> {
+  return (await (await resolve(invoke))("back_onboarding_stage", { stage })) as Onboarding;
+}
+export async function savePaySource(source: PaySource, invoke?: Invoke): Promise<Onboarding> {
+  return (await (await resolve(invoke))("save_pay_source", { source })) as Onboarding;
+}
+export async function removePaySource(id: string, invoke?: Invoke): Promise<Onboarding> {
+  return (await (await resolve(invoke))("remove_pay_source", { id })) as Onboarding;
+}
+export async function addPaystub(name: string, bytes: Uint8Array, invoke?: Invoke): Promise<Onboarding> {
+  return (await (await resolve(invoke))("add_paystub", { name, bytes: Array.from(bytes) })) as Onboarding;
 }
 export async function skipOnboarding(invoke?: Invoke): Promise<Onboarding> {
   return (await (await resolve(invoke))("skip_onboarding")) as Onboarding;

@@ -205,6 +205,35 @@ fn money_landing_in_a_401k_is_not_pay() {
 }
 
 #[test]
+fn pay_into_a_cash_brokerage_account_is_pay_but_not_into_an_hsa() {
+    // Howard's Microsoft pay goes to a Fidelity cash management account typed as brokerage.
+    let mut app = App::in_memory().unwrap();
+    let mut s = biweekly("Deposit Microsoft Edipayment", "7440.18");
+    s += &biweekly("DIVIDEND RECEIVED VTI", "12.50")[23..];
+    app.import_statement(s.as_bytes(), "Fidelity Joint brokerage 1464", "investment")
+        .unwrap();
+    app.import_statement(
+        biweekly("Participant Cur Yr", "322.91").as_bytes(),
+        "Fidelity HSA 2356",
+        "investment",
+    )
+    .unwrap();
+    let r = app.recurring(ALL.0, ALL.1).unwrap();
+    let pay: Vec<_> = r
+        .iter()
+        .filter(|x| x.is_pay())
+        .map(|x| x.payee.as_str())
+        .collect();
+    assert_eq!(pay, ["Deposit Microsoft Edipayment"]);
+    use fin_app::recurring::pay_lands_in;
+    assert!(pay_lands_in("Fidelity Joint brokerage 1464", "investment"));
+    assert!(!pay_lands_in("Fidelity HSA 2356", "investment"));
+    assert!(!pay_lands_in("Roth IRA", "investment"));
+    assert!(!pay_lands_in("Fidelity 401k", "retirement"));
+    assert!(pay_lands_in("Chase", "checking"));
+}
+
+#[test]
 fn a_deposit_can_be_marked_not_pay_and_back() {
     let mut app = App::in_memory().unwrap();
     app.import_statement(

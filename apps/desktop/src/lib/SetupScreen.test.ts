@@ -60,6 +60,10 @@ function fakeApp(start = state(1)) {
       stage = 4;
       return state(stage, answers);
     }
+    if (cmd === "back_onboarding_stage") {
+      stage = (args!.stage as number) - 1;
+      return state(stage, answers);
+    }
     if (cmd === "set_onboarding_pay_name") return { ...state(stage, answers), payNames: { [args!.payee as string]: args!.name as string } };
     if (cmd === "recurring") return recurring;
     if (cmd === "accounts") return accounts;
@@ -117,7 +121,7 @@ describe("Set up Golden", () => {
     await fireEvent.click(await screen.findByRole("button", { name: "Answer Loans and mortgage now" }));
     await vi.waitFor(() => expect(within(screen.getByTestId("left-for-later")).queryByText("Loans and mortgage")).toBeNull());
   });
-  it("walks a stage one screen at a time: pay names, bills to cancel, then on", async () => {
+  it("walks a stage one screen at a time: pay names, then on", async () => {
     const { invoke, calls } = fakeApp(state(2));
     render(SetupScreen, { invoke });
     const step = await screen.findByTestId("setup-step");
@@ -132,6 +136,14 @@ describe("Set up Golden", () => {
     // Pay is the only stage 2 section in this fake, so its button finishes the stage.
     await fireEvent.click(screen.getByRole("button", { name: "Finish stage 2" }));
     expect(calls).toContain("finish_onboarding_stage");
+  });
+  it("goes back from the first step of a stage to the stage before", async () => {
+    const { invoke, calls } = fakeApp(state(2));
+    render(SetupScreen, { invoke });
+    expect((await screen.findByTestId("setup-step")).dataset.step).toBe("pay");
+    await fireEvent.click(screen.getByRole("button", { name: "Back to stage 1" }));
+    expect(calls).toContain("back_onboarding_stage");
+    await vi.waitFor(() => expect(screen.getByTestId("setup-step").dataset.step).toBe("accounts"));
   });
   it("opens stage 1 as one Add your accounts screen; Continue leaves what's missing for later and finishes", async () => {
     const { invoke, calls } = fakeApp();

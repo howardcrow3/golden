@@ -42,8 +42,16 @@
   let sideFilter = $state<SideFilter>(loadSideView());
   /** Account groups (Kids, Rental…) and the one shown; "" shows every account. */
   let groups = $state<Map<string, string[]>>(new Map());
-  let groupFilter = $state("");
-  let inView = $derived(filterByAccounts(business ? filterBySide(rows, sideFilter) : rows, groupFilter ? (groups.get(groupFilter) ?? []) : null));
+  let accounts = $state<AccountRow[]>([]);
+  /** The account filter: "" every account, "g:<group>" one group, "a:<account>" one account. */
+  let accountFilter = $state("");
+  let accountNames = $derived([...new Set([...accounts.map((a) => a.name), ...rows.map((r) => r.account)])].filter(Boolean).sort((a, b) => a.localeCompare(b)));
+  let inView = $derived(
+    filterByAccounts(
+      business ? filterBySide(rows, sideFilter) : rows,
+      accountFilter.startsWith("g:") ? (groups.get(accountFilter.slice(2)) ?? []) : accountFilter.startsWith("a:") ? [accountFilter.slice(2)] : null,
+    ),
+  );
   let inViewIds = $derived(new Set(inView.map((r) => r.id)));
   let parents = $state<Record<string, string>>({});
   $effect(() => {
@@ -63,7 +71,6 @@
   let sheet = $state<{ row: TxnRow | null; n: number } | null>(null);
   let sheets = 0;
   const openSheet = (row: TxnRow | null) => (sheet = { row, n: ++sheets });
-  let accounts = $state<AccountRow[]>([]);
   // A line just added from the blank row flashes for a moment, with Undo in the status line.
   let justAdded = $state<number | null>(null);
   let justTimer: ReturnType<typeof setTimeout> | undefined;
@@ -457,7 +464,7 @@
   ]);
   function clearFilters() {
     query = "";
-    groupFilter = "";
+    accountFilter = "";
     sideFilter = "all";
     saveSideView(sideFilter);
   }
@@ -571,10 +578,19 @@
     <span class="muted" aria-hidden="true">to</span>
     <input type="date" bind:value={toDay} aria-label="To date" />
   </span>
-  {#if groups.size > 0}
-    <select aria-label="Account group" bind:value={groupFilter}>
+  {#if accountNames.length > 1 || groups.size > 0}
+    <select aria-label="Account" bind:value={accountFilter} title="Show one account's lines, or one group's">
       <option value="">All accounts</option>
-      {#each [...groups.keys()] as g}<option value={g}>{g}</option>{/each}
+      {#if groups.size > 0}
+        <optgroup label="Groups">
+          {#each [...groups.keys()] as g}<option value={`g:${g}`}>{g}</option>{/each}
+        </optgroup>
+        <optgroup label="Accounts">
+          {#each accountNames as a}<option value={`a:${a}`}>{a}</option>{/each}
+        </optgroup>
+      {:else}
+        {#each accountNames as a}<option value={`a:${a}`}>{a}</option>{/each}
+      {/if}
     </select>
   {/if}
   {#if views.length > 0}
