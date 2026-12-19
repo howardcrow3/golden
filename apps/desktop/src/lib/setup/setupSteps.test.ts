@@ -55,6 +55,48 @@ describe("merchant names", () => {
   });
 });
 
+describe("pay step with no paychecks found", () => {
+  it("lists the money that came in, takes one as pay, adds pay by hand and reads paystubs", async () => {
+    const calls: [string, Record<string, unknown> | undefined][] = [];
+    let sources: unknown[] = [];
+    const t = (id: number, payee: string, amountCents: number, category: string | null) => ({ id, day: "2026-11-01", payee, memo: "", amountCents, category, account: "Checking", note: "", tags: [], splits: [] });
+    const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+      calls.push([cmd, args]);
+      if (cmd === "recurring") return [];
+      if (cmd === "onboarding") return { payNames: {}, paySources: sources };
+      if (cmd === "all_transactions") return [t(1, "ONLINE TRANSFER FROM HIGH TURTLE LLC", 800000, "Transfer"), t(2, "ONLINE TRANSFER FROM HIGH TURTLE LLC", 900000, "Transfer"), t(3, "AMAZON REFUND", 2500, null)];
+      if (cmd === "accounts") return [{ id: 1, name: "Checking", kind: "checking" }];
+      if (cmd === "save_pay_source") {
+        const src = { ...(args!.source as object), id: `pay${sources.length + 1}` };
+        sources = [...sources, src];
+        return { payNames: {}, paySources: sources };
+      }
+      if (cmd === "add_paystub") {
+        sources = [...sources, { id: "stub", label: "Acme Corp", whose: "", cadence: "semimonthly", netCents: 266400, grossCents: 400000, retirementCents: 32000, source: "paystub", documentId: 9, payDate: "2026-10-20" }];
+        return { payNames: {}, paySources: sources };
+      }
+      throw new Error(cmd);
+    });
+    render(SetupPay, { invoke });
+    expect(await screen.findByText("Money that came in over the last year")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Transfer from High Turtle LLC is pay" }));
+    const saved = calls.find(([c]) => c === "save_pay_source")![1]!.source as Record<string, unknown>;
+    expect(saved).toMatchObject({ label: "Transfer from High Turtle LLC", cadence: "irregular", netCents: Math.round(1700000 / 12), source: "deposits" });
+    expect(await screen.findByText("Pay you added")).toBeTruthy();
+    // By hand.
+    await fireEvent.click(screen.getByRole("button", { name: "Add pay by hand" }));
+    await fireEvent.input(screen.getByLabelText("Pay from"), { target: { value: "Consulting" } });
+    await fireEvent.input(screen.getByLabelText("Take-home each time"), { target: { value: "2,500" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(calls.filter(([c]) => c === "save_pay_source")[1][1]!.source).toMatchObject({ label: "Consulting", cadence: "biweekly", netCents: 250000, source: "hand" });
+    // Paystubs.
+    const file = new File(["Gross Pay 4,000.00"], "stub.pdf", { type: "application/pdf" });
+    await fireEvent.change(screen.getByLabelText("Add paystubs"), { target: { files: [file] } });
+    await vi.waitFor(() => expect(calls.find(([c]) => c === "add_paystub")?.[1]).toMatchObject({ name: "stub.pdf" }));
+    expect(await screen.findByText("Acme Corp")).toBeTruthy();
+  });
+});
+
 describe("pay step", () => {
   const k401 = { ...rec("Participant Cur Yr", 32300, 839800), cadence: "every two weeks", account: "Fidelity 401k", accountKind: "retirement", pay: false };
   const payroll = { ...rec("ACME PAYROLL", 384000, 4608000), account: "Checking", accountKind: "checking", pay: true };

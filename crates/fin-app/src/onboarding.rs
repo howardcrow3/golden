@@ -28,6 +28,9 @@ struct Saved {
     /** The person said they're done with setup: Set up Golden leaves the sidebar. */
     #[serde(default)]
     hidden: bool,
+    /** Pay added in the pay step from paystubs, by hand, or picked from the deposits. */
+    #[serde(default)]
+    pay_sources: Vec<PaySource>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq, Clone)]
@@ -60,6 +63,51 @@ pub struct Stage {
     pub why_not: Option<String>,
 }
 
+/// Pay the person added in the pay step: from a paystub, by hand, or picked from the money that
+/// came in. Amounts are per paycheck.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PaySource {
+    /// Empty when adding; Golden gives it one.
+    #[serde(default)]
+    pub id: String,
+    /// The employer or what the pay is ("Acme salary").
+    pub label: String,
+    /// Whose pay it is, when known.
+    #[serde(default)]
+    pub whose: String,
+    /// weekly, biweekly, semimonthly, monthly, yearly, or "irregular".
+    pub cadence: String,
+    /// Take-home per paycheck (for irregular pay: per month).
+    pub net_cents: i64,
+    /// Before tax per paycheck, when a paystub says.
+    #[serde(default)]
+    pub gross_cents: i64,
+    /// Put into a 401(k) or similar per paycheck, when a paystub says.
+    #[serde(default)]
+    pub retirement_cents: i64,
+    /// "paystub", "hand" or "deposits".
+    pub source: String,
+    /// The paystub in Documents.
+    #[serde(default)]
+    pub document_id: Option<i64>,
+    #[serde(default)]
+    pub pay_date: Option<String>,
+}
+
+/// Paychecks a year for a cadence (irregular pay is counted per month).
+pub fn per_year(cadence: &str) -> i64 {
+    match cadence {
+        "weekly" => 52,
+        "biweekly" | "every two weeks" => 26,
+        "semimonthly" => 24,
+        "monthly" | "irregular" => 12,
+        "quarterly" => 4,
+        "yearly" => 1,
+        _ => 0,
+    }
+}
+
 #[derive(Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Onboarding {
@@ -70,6 +118,8 @@ pub struct Onboarding {
     pub later: Vec<Section>,
     /// Whose pay each paycheck is, by payee (named in the pay step).
     pub pay_names: BTreeMap<String, String>,
+    /// Pay added in the pay step.
+    pub pay_sources: Vec<PaySource>,
     /// Whether Set up Golden stays in the sidebar: until setup is finished with nothing left to
     /// answer, or the person says they're done with it.
     pub in_sidebar: bool,
@@ -120,7 +170,7 @@ impl App {
         } else {
             self.recurring(&from.to_string(), &today.to_string())?
         };
-        let pay = recurring.iter().filter(|r| r.is_pay()).count();
+        let pay = recurring.iter().filter(|r| r.is_pay()).count() + saved.pay_sources.len();
         let bills = recurring.iter().filter(|r| r.typical_cents < 0).count();
         let has_txns = self.db.txn_count().map_err(|e| e.to_string())? > 0;
         let uncategorized = if has_txns {
@@ -241,6 +291,7 @@ impl App {
             stages,
             later,
             pay_names: saved.pay_names,
+            pay_sources: saved.pay_sources,
             in_sidebar,
         })
     }
@@ -327,5 +378,104 @@ impl App {
         }
         self.onboarding_store(&saved)?;
         self.onboarding()
+    }
+
+    /// Go back from the first step of a stage to the stage before (its screens stay as they were).
+    pub fn back_onboarding_stage(&self, stage: u8) -> Result<Onboarding, String> {
+        let mut saved = self.onboarding_saved()?;
+        if stage != saved.stage || !(2..DONE).contains(&stage) {
+            return Err(format!("Stage {stage} isn't the one being set up."));
+        }
+        saved.stage = stage - 1;
+        self.onboarding_store(&saved)?;
+        self.onboarding()
+    }
+
+    /// Add pay in the pay step, or change one added before (same id).
+    pub fn save_pay_source(&self, mut p: PaySource) -> Result<Onboarding, String> {
+        self.require_edit()?;
+        p.label = p.label.trim().to_string();
+        p.whose = p.whose.trim().to_string();
+        if p.label.is_empty() {
+            return Err("Name the pay: the employer, or what it's for.".into());
+        }
+        if p.net_cents <= 0 {
+            return Err("Type what lands in your account each time.".into());
+        }
+        if per_year(&p.cadence) == 0 {
+            return Err("Choose how often it's paid.".into());
+        }
+        let mut saved = self.onboarding_saved()?;
+        if p.id.is_empty() {
+            let n = saved.pay_sources.len() + 1;
+            let mut id = format!("pay{n}");
+            let mut k = n;
+            while saved.pay_sources.iter().any(|x| x.id == id) {
+                k += 1;
+                id = format!("pay{k}");
+            }
+            p.id = id;
+            saved.pay_sources.push(p);
+        } else {
+            match saved.pay_sources.iter_mut().find(|x| x.id == p.id) {
+                Some(x) => *x = p,
+                None => return Err("That pay isn't in setup any more.".into()),
+            }
+        }
+        self.onboarding_store(&saved)?;
+        self.onboarding()
+    }
+
+    pub fn remove_pay_source(&self, id: &str) -> Result<Onboarding, String> {
+        self.require_edit()?;
+        let mut saved = self.onboarding_saved()?;
+        saved.pay_sources.retain(|x| x.id != id);
+        self.onboarding_store(&saved)?;
+        self.onboarding()
+    }
+
+    /// A paystub (PDF, scan or photo) added in the pay step: filed in Documents under Paystubs,
+    /// read for employer, pay, tax and 401(k), and added as pay.
+    pub fn add_paystub(&mut self, name: &str, bytes: &[u8]) -> Result<Onboarding, String> {
+        self.require_edit()?;
+        let text = self.read(bytes)?.body;
+        let stub = self.read_paystub(&text).map_err(|e| {
+            format!("{name}: {e} Add the pay by hand instead, or try a clearer copy.")
+        })?;
+        let filed = self.file_document(name, bytes)?;
+        let cadence = match stub.frequency.as_str() {
+            "" => "biweekly".to_string(),
+            f => f.to_string(),
+        };
+        let label = if stub.employer.trim().is_empty() {
+            "Pay".to_string()
+        } else {
+            stub.employer.trim().to_string()
+        };
+        let saved = self.onboarding_saved()?;
+        // The same employer's newer stub takes the place of the older one.
+        let existing = saved
+            .pay_sources
+            .iter()
+            .find(|x| x.source == "paystub" && x.label.eq_ignore_ascii_case(&label))
+            .cloned();
+        if let Some(old) = &existing {
+            if old.pay_date.is_some() && stub.pay_date.is_some() && old.pay_date > stub.pay_date {
+                return self.onboarding();
+            }
+        }
+        let p = PaySource {
+            id: existing.as_ref().map(|x| x.id.clone()).unwrap_or_default(),
+            label,
+            whose: existing.map(|x| x.whose).unwrap_or_default(),
+            cadence,
+            net_cents: stub.net_cents,
+            gross_cents: stub.gross_cents,
+            retirement_cents: stub.retirement_cents,
+            source: "paystub".into(),
+            document_id: filed.document_id,
+            pay_date: stub.pay_date,
+        };
+        self.save_pay_source(p)
     }
 }

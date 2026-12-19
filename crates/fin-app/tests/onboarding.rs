@@ -144,3 +144,97 @@ fn pay_names_are_kept_and_cleared() {
     let o = a.set_onboarding_pay_name("ACME PAYROLL", Some("")).unwrap();
     assert!(o.pay_names.is_empty());
 }
+
+const STUB: &str = "Employer: Acme Corp
+Pay Period Beginning: 10/01/2026
+Pay Period Ending: 10/15/2026
+Pay Date: 10/20/2026
+Gross Pay 4,000.00 80,000.00
+Federal Income Tax 420.00
+State Income Tax 180.00
+Social Security 248.00
+Medicare 58.00
+401(k) 320.00
+Health Insurance 110.00
+Net Pay 2,664.00
+";
+
+#[test]
+fn a_paystub_adds_pay_and_is_kept_in_documents() {
+    let mut a = app();
+    let o = a.add_paystub("stub.txt", STUB.as_bytes()).unwrap();
+    assert_eq!(o.pay_sources.len(), 1);
+    let p = &o.pay_sources[0];
+    assert_eq!(p.label, "Acme Corp");
+    assert_eq!(p.cadence, "semimonthly");
+    assert_eq!(
+        (p.net_cents, p.gross_cents, p.retirement_cents),
+        (266_400, 400_000, 32_000)
+    );
+    assert!(p.document_id.is_some());
+    assert_eq!(a.vault_list("").unwrap().len(), 1);
+    // A newer stub from the same employer takes its place; the pay section counts as found.
+    let o = a
+        .add_paystub(
+            "stub2.txt",
+            STUB.replace("10/20/2026", "11/05/2026")
+                .replace("2,664.00", "2,700.00")
+                .replace("110.00", "74.00")
+                .as_bytes(),
+        )
+        .unwrap();
+    assert_eq!(o.pay_sources.len(), 1);
+    assert_eq!(o.pay_sources[0].net_cents, 270_000);
+    assert_eq!(status(&a, "pay"), "found");
+    assert!(a.add_paystub("x.txt", b"hello").is_err());
+}
+
+#[test]
+fn pay_can_be_added_by_hand_changed_and_removed() {
+    let a = app();
+    let p = fin_app::onboarding::PaySource {
+        label: "Consulting".into(),
+        cadence: "irregular".into(),
+        net_cents: 900_000,
+        source: "hand".into(),
+        ..Default::default()
+    };
+    let o = a.save_pay_source(p.clone()).unwrap();
+    let mut saved = o.pay_sources[0].clone();
+    assert!(!saved.id.is_empty());
+    saved.whose = "Howard".into();
+    let o = a.save_pay_source(saved.clone()).unwrap();
+    assert_eq!(o.pay_sources.len(), 1);
+    assert_eq!(o.pay_sources[0].whose, "Howard");
+    assert!(a
+        .save_pay_source(fin_app::onboarding::PaySource {
+            net_cents: 0,
+            ..p.clone()
+        })
+        .is_err());
+    assert!(a
+        .save_pay_source(fin_app::onboarding::PaySource {
+            cadence: "sometimes".into(),
+            ..p
+        })
+        .is_err());
+    assert!(a
+        .remove_pay_source(&saved.id)
+        .unwrap()
+        .pay_sources
+        .is_empty());
+}
+
+#[test]
+fn back_from_a_stage_returns_to_the_one_before() {
+    let mut a = app();
+    assert_eq!(a.onboarding().unwrap().stage, 1);
+    a.import_statement(CSV, "Checking", "checking").unwrap();
+    for k in ["investments", "loans"] {
+        a.set_onboarding_answer(k, Some("later")).unwrap();
+    }
+    assert_eq!(a.finish_onboarding_stage(1).unwrap().stage, 2);
+    assert_eq!(a.back_onboarding_stage(2).unwrap().stage, 1);
+    assert!(a.back_onboarding_stage(1).is_err());
+    assert_eq!(a.finish_onboarding_stage(1).unwrap().stage, 2);
+}

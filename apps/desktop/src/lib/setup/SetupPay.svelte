@@ -4,11 +4,12 @@
   import TbList from "../../turtlebox/TbList.svelte";
   import type { Column } from "../../turtlebox/tb-list";
   import { MONEY, track } from "../dataChanges.svelte";
-  import { getRecurring, getRecurringLines, onboarding, setNotPay, setOnboardingPayName, type Invoke, type Recurring } from "../api";
+  import { addPaystub, getLineSources, getRecurring, getRecurringLines, listAccounts, listAllTransactions, onboarding, removePaySource, savePaySource, setNotPay, setOnboardingPayName, vaultOpen, type Invoke, type Onboarding, type PaySource, type Recurring, type TxnRow } from "../api";
+  import { parseDollars } from "../money";
   import LineDetail from "./LineDetail.svelte";
   import { formatCents } from "../money";
   import SetupStat from "./SetupStat.svelte";
-  import { cadenceLabel, recurringWindow, merchantName, notPayRows, payRows, perMonth } from "./setupData";
+  import { cadenceLabel, lastYear, recurringWindow, merchantName, merchantGroups, notPayRows, payRows, perMonth, type MerchantGroup } from "./setupData";
 
   let { invoke }: { invoke?: Invoke } = $props();
   let all = $state<Recurring[]>([]);
@@ -24,11 +25,108 @@
       .then((r) => (all = Array.isArray(r) ? r : []))
       .catch(() => (all = []));
   });
+  let sources = $state<PaySource[]>([]);
+  function took(o: Onboarding) {
+    names = { ...(o.payNames ?? {}) };
+    sources = o.paySources ?? [];
+  }
   $effect(() => {
-    onboarding(invoke)
-      .then((o) => (names = { ...(o.payNames ?? {}) }))
-      .catch(() => {});
+    onboarding(invoke).then(took).catch(() => {});
   });
+  /** Money that came in to checking or savings over the last year, for when no pay was found. */
+  let deposits = $state<TxnRow[]>([]);
+  let cash = $state<Set<string>>(new Set());
+  $effect(() => {
+    track(...MONEY);
+    listAllTransactions(...lastYear(), invoke)
+      .then((r) => (deposits = (Array.isArray(r) ? r : []).filter((l) => l.amountCents > 0 && !l.hidden)))
+      .catch(() => (deposits = []));
+    listAccounts(invoke)
+      .then((a) => (cash = new Set((Array.isArray(a) ? a : []).filter((x) => ["checking", "savings", "other"].includes(x.kind)).map((x) => x.name))))
+      .catch(() => (cash = new Set()));
+  });
+  const CADENCES: [string, string, number][] = [
+    ["weekly", "Every week", 52],
+    ["biweekly", "Every 2 weeks", 26],
+    ["semimonthly", "Twice a month", 24],
+    ["monthly", "Every month", 12],
+    ["irregular", "When it comes (a month's worth)", 12],
+    ["yearly", "Once a year", 1],
+  ];
+  const perYearOf = (c: string) => CADENCES.find((x) => x[0] === c)?.[2] ?? 0;
+  const sourceMonthly = (p: PaySource) => Math.round((p.netCents * perYearOf(p.cadence)) / 12);
+  // Deposits not already counted as pay, by merchant, biggest first.
+  let added = $derived(new Set(sources.map((p) => p.label.toLowerCase())));
+  let cameIn = $derived(
+    merchantGroups(
+      deposits.filter((l) => cash.has(l.account) || cash.size === 0).map((l) => ({ ...l, amountCents: -l.amountCents })),
+    )
+      .map((g) => ({ ...g, monthlyCents: g.monthlyCents }))
+      .filter((g) => !added.has(g.merchant.toLowerCase()))
+      .slice(0, 10),
+  );
+  function guessCadence(count: number): string {
+    if (count >= 45) return "weekly";
+    if (count >= 25) return "biweekly";
+    if (count >= 22) return "semimonthly";
+    if (count >= 10) return "monthly";
+    return "irregular";
+  }
+  async function act(p: Promise<Onboarding>) {
+    error = "";
+    try {
+      took(await p);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+  function isPay(g: MerchantGroup) {
+    const cadence = guessCadence(g.count);
+    const total = g.monthlyCents * 12;
+    const net = cadence === "irregular" ? Math.round(total / 12) : Math.round(total / g.count);
+    return act(savePaySource({ id: "", label: g.merchant, whose: "", cadence, netCents: net, grossCents: 0, retirementCents: 0, source: "deposits" }, invoke));
+  }
+  const update = (p: PaySource, change: Partial<PaySource>) => act(savePaySource({ ...p, ...change }, invoke));
+  // Paystubs: one or more PDFs, scans or photos.
+  let reading = $state("");
+  function readBytes(f: File): Promise<Uint8Array> {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(new Uint8Array(r.result as ArrayBuffer));
+      r.onerror = () => reject(new Error(`Couldn't read ${f.name}.`));
+      r.readAsArrayBuffer(f);
+    });
+  }
+  async function stubs(files: File[]) {
+    if (!files.length) return;
+    error = "";
+    const problems: string[] = [];
+    for (const f of files) {
+      reading = `Reading ${f.name}…`;
+      try {
+        took(await addPaystub(f.name, await readBytes(f), invoke));
+      } catch (e) {
+        problems.push(e instanceof Error ? e.message : String(e));
+      }
+    }
+    reading = "";
+    error = problems.join(" ");
+  }
+  // By hand.
+  let byHand = $state(false);
+  let handLabel = $state("");
+  let handCadence = $state("biweekly");
+  let handNet = $state("");
+  async function addByHand() {
+    const cents = parseDollars(handNet) ?? 0;
+    await act(savePaySource({ id: "", label: handLabel, whose: "", cadence: handCadence, netCents: cents, grossCents: 0, retirementCents: 0, source: "hand" }, invoke));
+    if (!error) {
+      byHand = false;
+      handLabel = "";
+      handNet = "";
+    }
+  }
+  const SOURCE: Record<string, string> = { paystub: "From a paystub", hand: "Added by hand", deposits: "Picked from deposits" };
   async function name(payee: string, value: string) {
     error = "";
     try {
@@ -47,9 +145,21 @@
     }
   }
   const toggle = (r: Recurring) => (expanded = expanded === r.payee ? null : r.payee);
-  let monthly = $derived(rows.reduce((a, r) => a + perMonth(r.yearlyCents), 0));
-  let known = $derived([...new Set(Object.values(names))]);
-  let n = $derived(rows.length);
+  let monthly = $derived(rows.reduce((a, r) => a + perMonth(r.yearlyCents), 0) + sources.reduce((a, p) => a + sourceMonthly(p), 0));
+  let known = $derived([...new Set([...Object.values(names), ...sources.map((p) => p.whose).filter(Boolean)])]);
+  let n = $derived(rows.length + sources.length);
+  const sourceColumns: Column<PaySource>[] = [
+    { id: "label", label: "Pay", cell: srcName, nowrap: false },
+    { id: "cadence", label: "How often", cell: srcCadence, width: "190px", sortable: false },
+    { id: "whose", label: "Whose", cell: srcWhose, width: "150px", sortable: false },
+    { id: "netCents", label: "Each time", align: "right", cell: srcNet, width: "130px", sortable: false },
+  ];
+  const cameColumns: Column<MerchantGroup>[] = [
+    { id: "merchant", label: "Came in from", cell: cameName, nowrap: false },
+    { id: "count", label: "Times", align: "right", kind: "number", width: "90px" },
+    { id: "monthlyCents", label: "A month", align: "right", cell: cameMonth, width: "120px" },
+  ];
+  let openCame = $state<string | null>(null);
   const columns: Column<Recurring>[] = [
     { id: "payee", label: "Deposit", cell: payeeCell, nowrap: false },
     { id: "cadence", label: "Schedule", format: (c: string) => cadenceLabel(c), width: "170px" },
@@ -68,9 +178,46 @@
   <input class="who" list="setup-pay-names" value={names[r.payee] ?? ""} placeholder="Choose" aria-label={`Whose pay is ${r.payee}`} data-plain onchange={(e) => name(r.payee, e.currentTarget.value)} />
 {/snippet}
 
-<SetupStat value={formatCents(monthly, { whole: true })} unit="net a month" sub={`Monthly net income: what lands in your accounts after tax, from ${n} ${n === 1 ? "paycheck" : "paychecks"}.`} badge={String(n)} badgeLabel={n === 1 ? "paycheck" : "paychecks"} />
+{#snippet srcName(p: PaySource)}<span class="name">{p.label}</span><span class="acct">{SOURCE[p.source] ?? ""}{#if p.payDate}, paid {p.payDate}{/if}{#if p.grossCents}. {formatCents(p.grossCents, { whole: true })} before tax{#if p.retirementCents}, {formatCents(p.retirementCents, { whole: true })} to retirement{/if}{/if}{#if p.documentId} · <button type="button" class="undo" onclick={() => vaultOpen(p.documentId!, invoke)}>Open the paystub</button>{/if}</span>{/snippet}
+{#snippet srcCadence(p: PaySource)}
+  <select class="who" aria-label={`How often ${p.label} is paid`} value={p.cadence} onchange={(e) => update(p, { cadence: e.currentTarget.value })}>
+    {#each CADENCES as c (c[0])}<option value={c[0]}>{c[1]}</option>{/each}
+  </select>
+{/snippet}
+{#snippet srcWhose(p: PaySource)}<input class="who" list="setup-pay-names" value={p.whose} placeholder="Choose" aria-label={`Whose pay is ${p.label}`} data-plain onchange={(e) => update(p, { whose: e.currentTarget.value })} />{/snippet}
+{#snippet srcNet(p: PaySource)}<input class="who amt-in" inputmode="decimal" value={(p.netCents / 100).toFixed(2)} aria-label={`What ${p.label} pays each time`} data-plain onchange={(e) => update(p, { netCents: parseDollars(e.currentTarget.value) ?? p.netCents })} />{/snippet}
+{#snippet srcRemove(p: PaySource)}<button type="button" class="quiet" aria-label={`Remove ${p.label}`} onclick={() => act(removePaySource(p.id, invoke))}>Remove</button>{/snippet}
+{#snippet cameName(g: MerchantGroup)}<span class="name"><span class="chev" aria-hidden="true">{openCame === g.merchant ? "▾" : "▸"}</span>{g.merchant}</span>{#if g.category}<span class="acct">{g.category}</span>{/if}{/snippet}
+{#snippet cameMonth(g: MerchantGroup)}<b class="amt">{formatCents(g.monthlyCents, { whole: true })}</b>{/snippet}
+{#snippet cameIsPay(g: MerchantGroup)}<button type="button" class="quiet" aria-label={`${g.merchant} is pay`} onclick={() => isPay(g)}>This is pay</button>{/snippet}
+{#snippet cameDrill(g: MerchantGroup)}<LineDetail {invoke} label={`Lines behind ${g.merchant}`} load={() => getLineSources(g.ids, invoke)} />{/snippet}
+
+<SetupStat value={formatCents(monthly, { whole: true })} unit="net a month" sub={`Monthly net income: what lands in your accounts after tax, from ${n} ${n === 1 ? "source of pay" : "sources of pay"}.`} badge={String(n)} badgeLabel={n === 1 ? "pay source" : "pay sources"} />
 <datalist id="setup-pay-names">{#each known as k (k)}<option value={k}></option>{/each}</datalist>
-<TbList {rows} {columns} key={(r) => r.payee} bind:expanded onopen={toggle} expand={drill} actions={notPayBtn} label="Pay Golden found" noun={{ one: "paycheck", many: "paychecks" }} search={false} density="comfortable" emptyTitle="No paychecks found yet" emptyBody="Pay shows here once a few months of statements are in. If you don't get paid on a schedule, choose I have no regular pay." />
+<TbList {rows} {columns} key={(r) => r.payee} bind:expanded onopen={toggle} expand={drill} actions={notPayBtn} label="Pay Golden found" noun={{ one: "paycheck", many: "paychecks" }} search={false} density="comfortable" emptyTitle="No regular paychecks found in your statements" emptyBody="Add a paystub or add pay by hand below, or pick your pay from the money that came in." />
+{#if sources.length}
+  <h3 class="head">Pay you added</h3>
+  <TbList rows={sources} columns={sourceColumns} key={(p) => p.id} actions={srcRemove} label="Pay you added" noun={{ one: "pay", many: "pay" }} search={false} density="comfortable" />
+{/if}
+<div class="adds">
+  <label class="tb-setup-link add">Add paystubs<input type="file" multiple accept=".pdf,image/*,.heic,.txt" aria-label="Add paystubs" onchange={(e) => { const picked = Array.from(e.currentTarget.files ?? []); e.currentTarget.value = ""; stubs(picked); }} /></label>
+  <button type="button" class="tb-setup-link add" onclick={() => (byHand = !byHand)}>Add pay by hand</button>
+  {#if reading}<span class="muted" role="status">{reading}</span>{/if}
+</div>
+<p class="line small">Paystubs are read on this computer and kept in Documents under Paystubs. Golden takes the employer, pay before and after tax, 401(k) and pay date from each one.</p>
+{#if byHand}
+  <form class="hand" onsubmit={(e) => { e.preventDefault(); addByHand(); }}>
+    <label>Pay from<input bind:value={handLabel} placeholder="Employer, or your business" aria-label="Pay from" /></label>
+    <label>How often<select bind:value={handCadence} aria-label="How often">{#each CADENCES as c (c[0])}<option value={c[0]}>{c[1]}</option>{/each}</select></label>
+    <label>Take-home each time<input bind:value={handNet} inputmode="decimal" placeholder="Dollars" aria-label="Take-home each time" /></label>
+    <button type="submit" class="tb-setup-go small">Add</button>
+  </form>
+{/if}
+{#if rows.length === 0 && cameIn.length}
+  <h3 class="head">Money that came in over the last year</h3>
+  <p class="line small">None of it looked like a regular paycheck. If one of these is your pay (for example draws from your business), choose This is pay. Click one to see each deposit.</p>
+  <TbList rows={cameIn} columns={cameColumns} key={(g) => g.merchant} bind:expanded={openCame} onopen={(g) => (openCame = openCame === g.merchant ? null : g.merchant)} expand={cameDrill} actions={cameIsPay} label="Money that came in" noun={{ one: "source", many: "sources" }} search={false} density="comfortable" />
+{/if}
 {#if notPay.length}
   <p class="later">Not counted as pay:
     {#each notPay as r, i (r.payee)}{#if i}, {/if}{merchantName(r.payee)} <button type="button" class="undo" aria-label={`Count ${merchantName(r.payee)} as pay again`} onclick={() => markNotPay(r.payee, false)}>Undo</button>{/each}
@@ -90,4 +237,13 @@
   .who { width: 100%; height: 28px; }
   .line { margin: 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
   .err { color: var(--danger); }
+  .head { margin: 8px 0 0; font-size: 15px; color: var(--ink); }
+  .adds { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+  .add { position: relative; cursor: pointer; }
+  .add input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .small { font-size: 12.5px; border-top: 0; padding-top: 0; }
+  .hand { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .hand label { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); }
+  .amt-in { text-align: right; }
+  .muted { color: var(--muted); font-size: 13px; }
 </style>
