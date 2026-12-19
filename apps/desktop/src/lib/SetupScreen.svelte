@@ -5,6 +5,7 @@
   import { track } from "./dataChanges.svelte";
   import {
     SETUP_DONE,
+    backOnboardingStage,
     finishOnboardingStage,
     onboarding,
     setOnboardingAnswer,
@@ -107,6 +108,16 @@
     if (at < steps.length - 1) step = steps[at + 1].key;
     else if (current.canFinish) await finish();
     else step = null;
+  }
+  /** Back from the first step of a stage: the stage before, on its last step. */
+  async function backStage() {
+    if (!current || current.n < 2) return;
+    const to = current.n - 1;
+    walked = to;
+    await run(backOnboardingStage(current.n, invoke));
+    if (error) return;
+    const prev = setup?.stages.find((s) => s.n === to);
+    step = to === 1 ? "accounts" : (prev?.sections[prev.sections.length - 1]?.key ?? null);
   }
   async function skipStep(a: "none" | "later") {
     if (!section) return;
@@ -215,7 +226,8 @@
       </section>
       <div class="tb-setup-foot">
         <span class="tb-setup-back">
-          {#if at > 0}<button type="button" class="tb-setup-link quiet" onclick={() => (step = steps[at - 1].key)}>Back</button>{/if}
+          {#if at > 0}<button type="button" class="tb-setup-link quiet" onclick={() => (step = steps[at - 1].key)}>Back</button>
+          {:else if current.n > 1}<button type="button" class="tb-setup-link quiet" disabled={busy} onclick={backStage}>Back to stage {current.n - 1}</button>{/if}
           <button type="button" class="tb-setup-link quiet" onclick={() => (step = null)}>All of stage {current.n}</button>
         </span>
         {#if section.key === "accounts"}

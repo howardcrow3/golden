@@ -55,11 +55,29 @@ describe("Transactions notes and tags", () => {
       if (cmd === "accounts") return [{ id: 1, name: "Checking", group: null }, { id: 2, name: "Kid savings", group: "Kids" }];
     });
     render(Transactions, { invoke });
-    const pick = await screen.findByLabelText("Account group");
+    const pick = await screen.findByLabelText("Account");
     await screen.findByLabelText("Note for Allowance on 2026-10-06");
-    await fireEvent.change(pick, { target: { value: "Kids" } });
+    await screen.findByRole("option", { name: "Kids" });
+    await fireEvent.change(pick, { target: { value: "g:Kids" } });
     await waitFor(() => expect(screen.queryByLabelText("Note for Corner Cafe on 2026-10-06")).toBeNull());
     expect(screen.getByLabelText("Note for Allowance on 2026-10-06")).toBeTruthy();
+  });
+
+  it("shows only one account's lines", async () => {
+    const invoke = vi.fn(async (cmd: string) => {
+      if (cmd === "transactions") return [row, { ...row, id: 8, payee: "Deposit Microsoft Edipayment", account: "Fidelity Joint brokerage 1464" }];
+      if (cmd === "category_choices") return ["Food"];
+      if (cmd === "accounts") return [{ id: 1, name: "Checking", group: null }, { id: 2, name: "Fidelity Joint brokerage 1464", group: null }];
+    });
+    render(Transactions, { invoke });
+    const pick = await screen.findByLabelText("Account");
+    await screen.findByLabelText("Note for Corner Cafe on 2026-10-06");
+    await screen.findByRole("option", { name: "Fidelity Joint brokerage 1464" });
+    await fireEvent.change(pick, { target: { value: "a:Fidelity Joint brokerage 1464" } });
+    await waitFor(() => expect(screen.queryByLabelText("Note for Corner Cafe on 2026-10-06")).toBeNull());
+    expect(screen.getByLabelText("Note for Deposit Microsoft Edipayment on 2026-10-06")).toBeTruthy();
+    await fireEvent.change(pick, { target: { value: "" } });
+    await screen.findByLabelText("Note for Corner Cafe on 2026-10-06");
   });
 
   it("saves the current search as a view and opens a saved view", async () => {

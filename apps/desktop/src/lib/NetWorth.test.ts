@@ -74,6 +74,27 @@ describe("NetWorth", () => {
     expect(screen.getAllByText("Checking").length).toBeGreaterThan(0);
   });
 
+  it("opens on today's figure, starts at the first statement, and goes back to today when the pointer leaves", async () => {
+    const empty = (period: string, end: string) => ({ period, end, assets: [0, 0, 0, 0, 0, 0], debts: [0, 0, 0], assetsCents: 0, debtsCents: 0, netWorthCents: 0, changeCents: 0, incomeCents: 0, spendingCents: 0 });
+    const base = fake([]);
+    const invoke = async (cmd: string, args?: unknown) => {
+      if (cmd !== "net_worth_series") return base(cmd, args);
+      const s = series("month");
+      return { ...s, periods: [empty("2026-07", "2026-07-31"), empty("2026-08", "2026-08-31"), ...s.periods] };
+    };
+    render(NetWorth, { invoke });
+    await waitFor(() => expect(screen.getByTestId("nw-figure").textContent).toBe("$6,800"));
+    expect(screen.queryByText(/since July 2026/)).toBeNull();
+    expect(screen.getAllByText(/since September 2026/).length).toBeGreaterThan(0);
+    const head = () => document.querySelector(".panel h3")?.textContent;
+    const chart = screen.getByTestId("nw-chart");
+    await fireEvent.keyDown(chart, { key: "Home" });
+    await waitFor(() => expect(head()).toBe("September 2026"));
+    await fireEvent.pointerLeave(chart);
+    await waitFor(() => expect(head()).toBe("October 2026"));
+    expect(screen.getByTestId("nw-figure").textContent).toBe("$6,800");
+  });
+
   it("scrubs with the slider and the arrow keys", async () => {
     render(NetWorth, { invoke: fake([]) });
     await waitFor(() => expect(screen.getByText("October 2026")).toBeTruthy());

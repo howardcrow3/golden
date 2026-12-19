@@ -9,6 +9,7 @@
     markers = [],
     selected = $bindable(0),
     height = 340,
+    onleave,
   }: {
     rows: NwRow[];
     assetClasses: string[];
@@ -16,6 +17,8 @@
     markers?: Marker[];
     selected?: number;
     height?: number;
+    /** The pointer left the chart: the page puts the selection back on today. */
+    onleave?: () => void;
   } = $props();
 
   let width = $state(760);
@@ -139,7 +142,10 @@
     onpointermove={pick}
     onpointerdown={pick}
     onpointerenter={() => (hovering = true)}
-    onpointerleave={() => (hovering = false)}
+    onpointerleave={() => {
+      hovering = false;
+      onleave?.();
+    }}
     onkeydown={key}
   >
     <defs><clipPath id="nw-plot"><rect x={PL} y={PT - 8} width={plotW} height={plotH + 8} /></clipPath></defs>

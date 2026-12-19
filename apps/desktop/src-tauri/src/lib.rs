@@ -2390,6 +2390,33 @@ fn skip_onboarding(state: Shared) -> Result<fin_app::onboarding::Onboarding, Str
 
 /// "I'm done with setup": take Set up Golden out of the sidebar (false brings it back).
 #[tauri::command]
+fn back_onboarding_stage(state: Shared, stage: u8) -> Result<fin_app::onboarding::Onboarding, String> {
+    lock(&state)?.back_onboarding_stage(stage)
+}
+
+#[tauri::command]
+fn save_pay_source(state: Shared, source: fin_app::onboarding::PaySource) -> Result<fin_app::onboarding::Onboarding, String> {
+    lock(&state)?.save_pay_source(source)
+}
+
+#[tauri::command]
+fn remove_pay_source(state: Shared, id: String) -> Result<fin_app::onboarding::Onboarding, String> {
+    lock(&state)?.remove_pay_source(&id)
+}
+
+/// A paystub added in setup's pay step: filed in Documents, read, and added as pay.
+#[tauri::command]
+async fn add_paystub(app: tauri::AppHandle, name: String, bytes: Vec<u8>) -> Result<fin_app::onboarding::Onboarding, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<Core>>();
+        let mut core = lock(&state)?;
+        core.add_paystub(&name, &bytes)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 fn hide_onboarding(state: Shared, hidden: bool) -> Result<fin_app::onboarding::Onboarding, String> {
     lock(&state)?.hide_onboarding(hidden)
 }
@@ -2772,6 +2799,10 @@ pub fn run() {
             finish_onboarding_stage,
             skip_onboarding,
             hide_onboarding,
+            back_onboarding_stage,
+            save_pay_source,
+            remove_pay_source,
+            add_paystub,
             set_onboarding_pay_name,
             model_settings,
             model_status,

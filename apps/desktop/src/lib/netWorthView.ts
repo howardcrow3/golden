@@ -85,6 +85,18 @@ export function historyRows(s: NetWorthSeries, birthYear?: number): NwRow[] {
 }
 
 /**
+ * History rows from the first period that holds anything: months before the first statement
+ * are empty and would only stretch the chart and read as "+$0 since". One row stays.
+ */
+export function fromFirstData(rows: NwRow[]): NwRow[] {
+  const first = rows.findIndex(
+    (r) => r.netWorthCents !== 0 || r.assets.some((c) => c !== 0) || r.debts.some((c) => c !== 0),
+  );
+  if (first <= 0) return first < 0 ? rows.slice(-1) : rows;
+  return rows.slice(first);
+}
+
+/**
  * Projected years after the last past row. The plan projects investable savings; it is split
  * across the investable classes in today's proportions. Home, other assets and debts are held
  * at today's values, except a mortgage the plan knows, which is paid down evenly to zero.
