@@ -47,7 +47,8 @@ describe("merchant names", () => {
     expect(merchantName("Debit JPMorgan Chase Ext Trnsfr")).toBe("Chase transfer");
     expect(merchantName("POS DEBIT TRADER JOE'S #123 SEATTLE WA")).toBe("Trader Joe's");
     expect(merchantName("ACME PAYROLL")).toBe("Acme payroll");
-    expect(guessCategory("Debit Keybank Na Loan Pmt")).toBe("Loan payment");
+    expect(guessCategory("Debit Keybank Na Loan Pmt")).toBe("Mortgage");
+    expect(guessCategory("Debit Acme Credit Union Loan Pmt")).toBe("Loan payment");
     expect(guessCategory("Debit Liberty Mutual Ins Prem")).toBe("Insurance");
     expect(guessCategory("Paypal *Ny Times Nytim 402-935-7733")).toBe("Subscriptions");
     const chase = rec("Debit JPMorgan Chase Ext Trnsfr", -61600, -739200);
