@@ -29,7 +29,7 @@ describe("Banks", () => {
   it("explains the add-on when it is not active", async () => {
     const { invoke } = make({ items: [], plaid: false });
     render(Banks, { invoke });
-    expect((await screen.findByTestId("bank-locked")).textContent).toMatch(/Plaid add-on/);
+    expect((await screen.findByTestId("bank-locked")).textContent).toMatch(/Turtle AI add-on/);
     expect(screen.queryByRole("button", { name: "Connect a bank" })).toBeNull();
   });
 

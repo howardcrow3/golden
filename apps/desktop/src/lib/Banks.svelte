@@ -174,7 +174,7 @@
 {#if allowed === false}
   <section class="tb-section intro" data-testid="bank-locked">
     <span class="tb-icon-tile" data-tone="accent"><TbIcon name="lock-simple" weight="duotone" size={18} /></span>
-    <div><b>Bank connections are part of the Plaid add-on.</b><p>Add it in <GoLink to="Settings > Licence">Settings, Licence</GoLink> to use them.</p></div>
+    <div><b>Bank connections are part of the Turtle AI add-on.</b><p>Add it in <GoLink to="Settings > Licence">Settings, Licence</GoLink> to use them.</p></div>
   </section>
 {:else if allowed}
   {#if items.length === 0}

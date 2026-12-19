@@ -11,9 +11,9 @@
   let pricing = $state<Pricing>(DEFAULT_PRICING);
 
   export function describe(s: LicenseStatus): string {
-    if (s.state === "licensed") return s.plaidActive ? "Licensed, with bank connections." : "Licensed. Thank you.";
-    // A bank-connections key bought on its own turns on bank sync but not the app.
-    const bankOnly = s.plaidActive ? " Bank connections are on; Golden itself still needs buying." : "";
+    if (s.state === "licensed") return s.plaidActive ? "Licensed, with Turtle AI." : "Licensed. Thank you.";
+    // A Turtle AI key bought on its own turns on bank sync but not the app.
+    const bankOnly = s.plaidActive ? " Turtle AI is on; Golden itself still needs buying." : "";
     if (s.state === "trial") return `Trial: ${s.daysLeft} ${s.daysLeft === 1 ? "day" : "days"} left.${bankOnly}`;
     return `Trial ended. Your data is safe and exports still work.${bankOnly}`;
   }
@@ -23,7 +23,7 @@
     const plaid = formatCents(p.plaidCents);
     const per = p.plaidInterval === "year" ? "a year" : "a month";
     const yearly = p.plaidYearlyCents > 0 ? `, or ${formatCents(p.plaidYearlyCents)} a year` : "";
-    return `Golden is ${core}. Automatic bank updates are a separate add-on, not included in that price: ${plaid} ${per}${yearly}, on top of Golden.`;
+    return `Golden is ${core}. Turtle AI (cloud AI and automatic bank updates) is a separate add-on, not included in that price: ${plaid} ${per}${yearly}, on top of Golden.`;
   }
 
   $effect(() => {
@@ -50,7 +50,7 @@
       token = "";
       note =
         status.state !== "licensed" && status.plaidActive
-          ? "Bank connections key accepted. Golden itself still needs a licence: buy it above, then activate that key too."
+          ? "Turtle AI key accepted. Golden itself still needs a licence: buy it above, then activate that key too."
           : "Licence accepted.";
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -66,7 +66,7 @@
 
 <section class="card buy" data-testid="buy">
   <button type="button" disabled={!pricing.coreCheckoutUrl} onclick={() => buy("core")}>Buy Golden, {formatCents(pricing.coreCents)}</button>
-  <button type="button" disabled={!pricing.plaidCheckoutUrl} onclick={() => buy("plaid")}>Add bank connections, {formatCents(pricing.plaidCents)} a {pricing.plaidInterval}</button>
+  <button type="button" disabled={!pricing.plaidCheckoutUrl} onclick={() => buy("plaid")}>Add Turtle AI, {formatCents(pricing.plaidCents)} a {pricing.plaidInterval}</button>
   {#if !pricing.coreCheckoutUrl}<span class="hint">Purchasing opens soon.</span>{/if}
 </section>
 

@@ -64,7 +64,8 @@ pub fn check_price_id(id: &str) -> Result<&str, String> {
 }
 
 /// Golden's store page on turtlebox.studio. Its Buy button opens Paddle's checkout, and the billing
-/// service emails the licence after payment. The app opens this page when no other checkout page is set.
+/// service emails the licence after payment. The app opens this page, for the core app and the
+/// Turtle AI add-on alike, when no other checkout page is set.
 pub const STORE_URL: &str = "https://turtlebox.studio/golden/#buy";
 
 /// The short name sent to the checkout page so one page can serve every Turtlebox app.
@@ -129,7 +130,13 @@ impl PricingInfo {
         } else {
             Some(STORE_URL.to_string())
         };
-        let plaid_checkout_url = url_for("Plaid checkout", &plaid_price_id);
+        // With no checkout page, both buttons open the store page: it sells the core app and
+        // the Turtle AI add-on (monthly or yearly, on its own for people who already own Golden).
+        let plaid_checkout_url = if base.is_some() {
+            url_for("Plaid checkout", &plaid_price_id)
+        } else {
+            Some(STORE_URL.to_string())
+        };
         PricingInfo {
             pricing: Pricing::standard(),
             core_price_id,

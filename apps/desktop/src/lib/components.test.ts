@@ -99,7 +99,7 @@ describe("License prices", () => {
   it("shows $39.99 once and $5 a month by default", () => {
     render(License);
     expect(screen.getByTestId("prices").textContent).toBe(
-      "Golden is $39.99. Automatic bank updates are a separate add-on, not included in that price: $9.97 a month, or $99.97 a year, on top of Golden.",
+      "Golden is $39.99. Turtle AI (cloud AI and automatic bank updates) is a separate add-on, not included in that price: $9.97 a month, or $99.97 a year, on top of Golden.",
     );
   });
   it("uses the prices the app reports and shows a bad price ID warning", async () => {
@@ -109,7 +109,7 @@ describe("License prices", () => {
         : { state: "trial", daysLeft: 3, canEdit: true, plaidActive: false };
     render(License, { invoke });
     await vi.waitFor(() =>
-      expect(screen.getByTestId("prices").textContent).toBe("Golden is $25.00. Automatic bank updates are a separate add-on, not included in that price: $20.00 a year, on top of Golden."),
+      expect(screen.getByTestId("prices").textContent).toBe("Golden is $25.00. Turtle AI (cloud AI and automatic bank updates) is a separate add-on, not included in that price: $20.00 a year, on top of Golden."),
     );
     expect((await screen.findByRole("alert")).textContent).toMatch(/product ID/);
   });
@@ -133,7 +133,7 @@ describe("License buy buttons", () => {
       return cmd === "pricing" ? priced("https://x.example/c/?price=pri_a&app=golden") : cmd === "open_checkout" ? undefined : { state: "trial", daysLeft: 3, canEdit: true, plaidActive: false };
     };
     render(License, { invoke });
-    const plaid = (await screen.findByRole("button", { name: /Add bank connections, \$9\.97 a month/ })) as HTMLButtonElement;
+    const plaid = (await screen.findByRole("button", { name: /Add Turtle AI, \$9\.97 a month/ })) as HTMLButtonElement;
     await vi.waitFor(() => expect(plaid.disabled).toBe(false));
     await fireEvent.click(plaid);
     await vi.waitFor(() => expect(calls.find(([c]) => c === "open_checkout")![1]).toEqual({ plan: "plaid" }));
@@ -166,7 +166,7 @@ describe("License", () => {
     await fireEvent.input(screen.getByLabelText("Licence key"), { target: { value: "abc.def" } });
     await fireEvent.click(screen.getByRole("button", { name: "Activate" }));
     expect((await screen.findByRole("status")).textContent).toMatch(/accepted/);
-    expect(screen.getByTestId("status").textContent).toMatch(/Licensed, with bank connections/);
+    expect(screen.getByTestId("status").textContent).toMatch(/Licensed, with Turtle AI/);
   });
   it("shows why a key was refused", async () => {
     const invoke = async (cmd: string) => {
@@ -184,12 +184,12 @@ describe("License", () => {
     render(License, { invoke });
     await fireEvent.input(screen.getByLabelText("Licence key"), { target: { value: "abc.def" } });
     await fireEvent.click(screen.getByRole("button", { name: "Activate" }));
-    expect((await screen.findByRole("status")).textContent).toMatch(/Bank connections key accepted.*Golden itself still needs a licence/);
-    expect(screen.getByTestId("status").textContent).toMatch(/Bank connections are on.*Golden itself still needs buying/);
+    expect((await screen.findByRole("status")).textContent).toMatch(/Turtle AI key accepted.*Golden itself still needs a licence/);
+    expect(screen.getByTestId("status").textContent).toMatch(/Turtle AI is on.*Golden itself still needs buying/);
     cleanup();
     render(License, { invoke: async () => ({ ...bankOnly, state: "trial", daysLeft: 4, canEdit: true }) });
     expect((await screen.findByTestId("status")).textContent).toBe(
-      "Trial: 4 days left. Bank connections are on; Golden itself still needs buying.",
+      "Trial: 4 days left. Turtle AI is on; Golden itself still needs buying.",
     );
   });
   it("keeps Activate disabled until something is pasted", () => {
