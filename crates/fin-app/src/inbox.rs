@@ -149,6 +149,25 @@ fn first_date(text: &str) -> Option<chrono::NaiveDate> {
         .find_map(|l| fin_ingest::dates::dates_in(l).first().copied())
 }
 
+/// Of two reads of one investment statement, the one that found more: more accounts with an
+/// ending value, then more accounts.
+fn better_statement(
+    a: fin_ingest::brokerage::InvestmentStatement,
+    b: fin_ingest::brokerage::InvestmentStatement,
+) -> fin_ingest::brokerage::InvestmentStatement {
+    let score = |s: &fin_ingest::brokerage::InvestmentStatement| {
+        (
+            s.accounts.iter().filter(|x| x.ending.is_some()).count(),
+            s.accounts.len(),
+        )
+    };
+    if score(&b) > score(&a) {
+        b
+    } else {
+        a
+    }
+}
+
 impl App {
     /// The Inbox folder (None without a Golden folder).
     pub fn inbox_folder(&self) -> Option<PathBuf> {
@@ -287,7 +306,21 @@ impl App {
         let investments = if let Some(fx) = &whole.fix {
             fx.changes.clone()
         } else if let Some(all) = &whole.investments {
-            Some(all.for_text(&reading.body)).filter(|c| !c.accounts.is_empty())
+            // Accounts this part shows that the whole read missed are brought in from the part.
+            let mut part = all.for_text(&reading.body);
+            if let Some(mut st) = fin_ingest::brokerage::parse(&reading.body) {
+                st.accounts
+                    .retain(|a| !all.accounts.iter().any(|c| c.last4 == a.last4));
+                if !st.accounts.is_empty() {
+                    if st.institution.is_empty() {
+                        st.institution = all.institution.clone();
+                    }
+                    let extra = self.import_investment_statement(&st)?;
+                    part.accounts.extend(extra.accounts);
+                    part.people.extend(extra.people);
+                }
+            }
+            Some(part).filter(|c| !c.accounts.is_empty())
         } else if kind == Kind::BrokerageStatement {
             match fin_ingest::brokerage::parse(&reading.body) {
                 Some(st) => Some(self.import_investment_statement(&st)?),
@@ -308,9 +341,11 @@ impl App {
             meta.class = DocClass::Statement;
             // What the accounts were brought in under (a correction for one of them included).
             let corrected = self.corrected_company(c.accounts.iter().map(|a| a.last4.as_str()));
+            // The institution the statement is from (its header) wins over a bank a line names
+            // as where money went ("Wire to Wells Fargo" on a Fidelity statement).
             meta.company = match corrected {
                 Some(name) => name,
-                None if biller.is_empty() => {
+                None if !c.institution.is_empty() => {
                     crate::statement_data::short_institution(&c.institution)
                 }
                 None => biller.clone(),
@@ -330,7 +365,12 @@ impl App {
         } else if whole.investments.is_some() && kind == Kind::BrokerageStatement {
             // A page of a combined investment statement that belongs to no one account.
             meta.class = DocClass::Statement;
-            meta.company = biller.clone();
+            meta.company = whole
+                .investments
+                .as_ref()
+                .map(|c| crate::statement_data::short_institution(&c.institution))
+                .filter(|c| !c.is_empty())
+                .unwrap_or_else(|| biller.clone());
             meta.date = bill.statement_date.or(file_date);
             meta.detail = format!("statement {}", whole.pages.clone().unwrap_or_default())
                 .trim()
@@ -402,7 +442,12 @@ impl App {
             // Pages of a combined statement that belong to no one account (its summary, the
             // notices at the back): kept with the statement, named for the pages they were.
             meta.class = DocClass::Statement;
-            meta.company = biller;
+            meta.company = whole
+                .investments
+                .as_ref()
+                .map(|c| crate::statement_data::short_institution(&c.institution))
+                .filter(|c| !c.is_empty())
+                .unwrap_or(biller);
             meta.date = bill.statement_date.or(file_date);
             meta.detail = format!("statement {}", whole.pages.clone().unwrap_or_default())
                 .trim()
@@ -574,8 +619,21 @@ impl App {
         };
         // A combined investment statement (several accounts, a summary, notices) is read as
         // one, so an account whose pages a cut separates still comes in whole and once.
+        // The page texts used for cutting put a label and its figure on different lines, so the
+        // statement is read from the whole file's text, the same reader each part gets; the
+        // page texts are the fallback when that reader can't open the file.
         if classify(&all) == Kind::BrokerageStatement {
-            if let Some(st) = fin_ingest::brokerage::parse(&all) {
+            let read = |t: &str| fin_ingest::brokerage::parse(t).filter(|s| !s.accounts.is_empty());
+            let full = fin_ingest::pdf::extract_text(bytes).ok();
+            let st = match (full.as_deref().and_then(read), read(&all)) {
+                (Some(a), Some(b)) => Some(better_statement(a, b)),
+                (a, b) => a.or(b),
+            };
+            if let Some(st) = st {
+                if !st.institution.is_empty() {
+                    // The statement's own institution (its header), not a bank a line names.
+                    whole.company = Some(crate::statement_data::short_institution(&st.institution));
+                }
                 whole.investments = Some(self.import_investment_statement(&st)?);
             }
         }

@@ -77,6 +77,13 @@ pub fn classify(text: &str) -> Kind {
     if has(&t, "ssa-1099") || has(&t, "social security benefit statement") {
         return Kind::SsaStatement1099;
     }
+    // A monthly investment report mentions the 1099s it will send; it is still a statement.
+    if has(&t, "investment report")
+        && has(&t, "ending account value")
+        && !has(&t, "tax reporting statement")
+    {
+        return Kind::BrokerageStatement;
+    }
     if has(&t, "1099-int") {
         return Kind::Form1099Int;
     }

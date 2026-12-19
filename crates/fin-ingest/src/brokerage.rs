@@ -658,9 +658,29 @@ fn activity_line(line: &str, section: Section, end: Option<NaiveDate>) -> Option
     Some(ParsedTxn {
         day,
         amount: Money::from_cents(signed),
-        payee: title_case(&payee),
+        payee: plain_payee(&title_case(&payee)),
         memo: String::new(),
     })
+}
+
+/// Broker shorthand a person wouldn't recognise, in plain words ("Participant Cur Yr" is an HSA
+/// or IRA contribution for this year).
+fn plain_payee(payee: &str) -> String {
+    let low = payee.to_ascii_lowercase();
+    let year =
+        if low.contains("cur yr") || low.contains("current yr") || low.contains("current year") {
+            Some("this year")
+        } else if low.contains("prior yr") || low.contains("prior year") || low.contains("prev yr")
+        {
+            Some("last year")
+        } else {
+            None
+        };
+    match year {
+        Some(y) if low.starts_with("participant") => format!("Your contribution for {y}"),
+        Some(y) if low.starts_with("employer") => format!("Employer contribution for {y}"),
+        _ => payee.to_string(),
+    }
 }
 
 /// The statement period: the first line that holds two dates ("January 1, 2026 - January 31,

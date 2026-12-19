@@ -27,6 +27,7 @@
     ASSET_COLORS,
     DEBT_COLORS,
     DEFAULT_PERIODS,
+    fromFirstData,
     historyRows,
     markers as planMarkers,
     panelLines,
@@ -110,7 +111,7 @@
 
   let timeline = $state<LifeEvent[] | null>(null);
   let birthYear = $derived(household?.people[0]?.birthDate ? Number(household.people[0].birthDate.slice(0, 4)) : undefined);
-  let past = $derived(series ? historyRows(series, birthYear) : []);
+  let past = $derived(series ? fromFirstData(historyRows(series, birthYear)) : []);
   let rows = $derived.by((): NwRow[] => {
     if (view !== "lifetime" || !plan || filtered || past.length === 0) return past;
     return [...past, ...projectionRows(plan, past[past.length - 1], household)];
@@ -178,7 +179,7 @@
           <span class="chg" class:good={rangeChange >= 0} class:bad={rangeChange < 0}>
             {rangeChange >= 0 ? "↑" : "↓"} {formatCents(Math.abs(rangeChange), { whole: true })}
           </span>
-          <span class="muted">{rangeLabel}{row.projected ? ` to ${row.head} (plan)` : ""}</span>
+          <span class="muted">{rangeLabel}{row.projected ? ` to ${row.head} (plan)` : selected < todayIndex ? ` to ${row.head}` : ""}</span>
         </p>
       {/if}
     </div>
@@ -218,7 +219,7 @@
           <span><i class="ln"></i>Net worth</span>
           {#if rows.some((r) => r.projected)}<span><i class="ln dash"></i>Plan (median, 10th to 90th shaded)</span>{/if}
         </div>
-        <NetWorthChart {rows} {assetClasses} {debtClasses} markers={marks} bind:selected />
+        <NetWorthChart {rows} {assetClasses} {debtClasses} markers={marks} bind:selected onleave={() => (selected = todayIndex)} />
         {#if view === "lifetime"}
           {#if filtered}
             <p class="note">The plan covers the whole household, so it shows with Everyone{series?.business ? " and All" : ""} selected.</p>
