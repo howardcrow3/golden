@@ -219,11 +219,25 @@ fn a_statement_laid_out_like_fidelitys_real_text_loads_its_value_and_holdings() 
     assert!(c.accounts[1].created);
     assert_eq!(balance(&a, "Wells Fargo 9999"), 50_000);
     let rows = a.transactions("2026-01-01", "2026-01-31", false).unwrap();
-    let wire: Vec<_> = rows.iter().filter(|r| r.amount_cents.abs() == 50_000).collect();
+    let wire: Vec<_> = rows
+        .iter()
+        .filter(|r| r.amount_cents.abs() == 50_000)
+        .collect();
     assert_eq!(wire.len(), 2, "{rows:#?}");
-    assert!(wire.iter().all(|r| r.category.as_deref() == Some("Transfer")), "{wire:#?}");
+    assert!(
+        wire.iter()
+            .all(|r| r.category.as_deref() == Some("Transfer")),
+        "{wire:#?}"
+    );
     // Its statement page is the Fidelity one, so the Wells Fargo account is marked as needing one.
     let review = a.accounts_review().unwrap();
-    let wf = review.accounts.iter().find(|x| x.name == "Wells Fargo 9999").unwrap();
-    assert!(wf.needs.as_deref().is_some_and(|n| n.contains("Wells Fargo statement")));
+    let wf = review
+        .accounts
+        .iter()
+        .find(|x| x.name == "Wells Fargo 9999")
+        .unwrap();
+    assert!(wf
+        .needs
+        .as_deref()
+        .is_some_and(|n| n.contains("Wells Fargo statement")));
 }
