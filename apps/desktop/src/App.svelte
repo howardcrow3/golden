@@ -11,6 +11,7 @@
   import WhatIf from "./lib/WhatIf.svelte";
   import Banks from "./lib/Banks.svelte";
   import NetWorth from "./lib/NetWorth.svelte";
+  import AllAccounts from "./lib/AllAccounts.svelte";
   import AddPicker from "./lib/AddPicker.svelte";
   import { announceAdded, closeAddPicker, picker } from "./lib/addPickerState.svelte";
   import CashFlowScreen from "./lib/CashFlowScreen.svelte";
@@ -269,6 +270,7 @@
     {#if page === "Set up Golden"}<SetupScreen {invoke} onnavigate={goPage} onsettings={(t) => (settings = t as SettingsTab)} />
     {:else if page === "Overview"}<Overview onnavigate={goPage} />
     {:else if page === "Net worth"}<NetWorth onnavigate={goPage} />
+    {:else if page === "All accounts"}<AllAccounts />
     {:else if page === "Transactions"}{#key `${txnSearch}|${txnView}`}<Transactions search={txnSearch} openView={txnView} />{/key}
     {:else if page === "Cash flow"}<CashFlowScreen />
     {:else if page === "Budget"}<BudgetScreen />

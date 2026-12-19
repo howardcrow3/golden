@@ -23,6 +23,8 @@ use serde::{Deserialize, Serialize};
 const PREFIX: &str = "statement_import:";
 /// The newest statement's day and value per account: `statement_day:<account id>`.
 const DAY_PREFIX: &str = "statement_day:";
+/// An account Golden made from transfers alone, and what it needs: `account_needs_info:<id>`.
+pub const NEEDS_INFO_PREFIX: &str = "account_needs_info:";
 
 /// What one statement did to one account.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -249,6 +251,8 @@ impl App {
         };
         let mut holdings = self.holdings()?;
         let mut holdings_changed = false;
+        let mut mirrors: std::collections::BTreeMap<(String, String), Vec<fin_ingest::ParsedTxn>> =
+            Default::default();
         for a in &st.accounts {
             let (id, created) = match self.find_statement_account(&institution, &a.last4)? {
                 Some(id) => (id, false),
@@ -329,6 +333,26 @@ impl App {
                     Err(e) => change.problem = Some(e),
                 }
             }
+            // The other side of a transfer to another bank (Wells Fargo, Bank of America): that
+            // account, with the money logged as arriving or leaving there.
+            for t in &a.activity {
+                let Some((bank, last4)) = fin_ingest::billers::counterparty(&t.payee) else {
+                    continue;
+                };
+                if short_institution(bank.name).eq_ignore_ascii_case(&short) {
+                    continue;
+                }
+                let toward = if t.amount.cents() < 0 { "from" } else { "to" };
+                mirrors
+                    .entry((bank.name.to_string(), last4.unwrap_or_default()))
+                    .or_default()
+                    .push(fin_ingest::ParsedTxn {
+                        day: t.day,
+                        amount: fin_core::Money::from_cents(-t.amount.cents()),
+                        payee: format!("Transfer {toward} {name}"),
+                        memo: String::new(),
+                    });
+            }
             // Value and holdings: only from the newest statement for the account. The value is
             // kept as an anchor ("day|cents"), so lines added later for days up to it (an older
             // statement, a late bank line) don't move the value the statement printed.
@@ -399,6 +423,11 @@ impl App {
             }
             changes.accounts.push(change);
         }
+        for ((bank, last4), lines) in mirrors {
+            if let Some(change) = self.transfer_account(&bank, &last4, &short, lines, &mut undo)? {
+                changes.accounts.push(change);
+            }
+        }
         if holdings_changed {
             // A statement's holdings can pass the hand-entered limit; keep the newest 200.
             let keep = holdings.len().saturating_sub(200);
@@ -413,6 +442,98 @@ impl App {
             )
             .map_err(|e| e.to_string())?;
         Ok(changes)
+    }
+
+    /// The account at another bank that a statement's transfers went to or came from: found by
+    /// bank and last four, or made and marked as needing a statement. The transfers are logged
+    /// on it (the duplicate checks keep a second statement from logging them twice).
+    fn transfer_account(
+        &mut self,
+        bank: &str,
+        last4: &str,
+        from: &str,
+        lines: Vec<fin_ingest::ParsedTxn>,
+        undo: &mut UndoRecord,
+    ) -> Result<Option<AccountChange>, String> {
+        let ids = self.db.account_identities().map_err(|e| e.to_string())?;
+        let found = ids.iter().find(|(_, inst, l4)| {
+            inst.as_deref()
+                .is_some_and(|i| i.eq_ignore_ascii_case(bank))
+                && l4.as_deref().unwrap_or("") == last4
+        });
+        let (id, created) = match found {
+            Some((id, _, _)) => (id.0, false),
+            None => {
+                let mut name = format!("{bank} {last4}").trim().to_string();
+                if last4.is_empty() {
+                    name = format!("{bank} account");
+                }
+                let taken = self.accounts()?;
+                let mut n = 2;
+                let base = name.clone();
+                while taken.iter().any(|t| t.name.eq_ignore_ascii_case(&name)) {
+                    name = format!("{base} ({n})");
+                    n += 1;
+                }
+                let id = self
+                    .db
+                    .add_account(
+                        &name,
+                        "checking",
+                        Some(bank),
+                        (!last4.is_empty()).then_some(last4),
+                    )
+                    .map_err(|e| e.to_string())?;
+                undo.created_accounts.push(id.0);
+                let from = if from.is_empty() {
+                    "an investment"
+                } else {
+                    from
+                };
+                self.db
+                    .set_setting(
+                        &format!("{NEEDS_INFO_PREFIX}{}", id.0),
+                        &format!("Made from transfers on your {from} statement. Add a {bank} statement or its balance."),
+                    )
+                    .map_err(|e| e.to_string())?;
+                (id.0, true)
+            }
+        };
+        let acct = self
+            .accounts()?
+            .into_iter()
+            .find(|x| x.id == id)
+            .ok_or("That account is gone.")?;
+        let read = lines.len();
+        let before = self.db.max_txn_id().map_err(|e| e.to_string())?;
+        let mut change = AccountChange {
+            account_id: id,
+            name: acct.name.clone(),
+            kind: "Bank account (from transfers)".into(),
+            last4: last4.to_string(),
+            created,
+            owner: None,
+            value_cents: None,
+            value_day: None,
+            holdings: 0,
+            read,
+            added: 0,
+            duplicates: 0,
+            problem: None,
+        };
+        match self.import_rows(lines, None, None, &acct.name, &acct.kind) {
+            Ok(r) => {
+                change.added = r.added;
+                change.duplicates = r.skipped_duplicates;
+                undo.added_txns.extend(
+                    self.db
+                        .txn_ids_after(AccountId(id), before)
+                        .map_err(|e| e.to_string())?,
+                );
+            }
+            Err(e) => change.problem = Some(e),
+        }
+        Ok(Some(change))
     }
 
     /// Set the owner of a new account from its registration: one household person, or joint.

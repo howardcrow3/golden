@@ -169,6 +169,15 @@ impl Db {
             .query_row("SELECT coalesce(max(id),0) FROM txn", [], |r| r.get(0))?)
     }
 
+    /// The newest line's day in an account (YYYY-MM-DD), if it has any.
+    pub fn last_day_of(&self, account: AccountId) -> Result<Option<String>> {
+        Ok(self.conn.query_row(
+            "SELECT MAX(day) FROM txn WHERE account_id=?1",
+            [account.0],
+            |r| r.get(0),
+        )?)
+    }
+
     /// An account's transactions added after `after` (an id from [`Db::max_txn_id`]).
     pub fn txn_ids_after(&self, account: AccountId, after: i64) -> Result<Vec<i64>> {
         let mut st = self

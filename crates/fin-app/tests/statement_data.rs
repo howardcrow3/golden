@@ -208,11 +208,22 @@ fn a_statement_laid_out_like_fidelitys_real_text_loads_its_value_and_holdings() 
     let c = a
         .import_investment_statement(&parse(GLUED).unwrap())
         .unwrap();
-    assert_eq!(c.accounts.len(), 1);
     assert_eq!(c.accounts[0].name, "Fidelity Joint brokerage 1234");
     assert_eq!(balance(&a, "Fidelity Joint brokerage 1234"), 201_320);
     let held: i64 = a.holdings().unwrap().iter().map(|h| h.value_cents).sum();
     assert_eq!(held, 201_320);
-    // The wire out is a withdrawal of $500, not spending at Wells Fargo or a new account.
-    assert_eq!(a.accounts().unwrap().len(), 1);
+    // The wire out goes to a Wells Fargo account Golden has no statement for: that account is
+    // made, the $500 arrives there, and both sides count as a transfer, not spending.
+    assert_eq!(c.accounts.len(), 2);
+    assert_eq!(c.accounts[1].name, "Wells Fargo 9999");
+    assert!(c.accounts[1].created);
+    assert_eq!(balance(&a, "Wells Fargo 9999"), 50_000);
+    let rows = a.transactions("2026-01-01", "2026-01-31", false).unwrap();
+    let wire: Vec<_> = rows.iter().filter(|r| r.amount_cents.abs() == 50_000).collect();
+    assert_eq!(wire.len(), 2, "{rows:#?}");
+    assert!(wire.iter().all(|r| r.category.as_deref() == Some("Transfer")), "{wire:#?}");
+    // Its statement page is the Fidelity one, so the Wells Fargo account is marked as needing one.
+    let review = a.accounts_review().unwrap();
+    let wf = review.accounts.iter().find(|x| x.name == "Wells Fargo 9999").unwrap();
+    assert!(wf.needs.as_deref().is_some_and(|n| n.contains("Wells Fargo statement")));
 }

@@ -219,6 +219,16 @@ fn filing_log(state: Shared) -> Result<Vec<fin_app::filing_log::FilingEntry>, St
 /// Take an investment statement's import back out: the accounts it made, the lines it added,
 /// and the values and holdings it set.
 #[tauri::command]
+fn accounts_review(state: Shared) -> Result<fin_app::account_review::AccountsReview, String> {
+    lock(&state)?.accounts_review()
+}
+
+#[tauri::command]
+fn reread_statements(state: Shared) -> Result<fin_app::account_review::RereadReport, String> {
+    lock(&state)?.reread_statements()
+}
+
+#[tauri::command]
 fn undo_statement_import(state: Shared, id: String) -> Result<bool, String> {
     lock(&state)?.undo_statement_import(&id)
 }
@@ -2827,6 +2837,8 @@ pub fn run() {
             filing_log,
             clear_filing_log,
             undo_statement_import,
+            accounts_review,
+            reread_statements,
             fix_filed_document,
             gains_from_documents,
             statement_corrections,

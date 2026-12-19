@@ -437,6 +437,55 @@ pub fn find(text: &str) -> Option<&'static Biller> {
     best.map(|(_, _, b)| b)
 }
 
+/// The other side of a transfer line on a statement: the bank or broker money went to or came
+/// from ("Wire Tfr To Bank ... WELLS FARGO BANK, NA ******2103" -> Wells Fargo, "2103"), when
+/// the line names one and reads as a transfer (a movement word or a masked account number).
+pub fn counterparty(line: &str) -> Option<(&'static Biller, Option<String>)> {
+    let low = line.to_lowercase();
+    let moving = MOVEMENT.iter().any(|m| whole_word(&low, m).is_some()) || has_masked_number(line);
+    if !moving {
+        return None;
+    }
+    let mut best: Option<(usize, &'static Biller)> = None;
+    for b in BILLERS
+        .iter()
+        .filter(|b| matches!(b.sector, Sector::Bank | Sector::Brokerage))
+    {
+        for a in b.aliases {
+            if let Some(at) = whole_word(&low, a) {
+                // The last bank named is the one the account number belongs to ("... BANC OF
+                // CALIFORNIA WELLS FARGO BANK, NA ******9999": routed through one, held at the other).
+                if best.is_none_or(|(p, _)| at > p) {
+                    best = Some((at, b));
+                }
+            }
+        }
+    }
+    let (_, bank) = best?;
+    Some((bank, masked_last4(line)))
+}
+
+/// The last four digits of a masked account number in a line ("******2103" -> "2103").
+fn masked_last4(l: &str) -> Option<String> {
+    let b = l.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if matches!(b[i], b'*' | b'x' | b'X') {
+            let start = i;
+            while i < b.len() && b[i] == b[start] {
+                i += 1;
+            }
+            let digits: String = l[i..].chars().take_while(|c| c.is_ascii_digit()).collect();
+            if i - start >= 3 && digits.len() >= 3 {
+                return Some(digits[digits.len().saturating_sub(4)..].to_string());
+            }
+        } else {
+            i += 1;
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -458,6 +507,21 @@ mod tests {
     fn the_company_nearest_the_top_wins() {
         let t = "Puget Sound Energy\nAmount due 120.00\nPay with your Chase card";
         assert_eq!(find(t).unwrap().name, "Puget Sound Energy");
+    }
+
+    #[test]
+    fn the_other_side_of_a_transfer_is_its_bank_and_number() {
+        let (b, l) =
+            counterparty("Wire Tfr To Bank Wd00000001 Wells Fargo Bank, Na ******2103").unwrap();
+        assert_eq!((b.name, l.as_deref()), ("Wells Fargo", Some("2103")));
+        let (b, l) = counterparty("Bank Of America ******5108").unwrap();
+        assert_eq!((b.name, l.as_deref()), ("Bank of America", Some("5108")));
+        assert!(counterparty("Deposit Microsoft Edipayment").is_none());
+        let (b, _) =
+            counterparty("Wire Tfr To Bank WD1 BANC OF CALIFORNIA WELLS FARGO BANK, NA ******9999")
+                .unwrap();
+        assert_eq!(b.name, "Wells Fargo");
+        assert!(counterparty("Wells Fargo Advisors research").is_none());
     }
 
     #[test]

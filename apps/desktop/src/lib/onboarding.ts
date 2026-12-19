@@ -11,6 +11,7 @@ export const SETUP_PAGE = "Set up Golden" as const;
  *  the household (stage 3) uses Loans. */
 const OPENS_AFTER: Partial<Record<Page, number>> = {
   Documents: 0,
+  "All accounts": 1,
   Banks: 0,
   "Set up Golden": 0,
   Overview: 1,

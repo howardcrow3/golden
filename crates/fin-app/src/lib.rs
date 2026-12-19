@@ -2,6 +2,7 @@
 //! rules and the ledger together and returns plain serializable shapes. The Tauri shell only
 //! forwards calls here, so everything is testable without a window.
 pub mod account_groups;
+pub mod account_review;
 pub mod activity;
 pub mod add_accounts;
 pub mod ai;

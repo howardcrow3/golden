@@ -104,6 +104,7 @@ export const WRITES: Record<string, Domain[]> = {
   import_file_mapped: BOOKS,
   import_folder: BOOKS,
   undo_statement_import: BOOKS,
+  reread_statements: BOOKS,
   add_transaction: ["transactions", "accounts"],
   update_manual_transaction: ["transactions", "accounts"],
   delete_transactions: ["transactions", "accounts"],
@@ -258,7 +259,7 @@ export const WRITES: Record<string, Domain[]> = {
 
 /** Commands that only read. Listed so a new command can't be left out of WRITES by accident. */
 export const READS = new Set<string>(
-  `aca_estimate accounts ai_activity ai_cloud_status ai_notice ai_settings ai_usage all_transactions app_info
+  `aca_estimate accounts accounts_review ai_activity ai_cloud_status ai_notice ai_settings ai_usage all_transactions app_info
   ask ask_changes assistants_page assumptions backtest backtest_compare backup_overview balance_sheet bank_connect
   bank_items bootstrap budget_fill budget_grid budget_groups budget_status business_enabled cancel_marks care_cost
   cash_flow categories category_choices category_list category_overview category_parents company_logo_images
