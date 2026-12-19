@@ -1028,9 +1028,13 @@ export interface CategoryUndo {
   previous: string | null;
   also: number[];
   rulesBefore: unknown[] | null;
+  /** Its own side before a business category moved it ("" = followed its account). */
+  sideBefore?: string;
 }
 export interface Recategorized {
   category: string;
+  /** Filed under a business category, so the line moved to the Business side. */
+  movedToBusiness?: boolean;
   alsoUpdated: number;
   undo?: CategoryUndo;
 }

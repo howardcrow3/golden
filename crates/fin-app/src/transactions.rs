@@ -63,6 +63,9 @@ pub struct SplitPart {
 #[serde(rename_all = "camelCase")]
 pub struct Recategorized {
     pub category: String,
+    /// The line moved to the Business side because the category is a business one.
+    #[serde(default)]
+    pub moved_to_business: bool,
     /// Other transactions that got the category because of the remembered rule.
     pub also_updated: usize,
     /// Hand this back to `undo_category` to put everything as it was.
@@ -81,6 +84,10 @@ pub struct CategoryUndo {
     /// The learned rules before this change; None when nothing was remembered.
     #[serde(default)]
     pub rules_before: Option<Vec<Rule>>,
+    /// Set when filing under a business category moved the line to Business: its own side
+    /// before ("" = it followed its account), so Undo puts it back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_before: Option<String>,
 }
 
 fn split_tags(s: &str) -> Vec<String> {
@@ -293,6 +300,15 @@ impl App {
         v.extend(self.rules.category_names());
         // Parents (including starter ones nothing is filed in yet) can be picked too.
         v.extend(self.category_parents().into_values());
+        // The Schedule C business categories once "I have a business" is on.
+        if self.business_enabled() {
+            v.extend(
+                crate::business::BUSINESS_STARTERS
+                    .iter()
+                    .map(|(c, _)| c.to_string()),
+            );
+            v.push(crate::business::BUSINESS_INCOME.into());
+        }
         v.push("Transfer".into());
         v.push("Mortgage".into());
         v.extend(
@@ -444,6 +460,15 @@ impl App {
         self.db
             .set_txn_category(id, Some(category))
             .map_err(|e| e.to_string())?;
+        let own_side = self
+            .db
+            .txn_sides()
+            .map_err(|e| e.to_string())?
+            .get(&id)
+            .copied();
+        let moved = self.follow_business_category(id, category)?;
+        let side_before =
+            moved.then(|| own_side.map(|s| s.as_str().to_string()).unwrap_or_default());
         let mut also = 0;
         let mut also_ids = vec![];
         let rules_before = remember.then(|| self.rules.user_rules());
@@ -464,12 +489,14 @@ impl App {
         }
         Ok(Recategorized {
             category: category.to_string(),
+            moved_to_business: moved,
             also_updated: also,
             undo: CategoryUndo {
                 id,
                 previous: txn.category.clone(),
                 also: also_ids,
                 rules_before,
+                side_before,
             },
         })
     }
@@ -492,6 +519,7 @@ impl App {
             self.db
                 .set_txn_category(t.id, Some(category))
                 .map_err(|e| e.to_string())?;
+            self.follow_business_category(t.id, category)?;
             changed += 1;
             if !payees.contains(&t.payee) {
                 payees.push(t.payee);
@@ -577,6 +605,12 @@ impl App {
         self.db
             .set_txn_category(undo.id, undo.previous.as_deref())
             .map_err(|e| e.to_string())?;
+        if let Some(before) = &undo.side_before {
+            let side = crate::business::side_filter(Some(before))?;
+            self.db
+                .set_txn_side(undo.id, side)
+                .map_err(|e| e.to_string())?;
+        }
         for &other in &undo.also {
             let Ok(t) = self.db.get_txn(other) else {
                 continue;
