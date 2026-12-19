@@ -23,6 +23,53 @@ use serde::{Deserialize, Serialize};
 const PREFIX: &str = "statement_import:";
 /// The newest statement's day and value per account: `statement_day:<account id>`.
 const DAY_PREFIX: &str = "statement_day:";
+/// Payments seen toward a debt Golden has no statement for, as JSON `[["day", cents], ...]`.
+pub const PAYMENTS_PREFIX: &str = "account_payments:";
+
+/// What the payments toward a debt look like: the usual amount, how often, and the last one.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PaymentsSeen {
+    pub typical_cents: i64,
+    pub cadence: String,
+    pub count: usize,
+    pub last_day: String,
+}
+
+/// The usual payment (the median) and its cadence from the gaps between payment days.
+pub fn payments_seen(paid: &[(String, i64)]) -> Option<PaymentsSeen> {
+    let mut paid: Vec<_> = paid.to_vec();
+    paid.sort();
+    let last = paid.last()?.0.clone();
+    let mut amounts: Vec<i64> = paid.iter().map(|p| p.1).collect();
+    amounts.sort();
+    let typical = amounts[amounts.len() / 2];
+    let days: Vec<fin_core::NaiveDate> = paid
+        .iter()
+        .filter_map(|p| fin_core::NaiveDate::parse_from_str(&p.0, "%Y-%m-%d").ok())
+        .collect();
+    let mut gaps: Vec<i64> = days
+        .windows(2)
+        .map(|w| (w[1] - w[0]).num_days())
+        .filter(|g| *g > 0)
+        .collect();
+    gaps.sort();
+    let cadence = match gaps.get(gaps.len() / 2) {
+        None => "seen once".to_string(),
+        Some(g) if *g <= 9 => "weekly".into(),
+        Some(g) if *g <= 18 => "every two weeks".into(),
+        Some(g) if *g <= 45 => "monthly".into(),
+        Some(g) if *g <= 120 => "quarterly".into(),
+        Some(_) => "now and then".into(),
+    };
+    Some(PaymentsSeen {
+        typical_cents: typical,
+        cadence,
+        count: paid.len(),
+        last_day: last,
+    })
+}
+
 /// An account Golden made from transfers alone, and what it needs: `account_needs_info:<id>`.
 pub const NEEDS_INFO_PREFIX: &str = "account_needs_info:";
 
@@ -253,6 +300,10 @@ impl App {
         let mut holdings_changed = false;
         let mut mirrors: std::collections::BTreeMap<(String, String), Vec<fin_ingest::ParsedTxn>> =
             Default::default();
+        let mut lenders: std::collections::BTreeMap<String, Vec<(String, i64)>> =
+            Default::default();
+        let mut cards: std::collections::BTreeMap<(String, String), Vec<(String, i64)>> =
+            Default::default();
         for a in &st.accounts {
             let (id, created) = match self.find_statement_account(&institution, &a.last4)? {
                 Some(id) => (id, false),
@@ -336,6 +387,24 @@ impl App {
             // The other side of a transfer to another bank (Wells Fargo, Bank of America): that
             // account, with the money logged as arriving or leaving there.
             for t in &a.activity {
+                // A payment to a mortgage or other loan: that debt, made when Golden lacks it.
+                if t.amount.cents() < 0 {
+                    let paid = (t.day.format("%Y-%m-%d").to_string(), -t.amount.cents());
+                    if let Some(l) = fin_ingest::billers::loan_payee(&t.payee) {
+                        lenders.entry(l.name.to_string()).or_default().push(paid);
+                        continue;
+                    }
+                    // A card payment (Bank of America ******5108): that card, as a debt.
+                    if let Some((card, last4)) = fin_ingest::billers::card_payee(&t.payee) {
+                        if !short_institution(card.name).eq_ignore_ascii_case(&short) {
+                            cards
+                                .entry((card.name.to_string(), last4.unwrap_or_default()))
+                                .or_default()
+                                .push(paid);
+                            continue;
+                        }
+                    }
+                }
                 let Some((bank, last4)) = fin_ingest::billers::counterparty(&t.payee) else {
                     continue;
                 };
@@ -422,6 +491,20 @@ impl App {
                 change.holdings = a.holdings.len();
             }
             changes.accounts.push(change);
+        }
+        for (lender, paid) in lenders {
+            if let Some(change) =
+                self.debt_account(&lender, "", "loan", &short, &paid, &mut undo)?
+            {
+                changes.accounts.push(change);
+            }
+        }
+        for ((issuer, last4), paid) in cards {
+            if let Some(change) =
+                self.debt_account(&issuer, &last4, "credit", &short, &paid, &mut undo)?
+            {
+                changes.accounts.push(change);
+            }
         }
         for ((bank, last4), lines) in mirrors {
             if let Some(change) = self.transfer_account(&bank, &last4, &short, lines, &mut undo)? {
@@ -534,6 +617,113 @@ impl App {
             Err(e) => change.problem = Some(e),
         }
         Ok(Some(change))
+    }
+
+    /// A debt the statement shows payments to (a mortgage at Carrington, a Bank of America
+    /// card): found by lender (and card number), or made with no balance yet and marked as
+    /// needing its statement. Payments stay where they are (spending on the mortgage or card);
+    /// the debt is added and the payments seen are kept with it, so Loans can show how much is
+    /// paid and how often while the balance is unknown.
+    fn debt_account(
+        &mut self,
+        lender: &str,
+        last4: &str,
+        kind: &str,
+        from: &str,
+        paid: &[(String, i64)],
+        undo: &mut UndoRecord,
+    ) -> Result<Option<AccountChange>, String> {
+        let ids = self.db.account_identities().map_err(|e| e.to_string())?;
+        let accounts = self.accounts()?;
+        let found = ids.iter().find(|(id, inst, l4)| {
+            inst.as_deref()
+                .is_some_and(|i| i.eq_ignore_ascii_case(lender))
+                && (last4.is_empty() || l4.as_deref().is_none_or(|l| l.is_empty() || l == last4))
+                && accounts
+                    .iter()
+                    .any(|a| a.id == id.0 && matches!(a.kind.as_str(), "loan" | "credit"))
+        });
+        if let Some((id, _, _)) = found {
+            self.add_payments_seen(id.0, paid)?;
+            return Ok(None);
+        }
+        let label = if kind == "credit" { "card" } else { "loan" };
+        let base = if last4.is_empty() {
+            format!("{lender} {label}")
+        } else {
+            format!("{lender} {label} {last4}")
+        };
+        let mut name = base.clone();
+        let mut n = 2;
+        while accounts.iter().any(|t| t.name.eq_ignore_ascii_case(&name)) {
+            name = format!("{base} ({n})");
+            n += 1;
+        }
+        let id = self
+            .db
+            .add_account(
+                &name,
+                kind,
+                Some(lender),
+                (!last4.is_empty()).then_some(last4),
+            )
+            .map_err(|e| e.to_string())?;
+        undo.created_accounts.push(id.0);
+        let from = if from.is_empty() {
+            "an investment"
+        } else {
+            from
+        };
+        self.db
+            .set_setting(
+                &format!("{NEEDS_INFO_PREFIX}{}", id.0),
+                &format!("Payments to {lender} show on your {from} statement. Add a {lender} statement to see what you owe."),
+            )
+            .map_err(|e| e.to_string())?;
+        self.add_payments_seen(id.0, paid)?;
+        Ok(Some(AccountChange {
+            account_id: id.0,
+            name,
+            kind: if kind == "credit" {
+                "Card (from payments)".into()
+            } else {
+                "Loan (from payments)".into()
+            },
+            last4: last4.to_string(),
+            created: true,
+            owner: None,
+            value_cents: None,
+            value_day: None,
+            holdings: 0,
+            read: 0,
+            added: 0,
+            duplicates: 0,
+            problem: None,
+        }))
+    }
+
+    /// Keep payments seen toward a debt with no statement yet ("day|cents" pairs), without
+    /// repeats when a statement is read again.
+    fn add_payments_seen(&mut self, id: i64, paid: &[(String, i64)]) -> Result<(), String> {
+        let key = format!("{PAYMENTS_PREFIX}{id}");
+        let mut seen: Vec<(String, i64)> = self
+            .db
+            .get_setting(&key)
+            .map_err(|e| e.to_string())?
+            .and_then(|v| serde_json::from_str(&v).ok())
+            .unwrap_or_default();
+        for p in paid {
+            if !seen.contains(p) {
+                seen.push(p.clone());
+            }
+        }
+        seen.sort();
+        self.db
+            .set_setting(
+                &key,
+                &serde_json::to_string(&seen).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())
     }
 
     /// Set the owner of a new account from its registration: one household person, or joint.

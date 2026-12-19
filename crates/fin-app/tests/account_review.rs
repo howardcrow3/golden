@@ -69,13 +69,17 @@ Account # Z99-001464
 SAM SAMPLE AND ALEX SAMPLE - JOINT WROS
 Account Summary
 Beginning Account Value $10,000.00
-Ending Account Value $8,000.00
+Ending Account Value $5,000.00
 Activity
 Deposits
 11/14 Deposit Acme Payroll $3,000.00
 Withdrawals
 11/20 Wire Tfr To Bank WD00000001 WELLS FARGO BANK, NA ******2103 -$5,000.00
-Total Withdrawals -$5,000.00";
+Total Withdrawals -$5,000.00
+Bill Payments
+11/05 Carrington Ms Payment -$2,100.00
+11/18 Bank Of America ******5108 -$900.00
+Total Bill Payments -$3,000.00";
 
 #[test]
 fn statements_kept_without_being_brought_in_are_listed_and_read_again() {
@@ -126,7 +130,7 @@ fn statements_kept_without_being_brought_in_are_listed_and_read_again() {
         .iter()
         .find(|x| x.last4.as_deref() == Some("1464"))
         .unwrap();
-    assert_eq!(cash.balance_cents, 800_000);
+    assert_eq!(cash.balance_cents, 500_000);
     assert!(cash.needs.is_none(), "{:?}", cash.needs);
 
     // The Wells Fargo account the wire went to: made, the transfer logged on it, flagged.
@@ -145,15 +149,75 @@ fn statements_kept_without_being_brought_in_are_listed_and_read_again() {
         "{:?}",
         wf.needs
     );
-    assert_eq!(r.assets_cents, 4_125_000 + 800_000 + 500_000);
+    assert_eq!(r.assets_cents, 4_125_000 + 500_000 + 500_000);
+
+    // The mortgage the payments go to: a loan with no balance yet, asking for its statement,
+    // shown on Loans with that reason. The payment itself stays where it was.
+    let loan = r
+        .accounts
+        .iter()
+        .find(|x| x.institution.as_deref() == Some("Carrington Mortgage"))
+        .unwrap();
+    assert_eq!(loan.kind, "loan");
+    assert_eq!(loan.balance_cents, 0);
+    assert!(loan
+        .needs
+        .as_deref()
+        .unwrap()
+        .contains("Carrington Mortgage statement"));
+    let plan = a.debt_plan(0).unwrap();
+    let d = plan.debts.iter().find(|d| d.name == loan.name).unwrap();
+    assert!(d.needs.is_some());
+    let p = d.payments.as_ref().unwrap();
+    assert_eq!((p.typical_cents, p.count), (210_000, 1));
+    assert_eq!(p.last_day, "2026-11-05");
+
+    // The card the bill payment went to: a Bank of America card ending 5108, a debt with no
+    // balance yet, asking for its statement. The payment isn't logged as money arriving there.
+    let card = r
+        .accounts
+        .iter()
+        .find(|x| x.institution.as_deref() == Some("Bank of America"))
+        .unwrap();
+    assert_eq!(card.kind, "credit");
+    assert_eq!(card.last4.as_deref(), Some("5108"));
+    assert_eq!(card.balance_cents, 0);
+    assert!(card
+        .needs
+        .as_deref()
+        .unwrap()
+        .contains("Bank of America statement"));
+    assert_eq!(card.payments.as_ref().unwrap().typical_cents, 90_000);
+    assert!(plan.debts.iter().any(|d| d.name == card.name));
 
     // Reading again changes nothing.
     a.reread_statements().unwrap();
     let again = a.accounts_review().unwrap();
-    assert_eq!(again.accounts.len(), 3);
+    assert_eq!(again.accounts.len(), 5);
     let bal: Vec<i64> = again.accounts.iter().map(|x| x.balance_cents).collect();
     let before: Vec<i64> = r.accounts.iter().map(|x| x.balance_cents).collect();
     assert_eq!(bal, before);
+    let card_again = again.accounts.iter().find(|x| x.id == card.id).unwrap();
+    assert_eq!(card_again.payments.as_ref().unwrap().count, 1);
+}
+
+#[test]
+fn payments_seen_give_the_usual_amount_and_how_often() {
+    use fin_app::statement_data::payments_seen;
+    let monthly: Vec<(String, i64)> = ["2026-08-01", "2026-09-01", "2026-10-02", "2026-11-01"]
+        .iter()
+        .map(|d| (d.to_string(), 1_500_000))
+        .collect();
+    let p = payments_seen(&monthly).unwrap();
+    assert_eq!(p.cadence, "monthly");
+    assert_eq!((p.typical_cents, p.count), (1_500_000, 4));
+    assert_eq!(p.last_day, "2026-11-01");
+    let q: Vec<(String, i64)> = ["2026-02-15", "2026-05-15", "2026-08-15"]
+        .iter()
+        .map(|d| (d.to_string(), 90_000))
+        .collect();
+    assert_eq!(payments_seen(&q).unwrap().cadence, "quarterly");
+    assert!(payments_seen(&[]).is_none());
 }
 
 #[test]

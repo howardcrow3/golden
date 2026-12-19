@@ -1667,6 +1667,10 @@ export interface DebtRow {
   minCents: number;
   termMonths?: number | null;
   hasTerms: boolean;
+  /** A loan Golden made from payments on a statement: what it needs. */
+  needs?: string | null;
+  /** Payments seen toward it, while its balance is unknown. */
+  payments?: PaymentsSeen | null;
 }
 export interface PaidOff {
   name: string;
@@ -2402,6 +2406,14 @@ export interface ReviewAccount {
   source: ReviewSource | null;
   statements: number;
   needs: string | null;
+  payments?: PaymentsSeen | null;
+}
+/** Payments seen toward a debt Golden has no statement for yet. */
+export interface PaymentsSeen {
+  typicalCents: number;
+  cadence: string;
+  count: number;
+  lastDay: string;
 }
 export interface UnreadDoc {
   documentId: number;

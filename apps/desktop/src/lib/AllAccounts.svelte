@@ -6,7 +6,7 @@
   import { formatCents } from "./money";
   import { goTo } from "./goTo";
   import { showAccountLines } from "./txnPrefilter";
-  import { kindName, needsFirst } from "./allAccounts";
+  import { kindName, needsFirst, paymentsLine } from "./allAccounts";
 
   let { invoke }: { invoke?: Invoke } = $props();
 
@@ -97,12 +97,13 @@
               <td>
                 <button type="button" class="link name" onclick={() => lines(a)} title="See its lines on Transactions">{a.name}</button>
                 {#if a.needs}<div class="need" data-testid="needs">{a.needs}</div>{/if}
+                {#if a.payments}<div class="muted" data-testid="payments">{paymentsLine(a.payments)}</div>{/if}
               </td>
               <td>{a.institution ?? "—"}</td>
               <td>{kindName(a)}</td>
               <td class="num">{a.last4 ?? "—"}</td>
               <td>{a.owner}</td>
-              <td class="r num" class:neg={a.balanceCents < 0}>{formatCents(a.balanceCents)}</td>
+              <td class="r num" class:neg={a.balanceCents < 0}>{a.payments && a.balanceCents === 0 ? "Unknown" : formatCents(a.balanceCents)}</td>
               <td class="num">{a.asOf ?? "—"}</td>
               <td>
                 {#if a.source}

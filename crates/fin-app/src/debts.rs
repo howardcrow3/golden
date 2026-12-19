@@ -30,6 +30,13 @@ pub struct DebtRow {
     pub term_months: Option<i64>,
     /// False until a rate and minimum have been entered.
     pub has_terms: bool,
+    /// A loan Golden made from payments on a statement: what it needs (its own statement).
+    #[serde(default)]
+    pub needs: Option<String>,
+    /// Payments seen toward it on other statements (how much, how often) while its balance
+    /// is unknown.
+    #[serde(default)]
+    pub payments: Option<crate::statement_data::PaymentsSeen>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -96,10 +103,42 @@ impl App {
             return Err("The extra payment can't be negative.".into());
         }
         let terms = self.saved_terms()?;
+        let mut needs: std::collections::HashMap<String, String> = Default::default();
+        let mut paid: std::collections::HashMap<String, crate::statement_data::PaymentsSeen> =
+            Default::default();
+        for a in self.accounts()? {
+            if let Some(p) = self
+                .db
+                .get_setting(&format!(
+                    "{}{}",
+                    crate::statement_data::PAYMENTS_PREFIX,
+                    a.id
+                ))
+                .map_err(|e| e.to_string())?
+                .and_then(|v| serde_json::from_str::<Vec<(String, i64)>>(&v).ok())
+                .and_then(|v| crate::statement_data::payments_seen(&v))
+            {
+                paid.insert(a.name.clone(), p);
+            }
+            if let Some(n) = self
+                .db
+                .get_setting(&format!(
+                    "{}{}",
+                    crate::statement_data::NEEDS_INFO_PREFIX,
+                    a.id
+                ))
+                .map_err(|e| e.to_string())?
+            {
+                needs.insert(a.name, n);
+            }
+        }
         let rows: Vec<DebtRow> = self
             .balance_sheet()?
             .debts
             .into_iter()
+            // An investment account below zero is a reading problem (All accounts says so), not
+            // a loan to pay off.
+            .filter(|d| !crate::is_investment_kind(&d.kind))
             .map(|d| {
                 let t = terms.get(&d.name);
                 DebtRow {
@@ -107,6 +146,8 @@ impl App {
                     apr_bp: t.map_or(0, |t| t.apr_bp),
                     min_cents: t.map_or(0, |t| t.min_cents),
                     term_months: t.and_then(|t| t.term_months),
+                    needs: needs.get(&d.name).cloned(),
+                    payments: paid.get(&d.name).cloned(),
                     name: d.name,
                     balance_cents: d.cents,
                 }

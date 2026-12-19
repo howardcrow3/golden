@@ -54,3 +54,16 @@ describe("AllAccounts", () => {
     expect(takeAccountFilter()).toBe("");
   });
 });
+
+describe("paymentsLine", () => {
+  it("says how much and how often a debt known only from payments is paid", async () => {
+    const { paymentsLine } = await import("./allAccounts");
+    expect(paymentsLine({ typicalCents: 1500000, cadence: "monthly", count: 4, lastDay: "2026-11-01" })).toBe(
+      "Paid $15,000 monthly (4 seen, last 2026-11-01). Balance unknown.",
+    );
+    expect(paymentsLine({ typicalCents: 90000, cadence: "seen once", count: 1, lastDay: "2026-11-18" })).toBe(
+      "Paid $900 once, on 2026-11-18. Balance unknown.",
+    );
+    expect(paymentsLine(null)).toBeNull();
+  });
+});

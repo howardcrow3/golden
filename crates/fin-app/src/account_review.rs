@@ -44,6 +44,8 @@ pub struct ReviewAccount {
     pub statements: usize,
     /// What the account needs, in plain words, when something is missing or looks wrong.
     pub needs: Option<String>,
+    /// For a debt Golden knows only from payments: how much is paid and how often.
+    pub payments: Option<crate::statement_data::PaymentsSeen>,
 }
 
 /// A statement that brought in nothing.
@@ -234,6 +236,16 @@ impl App {
                 .db
                 .get_setting(&format!("{NEEDS_INFO_PREFIX}{}", a.id))
                 .map_err(|e| e.to_string())?;
+            let payments = self
+                .db
+                .get_setting(&format!(
+                    "{}{}",
+                    crate::statement_data::PAYMENTS_PREFIX,
+                    a.id
+                ))
+                .map_err(|e| e.to_string())?
+                .and_then(|v| serde_json::from_str::<Vec<(String, i64)>>(&v).ok())
+                .and_then(|v| crate::statement_data::payments_seen(&v));
             let investment = crate::is_investment_kind(&a.kind);
             let owed = matches!(a.kind.as_str(), "credit" | "loan");
             let needs = if let Some(f) = flagged.filter(|_| src.is_none()) {
@@ -276,6 +288,7 @@ impl App {
                 statements: src.as_ref().map(|s| s.1).unwrap_or(0),
                 source: src.map(|s| s.0),
                 needs,
+                payments,
             });
         }
         Ok(AccountsReview {

@@ -141,6 +141,20 @@ pub const BILLERS: &[Biller] = &[
     // Loans
     b!("Rocket Mortgage", Loan, ["rocket mortgage"]),
     b!("Mr. Cooper", Loan, ["mr. cooper", "mrcooper.com"]),
+    b!(
+        "Carrington Mortgage",
+        Loan,
+        [
+            "carrington mortgage",
+            "carrington ms",
+            "carringtonms.com",
+            "carrington"
+        ]
+    ),
+    b!("PennyMac", Loan, ["pennymac"]),
+    b!("Shellpoint Mortgage", Loan, ["shellpoint"]),
+    b!("Freedom Mortgage", Loan, ["freedom mortgage"]),
+    b!("Newrez", Loan, ["newrez"]),
     b!("Navient", Loan, ["navient"]),
     b!("Nelnet", Loan, ["nelnet"]),
     b!("MOHELA", Loan, ["mohela"]),
@@ -465,6 +479,79 @@ pub fn counterparty(line: &str) -> Option<(&'static Biller, Option<String>)> {
     Some((bank, masked_last4(line)))
 }
 
+/// The lender a payment line pays a loan to ("Carrington Ms Payment" -> Carrington Mortgage,
+/// "Keybank Mortgage Pmt" -> KeyBank): a lender in the directory, or a bank the line names
+/// beside a loan word.
+pub fn loan_payee(line: &str) -> Option<&'static Biller> {
+    let low = line.to_lowercase();
+    let loan_word = [
+        "mortgage",
+        "mtg",
+        "home loan",
+        "heloc",
+        "loan pmt",
+        "loan payment",
+    ]
+    .iter()
+    .any(|w| low.contains(w));
+    let mut best: Option<(usize, &'static Biller)> = None;
+    for b in BILLERS.iter() {
+        let fits = b.sector == Sector::Loan || (loan_word && b.sector == Sector::Bank);
+        if !fits {
+            continue;
+        }
+        for a in b.aliases {
+            if let Some(at) = whole_word(&low, a) {
+                if best.is_none_or(|(p, _)| at < p) {
+                    best = Some((at, b));
+                }
+            }
+        }
+    }
+    best.map(|(_, b)| b)
+}
+
+/// The card a payment line pays ("Bank Of America ******5108", "Payment to American Express"):
+/// a card company, or a bank named with no transfer word beside it, since money moved between
+/// your own accounts says wire or transfer. Gives the issuer and the card's last four digits.
+pub fn card_payee(line: &str) -> Option<(&'static Biller, Option<String>)> {
+    let low = line.to_lowercase();
+    let card_word = ["card", "crd", "cc pmt", "credit pmt"]
+        .iter()
+        .any(|w| whole_word(&low, w).is_some());
+    let mut best: Option<(usize, &'static Biller)> = None;
+    for b in BILLERS.iter().filter(|b| b.sector == Sector::Card) {
+        for a in b.aliases {
+            if let Some(at) = whole_word(&low, a) {
+                if best.is_none_or(|(p, _)| at < p) {
+                    best = Some((at, b));
+                }
+            }
+        }
+    }
+    if let Some((_, b)) = best {
+        return Some((b, masked_last4(line)));
+    }
+    let transfer = [
+        "wire",
+        "tfr",
+        "transfer",
+        "transferred",
+        "xfer",
+        "zelle",
+        "to bank",
+        "from bank",
+        "deposit",
+    ]
+    .iter()
+    .any(|w| whole_word(&low, w).is_some());
+    if transfer {
+        return None;
+    }
+    let (bank, last4) = counterparty(line)?;
+    (card_word || last4.is_some()).then_some((bank, last4))
+}
+
 /// The last four digits of a masked account number in a line ("******2103" -> "2103").
 fn masked_last4(l: &str) -> Option<String> {
     let b = l.as_bytes();
@@ -522,6 +609,32 @@ mod tests {
                 .unwrap();
         assert_eq!(b.name, "Wells Fargo");
         assert!(counterparty("Wells Fargo Advisors research").is_none());
+    }
+
+    #[test]
+    fn a_card_payment_names_its_card() {
+        let (b, l) = card_payee("Bank Of America ******5108").unwrap();
+        assert_eq!((b.name, l.as_deref()), ("Bank of America", Some("5108")));
+        assert_eq!(
+            card_payee("Payment to American Express").unwrap().0.name,
+            "American Express"
+        );
+        assert!(card_payee("Wire Tfr To Bank Wells Fargo Bank, Na ******2103").is_none());
+        assert!(card_payee("Deposit Microsoft Edipayment").is_none());
+    }
+
+    #[test]
+    fn a_loan_payment_names_its_lender() {
+        assert_eq!(
+            loan_payee("Carrington Ms Payment").unwrap().name,
+            "Carrington Mortgage"
+        );
+        assert_eq!(
+            loan_payee("Keybank Mortgage Pmt 123").unwrap().name,
+            "KeyBank"
+        );
+        assert!(loan_payee("Keybank Transfer").is_none());
+        assert!(loan_payee("Deposit Microsoft Edipayment").is_none());
     }
 
     #[test]
