@@ -164,3 +164,101 @@ fn a_card_payment_paired_with_the_card_is_not_a_bill() {
     let payees: Vec<&str> = r.iter().map(|x| x.payee.as_str()).collect();
     assert_eq!(payees, vec!["NETFLIX.COM"]);
 }
+
+fn biweekly(payee: &str, amount: &str) -> String {
+    let mut s = String::from("Date,Description,Amount\n");
+    let mut d = chrono::NaiveDate::from_ymd_opt(2026, 1, 2).unwrap();
+    for _ in 0..10 {
+        s += &format!("{},{payee},{amount}\n", d.format("%m/%d/%Y"));
+        d += chrono::Duration::days(14);
+    }
+    s
+}
+
+#[test]
+fn money_landing_in_a_401k_is_not_pay() {
+    let mut app = App::in_memory().unwrap();
+    app.import_statement(
+        biweekly("ACME PAYROLL", "2100.00").as_bytes(),
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    app.import_statement(
+        biweekly("Participant Cur Yr", "323.00").as_bytes(),
+        "Fidelity 401k",
+        "retirement",
+    )
+    .unwrap();
+    let r = app.recurring(ALL.0, ALL.1).unwrap();
+    let pay: Vec<_> = r
+        .iter()
+        .filter(|x| x.is_pay())
+        .map(|x| x.payee.as_str())
+        .collect();
+    assert_eq!(pay, ["ACME PAYROLL"]);
+    let k = r.iter().find(|x| x.payee == "Participant Cur Yr").unwrap();
+    assert_eq!(
+        (k.account.as_str(), k.account_kind.as_str()),
+        ("Fidelity 401k", "retirement")
+    );
+}
+
+#[test]
+fn a_deposit_can_be_marked_not_pay_and_back() {
+    let mut app = App::in_memory().unwrap();
+    app.import_statement(
+        biweekly("VENMO CASHOUT", "50.00").as_bytes(),
+        "Checking",
+        "checking",
+    )
+    .unwrap();
+    let pay = |app: &App| {
+        app.recurring(ALL.0, ALL.1)
+            .unwrap()
+            .iter()
+            .any(|x| x.is_pay())
+    };
+    assert!(pay(&app));
+    app.set_not_pay("VENMO CASHOUT 1234", true).unwrap();
+    assert!(!pay(&app));
+    // Still listed as regular money in, only not as a paycheck.
+    assert_eq!(app.recurring(ALL.0, ALL.1).unwrap().len(), 1);
+    app.set_not_pay("VENMO CASHOUT", false).unwrap();
+    assert!(pay(&app));
+}
+
+#[test]
+fn recurring_lines_show_each_line_and_its_statement() {
+    let mut app = App::in_memory().unwrap();
+    app.import_statement(
+        biweekly("Participant Cur Yr", "323.00").as_bytes(),
+        "Fidelity 401k",
+        "retirement",
+    )
+    .unwrap();
+    app.vault_add(
+        "Fidelity 401k statement 2026.txt",
+        b"Fidelity 401(k) Plan statement 2026\nParticipant Cur Yr 323.00\n",
+    )
+    .unwrap();
+    let lines = app
+        .recurring_lines("Participant Cur Yr", true, ALL.0, ALL.1)
+        .unwrap();
+    assert_eq!(lines.len(), 10);
+    let first = &lines[0];
+    assert_eq!(first.day, "2026-01-02");
+    assert_eq!(first.account, "Fidelity 401k");
+    assert_eq!(first.account_kind, "retirement");
+    assert_eq!(first.payee, "Participant Cur Yr");
+    assert_eq!(first.cents, 32_300);
+    assert_eq!(
+        first.statement.as_ref().unwrap().name,
+        "Fidelity 401k statement 2026.txt"
+    );
+    // Money out under the same name is a different item.
+    assert!(app
+        .recurring_lines("Participant Cur Yr", false, ALL.0, ALL.1)
+        .unwrap()
+        .is_empty());
+}

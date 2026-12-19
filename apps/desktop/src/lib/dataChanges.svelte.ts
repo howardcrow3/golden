@@ -81,6 +81,7 @@ export const WRITES: Record<string, Domain[]> = {
   set_account_group: ["accounts"],
   set_account_owner: ["accounts", "transactions"],
   set_account_side: ["accounts", "transactions"],
+  set_not_pay: ["transactions"],
   set_account_visibility: ["accounts", "transactions"],
   set_debt_terms: ["accounts"],
   add_mortgage: ["accounts", "household", "tax"],
@@ -238,6 +239,7 @@ export const WRITES: Record<string, Domain[]> = {
   export_transactions: [],
   export_transactions_xlsx: [],
   vault_export: [],
+  vault_open: [],
   check_for_update: [],
   install_update: [],
   open_checkout: [],
@@ -265,7 +267,7 @@ export const READS = new Set<string>(
   net_worth_history net_worth_series options_summary option_grants owner_choices parse_holdings past_balances pay_down
   pending_suggestions pending_update plan_cards plan_check plan_from_books plan_summary plan_vs_actual
   preview_household preview_smart_rule pricing prior_year_tax progress quarterly_estimate quick_plan read_paystub
-  read_ssa_statement recap_notice receipt_folder recently_deleted recurring refine_plan rent_vs_buy retire_when
+  read_ssa_statement recap_notice receipt_folder recently_deleted recurring recurring_lines line_sources refine_plan rent_vs_buy retire_when
   roth_explore rsu_vest run_plan safe_spend saved_views scanner_choice schedule_c schedule_c_lines sepp setup_progress onboarding
   side_suggestions simulated_future simulated_futures smart_rules spending_pace ss_explore statement_corrections
   stress_test student_loan_candidates student_loans_view suggest_allocation suggest_assumptions suggest_categories

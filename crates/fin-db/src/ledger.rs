@@ -887,6 +887,43 @@ impl Db {
         Ok(d)
     }
 
+    /// Every account's name and kind by id, closed ones included.
+    pub fn account_labels(&self) -> Result<std::collections::HashMap<i64, (String, String)>> {
+        let mut st = self.conn.prepare("SELECT id, name, kind FROM account")?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, (r.get(1)?, r.get(2)?))))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// The lines with these ids, oldest first.
+    pub fn txns_by_ids(&self, ids: &[i64]) -> Result<Vec<Txn>> {
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+        let list = ids
+            .iter()
+            .map(|i| i.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        let mut st = self.conn.prepare(&format!(
+            "SELECT t.id, t.account_id, t.day, t.cents, t.payee, t.memo, c.name, t.stream
+             FROM txn t LEFT JOIN category c ON c.id=t.category_id
+             WHERE t.id IN ({list}) ORDER BY t.day, t.id"
+        ))?;
+        let rows = st.query_map([], |r| {
+            Ok(Txn {
+                id: r.get(0)?,
+                account: AccountId(r.get(1)?),
+                day: r.get(2)?,
+                amount: Money::from_cents(r.get(3)?),
+                payee: r.get(4)?,
+                memo: r.get(5)?,
+                category: r.get(6)?,
+                stream: r.get(7)?,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
     pub fn txns_between(&self, from: NaiveDate, to: NaiveDate) -> Result<Vec<Txn>> {
         let mut st = self.conn.prepare(
             "SELECT t.id, t.account_id, t.day, t.cents, t.payee, t.memo, c.name, t.stream

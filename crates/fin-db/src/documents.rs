@@ -79,6 +79,21 @@ impl Db {
         Ok(rows)
     }
 
+    /// Documents whose text holds `text` (any case): id, name and year, newest first.
+    pub fn documents_mentioning(&self, text: &str) -> Result<Vec<(i64, String, Option<i32>)>> {
+        let t = text.trim().replace(['%', '_'], "");
+        if t.len() < 3 {
+            return Ok(vec![]);
+        }
+        let mut st = self.conn.prepare(
+            "SELECT id, name, year FROM document WHERE body LIKE ?1 ORDER BY added DESC, id DESC LIMIT 50",
+        )?;
+        let rows = st.query_map([format!("%{t}%")], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
     pub fn get_document(&self, id: i64) -> Result<Option<(String, Vec<u8>)>> {
         Ok(self
             .conn

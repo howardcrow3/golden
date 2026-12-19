@@ -27,9 +27,66 @@ pub struct Recurring {
     /// The category of its latest line, when it has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
+    /// The account its latest line is in, and that account's kind ("checking", "retirement"...).
+    #[serde(default)]
+    pub account: String,
+    #[serde(default)]
+    pub account_kind: String,
+    /// Regular money in that lands where pay does and that the person hasn't said isn't pay.
+    #[serde(default)]
+    pub pay: bool,
 }
 
-type Seen = (NaiveDate, i64, String, fin_db::sides::Side, Option<String>);
+/// Accounts pay lands in. Money showing up in a 401(k) or brokerage on a schedule is a
+/// contribution or a dividend, and a credit on a card or loan is a payment or refund: none of
+/// them is a paycheck.
+pub const PAY_ACCOUNT_KINDS: [&str; 3] = ["checking", "savings", "other"];
+
+/// Setting: the payees (grouped as `recurring` groups them) the person said are not pay.
+const NOT_PAY: &str = "not_pay";
+
+impl Recurring {
+    pub fn is_pay(&self) -> bool {
+        self.pay
+    }
+}
+
+/// One line behind a recurring item or a setup figure, with where it came from.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LineSource {
+    pub id: i64,
+    pub day: String,
+    pub account: String,
+    pub account_kind: String,
+    /// The description as the statement or bank printed it.
+    pub payee: String,
+    pub memo: String,
+    pub cents: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    /// The statement in Documents that prints this line, when one does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub statement: Option<StatementRef>,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StatementRef {
+    pub id: i64,
+    pub name: String,
+}
+
+/// (day, cents, payee, side, category, line id, account id)
+type Seen = (
+    NaiveDate,
+    i64,
+    String,
+    fin_db::sides::Side,
+    Option<String>,
+    i64,
+    i64,
+);
 
 const CADENCES: [(&str, i64, i64); 5] = [
     ("weekly", 7, 52),
@@ -73,8 +130,12 @@ fn classify(days: &[(NaiveDate, i64)]) -> Option<(&'static str, i64)> {
 }
 
 impl App {
-    /// Recurring payments and income within the window, biggest yearly amount first.
-    pub fn recurring(&self, from: &str, to: &str) -> Result<Vec<Recurring>, String> {
+    /// The lines that could be recurring, grouped by payee and by money in or out.
+    fn recurring_groups(
+        &self,
+        from: &str,
+        to: &str,
+    ) -> Result<BTreeMap<(String, bool), Vec<Seen>>, String> {
         let rows = self
             .db
             .txns_between(parse_day(from)?, parse_day(to)?)
@@ -113,10 +174,20 @@ impl App {
                 t.payee,
                 side,
                 t.category.clone(),
+                t.id,
+                t.account.0,
             ));
         }
+        Ok(groups)
+    }
+
+    /// Recurring payments and income within the window, biggest yearly amount first.
+    pub fn recurring(&self, from: &str, to: &str) -> Result<Vec<Recurring>, String> {
+        let groups = self.recurring_groups(from, to)?;
+        let labels = self.db.account_labels().map_err(|e| e.to_string())?;
+        let not_pay = self.not_pay()?;
         let mut out = vec![];
-        for (_, mut g) in groups {
+        for ((key, _), mut g) in groups {
             if g.len() < 3 {
                 continue;
             }
@@ -136,6 +207,10 @@ impl App {
                 continue;
             }
             let last = g.last().unwrap();
+            let (account, account_kind) = labels.get(&last.6).cloned().unwrap_or_default();
+            let pay = typical > 0
+                && (account_kind.is_empty() || PAY_ACCOUNT_KINDS.contains(&account_kind.as_str()))
+                && !not_pay.contains(&key);
             let step = CADENCES.iter().find(|c| c.0 == cadence).unwrap().1;
             out.push(Recurring {
                 payee: last.2.clone(),
@@ -149,6 +224,9 @@ impl App {
                 yearly_cents: typical * per_year,
                 side: last.3.as_str().to_string(),
                 category: last.4.clone(),
+                account,
+                account_kind,
+                pay,
             });
         }
         out.sort_by(|a, b| {
@@ -158,5 +236,97 @@ impl App {
                 .then(a.payee.cmp(&b.payee))
         });
         Ok(out)
+    }
+
+    /// The lines behind one recurring item (as `recurring` named it), oldest first.
+    pub fn recurring_lines(
+        &self,
+        payee: &str,
+        money_in: bool,
+        from: &str,
+        to: &str,
+    ) -> Result<Vec<LineSource>, String> {
+        let key = key_of(payee);
+        let ids: Vec<i64> = self
+            .recurring_groups(from, to)?
+            .remove(&(key, money_in))
+            .unwrap_or_default()
+            .iter()
+            .map(|x| x.5)
+            .collect();
+        self.line_sources(&ids)
+    }
+
+    /// These lines with their account and the statement in Documents that prints each one.
+    pub fn line_sources(&self, ids: &[i64]) -> Result<Vec<LineSource>, String> {
+        let labels = self.db.account_labels().map_err(|e| e.to_string())?;
+        let rows = self.db.txns_by_ids(ids).map_err(|e| e.to_string())?;
+        let mut docs: std::collections::HashMap<String, Vec<(i64, String, Option<i32>)>> =
+            std::collections::HashMap::new();
+        let mut out = vec![];
+        for t in rows {
+            let found = match docs.get(&t.payee) {
+                Some(d) => d,
+                None => {
+                    let d = self
+                        .db
+                        .documents_mentioning(&t.payee)
+                        .map_err(|e| e.to_string())?;
+                    docs.entry(t.payee.clone()).or_insert(d)
+                }
+            };
+            // The statement for the line's year when there is one, else the newest that prints it.
+            let year = chrono::Datelike::year(&t.day);
+            let statement = found
+                .iter()
+                .find(|d| d.2 == Some(year))
+                .or_else(|| found.first())
+                .map(|d| StatementRef {
+                    id: d.0,
+                    name: d.1.clone(),
+                });
+            let (account, account_kind) = labels.get(&t.account.0).cloned().unwrap_or_default();
+            out.push(LineSource {
+                id: t.id,
+                day: t.day.format("%Y-%m-%d").to_string(),
+                account,
+                account_kind,
+                payee: t.payee,
+                memo: t.memo,
+                cents: t.amount.cents(),
+                category: t.category,
+                statement,
+            });
+        }
+        Ok(out)
+    }
+
+    fn not_pay(&self) -> Result<std::collections::BTreeSet<String>, String> {
+        Ok(self
+            .db
+            .get_setting(NOT_PAY)
+            .map_err(|e| e.to_string())?
+            .and_then(|j| serde_json::from_str(&j).ok())
+            .unwrap_or_default())
+    }
+
+    /// Say a recurring deposit is not pay (or is after all). It stays in the books; it just
+    /// isn't counted as a paycheck in setup and the plan.
+    pub fn set_not_pay(&self, payee: &str, not_pay: bool) -> Result<(), String> {
+        self.require_edit()?;
+        let key = key_of(payee);
+        if key.is_empty() {
+            return Err("That deposit has no name to go by.".into());
+        }
+        let mut set = self.not_pay()?;
+        if not_pay {
+            set.insert(key);
+        } else {
+            set.remove(&key);
+        }
+        let json = serde_json::to_string(&set).map_err(|e| e.to_string())?;
+        self.db
+            .set_setting(NOT_PAY, &json)
+            .map_err(|e| e.to_string())
     }
 }
