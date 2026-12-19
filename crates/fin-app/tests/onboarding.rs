@@ -96,6 +96,18 @@ fn skipping_opens_everything_and_keeps_answers() {
     let o = a.skip_onboarding().unwrap();
     assert_eq!(o.stage, fin_app::onboarding::DONE);
     assert_eq!(status(&a, "loans"), "none");
+    // Skipping isn't saying no to setup: it stays in the sidebar with what's left.
+    assert!(o.in_sidebar);
+}
+
+#[test]
+fn done_with_setup_leaves_the_sidebar_and_can_come_back() {
+    let a = app();
+    let o = a.hide_onboarding(true).unwrap();
+    assert_eq!(o.stage, fin_app::onboarding::DONE);
+    assert!(!o.in_sidebar);
+    assert!(!a.onboarding().unwrap().in_sidebar);
+    assert!(a.hide_onboarding(false).unwrap().in_sidebar);
 }
 
 #[test]

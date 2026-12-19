@@ -86,9 +86,14 @@ describe("side nav during setup", () => {
     expect(budget.disabled).toBe(true);
     expect(budget.title).toBe("Opens after stage 2, Tidy what came in");
     second.unmount();
-    render(SideNav, { page: "Overview", stage: 4, ongo });
-    expect(screen.queryByRole("button", { name: "Set up Golden" })).toBeNull();
+    // Skipped with things left to answer: every screen opens and Set up Golden stays.
+    const skipped = render(SideNav, { page: "Overview", stage: 4, setup: true, ongo });
+    expect(screen.getByRole("button", { name: "Set up Golden" })).toBeTruthy();
     expect(document.querySelector("[data-locked]")).toBeNull();
+    skipped.unmount();
+    // Done with setup: it leaves the sidebar.
+    render(SideNav, { page: "Overview", stage: 4, setup: false, ongo });
+    expect(screen.queryByRole("button", { name: "Set up Golden" })).toBeNull();
   });
   it("marks screens the last stage opened as New until visited", async () => {
     const ongo = vi.fn();

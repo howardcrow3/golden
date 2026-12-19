@@ -1,6 +1,7 @@
 <script lang="ts">
   import { appInfo, logFolder as loadLogFolder, logTail, type AppInfo, type Invoke } from "./api";
   import UpdatesCard from "./UpdatesCard.svelte";
+  import SetupSetting from "./SetupSetting.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
   let info = $state<AppInfo | null>(null);
@@ -40,6 +41,7 @@
     <div class="line"><span>Commit</span><b class="num" data-testid="about-commit">{info.commit}</b></div>
   </section>
   <UpdatesCard {invoke} />
+  <SetupSetting {invoke} />
   {#if logFolder}
     <section class="card" data-testid="about-log">
       <div class="line"><span>Log folder</span><b class="num" data-testid="about-log-folder">{logFolder}</b></div>

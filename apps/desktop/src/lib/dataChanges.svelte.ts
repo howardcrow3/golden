@@ -132,6 +132,7 @@ export const WRITES: Record<string, Domain[]> = {
   set_onboarding_answer: ["settings"],
   finish_onboarding_stage: ["settings"],
   skip_onboarding: ["settings"],
+  hide_onboarding: ["settings"],
   set_onboarding_pay_name: ["settings"],
   // Categories and rules
   add_category: ["categories"],

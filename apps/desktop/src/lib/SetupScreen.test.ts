@@ -52,6 +52,10 @@ function fakeApp(start = state(1)) {
       stage = (args!.stage as number) + 1;
       return state(stage, answers);
     }
+    if (cmd === "hide_onboarding") {
+      stage = 4;
+      return { ...state(stage, answers), inSidebar: !args!.hidden };
+    }
     if (cmd === "skip_onboarding") {
       stage = 4;
       return state(stage, answers);
@@ -173,11 +177,32 @@ describe("Set up Golden", () => {
     expect(step.dataset.step).toBe("pay");
     expect(screen.getByText("Stage 2 of 3")).toBeTruthy();
   });
-  it("can skip setup and open everything", async () => {
+  it("can skip setup and open everything, and goes to Overview", async () => {
     const { invoke } = fakeApp();
-    render(SetupScreen, { invoke });
+    const onnavigate = vi.fn();
+    render(SetupScreen, { invoke, onnavigate });
     await toList();
     await fireEvent.click(await screen.findByRole("button", { name: "Skip setup and open everything" }));
     expect(await screen.findByRole("heading", { name: "Everything in Golden is open" })).toBeTruthy();
+    expect(onnavigate).toHaveBeenCalledWith("Overview");
+  });
+  it("after skipping, Set up Golden lists every stage's sections still to do, not an empty page", async () => {
+    const { invoke } = fakeApp(state(4));
+    const onnavigate = vi.fn();
+    render(SetupScreen, { invoke, onnavigate });
+    expect(await screen.findByText("Setup isn't finished")).toBeTruthy();
+    for (const n of [1, 2, 3]) expect(screen.getByRole("list", { name: `Stage ${n} sections` })).toBeTruthy();
+    // No reveal of an empty net worth when nothing was set up.
+    expect(screen.queryByRole("button", { name: "See your net worth again" })).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Add statements: Loans and mortgage" }));
+    expect(onnavigate).toHaveBeenCalled();
+  });
+  it("I'm done with setup takes it out of the sidebar and goes to Overview", async () => {
+    const { invoke, calls } = fakeApp(state(4));
+    const onnavigate = vi.fn();
+    render(SetupScreen, { invoke, onnavigate });
+    await fireEvent.click(await screen.findByRole("button", { name: "I'm done with setup" }));
+    await vi.waitFor(() => expect(onnavigate).toHaveBeenCalledWith("Overview"));
+    expect(calls).toContain("hide_onboarding");
   });
 });
