@@ -1671,6 +1671,10 @@ export interface DebtRow {
   minCents: number;
   termMonths?: number | null;
   hasTerms: boolean;
+  /** A loan Golden made from payments on a statement: what it needs. */
+  needs?: string | null;
+  /** Payments seen toward it, while its balance is unknown. */
+  payments?: PaymentsSeen | null;
 }
 export interface PaidOff {
   name: string;
@@ -2386,6 +2390,60 @@ export interface StatementChanges {
   undone?: boolean;
 }
 /** Undo an investment statement's import. False when there was nothing left to undo. */
+/** All accounts: every account with where its figures come from (see fin_app::account_review). */
+export interface ReviewSource {
+  documentId: number;
+  name: string;
+  day: string | null;
+  valueCents: number | null;
+}
+export interface ReviewAccount {
+  id: number;
+  name: string;
+  kind: string;
+  kindLabel: string | null;
+  institution: string | null;
+  last4: string | null;
+  owner: string;
+  balanceCents: number;
+  asOf: string | null;
+  source: ReviewSource | null;
+  statements: number;
+  needs: string | null;
+  payments?: PaymentsSeen | null;
+}
+/** Payments seen toward a debt Golden has no statement for yet. */
+export interface PaymentsSeen {
+  typicalCents: number;
+  cadence: string;
+  count: number;
+  lastDay: string;
+}
+export interface UnreadDoc {
+  documentId: number;
+  name: string;
+  added: string;
+  reason: string;
+}
+export interface AccountsReview {
+  accounts: ReviewAccount[];
+  unread: UnreadDoc[];
+  assetsCents: number;
+  debtsCents: number;
+  missingAccounts: number;
+}
+export interface RereadReport {
+  statements: number;
+  accountsCreated: number;
+  valuesSet: number;
+  linesAdded: number;
+}
+export async function accountsReview(invoke?: Invoke): Promise<AccountsReview> {
+  return (await (await resolve(invoke))("accounts_review")) as AccountsReview;
+}
+export async function rereadStatements(invoke?: Invoke): Promise<RereadReport> {
+  return (await (await resolve(invoke))("reread_statements")) as RereadReport;
+}
 export async function undoStatementImport(id: string, invoke?: Invoke): Promise<boolean> {
   return (await (await resolve(invoke))("undo_statement_import", { id })) as boolean;
 }

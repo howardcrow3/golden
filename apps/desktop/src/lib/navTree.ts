@@ -4,6 +4,7 @@ export const PAGES = [
   "Set up Golden",
   "Overview",
   "Net worth",
+  "All accounts",
   "Transactions",
   "Cash flow",
   "Budget",
@@ -46,6 +47,7 @@ export const NAV: NavEntry[] = [
     label: "Money",
     items: [
       { label: "Net worth", page: "Net worth" },
+      { label: "All accounts", page: "All accounts" },
       { label: "Transactions", page: "Transactions" },
       { label: "Cash flow", page: "Cash flow" },
       { label: "Budget", page: "Budget" },

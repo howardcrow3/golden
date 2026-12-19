@@ -26,6 +26,7 @@
   import TbList from "../turtlebox/TbList.svelte";
   import TbStatTiles from "../turtlebox/TbStatTiles.svelte";
   import { dayHeading, dayTotal, rangeText, txnTiles } from "./txnTiles";
+  import { takeAccountFilter } from "./txnPrefilter";
   import type { Column, Key } from "../turtlebox/tb-list";
 
   let { invoke, today = localToday(), search = "", openView = "" }: { invoke?: Invoke; today?: Date; search?: string; openView?: string } = $props();
@@ -72,7 +73,7 @@
   let groups = $state<Map<string, string[]>>(new Map());
   let accounts = $state<AccountRow[]>([]);
   /** The account filter: "" every account, "g:<group>" one group, "a:<account>" one account. */
-  let accountFilter = $state("");
+  let accountFilter = $state(takeAccountFilter());
   let accountNames = $derived([...new Set([...accounts.map((a) => a.name), ...rows.map((r) => r.account)])].filter(Boolean).sort((a, b) => a.localeCompare(b)));
   let inView = $derived(
     filterByAccounts(

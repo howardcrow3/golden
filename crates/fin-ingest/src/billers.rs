@@ -102,6 +102,16 @@ pub const BILLERS: &[Biller] = &[
     ),
     b!("USAA", Bank, ["usaa"]),
     b!("BECU", Bank, ["becu", "boeing employees credit union"]),
+    b!(
+        "First Tech Federal Credit Union",
+        Bank,
+        [
+            "first tech federal credit union",
+            "first tech federal",
+            "first tech fcu",
+            "firsttechfed.com"
+        ]
+    ),
     b!("SoFi", Bank, ["sofi.com", "sofi bank"]),
     b!("Chime", Bank, ["chime.com"]),
     b!("Apple Card", Card, ["apple card", "goldman sachs bank usa"]),
@@ -141,6 +151,20 @@ pub const BILLERS: &[Biller] = &[
     // Loans
     b!("Rocket Mortgage", Loan, ["rocket mortgage"]),
     b!("Mr. Cooper", Loan, ["mr. cooper", "mrcooper.com"]),
+    b!(
+        "Carrington Mortgage",
+        Loan,
+        [
+            "carrington mortgage",
+            "carrington ms",
+            "carringtonms.com",
+            "carrington"
+        ]
+    ),
+    b!("PennyMac", Loan, ["pennymac"]),
+    b!("Shellpoint Mortgage", Loan, ["shellpoint"]),
+    b!("Freedom Mortgage", Loan, ["freedom mortgage"]),
+    b!("Newrez", Loan, ["newrez"]),
     b!("Navient", Loan, ["navient"]),
     b!("Nelnet", Loan, ["nelnet"]),
     b!("MOHELA", Loan, ["mohela"]),
@@ -338,6 +362,39 @@ const MOVEMENT: &[&str] = &[
     "from bank",
     "check #",
     "bill pay",
+    "xfer",
+    "eft",
+    "ach deposit",
+    "ach credit",
+    "ach debit",
+    "direct debit",
+    "epay",
+    "autopay",
+    "online pmt",
+];
+
+/// Short names banks go by inside transaction lines, which aren't safe for telling who sent a
+/// whole statement ("VGI" for Vanguard, "BofA", a bare "Chase"): used only for the other side
+/// of a line.
+const LINE_ALIASES: &[(&str, &[&str])] = &[
+    ("Vanguard", &["vgi", "vanguard group", "vanguard 529"]),
+    ("Chase", &["chase", "jpmorgan", "jpm chase"]),
+    (
+        "Bank of America",
+        &["bofa", "bk of amer", "bank of amer", "boa"],
+    ),
+    (
+        "Wells Fargo",
+        &["wells fargo bank", "wf bank", "wellsfargo"],
+    ),
+    ("KeyBank", &["key bank", "keybank na"]),
+    ("Charles Schwab", &["schwab"]),
+    ("Fidelity", &["fid bkg svc", "fidelity"]),
+    ("Citibank", &["citi"]),
+    ("U.S. Bank", &["usbank"]),
+    ("American Express", &["amex", "american exp"]),
+    ("Discover", &["discover"]),
+    ("Capital One", &["cap one", "capital one"]),
 ];
 
 /// A masked account number ("******2103", "xxxx1234", "...5678"): always someone's account
@@ -437,6 +494,186 @@ pub fn find(text: &str) -> Option<&'static Biller> {
     best.map(|(_, _, b)| b)
 }
 
+/// The other side of a transfer line on a statement: the bank or broker money went to or came
+/// from ("Wire Tfr To Bank ... WELLS FARGO BANK, NA ******2103" -> Wells Fargo, "2103"), when
+/// the line names one and reads as a transfer (a movement word or a masked account number).
+pub fn counterparty(line: &str) -> Option<(&'static Biller, Option<String>)> {
+    let low = line.to_lowercase();
+    let moving = MOVEMENT.iter().any(|m| whole_word(&low, m).is_some()) || has_masked_number(line);
+    if !moving {
+        return None;
+    }
+    let mut best: Option<(usize, &'static Biller)> = None;
+    for b in BILLERS
+        .iter()
+        .filter(|b| matches!(b.sector, Sector::Bank | Sector::Brokerage))
+    {
+        for a in b.aliases.iter().chain(line_aliases(b.name)) {
+            if let Some(at) = whole_word(&low, a) {
+                // The last bank named is the one the account number belongs to ("... BANC OF
+                // CALIFORNIA WELLS FARGO BANK, NA ******9999": routed through one, held at the other).
+                if best.is_none_or(|(p, _)| at > p) {
+                    best = Some((at, b));
+                }
+            }
+        }
+    }
+    let (_, bank) = best?;
+    Some((bank, masked_last4(line)))
+}
+
+fn line_aliases(name: &str) -> impl Iterator<Item = &'static &'static str> + '_ {
+    LINE_ALIASES
+        .iter()
+        .filter(move |(n, _)| *n == name)
+        .flat_map(|(_, a)| a.iter())
+}
+
+/// What kind of account the other side of a line is, when the line says ("Vgi 529 Ach
+/// Deposit" -> a 529 plan): Golden's kind for it and the words for its name.
+pub fn account_kind_hint(line: &str) -> Option<(&'static str, &'static str)> {
+    let low = line.to_lowercase();
+    let has = |w: &str| whole_word(&low, w).is_some();
+    if has("529") || has("college savings") || has("education savings") {
+        Some(("investment", "529"))
+    } else if has("roth") {
+        Some(("retirement", "Roth IRA"))
+    } else if has("ira") || has("rollover") {
+        Some(("retirement", "IRA"))
+    } else if has("401k") || has("401(k)") || has("403b") || has("403(b)") {
+        Some(("retirement", "401(k)"))
+    } else if has("hsa") || has("health savings") {
+        Some(("investment", "HSA"))
+    } else if has("brokerage") || has("investment") {
+        Some(("investment", "brokerage"))
+    } else if has("savings") || has("sav") || has("money market") || has("mmda") {
+        Some(("savings", "savings"))
+    } else if has("checking") || has("chk") || has("dda") {
+        Some(("checking", "checking"))
+    } else {
+        None
+    }
+}
+
+/// The lender a payment line pays a loan to ("Carrington Ms Payment" -> Carrington Mortgage,
+/// "Keybank Mortgage Pmt" -> KeyBank): a lender in the directory, or a bank the line names
+/// beside a loan word.
+pub fn loan_payee(line: &str) -> Option<&'static Biller> {
+    let low = line.to_lowercase();
+    let loan_word = [
+        "mortgage",
+        "mtg",
+        "home loan",
+        "heloc",
+        "loan pmt",
+        "loan payment",
+    ]
+    .iter()
+    .any(|w| low.contains(w));
+    let mut best: Option<(usize, &'static Biller)> = None;
+    for b in BILLERS.iter() {
+        let fits = b.sector == Sector::Loan || (loan_word && b.sector == Sector::Bank);
+        if !fits {
+            continue;
+        }
+        for a in b.aliases {
+            if let Some(at) = whole_word(&low, a) {
+                if best.is_none_or(|(p, _)| at < p) {
+                    best = Some((at, b));
+                }
+            }
+        }
+    }
+    best.map(|(_, b)| b)
+}
+
+/// Who a payment line pays when it isn't a move between your own accounts: a card company
+/// ("Payment to American Express"), a bank's card ("Bank Of America ******5108", "Chase Credit
+/// Crd Epay"), or a bank paid by name with nothing more said ("First Tech Federal Cred P"),
+/// which is a card or loan there. Gives the company, the last four digits when printed, and
+/// whether it is surely a card. Money moved with a transfer word is `counterparty`'s instead.
+pub fn card_payee(line: &str) -> Option<(&'static Biller, Option<String>, bool)> {
+    let low = line.to_lowercase();
+    let card_word = ["card", "crd", "cc pmt", "credit pmt"]
+        .iter()
+        .any(|w| whole_word(&low, w).is_some());
+    let first = |sector: Sector| {
+        let mut best: Option<(usize, &'static Biller)> = None;
+        for b in BILLERS.iter().filter(|b| b.sector == sector) {
+            for a in b.aliases.iter().chain(line_aliases(b.name)) {
+                if let Some(at) = whole_word(&low, a) {
+                    if best.is_none_or(|(p, _)| at < p) {
+                        best = Some((at, b));
+                    }
+                }
+            }
+        }
+        best
+    };
+    if let Some((_, b)) = first(Sector::Card) {
+        return Some((b, masked_last4(line), true));
+    }
+    let transfer = [
+        "wire",
+        "tfr",
+        "transfer",
+        "transferred",
+        "xfer",
+        "zelle",
+        "to bank",
+        "from bank",
+        "deposit",
+        "atm",
+        "withdrawal",
+        "check",
+    ]
+    .iter()
+    .any(|w| whole_word(&low, w).is_some());
+    if transfer {
+        return None;
+    }
+    let (at, bank) = first(Sector::Bank)?;
+    let last4 = masked_last4(line);
+    let paying = [
+        "payment", "pmt", "epay", "autopay", "bill pay", "billpay", "loan",
+    ]
+    .iter()
+    .any(|w| whole_word(&low, w).is_some());
+    // Named first on the line, the bank is who was paid ("First Tech Federal Cred P").
+    let leads = low[..at].trim().is_empty();
+    (card_word || last4.is_some() || paying || leads).then_some((
+        bank,
+        last4.clone(),
+        card_word || last4.is_some(),
+    ))
+}
+
+/// The last four digits of a masked account number in a line ("******2103" -> "2103").
+fn masked_last4(l: &str) -> Option<String> {
+    let b = l.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if matches!(b[i], b'*' | b'x' | b'X' | b'.') {
+            let start = i;
+            while i < b.len() && b[i] == b[start] {
+                i += 1;
+            }
+            let digits: String = l[i..].chars().take_while(|c| c.is_ascii_digit()).collect();
+            // Dots also lead amounts ("Total....1,234.56"): only a number that ends there.
+            let ends = l[i + digits.len()..]
+                .chars()
+                .next()
+                .is_none_or(|c| !matches!(c, '.' | ',') && !c.is_ascii_digit());
+            if i - start >= 3 && digits.len() >= 3 && (b[start] != b'.' || ends) {
+                return Some(digits[digits.len().saturating_sub(4)..].to_string());
+            }
+        } else {
+            i += 1;
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -458,6 +695,111 @@ mod tests {
     fn the_company_nearest_the_top_wins() {
         let t = "Puget Sound Energy\nAmount due 120.00\nPay with your Chase card";
         assert_eq!(find(t).unwrap().name, "Puget Sound Energy");
+    }
+
+    #[test]
+    fn the_other_side_of_a_transfer_is_its_bank_and_number() {
+        let (b, l) =
+            counterparty("Wire Tfr To Bank Wd00000001 Wells Fargo Bank, Na ******2103").unwrap();
+        assert_eq!((b.name, l.as_deref()), ("Wells Fargo", Some("2103")));
+        let (b, l) = counterparty("Bank Of America ******5108").unwrap();
+        assert_eq!((b.name, l.as_deref()), ("Bank of America", Some("5108")));
+        assert!(counterparty("Deposit Microsoft Edipayment").is_none());
+        let (b, _) =
+            counterparty("Wire Tfr To Bank WD1 BANC OF CALIFORNIA WELLS FARGO BANK, NA ******9999")
+                .unwrap();
+        assert_eq!(b.name, "Wells Fargo");
+        assert!(counterparty("Wells Fargo Advisors research").is_none());
+    }
+
+    #[test]
+    fn money_in_or_out_names_the_other_side_and_its_kind() {
+        // Money in from a Vanguard 529 (VGI is Vanguard's short name in lines).
+        let line = "Deposit Vgi 529 Ach Deposit";
+        assert_eq!(counterparty(line).unwrap().0.name, "Vanguard");
+        assert_eq!(account_kind_hint(line), Some(("investment", "529")));
+        let (b, l) = counterparty("Transfer From Chase Checking xxxx4421").unwrap();
+        assert_eq!((b.name, l.as_deref()), ("Chase", Some("4421")));
+        assert_eq!(
+            account_kind_hint("Transfer From Chase Checking xxxx4421"),
+            Some(("checking", "checking"))
+        );
+        assert_eq!(
+            counterparty("Schwab Roth IRA Xfer ...7788").unwrap().0.name,
+            "Charles Schwab"
+        );
+        assert_eq!(
+            counterparty("Schwab Roth IRA Xfer ...7788")
+                .unwrap()
+                .1
+                .as_deref(),
+            Some("7788")
+        );
+        assert_eq!(
+            account_kind_hint("Schwab Roth IRA Xfer ...7788"),
+            Some(("retirement", "Roth IRA"))
+        );
+        assert_eq!(
+            counterparty("ACH Debit KeyBank NA savings").unwrap().0.name,
+            "KeyBank"
+        );
+        assert_eq!(
+            counterparty("BofA Online Pmt ****5108").unwrap().0.name,
+            "Bank of America"
+        );
+        // A bank's name with no money moving is not a transfer.
+        assert!(counterparty("Vanguard 500 Index Admiral").is_none());
+        assert!(counterparty("Dividend Received Vgi Total Stock").is_none());
+        // The short names stay out of telling who sent a statement.
+        assert!(find("Chase the dream\nWelcome").is_none());
+    }
+
+    #[test]
+    fn a_card_payment_names_its_card() {
+        let (b, l, card) = card_payee("Bank Of America ******5108").unwrap();
+        assert_eq!(
+            (b.name, l.as_deref(), card),
+            ("Bank of America", Some("5108"), true)
+        );
+        // A bank paid by name alone: a card or loan there, not yet known which.
+        let (b, l, card) = card_payee("First Tech Federal Cred P").unwrap();
+        assert_eq!(
+            (b.name, l, card),
+            ("First Tech Federal Credit Union", None, false)
+        );
+        assert_eq!(
+            card_payee("Bank Of America Bill Payment").unwrap().0.name,
+            "Bank of America"
+        );
+        assert!(card_payee("Chase transfer").is_none());
+        assert!(card_payee("Atm Withdrawal Chase Bank").is_none());
+        assert!(card_payee("Coffee at the Chase Center").is_none());
+        assert_eq!(
+            card_payee("Payment to American Express").unwrap().0.name,
+            "American Express"
+        );
+        assert!(card_payee("Wire Tfr To Bank Wells Fargo Bank, Na ******2103").is_none());
+        assert!(card_payee("Deposit Microsoft Edipayment").is_none());
+        assert_eq!(card_payee("Chase Credit Crd Epay").unwrap().0.name, "Chase");
+        assert_eq!(
+            card_payee("Amex Epayment Ach Pmt").unwrap().0.name,
+            "American Express"
+        );
+        assert!(card_payee("Deposit Vgi 529 Ach Deposit").is_none());
+    }
+
+    #[test]
+    fn a_loan_payment_names_its_lender() {
+        assert_eq!(
+            loan_payee("Carrington Ms Payment").unwrap().name,
+            "Carrington Mortgage"
+        );
+        assert_eq!(
+            loan_payee("Keybank Mortgage Pmt 123").unwrap().name,
+            "KeyBank"
+        );
+        assert!(loan_payee("Keybank Transfer").is_none());
+        assert!(loan_payee("Deposit Microsoft Edipayment").is_none());
     }
 
     #[test]

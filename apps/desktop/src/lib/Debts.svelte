@@ -9,6 +9,7 @@
   import { iconFor } from "../turtlebox/tb-icon";
   import { hue, type CardGroup, type CardItem } from "../turtlebox/tb-cards";
   import { Autosave } from "./autosave.svelte";
+  import { paymentsLine } from "./allAccounts";
 
   // Loans in Design 2.0: three headline tiles, the payoff strategies, then every debt on the card list.
   // A debt opens in place to edit its rate and minimum; one with no terms yet opens by itself.
@@ -100,9 +101,9 @@
               return {
                 key: d.name,
                 title: d.name,
-                details: d.hasTerms ? [`${(d.aprBp / 100).toFixed(2)}% APR`, `${whole(d.minCents)} a month minimum`] : ["Add the rate and minimum"],
-                chip: d.hasTerms ? undefined : { label: "Needs terms", tone: "warn" },
-                amount: whole(d.balanceCents),
+                details: d.needs ? [d.needs, ...(d.payments ? [paymentsLine(d.payments)!] : [])] : d.hasTerms ? [`${(d.aprBp / 100).toFixed(2)}% APR`, `${whole(d.minCents)} a month minimum`] : ["Add the rate and minimum"],
+                chip: d.needs ? { label: "Needs a statement", tone: "warn" } : d.hasTerms ? undefined : { label: "Needs terms", tone: "warn" },
+                amount: d.payments && d.balanceCents === 0 ? "Balance unknown" : whole(d.balanceCents),
                 amountNote: done && chosen?.feasible ? `Paid off ${landing(done.month)}` : undefined,
               };
             }),
