@@ -6,7 +6,7 @@
   import { loadParents } from "./categoryTree";
   import { untrack } from "svelte";
   import { localToday } from "./localDate";
-  import { businessEnabled, categoryChoices, deleteTransactions, deleteView, saveView, savedViews, type SavedView, restoreTransaction, exportHouseholdWorkbook, householdStatus, setTxnPrivate, exportTransactions, exportTransactionsXlsx, listAccounts, listTransactions, ownerChoices, setTxnOwner, saveSplit, setCategory, setHidden, setNoteTags, setSplits, setTxnSide, undoCategory, type CategoryUndo, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow, type AccountRow } from "./api";
+  import { businessEnabled, setBusinessEnabled, categoryChoices, deleteTransactions, deleteView, saveView, savedViews, type SavedView, restoreTransaction, exportHouseholdWorkbook, householdStatus, setTxnPrivate, exportTransactions, exportTransactionsXlsx, listAccounts, listTransactions, ownerChoices, setTxnOwner, saveSplit, setCategory, setHidden, setNoteTags, setSplits, setTxnSide, undoCategory, type CategoryUndo, type Invoke, type OwnerChoice, type Side, type SideFilter, type TxnRow, type AccountRow } from "./api";
   import CategorySuggest from "./CategorySuggest.svelte";
   import Rules from "./Rules.svelte";
   import CategoryEditor from "./CategoryEditor.svelte";
@@ -40,6 +40,34 @@
   // The palette opens this page with a payee to search for (the page is rebuilt for each one).
   let query = $state(untrack(() => search));
   let business = $state(false);
+  // "Have a business?" under the toolbar until the person turns the split on or says no.
+  const BIZ_HINT_KEY = "golden.businessHintDismissed";
+  let bizHintDismissed = $state(readBizHint());
+  let bizChecked = $state(false);
+  function readBizHint(): boolean {
+    try {
+      return localStorage.getItem(BIZ_HINT_KEY) === "1";
+    } catch {
+      return false;
+    }
+  }
+  function dismissBizHint() {
+    bizHintDismissed = true;
+    try {
+      localStorage.setItem(BIZ_HINT_KEY, "1");
+    } catch {
+      // shown again next time
+    }
+  }
+  async function turnOnBusiness() {
+    try {
+      await setBusinessEnabled(true, invoke);
+      note = "Business is on: pick a business category (Office expense, Supplies, Advertising…) or a line's Side, and it counts as Business.";
+      await load();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
   let sideFilter = $state<SideFilter>(loadSideView());
   /** Account groups (Kids, Rental…) and the one shown; "" shows every account. */
   let groups = $state<Map<string, string[]>>(new Map());
@@ -216,7 +244,10 @@
       error = "";
       // The business split is optional; if the setting can't be read, show the plain list.
       const biz = await businessEnabled(invoke).catch(() => false);
-      if (mine === loads) business = biz;
+      if (mine === loads) {
+        business = biz;
+        bizChecked = true;
+      }
       // Mine, yours and ours only matters with two or more people in the household.
       const who = await ownerChoices(invoke).catch(() => [] as OwnerChoice[]);
       if (mine === loads) owners = who;
@@ -445,7 +476,8 @@
     note = "";
     try {
       const r = await setCategory(row.id, v, remember, invoke);
-      offerUndo([r.undo], r.alsoUpdated > 0 ? `Filed under ${r.category}, and ${r.alsoUpdated} more from the same merchant.` : `Filed under ${r.category}.`);
+      const moved = r.movedToBusiness ? " and moved to Business" : "";
+      offerUndo([r.undo], r.alsoUpdated > 0 ? `Filed under ${r.category}${moved}, and ${r.alsoUpdated} more from the same merchant.` : `Filed under ${r.category}${moved}.`);
       await load();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -601,7 +633,7 @@
     </select>
   {/if}
   <button type="button" class="chip" aria-pressed={onlyTodo} onclick={() => (onlyTodo = !onlyTodo)} title="Show only lines that still need a category">Needs a category{#if loaded}<span class="count" data-testid="todo-count">{todoCount}</span>{/if}</button>
-  {#if business}<SideSwitch bind:value={sideFilter} onchange={saveSideView} />{/if}
+  {#if business}<SideSwitch bind:value={sideFilter} onchange={saveSideView} /><TbGoLink to="Settings > Business">Business accounts</TbGoLink>{/if}
   <span class="grow"></span>
   <div class="tb-seg" role="group" aria-label="View">
     <button type="button" aria-pressed={view === "list"} onclick={() => (view = "list")}>List</button>
@@ -625,6 +657,9 @@
 {#if onlyTodo && rows.length > 0}<CategorySuggest {invoke} ondone={load} />{/if}
 {#if business}<SideSuggest {invoke} ondone={load} />{/if}
 
+{#if bizChecked && !business && !bizHintDismissed}
+  <p class="muted biz-hint" data-testid="business-hint">Have a business? <button type="button" class="link" onclick={turnOnBusiness} data-testid="business-on">Keep business money apart</button> to get business categories (Office expense, Supplies, Advertising…), a Personal or Business side on every line and account, and a Schedule C summary. <button type="button" class="link" onclick={dismissBizHint}>Not now</button></p>
+{/if}
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 {#if note}<p role="status">{note}{#if undos.length > 0 && note === undoNote} <button type="button" class="link" onclick={undoLast}>Undo</button>{/if}{#if lastDeleted && note.startsWith("Deleted ")} <button type="button" class="link" onclick={undoDelete}>Undo</button>{/if}{#if addedRow && note === `Added ${addedRow.payee}.`} <button type="button" class="link" onclick={undoAdd} data-testid="undo-add">Undo</button>{/if}</p>{/if}
 
