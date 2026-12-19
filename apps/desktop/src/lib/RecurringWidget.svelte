@@ -1,5 +1,5 @@
 <script lang="ts">
-  import GoLink from "./GoLink.svelte";
+  import TbGoLink from "../turtlebox/TbGoLink.svelte";
   import { MONEY, track } from "./dataChanges.svelte";
   import { getRecurring, type Invoke } from "./api";
   import { localToday } from "./localDate";
@@ -38,7 +38,7 @@
       {/each}
     </ul>
   {:else if items}
-    <p class="empty">Bills and subscriptions show here once a few months of <GoLink to="Documents">statements</GoLink> are in.</p>
+    <p class="empty">Bills and subscriptions show here once a few months of <TbGoLink to="Documents">statements</TbGoLink> are in.</p>
   {/if}
 </WidgetCard>
 

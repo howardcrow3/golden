@@ -10,6 +10,8 @@
 @import "./turtlebox/cards.css";
 @import "./turtlebox/icons.css";
 @import "./turtlebox/sheet.css";
+@import "./turtlebox/tiles.css";
+@import "./turtlebox/setup.css";
 /* Design 2.0 skin: raised panels, sunken inputs, soft shadows. Element styles below must not undo it. */
 @import "./turtlebox/design2.css";
 

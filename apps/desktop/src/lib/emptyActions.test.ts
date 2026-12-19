@@ -110,7 +110,7 @@ function markupText(src: string): string[] {
     .replace(/<script[\s\S]*?<\/script>/g, "")
     .replace(/<style[\s\S]*?<\/style>/g, "")
     .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<GoLink\b[\s\S]*?<\/GoLink>/g, "LINK")
+    .replace(/<TbGoLink\b[\s\S]*?<\/TbGoLink>/g, "LINK")
     .replace(/<button\b[\s\S]*?<\/button>/g, "BUTTON")
     // ScreenBody hints are checked through their actions prop below.
     .replace(/<ScreenBody\b[^>]*>/g, "");

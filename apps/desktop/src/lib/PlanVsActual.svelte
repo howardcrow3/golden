@@ -1,5 +1,5 @@
 <script lang="ts">
-  import PanelHead from "./PanelHead.svelte";
+  import TbPanelHead from "../turtlebox/TbPanelHead.svelte";
   import { getPlanVsActual, savePlanVsActual, type Invoke, type PlanVsActual } from "./api";
   import { amountsHidden, formatCents, formatPercent } from "./money";
   import { band, chartPoints, headline, line, niceTicks, parseRate, scales, startReason } from "./planActual";
@@ -169,7 +169,7 @@
   {#if v}
     <div class="card chartcard">
       <div class="chartcol">
-        <PanelHead icon="chart-line-up" title="Your savings against the plan" sub="Cash, investments and retirement accounts" />
+        <TbPanelHead icon="chart-line-up" title="Your savings against the plan" sub="Cash, investments and retirement accounts" />
         <div class="legend">
           {#if actual.length}<span><svg class="key" viewBox="0 0 16 4" aria-hidden="true"><line x1="0" x2="16" y1="2" y2="2" class="actual" /></svg>Your savings</span>{/if}
           <span><svg class="key" viewBox="0 0 16 4" aria-hidden="true"><line x1="0" x2="16" y1="2" y2="2" class="plan" /></svg>The plan</span>

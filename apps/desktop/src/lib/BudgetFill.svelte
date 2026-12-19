@@ -1,5 +1,5 @@
 <script lang="ts">
-  import GoLink from "./GoLink.svelte";
+  import TbGoLink from "../turtlebox/TbGoLink.svelte";
   import { track } from "./dataChanges.svelte";
   import { applyBudgetFill, budgetFill, type BudgetFill, type Invoke, type SideFilter } from "./api";
   import { formatCents, parseDollars } from "./money";
@@ -82,7 +82,7 @@
   </div>
   {#if error}<p class="err" role="alert">{error}</p>{/if}
   {#if fill && fill.months === 0}
-    <p class="muted">There isn't a whole month of history yet. <GoLink to="Documents">Import a statement</GoLink> that covers a full month first.</p>
+    <p class="muted">There isn't a whole month of history yet. <TbGoLink to="Documents">Import a statement</TbGoLink> that covers a full month first.</p>
   {:else if fill}
     <p class="muted small">{fill.months === 1 ? monthName(fill.toMonth) : `${monthName(fill.fromMonth)} to ${monthName(fill.toMonth)}`}{fill.months < months ? ` (only ${fill.months} whole ${fill.months === 1 ? "month" : "months"} of history so far)` : ""}. Rounded up to whole dollars; change any amount before you set it.</p>
     <table>

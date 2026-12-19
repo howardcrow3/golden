@@ -9,7 +9,7 @@
   import { formatRate, overallSavingsRate, savingsRate } from "./savingsRate";
   import { columnsChart } from "./tbchart";
   import { byTitle, cashFlowTiles, periodLabel, shares } from "./cashFlowTiles";
-  import ScreenTiles from "./ScreenTiles.svelte";
+  import TbStatTiles from "../turtlebox/TbStatTiles.svelte";
   import TbCardList from "../turtlebox/TbCardList.svelte";
   import TbIcon from "../turtlebox/TbIcon.svelte";
   import { iconFor } from "../turtlebox/tb-icon";
@@ -111,7 +111,7 @@
 {/snippet}
 
 {#if ready && active.length > 0}
-  <ScreenTiles {tiles} label="Cash flow at a glance" testid="cashflow-tiles" />
+  <TbStatTiles {tiles} label="Cash flow at a glance" testid="cashflow-tiles" />
   <section class="tb-section" data-testid="cashflow">
     <header class="cf-head">
       <h2>{byTitle(grain)}</h2>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import GoLink from "./GoLink.svelte";
+  import TbGoLink from "../turtlebox/TbGoLink.svelte";
   import { track } from "./dataChanges.svelte";
   import AddButtons from "./AddButtons.svelte";
   import Logo from "./Logo.svelte";
@@ -174,13 +174,13 @@
 {#if allowed === false}
   <section class="tb-section intro" data-testid="bank-locked">
     <span class="tb-icon-tile" data-tone="accent"><TbIcon name="lock-simple" weight="duotone" size={18} /></span>
-    <div><b>Bank connections are part of the Turtle AI add-on.</b><p>Add it in <GoLink to="Settings > Licence">Settings, Licence</GoLink> to use them.</p></div>
+    <div><b>Bank connections are part of the Turtle AI add-on.</b><p>Add it in <TbGoLink to="Settings > Licence">Settings, Licence</TbGoLink> to use them.</p></div>
   </section>
 {:else if allowed}
   {#if items.length === 0}
     <section class="tb-section intro" data-testid="bank-empty">
       <span class="tb-icon-tile" data-tone="info"><TbIcon name="bank" weight="duotone" size={18} /></span>
-      <div><b>No banks connected.</b><p>A connected bank brings its transactions in on its own. <GoLink to="Documents">Statement files</GoLink> keep working either way.</p></div>
+      <div><b>No banks connected.</b><p>A connected bank brings its transactions in on its own. <TbGoLink to="Documents">Statement files</TbGoLink> keep working either way.</p></div>
     </section>
   {:else}
     <TbCardList groups={bankGroups} label="Linked banks" noun="bank" {lead} {actions} />

@@ -1,9 +1,14 @@
 import { mount } from "svelte";
 import "./app.css";
 import App from "./App.svelte";
+import { goTo } from "./lib/goTo";
+import { setGoHandler } from "./turtlebox/tb-go.js";
 import { inTauri } from "./lib/api";
 import { installGlobalHandlers, shellReporter } from "./lib/clientLog";
 import { changed, DOMAINS } from "./lib/dataChanges.svelte";
+
+// Empty-state and hint links (TbGoLink) go wherever Golden's goTo sends them.
+setGoHandler(goTo);
 
 if (inTauri()) {
   import("@tauri-apps/api/core").then((mod) => {

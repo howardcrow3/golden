@@ -1,5 +1,5 @@
 <script lang="ts">
-  import PanelHead from "./PanelHead.svelte";
+  import TbPanelHead from "../turtlebox/TbPanelHead.svelte";
   import { onDataChange, PLAN } from "./dataChanges.svelte";
   import { glidePath, saveGlidePath, type GlideRow, type GlideView, type Invoke } from "./api";
   import { lineChart } from "./tbchart";
@@ -146,7 +146,7 @@
 </script>
 
 <section class="card glide" aria-label="Glide path" data-testid="glide-path">
-  <PanelHead icon="chart-line-down" title="Glide path" />
+  <TbPanelHead icon="chart-line-down" title="Glide path" />
   <p class="hint">
     Most people hold more stocks while young and shift toward bonds near retirement. With a glide path, each year's return
     follows the mix you hold that year, in the plan and in every simulated future.

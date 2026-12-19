@@ -1,7 +1,7 @@
 // Headline tiles and card groups for the Recurring screen (Design 2.0).
 import type { Recurring } from "./api";
 import { formatCents } from "./money";
-import type { ScreenTile } from "./ScreenTiles.svelte";
+import type { StatTile } from "../turtlebox/TbStatTiles.svelte";
 import { upcoming } from "./upcoming";
 import type { CardGroup, CardItem } from "../turtlebox/tb-cards";
 
@@ -14,7 +14,7 @@ export function shortDate(day: string): string {
 }
 
 /** Bills a year, due in the next 30 days (the dark tile), paychecks a year and what cancelling would save. */
-export function recurringTiles(rows: Recurring[], marks: string[], today: string): ScreenTile[] {
+export function recurringTiles(rows: Recurring[], marks: string[], today: string): StatTile[] {
   if (!rows.length) return [];
   const out = rows.filter((r) => r.typicalCents < 0);
   const inc = rows.filter((r) => r.typicalCents > 0);

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import GoLink from "./GoLink.svelte";
+  import TbGoLink from "../turtlebox/TbGoLink.svelte";
   import { MONEY, track } from "./dataChanges.svelte";
-  import ScreenTiles, { type ScreenTile } from "./ScreenTiles.svelte";
-  import PanelHead from "./PanelHead.svelte";
+  import TbStatTiles, { type StatTile } from "../turtlebox/TbStatTiles.svelte";
+  import TbPanelHead from "../turtlebox/TbPanelHead.svelte";
   // Reports: summary tiles for a period, then spending or income by category, or a map of money in and out.
   import { localToday } from "./localDate";
   import { categoryParents } from "./api";
@@ -96,7 +96,7 @@
     const sum = lines.reduce((s, t) => s + Math.abs(t.amountCents), 0);
     return { n, sum, largest: n ? Math.abs(lines[0].amountCents) : 0, average: n ? Math.round(sum / n) : 0 };
   });
-  let tiles = $derived<ScreenTile[]>([
+  let tiles = $derived<StatTile[]>([
     { key: "in", icon: "arrow-down", tone: "ok", value: formatCents(inTotal, { whole: true }), label: "Income" },
     { key: "out", icon: "arrow-up", tone: "danger", value: formatCents(outTotal, { whole: true }), label: "Spending" },
     { key: "net", icon: "scales", inverse: true, value: formatCents(net, { whole: true }), label: "Net", note: net < 0 ? "more went out than came in" : "kept this period" },
@@ -124,19 +124,19 @@
   {#if offset !== 0}<button type="button" class="link" onclick={() => (offset = 0)}>Back to now</button>{/if}
 </div>
 
-<ScreenTiles {tiles} label={`Totals for ${label}`} testid="report-tiles" />
+<TbStatTiles {tiles} label={`Totals for ${label}`} testid="report-tiles" />
 
 {#if !ready || (inTotal === 0 && outTotal === 0)}
-  <div class="tb-empty" data-testid="report-empty"><p>No income or spending in {label}. <GoLink to="Documents">Import a statement</GoLink>, or step back to an earlier period.</p></div>
+  <div class="tb-empty" data-testid="report-empty"><p>No income or spending in {label}. <TbGoLink to="Documents">Import a statement</TbGoLink>, or step back to an earlier period.</p></div>
 {:else if shown === "map"}
   <section class="tb-section">
-    <PanelHead icon="share-network" title={`Where the money went in ${label}`} />
+    <TbPanelHead icon="share-network" title={`Where the money went in ${label}`} />
     <FlowMap {flow} />
     {#if flow.drawn > 0}<p class="note">You spent {formatCents(flow.drawn, { whole: true })} more than came in, so the map shows it coming from savings.</p>{/if}
   </section>
 {:else}
   <section class="tb-section">
-    <PanelHead icon="chart-donut" tone={shown === "income" ? "ok" : "accent"} title={`${shown === "income" ? "Income" : "Spending"} by category, ${label}`} sub="Pick a slice to see its transactions" />
+    <TbPanelHead icon="chart-donut" tone={shown === "income" ? "ok" : "accent"} title={`${shown === "income" ? "Income" : "Spending"} by category, ${label}`} sub="Pick a slice to see its transactions" />
     {#if current.length}<Donut slices={current} label={shown === "income" ? "Income" : "Spending"} bind:picked />{:else}<p class="note">None in this period.</p>{/if}
     {#if parts.length > 1 || (parts.length === 1 && parts[0].category !== picked)}
       <ul class="parts" aria-label={`${picked} subcategories`}>
@@ -146,7 +146,7 @@
   </section>
   <div class="below">
     <section class="tb-section">
-      <PanelHead icon="list-bullets" title={picked ? `${picked} transactions` : "Biggest transactions"} />
+      <TbPanelHead icon="list-bullets" title={picked ? `${picked} transactions` : "Biggest transactions"} />
       {#if lines.length}
         <table class="txns">
           <tbody>
@@ -159,7 +159,7 @@
       {:else}<p class="note">No transactions to list.</p>{/if}
     </section>
     <section class="tb-section sum" data-testid="report-summary">
-      <PanelHead icon="calculator" title="Summary" />
+      <TbPanelHead icon="calculator" title="Summary" />
       <div class="line"><span>Transactions</span><b class="num">{summary.n}</b></div>
       <div class="line"><span>Largest</span><b class="num">{formatCents(summary.largest)}</b></div>
       <div class="line"><span>Average</span><b class="num">{formatCents(summary.average)}</b></div>

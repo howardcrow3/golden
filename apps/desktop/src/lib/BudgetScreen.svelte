@@ -3,7 +3,7 @@
   import BudgetGrid from "./BudgetGrid.svelte";
   import Budgets from "./Budgets.svelte";
   import ScreenBody from "./ScreenBody.svelte";
-  import ScreenTiles, { type ScreenTile } from "./ScreenTiles.svelte";
+  import TbStatTiles, { type StatTile } from "../turtlebox/TbStatTiles.svelte";
   import BusinessTax from "./BusinessTax.svelte";
   import { GRAINS, GRAIN_LABEL, type Grain } from "./grain";
   import type { Invoke, SideFilter } from "./api";
@@ -12,7 +12,7 @@
   let grain = $state<Grain>("month");
   let side = $state<SideFilter>("all");
   let business = $state(false);
-  let tiles = $state<ScreenTile[]>([]);
+  let tiles = $state<StatTile[]>([]);
 </script>
 
 <header class="scr-head">
@@ -29,7 +29,7 @@
     </div>
   </div>
 </header>
-<ScreenTiles {tiles} label="Budget at a glance" testid="budget-tiles" />
+<TbStatTiles {tiles} label="Budget at a glance" testid="budget-tiles" />
 <ScreenBody hint="No limits yet. Once a statement is imported, each spending category shows here with a limit you can set and what is left of it." actions={[{ label: "Import a statement", to: "Documents" }, { label: "Connect a bank", to: "Banks" }]}>
   <Budgets {grain} {side} {invoke} bind:tiles />
 </ScreenBody>

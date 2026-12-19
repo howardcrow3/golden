@@ -4,7 +4,7 @@
   import { localToday } from "./localDate";
   import { getCancelMarks, getRecurring, setCancelMark, type Invoke, type Recurring } from "./api";
   import { formatCents } from "./money";
-  import ScreenTiles from "./ScreenTiles.svelte";
+  import TbStatTiles from "../turtlebox/TbStatTiles.svelte";
   import { recurringGroups, recurringTiles, type RecurringCard } from "./recurringView";
   import TbCardList from "../turtlebox/TbCardList.svelte";
 
@@ -60,7 +60,7 @@
 {/snippet}
 
 {#if rows.length}
-  <ScreenTiles {tiles} label="Recurring at a glance" testid="recurring-tiles" />
+  <TbStatTiles {tiles} label="Recurring at a glance" testid="recurring-tiles" />
   <section class="r-wrap" data-testid="recurring">
     <p class="muted" data-testid="recurring-total">
       Regular payments add up to <b class="num">{formatCents(yearlyOut, { whole: true })}</b> a year, from the last 12 months of statements.

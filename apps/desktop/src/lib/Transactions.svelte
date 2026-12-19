@@ -1,5 +1,5 @@
 <script lang="ts">
-  import GoLink from "./GoLink.svelte";
+  import TbGoLink from "../turtlebox/TbGoLink.svelte";
   import { goTo } from "./goTo";
   import { MONEY, track } from "./dataChanges.svelte";
   import { categoryParents } from "./api";
@@ -24,7 +24,7 @@
   import { splitLeftCents, splitToParts, type SplitDraft } from "./splitMath";
   import { accountGroups, filterByAccounts, filterBySide, filterTxns, groupByCategory, sumTxns } from "./txnFilter";
   import TbList from "../turtlebox/TbList.svelte";
-  import ScreenTiles from "./ScreenTiles.svelte";
+  import TbStatTiles from "../turtlebox/TbStatTiles.svelte";
   import { dayHeading, dayTotal, rangeText, txnTiles } from "./txnTiles";
   import type { Column, Key } from "../turtlebox/tb-list";
 
@@ -562,7 +562,7 @@
   </div>
 </header>
 
-<ScreenTiles {tiles} label="Transactions at a glance" testid="txn-tiles" />
+<TbStatTiles {tiles} label="Transactions at a glance" testid="txn-tiles" />
 
 <div class="toolbar">
   <input class="search" type="search" bind:value={query} placeholder="Search payee, category or note  (-word leaves out)" aria-label="Search transactions" />
@@ -668,7 +668,7 @@
           <button type="button" class="link" onclick={() => (onlyTodo = false)}>Show all transactions</button>
         {:else}
           <b>No transactions in these dates.</b>
-          <span><GoLink to="Documents">Import a statement</GoLink>, <GoLink to="Banks">connect a bank</GoLink>, or <GoLink to="add-by-hand" onclick={focusBlank}>type one into the blank row above</GoLink>.</span>
+          <span><TbGoLink to="Documents">Import a statement</TbGoLink>, <TbGoLink to="Banks">connect a bank</TbGoLink>, or <TbGoLink to="add-by-hand" onclick={focusBlank}>type one into the blank row above</TbGoLink>.</span>
         {/if}
       </div>
     {/snippet}

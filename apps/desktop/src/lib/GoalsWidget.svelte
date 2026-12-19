@@ -1,5 +1,5 @@
 <script lang="ts">
-  import GoLink from "./GoLink.svelte";
+  import TbGoLink from "../turtlebox/TbGoLink.svelte";
   import { track } from "./dataChanges.svelte";
   import { getGoals, type GoalRow, type Invoke } from "./api";
   import { formatCents } from "./money";
@@ -48,7 +48,7 @@
       {/each}
     </ul>
   {:else if goals}
-    <p class="empty"><GoLink to="Goals">Set a goal</GoLink>, such as an emergency fund or a trip, and track it here.</p>
+    <p class="empty"><TbGoLink to="Goals">Set a goal</TbGoLink>, such as an emergency fund or a trip, and track it here.</p>
   {/if}
 </WidgetCard>
 

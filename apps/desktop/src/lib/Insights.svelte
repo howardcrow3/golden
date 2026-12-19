@@ -1,6 +1,6 @@
 <script lang="ts">
   import { PLAN, track } from "./dataChanges.svelte";
-  import PanelHead from "./PanelHead.svelte";
+  import TbPanelHead from "../turtlebox/TbPanelHead.svelte";
   import TbIcon from "../turtlebox/TbIcon.svelte";
   import { getInsights, type Insight, type Invoke } from "./api";
 
@@ -19,7 +19,7 @@
 
 {#if items.length}
   <section class="tb-section" data-testid="insights">
-    <PanelHead icon="lightbulb" title="What stands out" />
+    <TbPanelHead icon="lightbulb" title="What stands out" />
     <ul>
       {#each items as i}
         <li data-kind={i.kind}><span class="ic" data-tone={TONE[i.kind] ?? "accent"}><TbIcon name={ICON[i.kind] ?? "sparkle"} weight="duotone" size={16} /></span><span>{i.text}</span></li>

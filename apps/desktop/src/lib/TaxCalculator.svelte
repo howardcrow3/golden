@@ -1,10 +1,10 @@
 <script lang="ts">
-  import GoLink from "./GoLink.svelte";
+  import TbGoLink from "../turtlebox/TbGoLink.svelte";
   import { track } from "./dataChanges.svelte";
   import { estimateTax, gainsFromDocuments, getMortgageTaxYear, savePdf, type Invoke, type TaxEstimate, type TaxRequest, type YearGains } from "./api";
   import { taxPdf } from "./pdfDocs";
-  import ScreenTiles, { type ScreenTile } from "./ScreenTiles.svelte";
-  import PanelHead from "./PanelHead.svelte";
+  import TbStatTiles, { type StatTile } from "../turtlebox/TbStatTiles.svelte";
+  import TbPanelHead from "../turtlebox/TbPanelHead.svelte";
 
   let { invoke }: { invoke?: Invoke } = $props();
   import { formatCents, formatPercent, parseDollars } from "./money";
@@ -82,7 +82,7 @@
     }
   }
 
-  let tiles = $derived.by((): ScreenTile[] => {
+  let tiles = $derived.by((): StatTile[] => {
     if (!result) return [];
     const m = (c: number) => formatCents(c, { whole: true });
     return [
@@ -108,10 +108,10 @@
 <h1>Tax estimate</h1>
 <p class="sub">2026 federal and state income tax plus FICA on wages, with capital gains taxed the way Schedule D nets them.</p>
 
-{#if result}<ScreenTiles {tiles} label="Tax at a glance" testid="tax-tiles" />{/if}
+{#if result}<TbStatTiles {tiles} label="Tax at a glance" testid="tax-tiles" />{/if}
 
 <form class="card" onsubmit={(e) => { e.preventDefault(); run(); }}>
-  <PanelHead icon="calculator" title="Your income this year" sub="Change any figure, then estimate." />
+  <TbPanelHead icon="calculator" title="Your income this year" sub="Change any figure, then estimate." />
   <label>Wages <input bind:value={wages} aria-label="Wages" /></label>
   <label>Filing
     <select bind:value={filing} aria-label="Filing status">
@@ -138,12 +138,12 @@
   </p>
 {/if}
 {#if fromMortgage}
-  <p class="forms" data-testid="tax-from-mortgage">Mortgage interest, property tax and PMI for the next 12 months come from your {fromMortgage === 1 ? "mortgage" : `${fromMortgage} mortgages`} on <GoLink to="Loans">Loans</GoLink>. Interest is already limited to the first $750,000 of the loan.</p>
+  <p class="forms" data-testid="tax-from-mortgage">Mortgage interest, property tax and PMI for the next 12 months come from your {fromMortgage === 1 ? "mortgage" : `${fromMortgage} mortgages`} on <TbGoLink to="Loans">Loans</TbGoLink>. Interest is already limited to the first $750,000 of the loan.</p>
 {/if}
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 {#if result}
   <section class="card out">
-    <PanelHead icon="list-bullets" title="How it adds up" />
+    <TbPanelHead icon="list-bullets" title="How it adds up" />
     <div><span>Federal income tax</span><b class="num">{formatCents(result.federalCents, { whole: true })}</b></div>
     <div><span>State income tax{result.stateIsEstimate ? " (estimate)" : ""}</span><b class="num">{formatCents(result.stateCents, { whole: true })}</b></div>
     {#if result.itemizedCents}

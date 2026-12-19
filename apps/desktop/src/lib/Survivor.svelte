@@ -1,9 +1,9 @@
 <script lang="ts">
-  import GoLink from "./GoLink.svelte";
+  import TbGoLink from "../turtlebox/TbGoLink.svelte";
   import { saveSurvivor, survivorOutlook, type Invoke, type SurvivorCase, type SurvivorOutlook, type SurvivorRow } from "./api";
   import { formatCents, formatPercent, parseDollars } from "./money";
   import { lineChart } from "./tbchart";
-  import PanelHead from "./PanelHead.svelte";
+  import TbPanelHead from "../turtlebox/TbPanelHead.svelte";
   import TbIcon from "../turtlebox/TbIcon.svelte";
   import { Autosave } from "./autosave.svelte";
 
@@ -203,14 +203,14 @@
 
     {#if chart}
       <figure class="card">
-        <PanelHead icon="chart-line" title="Savings in each case" sub="Median, in today's dollars" />
+        <TbPanelHead icon="chart-line" title="Savings in each case" sub="Median, in today's dollars" />
         <div use:lineChart={chart} data-testid="survivor-chart"></div>
         <figcaption class="hint">Median savings in today's dollars, to the end of the plan with both partners.</figcaption>
       </figure>
     {/if}
 
     <form class="card settings" aria-label="Surviving partner settings" oninput={changed} onsubmit={(e) => { e.preventDefault(); void autosave.flush(); }}>
-      <PanelHead icon="sliders-horizontal" title="Assumptions" />
+      <TbPanelHead icon="sliders-horizontal" title="Assumptions" />
       <p class="hint">Marked <span class="tag">assumed</span> until you change them.</p>
       <label>
         Age at death <input bind:value={deathAge} inputmode="numeric" size="4" aria-label="Age at death" />
@@ -238,7 +238,7 @@
 
       <h3>Count it in this plan</h3>
       <p class="hint">
-        Normally the plan assumes you both live to the end. To compare, make an alternate plan in the plans panel on <GoLink to="Retirement">Retirement</GoLink>, view it, then count the death in it.
+        Normally the plan assumes you both live to the end. To compare, make an alternate plan in the plans panel on <TbGoLink to="Retirement">Retirement</TbGoLink>, view it, then count the death in it.
       </p>
       {#if !o.assumedPartner}
         <label>

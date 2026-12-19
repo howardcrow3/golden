@@ -2,13 +2,13 @@
 import type { CategoryRow, PeriodRow } from "./api";
 import type { Grain } from "./grain";
 import { formatCents } from "./money";
-import type { ScreenTile } from "./ScreenTiles.svelte";
+import type { StatTile } from "../turtlebox/TbStatTiles.svelte";
 
 const whole = (c: number) => formatCents(c, { whole: true });
 const pct = (part: number, of: number) => (of > 0 ? Math.round((part / of) * 100) : 0);
 
 /** Came in, went out, you kept (the dark tile) and periods in the black, over the periods with activity. */
-export function cashFlowTiles(rows: PeriodRow[], grain: Grain): ScreenTile[] {
+export function cashFlowTiles(rows: PeriodRow[], grain: Grain): StatTile[] {
   const active = rows.filter((r) => r.count > 0);
   if (!active.length) return [];
   const inc = active.reduce((s, r) => s + r.incomeCents, 0);

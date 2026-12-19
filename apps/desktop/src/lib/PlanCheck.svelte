@@ -1,6 +1,6 @@
 <script lang="ts">
   import { PLAN, track } from "./dataChanges.svelte";
-  import PanelHead from "./PanelHead.svelte";
+  import TbPanelHead from "../turtlebox/TbPanelHead.svelte";
   import { tick } from "svelte";
   import { planCheck, type Invoke, type PlanCheck, type PlanGap } from "./api";
 
@@ -42,7 +42,7 @@
     <button type="button" onclick={ask}>Is my plan complete?</button>
     {#if error}<p class="err" role="alert">{error}</p>{/if}
   {:else}
-    <PanelHead icon="list-checks" title="Is my plan complete?" />
+    <TbPanelHead icon="list-checks" title="Is my plan complete?" />
     <p class:done={check.complete}>{check.summary}</p>
     {#each check.gaps as g (g.key)}
       <div class="gap" data-testid="plan-gap">
