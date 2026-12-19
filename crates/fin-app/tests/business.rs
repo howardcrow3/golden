@@ -288,7 +288,11 @@ fn suggestions_offer_business_looking_lines_and_go_away_once_answered() {
     )
     .unwrap();
     let staples = line_id(&app, "STAPLES");
+    // Filed while the switch was off (as an import or rule would), so it stays a suggestion;
+    // filing it by hand with the switch on moves it to Business straight away.
+    app.set_business_enabled(false).unwrap();
     app.set_category(staples, "Office supplies", false).unwrap();
+    app.set_business_enabled(true).unwrap();
     let got = app.side_suggestions().unwrap();
     let payees: Vec<&str> = got.iter().map(|s| s.payee.as_str()).collect();
     assert!(payees.contains(&"ADOBE CREATIVE CLOUD"), "{payees:?}");
@@ -733,4 +737,116 @@ fn a_split_across_sides_shows_as_its_parts_in_ask_and_the_full_export() {
     assert!(csv.lines().any(|l| l.contains("COSTCO")
         && l.contains("Office supplies")
         && l.ends_with(",Business")));
+}
+
+#[test]
+fn business_categories_are_offered_only_with_the_business_switch_on() {
+    let app = household();
+    let choices = app.category_choices().unwrap();
+    assert!(!choices.iter().any(|c| c == "Office expense"));
+    assert!(!choices.iter().any(|c| c == "Business income"));
+    app.set_business_enabled(true).unwrap();
+    let choices = app.category_choices().unwrap();
+    for c in [
+        "Office expense",
+        "Supplies",
+        "Advertising",
+        "Business meals",
+        "Business income",
+        "Business expenses",
+    ] {
+        assert!(
+            choices.iter().any(|x| x == c),
+            "{c} missing from {choices:?}"
+        );
+    }
+    let parents = app.category_parents();
+    assert_eq!(
+        parents.get("Supplies").map(String::as_str),
+        Some("Business expenses")
+    );
+    let list = app.category_list().unwrap();
+    let income = list.iter().find(|c| c.name == "Business income").unwrap();
+    assert_eq!(income.kind, "income");
+    // Turning it off hides them again.
+    app.set_business_enabled(false).unwrap();
+    assert!(!app
+        .category_choices()
+        .unwrap()
+        .iter()
+        .any(|c| c == "Supplies"));
+}
+
+#[test]
+fn starter_business_categories_land_on_their_schedule_c_lines() {
+    use fin_app::schedule_c::default_line;
+    for (c, line) in [
+        ("Advertising", "8"),
+        ("Business vehicle", "9"),
+        ("Fees and commissions", "10"),
+        ("Contract labor", "11"),
+        ("Business insurance", "15"),
+        ("Legal and professional", "17"),
+        ("Office expense", "18"),
+        ("Software", "18"),
+        ("Business rent", "20b"),
+        ("Repairs and maintenance", "21"),
+        ("Supplies", "22"),
+        ("Taxes and licenses", "23"),
+        ("Business travel", "24a"),
+        ("Business meals", "24b"),
+        ("Business phone and internet", "25"),
+        ("Wages", "26"),
+        ("Other business expense", "27a"),
+    ] {
+        assert_eq!(default_line(c), line, "{c}");
+    }
+    assert_eq!(fin_app::business::BUSINESS_STARTERS.len(), 17);
+}
+
+#[test]
+fn filing_a_personal_line_under_a_business_category_moves_it_to_business_and_undo_puts_it_back() {
+    let mut app = household();
+    app.set_business_enabled(true).unwrap();
+    let costco = line_id(&app, "COSTCO");
+    let before = totals(&app, Some("business"));
+    let r = app.set_category(costco, "Supplies", false).unwrap();
+    assert!(r.moved_to_business);
+    let after = totals(&app, Some("business"));
+    assert_eq!(after.1 - before.1, 21000);
+    assert_sides_add_up(&app);
+    app.undo_category(&r.undo).unwrap();
+    assert_eq!(totals(&app, Some("business")), before);
+    assert_sides_add_up(&app);
+    // A plain household category leaves the side alone, and so does a business category
+    // with the switch off.
+    let r = app.set_category(costco, "Groceries", false).unwrap();
+    assert!(!r.moved_to_business);
+    app.set_business_enabled(false).unwrap();
+    let r = app.set_category(costco, "Supplies", false).unwrap();
+    assert!(!r.moved_to_business);
+}
+
+#[test]
+fn a_category_the_person_put_under_business_expenses_also_moves_lines() {
+    let mut app = household();
+    app.set_business_enabled(true).unwrap();
+    app.add_category("Trade shows", "expense", Some("Business expenses"))
+        .unwrap();
+    let costco = line_id(&app, "COSTCO");
+    assert!(
+        app.set_category(costco, "Trade shows", false)
+            .unwrap()
+            .moved_to_business
+    );
+    // Already on Business: nothing to move.
+    let adobe = line_id(&app, "ADOBE");
+    let card = account_id(&app, "Biz card");
+    app.set_account_side(card, "business").unwrap();
+    assert!(
+        !app.set_category(adobe, "Software", false)
+            .unwrap()
+            .moved_to_business
+    );
+    assert_sides_add_up(&app);
 }

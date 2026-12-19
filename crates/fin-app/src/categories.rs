@@ -173,10 +173,17 @@ impl App {
             });
         }
         // Golden's starter categories are always offered, so a new household sees the tree.
-        for (c, _) in DEFAULT_PARENTS {
+        // With "I have a business" on, that includes the Schedule C business categories.
+        for (c, _) in self.starter_parents() {
             by_name
                 .entry(c.to_string())
                 .or_insert(("expense".into(), 0));
+        }
+        if self.business_enabled() {
+            by_name
+                .entry(crate::business::BUSINESS_INCOME.to_string())
+                .and_modify(|(k, _)| *k = "income".into())
+                .or_insert(("income".into(), 0));
         }
         // A parent saved before it had a ledger row (older "groups") still shows, with its
         // children's kind.
@@ -352,8 +359,8 @@ impl App {
 
     /// Golden's starter parents with the person's choices on top ("" = top level by choice).
     fn raw_parents(&self) -> BTreeMap<String, String> {
-        let mut raw: BTreeMap<String, String> = DEFAULT_PARENTS
-            .iter()
+        let mut raw: BTreeMap<String, String> = self
+            .starter_parents()
             .map(|(c, p)| (c.to_string(), p.to_string()))
             .collect();
         let mine: BTreeMap<String, String> = self.json_setting(GROUPS_KEY);
@@ -380,7 +387,7 @@ impl App {
         let mut mine: BTreeMap<String, String> = self.json_setting(GROUPS_KEY);
         let Some(parent) = parent.map(str::trim).filter(|p| !p.is_empty()) else {
             // "" keeps a starter category at the top level once the person moves it there.
-            if DEFAULT_PARENTS.iter().any(|(c, _)| *c == name) {
+            if self.starter_parents().any(|(c, _)| c == name) {
                 mine.insert(name.to_string(), String::new());
             } else {
                 mine.remove(name);
@@ -491,6 +498,19 @@ pub const DEFAULT_PARENTS: [(&str, &str); 12] = [
     ("Travel", "Fun"),
     ("Gifts", "Fun"),
 ];
+
+impl App {
+    /// Golden's starter subcategory links: the household ones, plus the business ones while
+    /// "I have a business" is on.
+    pub(crate) fn starter_parents(&self) -> impl Iterator<Item = (&'static str, &'static str)> {
+        let business = if self.business_enabled() {
+            &crate::business::BUSINESS_STARTERS[..]
+        } else {
+            &[][..]
+        };
+        DEFAULT_PARENTS.iter().chain(business.iter()).copied()
+    }
+}
 
 /// Keep only links that make a two-level tree: no self links, and no parent that is itself
 /// someone's child.

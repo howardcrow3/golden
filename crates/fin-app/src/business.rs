@@ -15,6 +15,33 @@ pub const BUSINESS_KEY: &str = "business_enabled";
 pub const SIDE_RULES_KEY: &str = "side_rules";
 const MAX_SUGGESTIONS: usize = 200;
 
+/// The parent Golden files its business cost categories under.
+pub const BUSINESS_PARENT: &str = "Business expenses";
+/// The income category for money the business earns.
+pub const BUSINESS_INCOME: &str = "Business income";
+
+/// Starter business categories, one or more per Schedule C line, offered while "I have a
+/// business" is on. Each name lands on its Schedule C line by `schedule_c::default_line`.
+pub const BUSINESS_STARTERS: [(&str, &str); 17] = [
+    ("Advertising", BUSINESS_PARENT),
+    ("Business vehicle", BUSINESS_PARENT),
+    ("Fees and commissions", BUSINESS_PARENT),
+    ("Contract labor", BUSINESS_PARENT),
+    ("Business insurance", BUSINESS_PARENT),
+    ("Legal and professional", BUSINESS_PARENT),
+    ("Office expense", BUSINESS_PARENT),
+    ("Software", BUSINESS_PARENT),
+    ("Business rent", BUSINESS_PARENT),
+    ("Repairs and maintenance", BUSINESS_PARENT),
+    ("Supplies", BUSINESS_PARENT),
+    ("Taxes and licenses", BUSINESS_PARENT),
+    ("Business travel", BUSINESS_PARENT),
+    ("Business meals", BUSINESS_PARENT),
+    ("Business phone and internet", BUSINESS_PARENT),
+    ("Wages", BUSINESS_PARENT),
+    ("Other business expense", BUSINESS_PARENT),
+];
+
 /// Categories that are usually business costs (Schedule C style).
 const BUSINESS_CATEGORIES: [&str; 12] = [
     "software",
@@ -115,6 +142,45 @@ impl App {
     }
 
     /// Put one line on a side by hand; an empty side makes it follow its account again.
+    /// Whether filing a line under `category` puts it on the Business side: a business
+    /// category, or any subcategory of "Business expenses". Only while the switch is on.
+    pub fn files_to_business(&self, category: &str) -> bool {
+        if !self.business_enabled() {
+            return false;
+        }
+        let c = category.trim();
+        c.eq_ignore_ascii_case(BUSINESS_PARENT)
+            || c.eq_ignore_ascii_case(BUSINESS_INCOME)
+            || is_business_category(c)
+            || BUSINESS_STARTERS
+                .iter()
+                .any(|(n, _)| n.eq_ignore_ascii_case(c))
+            || self
+                .category_parents()
+                .get(c)
+                .is_some_and(|p| p.eq_ignore_ascii_case(BUSINESS_PARENT))
+    }
+
+    /// After a line is filed under a business category, put it on the Business side by hand
+    /// unless it is there already. Returns whether it moved.
+    pub(crate) fn follow_business_category(
+        &self,
+        txn_id: i64,
+        category: &str,
+    ) -> Result<bool, String> {
+        if !self.files_to_business(category) {
+            return Ok(false);
+        }
+        let sides = self.db.txn_side(txn_id).map_err(|e| e.to_string())?;
+        if sides == Side::Business {
+            return Ok(false);
+        }
+        self.db
+            .set_txn_side(txn_id, Some(Side::Business))
+            .map_err(|_| "No such transaction.".to_string())?;
+        Ok(true)
+    }
+
     pub fn set_txn_side(&self, txn_id: i64, side: &str) -> Result<(), String> {
         self.move_txn_side(txn_id, side, false).map(|_| ())
     }

@@ -151,6 +151,31 @@ describe("Transactions personal and business sides", () => {
     expect(screen.queryByLabelText("Side for Adobe on 2026-10-06")).toBeNull();
   });
 
+  it("offers to turn the business split on while it is off, until dismissed", async () => {
+    const invoke = sides(false);
+    render(Transactions, { invoke });
+    await screen.findByTestId("business-hint");
+    await fireEvent.click(screen.getByTestId("business-on"));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("set_business_enabled", { on: true }));
+    cleanup();
+    localStorage.setItem("golden.businessHintDismissed", "1");
+    render(Transactions, { invoke: sides(false) });
+    await screen.findByText("Adobe");
+    expect(screen.queryByTestId("business-hint")).toBeNull();
+  });
+
+  it("says when a business category moved the line to Business", async () => {
+    const invoke = vi.fn(async (cmd: string) =>
+      cmd === "transactions" ? [home] : cmd === "category_choices" ? ["Food", "Supplies"] : cmd === "business_enabled" ? true
+        : cmd === "set_category" ? { category: "Supplies", movedToBusiness: true, alsoUpdated: 0, undo: { id: 7, previous: "Food", also: [], rulesBefore: null, sideBefore: "" } } : undefined,
+    );
+    render(Transactions, { invoke });
+    const pick = await screen.findByLabelText("Category for Corner Cafe on 2026-10-06");
+    await fireEvent.change(pick, { target: { value: "Supplies" } });
+    expect(await screen.findByText(/Filed under Supplies and moved to Business\./)).toBeTruthy();
+    expect(screen.queryByTestId("business-hint")).toBeNull();
+  });
+
   it("tags business lines and filters by side", async () => {
     render(Transactions, { invoke: sides(true) });
     await screen.findByText("Adobe");
