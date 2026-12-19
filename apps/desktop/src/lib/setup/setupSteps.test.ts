@@ -74,7 +74,7 @@ describe("pay step with no paychecks found", () => {
         return { payNames: {}, paySources: sources };
       }
       if (cmd === "add_paystub") {
-        sources = [...sources, { id: "stub", label: "Acme Corp", whose: "", cadence: "semimonthly", netCents: 266400, grossCents: 400000, retirementCents: 32000, source: "paystub", documentId: 9, payDate: "2026-10-20" }];
+        sources = [...sources, { id: "stub", label: "Acme Corp", whose: "", cadence: "semimonthly", netCents: 266400, grossCents: 400000, retirementCents: 32000, source: "paystub", documentId: 9, payDate: "2026-10-20", lines: [{ category: "Gross pay", cents: 400000 }, { category: "Federal income tax", cents: -42000 }, { category: "Social Security tax", cents: -24800 }, { category: "401(k)", cents: -32000 }, { category: "Other deductions", cents: -34800 }] }];
         return { payNames: {}, paySources: sources };
       }
       throw new Error(cmd);
@@ -96,6 +96,12 @@ describe("pay step with no paychecks found", () => {
     await fireEvent.change(screen.getByLabelText("Add paystubs"), { target: { files: [file] } });
     await vi.waitFor(() => expect(calls.find(([c]) => c === "add_paystub")?.[1]).toMatchObject({ name: "stub.pdf" }));
     expect(await screen.findByText("Acme Corp")).toBeTruthy();
+    // Opening it shows the paycheck line by line, adding up to net pay.
+    await fireEvent.click(screen.getByText("Acme Corp"));
+    const stub = await screen.findByTestId("paystub-lines");
+    expect(stub.textContent).toMatch(/Gross pay\$4,000\.00/);
+    expect(stub.textContent).toMatch(/Social Security tax-\$248\.00/);
+    expect(stub.textContent).toMatch(/Net pay\$2,664\.00/);
   });
 });
 

@@ -128,6 +128,12 @@ impl App {
         self.json_setting(HIDDEN_KEY)
     }
 
+    /// Starter category names the person renamed to something else: no longer offered.
+    pub(crate) fn renamed_away(&self) -> Vec<String> {
+        let aliases: Vec<(String, String)> = self.json_setting(ALIASES_KEY);
+        aliases.into_iter().map(|(old, _)| old).collect()
+    }
+
     /// Apply saved renames to the built-in rules (they are rebuilt at every start).
     pub(crate) fn apply_category_aliases(&mut self) {
         let aliases: Vec<(String, String)> = self.json_setting(ALIASES_KEY);
@@ -485,10 +491,25 @@ pub fn by_order(names: &mut [String], order: &[String]) {
 
 /// Parents Golden starts with for its own categories, so totals roll up with no setup.
 /// The person can move or clear any of them.
-pub const DEFAULT_PARENTS: [(&str, &str); 15] = [
+pub const DEFAULT_PARENTS: [(&str, &str); 30] = [
+    ("Gross pay", "Pay"),
     ("Paycheck", "Pay"),
     ("Salary", "Pay"),
     ("Bonus", "Pay"),
+    ("Federal income tax", "Payroll taxes"),
+    ("State income tax", "Payroll taxes"),
+    ("Local income tax", "Payroll taxes"),
+    ("Social Security tax", "Payroll taxes"),
+    ("Medicare tax", "Payroll taxes"),
+    ("401(k)", "Paycheck deductions"),
+    ("Roth 401(k)", "Paycheck deductions"),
+    ("403(b)", "Paycheck deductions"),
+    ("HSA", "Paycheck deductions"),
+    ("Health insurance", "Paycheck deductions"),
+    ("Dental insurance", "Paycheck deductions"),
+    ("Vision insurance", "Paycheck deductions"),
+    ("ESPP", "Paycheck deductions"),
+    ("Other deductions", "Paycheck deductions"),
     ("Groceries", "Food"),
     ("Dining out", "Food"),
     ("Housing", "Home"),
@@ -505,8 +526,9 @@ pub const DEFAULT_PARENTS: [(&str, &str); 15] = [
 
 /// Golden's starter income categories, offered from the first launch so money coming in (a net
 /// paycheck, interest, a pension) has somewhere to go before any rule or line made them.
-pub const STARTER_INCOME: [&str; 11] = [
+pub const STARTER_INCOME: [&str; 12] = [
     "Pay",
+    "Gross pay",
     "Paycheck",
     "Salary",
     "Bonus",
@@ -520,7 +542,7 @@ pub const STARTER_INCOME: [&str; 11] = [
 ];
 
 /// Categories that mean pay: a regular deposit filed under one is a paycheck wherever it lands.
-pub const PAY_CATEGORIES: [&str; 5] = ["Pay", "Paycheck", "Salary", "Bonus", "Wages"];
+pub const PAY_CATEGORIES: [&str; 6] = ["Pay", "Gross pay", "Paycheck", "Salary", "Bonus", "Wages"];
 
 /// True when `name` is one of the pay categories (any case).
 pub fn is_pay_category(name: &str) -> bool {

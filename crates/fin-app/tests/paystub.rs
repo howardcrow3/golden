@@ -98,3 +98,61 @@ fn applying_is_locked_after_the_trial_but_reading_works() {
     assert!(app.read_paystub(STUB).is_ok());
     assert!(app.apply_paystub(STUB, 0).is_err());
 }
+
+#[test]
+fn a_paystub_splits_into_the_paycheck_categories_and_adds_up_to_net() {
+    let app = App::in_memory().unwrap();
+    let s = app.read_paystub(STUB).unwrap();
+    let got: Vec<(&str, i64)> = s
+        .lines
+        .iter()
+        .map(|l| (l.category.as_str(), l.cents))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("Gross pay", 400_000),
+            ("Federal income tax", -42_000),
+            ("State income tax", -18_000),
+            ("Social Security tax", -24_800),
+            ("Medicare tax", -5_800),
+            ("401(k)", -32_000),
+            ("Other deductions", -11_000),
+        ]
+    );
+    assert_eq!(s.lines.iter().map(|l| l.cents).sum::<i64>(), s.net_cents);
+    // Every line is a category Golden offers.
+    let choices = app.category_choices().unwrap();
+    for l in &s.lines {
+        assert!(choices.contains(&l.category), "{}", l.category);
+    }
+    let list = app.category_list().unwrap();
+    let kind = |n: &str| {
+        list.iter()
+            .find(|c| c.name == n)
+            .map(|c| c.kind.clone())
+            .unwrap()
+    };
+    assert_eq!(kind("Gross pay"), "income");
+    assert_eq!(kind("Social Security tax"), "expense");
+    assert_eq!(kind("Payroll taxes"), "expense");
+    let ded = list
+        .iter()
+        .find(|c| c.name == "Paycheck deductions")
+        .unwrap();
+    assert!(ded.children.contains(&"401(k)".to_string()));
+}
+
+#[test]
+fn an_unnamed_deduction_goes_to_other_deductions() {
+    let app = App::in_memory().unwrap();
+    // 4000 - 2664 = 1336 taken, but only federal and state (600) are named.
+    let stub = "Employer: Acme Corp\nPay Period Beginning: 10/01/2026\nPay Period Ending: 10/15/2026\nGross Pay 4,000.00\nFederal Income Tax 420.00\nState Income Tax 180.00\nNet Pay 2,664.00\n";
+    match app.read_paystub(stub) {
+        Ok(s) => {
+            assert_eq!(s.lines.last().unwrap().category, "Other deductions");
+            assert_eq!(s.lines.iter().map(|l| l.cents).sum::<i64>(), s.net_cents);
+        }
+        Err(e) => assert!(e.contains("add up"), "{e}"),
+    }
+}

@@ -93,6 +93,10 @@ pub struct PaySource {
     pub document_id: Option<i64>,
     #[serde(default)]
     pub pay_date: Option<String>,
+    /// The paycheck split into Golden's categories (Gross pay, taxes, 401(k)...), from a
+    /// paystub. They add up to net pay.
+    #[serde(default)]
+    pub lines: Vec<crate::paystub::PayLine>,
 }
 
 /// Paychecks a year for a cadence (irregular pay is counted per month).
@@ -475,6 +479,7 @@ impl App {
             source: "paystub".into(),
             document_id: filed.document_id,
             pay_date: stub.pay_date,
+            lines: stub.lines,
         };
         self.save_pay_source(p)
     }

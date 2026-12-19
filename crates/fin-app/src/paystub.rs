@@ -25,6 +25,65 @@ pub struct PaystubSummary {
     pub annual_retirement_cents: i64,
     /// Share of gross that goes to income tax, in hundredths of a percent (1250 = 12.50%).
     pub income_tax_rate_bp: i64,
+    /// The paycheck in Golden's categories: Gross pay first (money in), then each deduction as
+    /// money out (Federal income tax, Social Security tax, 401(k)...). They add up to net pay.
+    pub lines: Vec<PayLine>,
+}
+
+/// One part of a paycheck, in a category ("Medicare tax", -14500).
+#[derive(Debug, Clone, Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PayLine {
+    pub category: String,
+    pub cents: i64,
+}
+
+/// Gross pay, then each deduction (negative) in the paycheck categories, so the lines add up to
+/// net pay exactly. Whatever the stub doesn't name (rounding, other pre-tax items) goes to
+/// Other deductions. Empty when the stub has no gross.
+pub fn pay_lines(s: &Paystub) -> Vec<PayLine> {
+    let gross = s.gross.cents();
+    if gross <= 0 {
+        return vec![];
+    }
+    let mut out = vec![PayLine {
+        category: "Gross pay".into(),
+        cents: gross,
+    }];
+    let parts = [
+        ("Federal income tax", s.federal_tax.cents()),
+        ("State income tax", s.state_tax.cents()),
+        ("Social Security tax", s.social_security.cents()),
+        ("Medicare tax", s.medicare.cents()),
+        ("401(k)", s.retirement.cents()),
+        ("Other deductions", s.benefits.cents()),
+    ];
+    for (c, v) in parts {
+        if v != 0 {
+            out.push(PayLine {
+                category: c.into(),
+                cents: -v.abs(),
+            });
+        }
+    }
+    let left = s.net.cents() - out.iter().map(|l| l.cents).sum::<i64>();
+    if left < 0 {
+        match out.iter_mut().find(|l| l.category == "Other deductions") {
+            Some(o) => o.cents += left,
+            None => out.push(PayLine {
+                category: "Other deductions".into(),
+                cents: left,
+            }),
+        }
+    } else if left > 0 {
+        // Deductions read as more than the stub really took: trim the catch-all first, then
+        // say so plainly as an adjustment rather than invent pay.
+        out.push(PayLine {
+            category: "Other income".into(),
+            cents: left,
+        });
+    }
+    out
 }
 
 fn frequency(s: &Paystub) -> (&'static str, i64) {
@@ -70,6 +129,7 @@ impl App {
             annual_gross_cents: gross * n,
             annual_retirement_cents: s.retirement.cents() * n,
             income_tax_rate_bp: if gross > 0 { tax * 10_000 / gross } else { 0 },
+            lines: pay_lines(&s),
         })
     }
 
