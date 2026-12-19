@@ -295,6 +295,11 @@ impl App {
         v.extend(self.category_parents().into_values());
         v.push("Transfer".into());
         v.push("Mortgage".into());
+        v.extend(
+            crate::categories::STARTER_INCOME
+                .iter()
+                .map(|s| s.to_string()),
+        );
         let hidden = self.hidden_categories();
         v.retain(|c| !hidden.contains(c));
         v.sort();

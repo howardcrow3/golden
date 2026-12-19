@@ -26,6 +26,11 @@ impl App {
         // Money in that is filed as income (pay, interest, dividends) is never a refund.
         let mut income = self.rules.income_categories();
         income.extend(
+            crate::categories::STARTER_INCOME
+                .iter()
+                .map(|s| s.to_string()),
+        );
+        income.extend(
             [
                 "Income",
                 "Salary",

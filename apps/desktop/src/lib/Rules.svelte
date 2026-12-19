@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CategoryPick from "./CategoryPick.svelte";
   import { track } from "./dataChanges.svelte";
   import { applySmartRule, deleteSmartRule, getGoals, listAccounts, listSmartRules, moveSmartRule, ownerChoices, previewSmartRule, saveSmartRule, type AccountRow, type GoalRow, type Invoke, type OwnerChoice, type RulePreview, type Side, type SmartRule, type SmartRuleRow, type TextMatch } from "./api";
   import { formatCents, parseDollars } from "./money";
@@ -258,7 +259,7 @@
       <fieldset>
         <legend>Then</legend>
         <label>Rename to <input bind:value={rename} placeholder="Merchant name to show" aria-label="Rename merchant to" /></label>
-        {#if !splitOn}<label>File under <input list="rule-categories" bind:value={category} placeholder="Category" aria-label="File under category" /></label>{/if}
+        {#if !splitOn}<span class="pick">File under <CategoryPick value={category} names={categories} amountCents={direction === "in" ? 1 : direction === "out" ? -1 : 0} {invoke} placeholder="Category" label="File under category" testid="rule-category" onpick={(v) => (category = v)} /></span>{/if}
         <label>Add tags <input bind:value={tags} placeholder="tags, comma separated" aria-label="Add tags" /></label>
         {#if business}
           <label>Side
@@ -282,13 +283,12 @@
         {#if splitOn}
           <div class="part">
             <input bind:value={splitPct} inputmode="decimal" aria-label="Split share percent" />% to
-            <input list="rule-categories" bind:value={splitA} placeholder="Category" aria-label="Split first category" />, the rest to
-            <input list="rule-categories" bind:value={splitB} placeholder="Category" aria-label="Split second category" />{#if business} (business){/if}
+            <span class="pick"><CategoryPick value={splitA} names={categories} {invoke} placeholder="Category" label="Split first category" testid="rule-split-a" onpick={(v) => (splitA = v)} /></span>, the rest to
+            <span class="pick"><CategoryPick value={splitB} names={categories} {invoke} placeholder="Category" label="Split second category" testid="rule-split-b" onpick={(v) => (splitB = v)} /></span>{#if business} (business){/if}
           </div>
         {/if}
         <label>Name (optional) <input bind:value={name} aria-label="Rule name" /></label>
       </fieldset>
-      <datalist id="rule-categories">{#each categories as c}<option value={c}></option>{/each}</datalist>
       <div class="btns">
         <button type="submit">Check what it changes</button>
         <button type="button" onclick={() => { editing = false; reset(); }}>Cancel</button>
@@ -319,6 +319,8 @@
 </section>
 
 <style>
+  .pick { display: inline-flex; align-items: center; gap: 6px; }
+  .pick :global(.tb-cpick) { width: 200px; }
   .row { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: 0.35rem 0; border-bottom: 1px solid var(--line); }
   .btns { display: flex; gap: 0.4rem; flex-wrap: wrap; }
   .rule-form fieldset { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; margin: 0.6rem 0; }

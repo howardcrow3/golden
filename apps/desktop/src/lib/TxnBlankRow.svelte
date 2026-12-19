@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CategoryPick from "./CategoryPick.svelte";
   // The blank row at the top of Transactions: type a payee and an amount, press Enter, and the
   // line is added with a fresh blank row ready. One <td> per column so it lines up with the list.
   // Details (split, receipt, tags) come after: click the added row to open its sheet.
@@ -167,7 +168,7 @@
   {:else if id === "amountCents"}
     <td class="tb-list-r"><input class="tb-list-new-in" bind:value={amount} inputmode="decimal" placeholder="0.00" aria-label="Amount of the new transaction (+ for money in)" onkeydown={onKey} data-plain data-testid="blank-amount" /></td>
   {:else if id === "category"}
-    <td><input class="tb-list-new-in" bind:value={category} list="categories" placeholder="Category" aria-label="Category of the new transaction" onkeydown={onKey} data-plain /></td>
+    <td><CategoryPick variant="cell" value={category} amountCents={parseAmount(amount) ?? 0} names={categories} {invoke} placeholder="Category" label="Category of the new transaction" testid="new-txn-category" onpick={(v) => (category = v)} /></td>
   {:else if id === "note"}
     <td><input class="tb-list-new-in" bind:value={note} placeholder="Note" aria-label="Note for the new transaction" onkeydown={onKey} data-plain /></td>
   {:else}

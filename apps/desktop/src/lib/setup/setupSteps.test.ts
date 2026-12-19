@@ -1,3 +1,4 @@
+import { pickCategory, pickerField } from "../pickCategory.test-helper";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import SetupHome from "./SetupHome.svelte";
@@ -132,10 +133,8 @@ describe("bills and spending step", () => {
     expect(screen.getByText("80%")).toBeTruthy();
     expect(screen.getByText(/1 transaction has no category yet/)).toBeTruthy();
     // No category yet: Golden's guess shows, and picking one files the merchant's lines.
-    const liberty = screen.getByRole("combobox", { name: "Category for Liberty Mutual insurance" }) as HTMLSelectElement;
-    expect(liberty.options[0].textContent).toBe("Insurance?");
-    const safeway = screen.getByRole("combobox", { name: "Category for Safeway" });
-    await fireEvent.change(safeway, { target: { value: "Groceries" } });
+    expect(pickerField("Category for Liberty Mutual insurance").textContent?.trim()).toBe("Insurance?");
+    await pickCategory("Category for Safeway", "Groceries");
     expect(calls.find(([c]) => c === "set_lines_category")![1]).toEqual({ ids: [3, 4], category: "Groceries" });
     expect(await screen.findByText(/Safeway: 2 lines filed under Groceries/)).toBeTruthy();
     expect(screen.queryByText(/cut|cancel/i)).toBeNull();

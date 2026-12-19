@@ -1,0 +1,60 @@
+/* Turtlebox category picker (docs/CATEGORY-PICKER.md). Used by svelte/TbCategoryPicker.svelte.
+ * The field is a button (it looks like a text box, or like the quiet in-list editor with
+ * .tb-cpick-cell); the list is a popover at the end of <body>:
+ *   <button class="tb-cpick" aria-haspopup="listbox"><span class="tb-cpick-val">Groceries</span>▾</button>
+ *   <div class="tb-cpick-pop"><div class="tb-cpick-search">🔍<input role="combobox"></div>
+ *     <ul class="tb-cpick-list" role="listbox"><li class="tb-cpick-head">Spending</li>
+ *       <li class="tb-cpick-opt tb-cpick-parent" role="option" data-kind="expense"><i class="tb-cpick-dot"></i>Food</li>
+ *       <li class="tb-cpick-opt tb-cpick-child" role="option">Groceries</li> …</ul>
+ *     <div class="tb-cpick-foot">…</div></div>
+ * Selectors are doubled so they outrank design2.css's element rules for buttons and inputs. */
+
+/* The field */
+button.tb-cpick.tb-cpick{display:inline-flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-width:110px;height:32px;padding:0 10px;border:0;border-radius:10px;background:var(--sunken,var(--surface));box-shadow:var(--well,inset 0 0 0 1px var(--line));color:var(--ink);font:inherit;font-weight:400;text-align:left;cursor:pointer;transform:none}
+button.tb-cpick.tb-cpick:hover:not(:disabled){background:var(--sunken,var(--surface));box-shadow:var(--well,inset 0 0 0 1px var(--line)),0 0 0 1px var(--line)}
+button.tb-cpick.tb-cpick:focus-visible,button.tb-cpick.tb-cpick[aria-expanded="true"]{outline:none;background:var(--raised-2,var(--surface));box-shadow:var(--well,none),0 0 0 2px color-mix(in srgb,var(--accent) 70%,transparent)}
+button.tb-cpick.tb-cpick:disabled{opacity:.55;cursor:default}
+.tb-cpick .tb-cpick-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tb-cpick.tb-cpick-empty .tb-cpick-val{color:var(--muted)}
+.tb-cpick > :last-child{flex:none;color:var(--muted)}
+/* Quiet in a list row: text until hovered or focused, like .tb-list-edit */
+button.tb-cpick.tb-cpick-cell{height:24px;margin:0 -7px;padding:0 6px;border-radius:8px;background:transparent;box-shadow:none}
+button.tb-cpick.tb-cpick-cell > :last-child{opacity:0}
+button.tb-cpick.tb-cpick-cell:hover:not(:disabled),.tb-list-row:hover button.tb-cpick.tb-cpick-cell{background:var(--sunken,var(--surface));box-shadow:none}
+.tb-list-row:hover button.tb-cpick.tb-cpick-cell > :last-child,button.tb-cpick.tb-cpick-cell:hover > :last-child,button.tb-cpick.tb-cpick-cell[aria-expanded="true"] > :last-child{opacity:1}
+button.tb-cpick.tb-cpick-cell:focus-visible,button.tb-cpick.tb-cpick-cell[aria-expanded="true"]{background:var(--sunken,var(--surface));box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 45%,transparent)}
+
+/* The popover */
+.tb-cpick-pop{position:fixed;z-index:80;display:flex;flex-direction:column;min-height:0;box-sizing:border-box;padding:6px;border-radius:14px;background:var(--raised-2,var(--surface));box-shadow:var(--sheen,none),var(--elev-3,0 12px 32px rgba(0,0,0,.18)),0 0 0 1px color-mix(in srgb,var(--line) 60%,transparent);color:var(--ink);font-size:13px;animation:tb-cpick-in .12s ease-out}
+.tb-cpick-pop.up{flex-direction:column-reverse}
+@keyframes tb-cpick-in{from{opacity:0;transform:translateY(-3px)}}
+.tb-cpick-pop.up{animation-name:tb-cpick-in-up}
+@keyframes tb-cpick-in-up{from{opacity:0;transform:translateY(3px)}}
+.tb-cpick-search{flex:none;display:flex;align-items:center;gap:6px;padding:0 8px;margin-bottom:4px;border-radius:10px;background:var(--sunken,var(--surface));box-shadow:var(--well,none);color:var(--muted)}
+.tb-cpick-pop.up .tb-cpick-search{margin:4px 0 0}
+.tb-cpick-pop .tb-cpick-search input[type="text"],.tb-cpick-pop .tb-cpick-search input[type="text"]:focus-visible{flex:1;min-width:0;height:32px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--ink);font:inherit;outline:none}
+.tb-cpick-search:focus-within{box-shadow:var(--well,none),0 0 0 2px color-mix(in srgb,var(--accent) 55%,transparent)}
+.tb-cpick-list{flex:1;min-height:0;overflow-y:auto;margin:0;padding:0;list-style:none;overscroll-behavior:contain}
+.tb-cpick-head{position:sticky;top:0;z-index:1;padding:8px 8px 3px;background:var(--raised-2,var(--surface));color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.tb-cpick-opt{display:flex;align-items:center;gap:8px;min-height:28px;padding:0 8px;border-radius:8px;cursor:pointer;color:var(--body,var(--ink))}
+.tb-cpick-opt[aria-selected="true"]{background:var(--selected);color:var(--ink)}
+.tb-cpick-opt.tb-cpick-parent .tb-cpick-name{font-weight:600;color:var(--ink)}
+.tb-cpick-opt.tb-cpick-child{padding-left:26px}
+.tb-cpick-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tb-cpick-opt small{color:var(--muted);font-size:11.5px}
+.tb-cpick-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.tb-cpick-opt[data-kind="income"] .tb-cpick-dot{background:var(--ok-dot,var(--ok,#34c759))}
+.tb-cpick-opt[data-kind="transfer"] .tb-cpick-dot{background:var(--muted)}
+.tb-cpick-child .tb-cpick-dot{width:5px;height:5px;opacity:.7}
+.tb-cpick-tick{display:inline-flex;color:var(--accent)}
+.tb-cpick-create{margin-top:4px;color:var(--ink);font-weight:500}
+.tb-cpick-create > :first-child{color:var(--accent)}
+.tb-cpick-create small{font-weight:400}
+.tb-cpick-none{padding:10px 8px;color:var(--muted)}
+.tb-cpick-err{margin:2px 8px 4px;font-size:12px;color:var(--danger)}
+.tb-cpick-foot{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px 2px;margin-top:4px;border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent);color:var(--muted);font-size:11px}
+.tb-cpick-pop.up .tb-cpick-foot{display:none}
+.tb-cpick-foot kbd{display:inline-block;min-width:14px;padding:0 3px;margin-right:2px;border-radius:4px;background:var(--sunken,var(--surface));font:inherit;font-size:10.5px;text-align:center}
+.tb-cpick-pop button.tb-cpick-clear{height:auto;padding:2px 6px;border-radius:6px;background:transparent;box-shadow:none;color:var(--muted);font-size:11.5px;text-decoration:underline;text-underline-offset:2px}
+.tb-cpick-pop button.tb-cpick-clear:hover:not(:disabled){background:var(--hover,transparent);box-shadow:none;color:var(--ink)}
+@media (prefers-reduced-motion:reduce){.tb-cpick-pop{animation:none}}

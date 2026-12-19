@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CategoryPick from "../CategoryPick.svelte";
   // Setup, stage 2: bills and spending on one screen, to check the picture is right. First what
   // comes back on a schedule, then everything else by merchant. Categories change right in the
   // lists. Mortgage payments go to the home step instead.
@@ -79,10 +80,7 @@
 </script>
 
 {#snippet catSelect(value: string, guess: string, label: string, onpick: (c: string) => void)}
-  <select class="cat" class:empty={!value} aria-label={label} value={value} data-no-open onchange={(e) => onpick(e.currentTarget.value)}>
-    {#if !value}<option value="">{guess ? `${guess}?` : "Not sorted yet"}</option>{/if}
-    {#each [...new Set([...choices, ...(value ? [value] : [])])] as c (c)}<option value={c}>{c}</option>{/each}
-  </select>
+  <CategoryPick variant="cell" {value} names={choices} {invoke} amountCents={-1} placeholder={guess ? `${guess}?` : "Not sorted yet"} {label} testid="setup-category" onpick={(c) => c && onpick(c)} />
 {/snippet}
 
 {#snippet payeeCell(r: Recurring)}<span class="name">{merchantName(r.payee)}</span>{/snippet}
@@ -126,8 +124,6 @@
   .name { color: var(--ink); font-weight: 500; }
   .sub { display: block; font-size: 12px; color: var(--muted); }
   .amt { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-  .cat { width: 100%; height: 28px; font-size: 13px; }
-  .cat.empty { color: var(--muted); font-style: italic; }
   .note { margin: 0; font-size: 13px; color: var(--muted); }
   .ok { margin: 0; font-size: 13px; color: var(--ok, var(--ink)); }
   .err { margin: 0; color: var(--danger); }

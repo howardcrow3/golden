@@ -272,8 +272,15 @@ impl App {
             }
             let last = g.last().unwrap();
             let (account, account_kind) = labels.get(&last.6).cloned().unwrap_or_default();
+            // Filed as pay (Paycheck, Salary...) by the person or a rule: pay wherever it lands.
+            let filed_pay = last
+                .4
+                .as_deref()
+                .is_some_and(crate::categories::is_pay_category);
             let pay = typical > 0
-                && (account_kind.is_empty() || PAY_ACCOUNT_KINDS.contains(&account_kind.as_str()))
+                && (filed_pay
+                    || account_kind.is_empty()
+                    || PAY_ACCOUNT_KINDS.contains(&account_kind.as_str()))
                 && !not_pay.contains(&key);
             let step = CADENCES.iter().find(|c| c.0 == cadence).unwrap().1;
             out.push(Recurring {

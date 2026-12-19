@@ -17,3 +17,5 @@ tiles.css, TbStatTiles.svelte and TbPanelHead.svelte come from turtlebox-ui (Des
 tb-go.js (with tb-go.d.ts) and TbGoLink.svelte come from turtlebox-ui (empty-state links, docs/DESIGN-2.md section 6a). main.ts and test-setup.ts call setGoHandler(goTo) with Golden's lib/goTo.ts. list.css now matches upstream again (the quiet inline editor rule moved there).
 
 setup.css, tb-setup.js (with tb-setup.d.ts), TbSectionList, TbStageBars, TbStepDots, TbLaterCard, TbRevealedSoFar and TbReveal come from turtlebox-ui (staged onboarding, docs/ONBOARDING.md). SetupScreen, setup/RevealedSoFar and Reveal draw with them; Golden keeps its stages, step words and reveal numbers. Change the shared pieces in turtlebox-ui first, then copy them here.
+
+category-picker.css, tb-category-picker.js (with tb-category-picker.d.ts) and TbCategoryPicker.svelte come from turtlebox-ui v0.15 (category picker, docs/CATEGORY-PICKER.md, PR 38). TbCategoryPicker.svelte imports ./TbIcon.svelte and ./tb-category-picker.js. Golden wraps it in lib/CategoryPick.svelte (data from lib/categoryPicker.svelte.ts); use that everywhere a category is chosen.

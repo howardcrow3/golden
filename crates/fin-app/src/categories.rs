@@ -141,7 +141,8 @@ impl App {
         let hidden = self.hidden_categories();
         let parents = self.category_parents();
         let mut by_name: BTreeMap<String, (String, i64)> = BTreeMap::new();
-        let income = self.rules.income_categories();
+        let mut income = self.rules.income_categories();
+        income.extend(STARTER_INCOME.iter().map(|s| s.to_string()));
         let net: BTreeMap<String, i64> = self
             .db
             .category_net()
@@ -172,11 +173,18 @@ impl App {
                 (kind.to_string(), 0)
             });
         }
-        // Golden's starter categories are always offered, so a new household sees the tree.
+        // Golden's starter categories are always offered, so a new household sees the tree,
+        // income ones (Paycheck, Interest...) included.
         for (c, _) in DEFAULT_PARENTS {
-            by_name
-                .entry(c.to_string())
-                .or_insert(("expense".into(), 0));
+            let kind = if income.iter().any(|i| i == c) {
+                "income"
+            } else {
+                "expense"
+            };
+            by_name.entry(c.to_string()).or_insert((kind.into(), 0));
+        }
+        for c in STARTER_INCOME {
+            by_name.entry(c.to_string()).or_insert(("income".into(), 0));
         }
         // A parent saved before it had a ledger row (older "groups") still shows, with its
         // children's kind.
@@ -477,7 +485,10 @@ pub fn by_order(names: &mut [String], order: &[String]) {
 
 /// Parents Golden starts with for its own categories, so totals roll up with no setup.
 /// The person can move or clear any of them.
-pub const DEFAULT_PARENTS: [(&str, &str); 12] = [
+pub const DEFAULT_PARENTS: [(&str, &str); 15] = [
+    ("Paycheck", "Pay"),
+    ("Salary", "Pay"),
+    ("Bonus", "Pay"),
     ("Groceries", "Food"),
     ("Dining out", "Food"),
     ("Housing", "Home"),
@@ -491,6 +502,32 @@ pub const DEFAULT_PARENTS: [(&str, &str); 12] = [
     ("Travel", "Fun"),
     ("Gifts", "Fun"),
 ];
+
+/// Golden's starter income categories, offered from the first launch so money coming in (a net
+/// paycheck, interest, a pension) has somewhere to go before any rule or line made them.
+pub const STARTER_INCOME: [&str; 11] = [
+    "Pay",
+    "Paycheck",
+    "Salary",
+    "Bonus",
+    "Interest",
+    "Dividends",
+    "Business income",
+    "Rental income",
+    "Social Security",
+    "Pension",
+    "Other income",
+];
+
+/// Categories that mean pay: a regular deposit filed under one is a paycheck wherever it lands.
+pub const PAY_CATEGORIES: [&str; 5] = ["Pay", "Paycheck", "Salary", "Bonus", "Wages"];
+
+/// True when `name` is one of the pay categories (any case).
+pub fn is_pay_category(name: &str) -> bool {
+    PAY_CATEGORIES
+        .iter()
+        .any(|p| p.eq_ignore_ascii_case(name.trim()))
+}
 
 /// Keep only links that make a two-level tree: no self links, and no parent that is itself
 /// someone's child.

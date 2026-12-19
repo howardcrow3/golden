@@ -83,6 +83,6 @@ describe("TxnBlankRow", () => {
     await fireEvent.input(screen.getByTestId("blank-amount"), { target: { value: "5" } });
     await fireEvent.keyDown(screen.getByTestId("blank-amount"), { key: "Enter" });
     expect((await screen.findByTestId("blank-error")).textContent).toContain("Import");
-    expect(calls.length).toBe(0);
+    expect(calls.filter(([c]) => c === "add_transaction").length).toBe(0);
   });
 });
