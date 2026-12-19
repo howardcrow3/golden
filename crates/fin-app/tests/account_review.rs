@@ -241,7 +241,7 @@ Account # Z99-002300
 SAM SAMPLE AND ALEX SAMPLE - JOINT WROS
 Account Summary
 Beginning Account Value $1,000.00
-Ending Account Value $47,094.00
+Ending Account Value $45,544.00
 Activity
 Deposits
 01/28 Deposit Vgi 529 Ach Deposit $45,594.00
@@ -249,7 +249,11 @@ Deposits
 Total Deposits $48,094.00
 Withdrawals
 01/30 Schwab Roth IRA Xfer ...7788 -$2,000.00
-Total Withdrawals -$2,000.00";
+Total Withdrawals -$2,000.00
+Bill Payments
+01/15 American Express Ach Pmt -$1,100.00
+01/20 First Tech Federal Cred P -$450.00
+Total Bill Payments -$1,550.00";
 
 const JUL_1464: &str = "INVESTMENT REPORT July 1, 2026 - July 31, 2026
 Fidelity Investments
@@ -319,11 +323,32 @@ fn money_in_from_a_529_is_a_transfer_from_that_account_not_pay() {
     );
     assert_eq!(schwab.balance_cents, 200_000);
 
-    // Nothing here owes money, and net worth holds only what the statements and transfers show.
+    // Paying a card or a bank by name: those debts, balance unknown, asking for statements.
+    let amex = r
+        .accounts
+        .iter()
+        .find(|x| x.institution.as_deref() == Some("American Express"))
+        .unwrap();
+    assert_eq!((amex.kind.as_str(), amex.balance_cents), ("credit", 0));
+    let ftfcu = r
+        .accounts
+        .iter()
+        .find(|x| x.institution.as_deref() == Some("First Tech Federal Credit Union"))
+        .unwrap();
+    assert_eq!(ftfcu.name, "First Tech Federal Credit Union card or loan");
+    assert_eq!(ftfcu.payments.as_ref().unwrap().typical_cents, 45_000);
     assert_eq!(r.debts_cents, 0);
-    assert!(a.debt_plan(0).unwrap().debts.is_empty());
+    let debts: Vec<String> = a
+        .debt_plan(0)
+        .unwrap()
+        .debts
+        .into_iter()
+        .map(|d| d.name)
+        .collect();
+    assert_eq!(debts.len(), 2, "{debts:?}");
 
-    // Every line on both sides is a transfer, so none of it is pay or a recurring bill.
+    // Every line on both sides is a transfer, card payments too, so none of it is pay,
+    // spending or a recurring bill.
     let lines = a.all_transactions("2026-01-01", "2026-12-31").unwrap();
     for l in &lines {
         assert_eq!(

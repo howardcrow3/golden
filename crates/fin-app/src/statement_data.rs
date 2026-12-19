@@ -309,8 +309,16 @@ impl App {
             Default::default();
         let mut lenders: std::collections::BTreeMap<String, Vec<(String, i64)>> =
             Default::default();
-        let mut cards: std::collections::BTreeMap<(String, String), Vec<(String, i64)>> =
-            Default::default();
+        // Cards and other debts paid at a bank: (surely a card, payments, the lines paying it).
+        #[allow(clippy::type_complexity)]
+        let mut cards: std::collections::BTreeMap<
+            (String, String),
+            (
+                bool,
+                Vec<(String, i64)>,
+                Vec<(i64, fin_core::NaiveDate, i64, String)>,
+            ),
+        > = Default::default();
         for a in &st.accounts {
             let (id, created) = match self.find_statement_account(&institution, &a.last4)? {
                 Some(id) => (id, false),
@@ -402,12 +410,14 @@ impl App {
                         continue;
                     }
                     // A card payment (Bank of America ******5108): that card, as a debt.
-                    if let Some((card, last4)) = fin_ingest::billers::card_payee(&t.payee) {
+                    if let Some((card, last4, surely)) = fin_ingest::billers::card_payee(&t.payee) {
                         if !short_institution(card.name).eq_ignore_ascii_case(&short) {
-                            cards
+                            let e = cards
                                 .entry((card.name.to_string(), last4.unwrap_or_default()))
-                                .or_default()
-                                .push(paid);
+                                .or_default();
+                            e.0 |= surely;
+                            e.1.push(paid);
+                            e.2.push((id, t.day, t.amount.cents(), t.payee.clone()));
                             continue;
                         }
                     }
@@ -514,17 +524,25 @@ impl App {
         }
         for (lender, paid) in lenders {
             if let Some(change) =
-                self.debt_account(&lender, "", "loan", &short, &paid, &mut undo)?
+                self.debt_account(&lender, "", "loan", "loan", &short, &paid, &mut undo)?
             {
                 changes.accounts.push(change);
             }
         }
-        for ((issuer, last4), paid) in cards {
+        for ((issuer, last4), (surely, paid, lines)) in cards {
+            // Paying a card moves money to it: the purchases are the spending, once its
+            // statement comes in. So the payment is a transfer, not spending.
+            let (kind, label) = if surely {
+                ("credit", "card")
+            } else {
+                ("credit", "card or loan")
+            };
             if let Some(change) =
-                self.debt_account(&issuer, &last4, "credit", &short, &paid, &mut undo)?
+                self.debt_account(&issuer, &last4, kind, label, &short, &paid, &mut undo)?
             {
                 changes.accounts.push(change);
             }
+            self.mark_lines_transfer(&lines)?;
         }
         for ((bank, last4), lines) in mirrors {
             let hint = hints.get(&(bank.clone(), last4.clone())).copied();
@@ -720,11 +738,13 @@ impl App {
     /// needing its statement. Payments stay where they are (spending on the mortgage or card);
     /// the debt is added and the payments seen are kept with it, so Loans can show how much is
     /// paid and how often while the balance is unknown.
+    #[allow(clippy::too_many_arguments)]
     fn debt_account(
         &mut self,
         lender: &str,
         last4: &str,
         kind: &str,
+        label: &str,
         from: &str,
         paid: &[(String, i64)],
         undo: &mut UndoRecord,
@@ -743,7 +763,6 @@ impl App {
             self.add_payments_seen(id.0, paid)?;
             return Ok(None);
         }
-        let label = if kind == "credit" { "card" } else { "loan" };
         let base = if last4.is_empty() {
             format!("{lender} {label}")
         } else {
@@ -780,11 +799,7 @@ impl App {
         Ok(Some(AccountChange {
             account_id: id.0,
             name,
-            kind: if kind == "credit" {
-                "Card (from payments)".into()
-            } else {
-                "Loan (from payments)".into()
-            },
+            kind: format!("{} (from payments)", capitalise(label)),
             last4: last4.to_string(),
             created: true,
             owner: None,
@@ -796,6 +811,32 @@ impl App {
             duplicates: 0,
             problem: None,
         }))
+    }
+
+    /// Mark a statement's own lines as transfers: (account, day, cents, payee).
+    fn mark_lines_transfer(
+        &mut self,
+        lines: &[(i64, fin_core::NaiveDate, i64, String)],
+    ) -> Result<(), String> {
+        let cat = Some(crate::transfers::CATEGORY);
+        for (acct, day, cents, payee) in lines {
+            for t in self
+                .db
+                .txns_between(*day, *day)
+                .map_err(|e| e.to_string())?
+            {
+                if t.account.0 == *acct
+                    && t.amount.cents() == *cents
+                    && &t.payee == payee
+                    && t.category.as_deref() != cat
+                {
+                    self.db
+                        .set_txn_category(t.id, cat)
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Keep payments seen toward a debt with no statement yet ("day|cents" pairs), without
@@ -954,5 +995,13 @@ mod tests {
         assert!(same_name("alex sample", "ALEX SAMPLE"));
         assert!(!same_name("Alex Sample", "Jordan Sample"));
         assert!(same_name("Alex", "Alex Sample"));
+    }
+}
+
+fn capitalise(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => String::new(),
     }
 }

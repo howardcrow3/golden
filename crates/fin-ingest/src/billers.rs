@@ -102,6 +102,16 @@ pub const BILLERS: &[Biller] = &[
     ),
     b!("USAA", Bank, ["usaa"]),
     b!("BECU", Bank, ["becu", "boeing employees credit union"]),
+    b!(
+        "First Tech Federal Credit Union",
+        Bank,
+        [
+            "first tech federal credit union",
+            "first tech federal",
+            "first tech fcu",
+            "firsttechfed.com"
+        ]
+    ),
     b!("SoFi", Bank, ["sofi.com", "sofi bank"]),
     b!("Chime", Bank, ["chime.com"]),
     b!("Apple Card", Card, ["apple card", "goldman sachs bank usa"]),
@@ -577,26 +587,31 @@ pub fn loan_payee(line: &str) -> Option<&'static Biller> {
     best.map(|(_, b)| b)
 }
 
-/// The card a payment line pays ("Bank Of America ******5108", "Payment to American Express"):
-/// a card company, or a bank named with no transfer word beside it, since money moved between
-/// your own accounts says wire or transfer. Gives the issuer and the card's last four digits.
-pub fn card_payee(line: &str) -> Option<(&'static Biller, Option<String>)> {
+/// Who a payment line pays when it isn't a move between your own accounts: a card company
+/// ("Payment to American Express"), a bank's card ("Bank Of America ******5108", "Chase Credit
+/// Crd Epay"), or a bank paid by name with nothing more said ("First Tech Federal Cred P"),
+/// which is a card or loan there. Gives the company, the last four digits when printed, and
+/// whether it is surely a card. Money moved with a transfer word is `counterparty`'s instead.
+pub fn card_payee(line: &str) -> Option<(&'static Biller, Option<String>, bool)> {
     let low = line.to_lowercase();
     let card_word = ["card", "crd", "cc pmt", "credit pmt"]
         .iter()
         .any(|w| whole_word(&low, w).is_some());
-    let mut best: Option<(usize, &'static Biller)> = None;
-    for b in BILLERS.iter().filter(|b| b.sector == Sector::Card) {
-        for a in b.aliases.iter().chain(line_aliases(b.name)) {
-            if let Some(at) = whole_word(&low, a) {
-                if best.is_none_or(|(p, _)| at < p) {
-                    best = Some((at, b));
+    let first = |sector: Sector| {
+        let mut best: Option<(usize, &'static Biller)> = None;
+        for b in BILLERS.iter().filter(|b| b.sector == sector) {
+            for a in b.aliases.iter().chain(line_aliases(b.name)) {
+                if let Some(at) = whole_word(&low, a) {
+                    if best.is_none_or(|(p, _)| at < p) {
+                        best = Some((at, b));
+                    }
                 }
             }
         }
-    }
-    if let Some((_, b)) = best {
-        return Some((b, masked_last4(line)));
+        best
+    };
+    if let Some((_, b)) = first(Sector::Card) {
+        return Some((b, masked_last4(line), true));
     }
     let transfer = [
         "wire",
@@ -608,14 +623,29 @@ pub fn card_payee(line: &str) -> Option<(&'static Biller, Option<String>)> {
         "to bank",
         "from bank",
         "deposit",
+        "atm",
+        "withdrawal",
+        "check",
     ]
     .iter()
     .any(|w| whole_word(&low, w).is_some());
     if transfer {
         return None;
     }
-    let (bank, last4) = counterparty(line)?;
-    (card_word || last4.is_some()).then_some((bank, last4))
+    let (at, bank) = first(Sector::Bank)?;
+    let last4 = masked_last4(line);
+    let paying = [
+        "payment", "pmt", "epay", "autopay", "bill pay", "billpay", "loan",
+    ]
+    .iter()
+    .any(|w| whole_word(&low, w).is_some());
+    // Named first on the line, the bank is who was paid ("First Tech Federal Cred P").
+    let leads = low[..at].trim().is_empty();
+    (card_word || last4.is_some() || paying || leads).then_some((
+        bank,
+        last4.clone(),
+        card_word || last4.is_some(),
+    ))
 }
 
 /// The last four digits of a masked account number in a line ("******2103" -> "2103").
@@ -726,8 +756,24 @@ mod tests {
 
     #[test]
     fn a_card_payment_names_its_card() {
-        let (b, l) = card_payee("Bank Of America ******5108").unwrap();
-        assert_eq!((b.name, l.as_deref()), ("Bank of America", Some("5108")));
+        let (b, l, card) = card_payee("Bank Of America ******5108").unwrap();
+        assert_eq!(
+            (b.name, l.as_deref(), card),
+            ("Bank of America", Some("5108"), true)
+        );
+        // A bank paid by name alone: a card or loan there, not yet known which.
+        let (b, l, card) = card_payee("First Tech Federal Cred P").unwrap();
+        assert_eq!(
+            (b.name, l, card),
+            ("First Tech Federal Credit Union", None, false)
+        );
+        assert_eq!(
+            card_payee("Bank Of America Bill Payment").unwrap().0.name,
+            "Bank of America"
+        );
+        assert!(card_payee("Chase transfer").is_none());
+        assert!(card_payee("Atm Withdrawal Chase Bank").is_none());
+        assert!(card_payee("Coffee at the Chase Center").is_none());
         assert_eq!(
             card_payee("Payment to American Express").unwrap().0.name,
             "American Express"
