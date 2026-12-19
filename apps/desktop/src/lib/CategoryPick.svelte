@@ -21,6 +21,7 @@
     only,
     exclude = [],
     disabled = false,
+    suggested = false,
     testid = "category-picker",
   }: {
     value?: string | null;
@@ -40,6 +41,8 @@
     /** Names to leave out (merging a category into itself). */
     exclude?: string[];
     disabled?: boolean;
+    /** `value` is Golden's guess: shown as chosen with a "Suggested" tag until confirmed. */
+    suggested?: boolean;
     testid?: string;
   } = $props();
 
@@ -61,6 +64,7 @@
   {allowCreate}
   {allowClear}
   {disabled}
+  {suggested}
   {testid}
   recentKey={RECENT_KEY}
   {onpick}

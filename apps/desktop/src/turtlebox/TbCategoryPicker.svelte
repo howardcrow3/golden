@@ -23,6 +23,7 @@
     titles = {},
     variant = 'field',
     disabled = false,
+    suggested = false,
     testid = 'category-picker',
     onpick,
     oncreate,
@@ -46,6 +47,9 @@
     /** 'field' looks like a text box; 'cell' is the quiet in-list editor. */
     variant?: 'field' | 'cell';
     disabled?: boolean;
+    /** The value is the app's guess, not the person's choice yet: it shows as chosen with a
+     *  quiet "Suggested" tag. Choosing it again (or anything else) calls onpick to confirm. */
+    suggested?: boolean;
     testid?: string;
     /** Called with the chosen name ("" when cleared). */
     onpick: (name: string) => void;
@@ -222,19 +226,22 @@
   class="tb-cpick"
   class:tb-cpick-cell={variant === 'cell'}
   class:tb-cpick-empty={!value}
+  class:tb-cpick-suggested={suggested && !!value}
   aria-haspopup="listbox"
   aria-expanded={open}
   aria-controls={open ? `${id}-list` : undefined}
   aria-label={label}
-  title={shown || undefined}
+  title={shown ? (suggested ? `${shown} (suggested: choose to confirm or change)` : shown) : undefined}
   {disabled}
   data-testid={testid}
   data-value={value}
+  data-suggested={suggested && value ? '' : undefined}
   data-plain
   onclick={() => (open ? close() : show())}
   onkeydown={triggerKeys}
 >
   <span class="tb-cpick-val">{value || placeholder}</span>
+  {#if suggested && value}<span class="tb-cpick-sug">Suggested</span>{/if}
   <TbIcon name="caret-down" size={12} />
 </button>
 

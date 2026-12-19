@@ -37,7 +37,11 @@ describe("RecurringList", () => {
     render(RecurringList, { invoke, today: new Date("2026-11-16T12:00:00Z") });
     await waitFor(() => expect(screen.getAllByTestId("recurring-category")).toHaveLength(5));
     expect(pickedCategory("Category for Rent payment")).toBe("Housing");
-    expect(pickerField("Category for KeyBank loan").textContent?.trim()).toBe("Mortgage?");
+    // Golden's guess shows as the chosen category, marked Suggested, not as "Mortgage?".
+    expect(pickedCategory("Category for KeyBank loan")).toBe("Mortgage");
+    expect(pickerField("Category for KeyBank loan").hasAttribute("data-suggested")).toBe(true);
+    expect(pickerField("Category for KeyBank loan").textContent).toMatch(/Suggested/);
+    expect(pickerField("Category for Rent payment").hasAttribute("data-suggested")).toBe(false);
     await pickCategory("Category for KeyBank loan", "Mortgage");
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("set_lines_category", { ids: [4, 5], category: "Mortgage" }));
     expect(invoke).toHaveBeenCalledWith("recurring_lines", { payee: "Debit Keybank Na Loan Pmt", moneyIn: false, from: "2025-11-16", to: "2026-11-16" });

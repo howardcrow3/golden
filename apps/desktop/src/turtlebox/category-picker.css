@@ -17,6 +17,9 @@ button.tb-cpick.tb-cpick:disabled{opacity:.55;cursor:default}
 .tb-cpick .tb-cpick-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tb-cpick.tb-cpick-empty .tb-cpick-val{color:var(--muted)}
 .tb-cpick > :last-child{flex:none;color:var(--muted)}
+/* The app's guess, shown as chosen until the person confirms or changes it */
+.tb-cpick .tb-cpick-sug{flex:none;padding:1px 6px;border-radius:999px;background:color-mix(in srgb,var(--accent) 14%,transparent);color:color-mix(in srgb,var(--accent) 55%,var(--ink));font-size:11px;font-weight:500;line-height:16px}
+.tb-cpick.tb-cpick-suggested .tb-cpick-val{color:var(--ink-2,var(--ink))}
 /* Quiet in a list row: text until hovered or focused, like .tb-list-edit */
 button.tb-cpick.tb-cpick-cell{height:24px;margin:0 -7px;padding:0 6px;border-radius:8px;background:transparent;box-shadow:none}
 button.tb-cpick.tb-cpick-cell > :last-child{opacity:0}

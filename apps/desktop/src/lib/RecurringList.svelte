@@ -56,10 +56,11 @@
   <span class="cat" data-no-open>
     <CategoryPick
       variant="cell"
-      value={item.row.category ?? ""}
+      value={item.row.category || guess}
+      suggested={!!guess}
       amountCents={item.row.typicalCents}
       {invoke}
-      placeholder={guess ? `${guess}?` : "Choose a category"}
+      placeholder="Choose a category"
       label={`Category for ${item.title}`}
       testid="recurring-category"
       onpick={(c) => file(item.row, c)}

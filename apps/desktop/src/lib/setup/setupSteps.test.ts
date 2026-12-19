@@ -1,6 +1,6 @@
-import { pickCategory, pickerField } from "../pickCategory.test-helper";
+import { pickCategory, pickedCategory, pickerField } from "../pickCategory.test-helper";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import SetupHome from "./SetupHome.svelte";
 import SetupPay from "./SetupPay.svelte";
 import SetupSpending from "./SetupSpending.svelte";
@@ -170,6 +170,7 @@ describe("bills and spending step", () => {
       if (cmd === "all_transactions") return lines;
       if (cmd === "category_choices") return ["Groceries", "Insurance", "Mortgage", "Subscriptions"];
       if (cmd === "set_lines_category") return 2;
+      if (cmd === "recurring_lines") return [{ id: 8 }, { id: 9 }];
       throw new Error(cmd);
     });
     render(SetupSpending, { invoke, onnavigate: vi.fn() });
@@ -182,9 +183,15 @@ describe("bills and spending step", () => {
     expect(screen.getByText("80%")).toBeTruthy();
     expect(screen.getByText(/1 transaction has no category yet/)).toBeTruthy();
     // No category yet: Golden's guess shows, and picking one files the merchant's lines.
-    expect(pickerField("Category for Liberty Mutual insurance").textContent?.trim()).toBe("Insurance?");
+    // No "Insurance?" pseudo-option: the guess is the chosen value, marked Suggested.
+    expect(pickedCategory("Category for Liberty Mutual insurance")).toBe("Insurance");
+    expect(pickerField("Category for Liberty Mutual insurance").hasAttribute("data-suggested")).toBe(true);
+    expect(pickerField("Category for Netflix").hasAttribute("data-suggested")).toBe(false);
+    await fireEvent.click(screen.getByTestId("keep-suggestions"));
+    await waitFor(() => expect(calls).toContainEqual(["set_lines_category", { ids: [8, 9], category: "Insurance" }]));
+    expect(await screen.findByText(/Kept \d+ suggestions?/)).toBeTruthy();
     await pickCategory("Category for Safeway", "Groceries");
-    expect(calls.find(([c]) => c === "set_lines_category")![1]).toEqual({ ids: [3, 4], category: "Groceries" });
+    expect(calls).toContainEqual(["set_lines_category", { ids: [3, 4], category: "Groceries" }]);
     expect(await screen.findByText(/Safeway: 2 lines filed under Groceries/)).toBeTruthy();
     expect(screen.queryByText(/cut|cancel/i)).toBeNull();
   });
