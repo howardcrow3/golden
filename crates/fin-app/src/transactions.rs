@@ -311,6 +311,20 @@ impl App {
         }
         v.push("Transfer".into());
         v.push("Mortgage".into());
+        v.extend(
+            crate::categories::STARTER_INCOME
+                .iter()
+                .map(|s| s.to_string()),
+        );
+        // Every starter category (paycheck taxes and deductions too), not only the parents,
+        // unless the person renamed it.
+        let gone = self.renamed_away();
+        v.extend(
+            crate::categories::DEFAULT_PARENTS
+                .iter()
+                .map(|(c, _)| c.to_string())
+                .filter(|c| !gone.contains(c)),
+        );
         let hidden = self.hidden_categories();
         v.retain(|c| !hidden.contains(c));
         v.sort();

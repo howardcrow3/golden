@@ -26,6 +26,7 @@
       .catch(() => (all = []));
   });
   let sources = $state<PaySource[]>([]);
+  let openSource = $state<string | null>(null);
   function took(o: Onboarding) {
     names = { ...(o.payNames ?? {}) };
     sources = o.paySources ?? [];
@@ -185,6 +186,18 @@
 {/snippet}
 
 {#snippet srcName(p: PaySource)}<span class="name">{p.label}</span><span class="acct">{SOURCE[p.source] ?? ""}{#if p.payDate}, paid {p.payDate}{/if}{#if p.grossCents}. {formatCents(p.grossCents, { whole: true })} before tax{#if p.retirementCents}, {formatCents(p.retirementCents, { whole: true })} to retirement{/if}{/if}{#if p.documentId} · <button type="button" class="undo" onclick={() => vaultOpen(p.documentId!, invoke)}>Open the paystub</button>{/if}</span>{/snippet}
+{#snippet srcLines(p: PaySource)}
+  {#if p.lines?.length}
+    <table class="stub" aria-label={`${p.label} paycheck, line by line`} data-testid="paystub-lines">
+      <tbody>
+        {#each p.lines as l (l.category)}<tr><td>{l.category}</td><td class="amt" class:neg={l.cents < 0}>{formatCents(l.cents)}</td></tr>{/each}
+        <tr class="net"><td>Net pay</td><td class="amt">{formatCents(p.lines.reduce((a, l) => a + l.cents, 0))}</td></tr>
+      </tbody>
+    </table>
+  {:else}
+    <p class="acct">Add the paystub to see gross pay, taxes and deductions line by line.</p>
+  {/if}
+{/snippet}
 {#snippet srcCadence(p: PaySource)}
   <select class="who" aria-label={`How often ${p.label} is paid`} value={p.cadence} onchange={(e) => update(p, { cadence: e.currentTarget.value })}>
     {#each CADENCES as c (c[0])}<option value={c[0]}>{c[1]}</option>{/each}
@@ -203,7 +216,7 @@
 <TbList {rows} {columns} key={(r) => r.payee} bind:expanded onopen={toggle} expand={drill} actions={notPayBtn} label="Pay Golden found" noun={{ one: "paycheck", many: "paychecks" }} search={false} density="comfortable" emptyTitle="No regular paychecks found in your statements" emptyBody="Add a paystub or add pay by hand below, or pick your pay from the money that came in." />
 {#if sources.length}
   <h3 class="head">Pay you added</h3>
-  <TbList rows={sources} columns={sourceColumns} key={(p) => p.id} actions={srcRemove} label="Pay you added" noun={{ one: "pay", many: "pay" }} search={false} density="comfortable" />
+  <TbList rows={sources} columns={sourceColumns} key={(p) => p.id} actions={srcRemove} bind:expanded={openSource} onopen={(p) => (openSource = openSource === p.id ? null : p.id)} expand={srcLines} label="Pay you added" noun={{ one: "pay", many: "pay" }} search={false} density="comfortable" />
 {/if}
 <div class="adds">
   <label class="tb-setup-link add">Add paystubs<input type="file" multiple accept=".pdf,image/*,.heic,.txt" aria-label="Add paystubs" onchange={(e) => { const picked = Array.from(e.currentTarget.files ?? []); e.currentTarget.value = ""; stubs(picked); }} /></label>
@@ -233,6 +246,11 @@
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 
 <style>
+  .stub { border-collapse: collapse; margin: 4px 0 8px 22px; font-size: 13px; min-width: 300px; }
+  .stub td { padding: 3px 12px 3px 0; }
+  .stub .amt { text-align: right; font-variant-numeric: tabular-nums; }
+  .stub .neg { color: var(--muted); }
+  .stub .net td { border-top: 1px solid var(--line); font-weight: 600; padding-top: 6px; }
   .name { color: var(--ink); font-weight: 500; }
   .chev { display: inline-block; width: 14px; color: var(--muted); font-size: 11px; }
   .acct { display: block; padding-left: 14px; font-size: 12px; color: var(--muted); }

@@ -10,3 +10,15 @@ Element.prototype.animate ??= function () {
   queueMicrotask(() => a.onfinish?.());
   return a as unknown as Animation;
 };
+
+// The category pickers share one loaded list and remember recent picks: start each test fresh.
+import { beforeEach } from "vitest";
+import { resetPickerItems } from "./lib/categoryPicker.svelte";
+beforeEach(() => {
+  resetPickerItems();
+  try {
+    localStorage.removeItem("golden.categoryPicker.recent");
+  } catch {
+    /* no storage */
+  }
+});

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CategoryPick from "../CategoryPick.svelte";
   // Setup, stage 2: bills and spending on one screen, to check the picture is right. First what
   // comes back on a schedule, then everything else by merchant. Categories change right in the
   // lists. Mortgage payments go to the home step instead.
@@ -60,6 +61,23 @@
       error = e instanceof Error ? e.message : String(e);
     }
   }
+  // Golden's guesses show as chosen ("Suggested"); this files them all at once.
+  let suggestions = $derived([
+    ...bills.filter((r) => !r.category && guessCategory(r.payee)).map((r) => ({ name: merchantName(r.payee), category: guessCategory(r.payee), ids: () => billIds(r) })),
+    ...everyday.filter((g) => !g.category && guessCategory(g.merchant)).map((g) => ({ name: g.merchant, category: guessCategory(g.merchant), ids: () => Promise.resolve(g.ids) })),
+  ]);
+  async function keepSuggestions() {
+    error = "";
+    saved = "";
+    const todo = suggestions;
+    try {
+      let lines = 0;
+      for (const s of todo) lines += await setLinesCategory(await s.ids(), s.category, invoke);
+      saved = `Kept ${todo.length} ${todo.length === 1 ? "suggestion" : "suggestions"}: ${lines} ${lines === 1 ? "line" : "lines"} filed. Golden files their new lines there too.`;
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
   const billIds = (r: Recurring) => getRecurringLines(r.payee, false, ...recurringWindow(), invoke).then((ls) => ls.map((l) => l.id));
 
   const billColumns: Column<Recurring>[] = [
@@ -79,10 +97,7 @@
 </script>
 
 {#snippet catSelect(value: string, guess: string, label: string, onpick: (c: string) => void)}
-  <select class="cat" class:empty={!value} aria-label={label} value={value} data-no-open onchange={(e) => onpick(e.currentTarget.value)}>
-    {#if !value}<option value="">{guess ? `${guess}?` : "Not sorted yet"}</option>{/if}
-    {#each [...new Set([...choices, ...(value ? [value] : [])])] as c (c)}<option value={c}>{c}</option>{/each}
-  </select>
+  <CategoryPick variant="cell" value={value || guess} suggested={!value && !!guess} names={choices} {invoke} amountCents={-1} placeholder="Not sorted yet" {label} testid="setup-category" onpick={(c) => c && onpick(c)} />
 {/snippet}
 
 {#snippet payeeCell(r: Recurring)}<span class="name">{merchantName(r.payee)}</span>{/snippet}
@@ -110,6 +125,12 @@
 <h3 class="head">Everything else, by merchant <span>{formatCents(everydayMonthly, { whole: true })} a month</span></h3>
 <TbList rows={everyday} columns={groupColumns} key={(g) => g.merchant} bind:expanded={openGroup} onopen={(g) => (openGroup = openGroup === g.merchant ? null : g.merchant)} expand={groupDrill} label="Spending by merchant" noun={{ one: "merchant", many: "merchants" }} search="Find a merchant" density="comfortable" maxHeight="520px" emptyTitle="No spending yet" emptyBody="Merchants show here once statements are in." />
 
+{#if suggestions.length}
+  <p class="keep">
+    <span>Golden suggested a category for {n(suggestions.length)} {suggestions.length === 1 ? "merchant" : "merchants"}, marked Suggested. Change any that are wrong, or choose one to confirm it.</span>
+    <button type="button" data-testid="keep-suggestions" onclick={keepSuggestions}>Keep all suggestions</button>
+  </p>
+{/if}
 {#if saved}<p class="ok" role="status">{saved}</p>{/if}
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 <div class="line">
@@ -126,9 +147,8 @@
   .name { color: var(--ink); font-weight: 500; }
   .sub { display: block; font-size: 12px; color: var(--muted); }
   .amt { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-  .cat { width: 100%; height: 28px; font-size: 13px; }
-  .cat.empty { color: var(--muted); font-style: italic; }
   .note { margin: 0; font-size: 13px; color: var(--muted); }
+  .keep { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 13px; color: var(--muted); }
   .ok { margin: 0; font-size: 13px; color: var(--ok, var(--ink)); }
   .err { margin: 0; color: var(--danger); }
   .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }

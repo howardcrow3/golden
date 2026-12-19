@@ -3,6 +3,7 @@
   import { goTo } from "./goTo";
   import { MONEY, track } from "./dataChanges.svelte";
   import { categoryParents } from "./api";
+  import CategoryPick from "./CategoryPick.svelte";
   import { loadParents } from "./categoryTree";
   import { untrack } from "svelte";
   import { localToday } from "./localDate";
@@ -511,7 +512,7 @@
 {/snippet}
 {#snippet amountCell(r: TxnRow)}<span class="num" class:neg={r.amountCents < 0}>{formatCents(r.amountCents)}</span>{/snippet}
 {#snippet categoryCell(r: TxnRow)}
-  <input class="tb-list-edit cat" list="categories" value={r.category ?? ""} placeholder="Choose…" aria-label={`Category for ${label(r)}`} data-plain onchange={(e) => change(r, e.currentTarget.value)} />
+  <CategoryPick variant="cell" value={r.category} amountCents={r.amountCents} names={choices} {invoke} label={`Category for ${label(r)}`} testid="txn-category" onpick={(v) => change(r, v)} />
 {/snippet}
 {#snippet extrasCell(r: TxnRow)}
   <span class="extras">
@@ -547,7 +548,7 @@
   <div data-testid="split-editor">
     {#each drafts as p, i}
       <div class="part">
-        <input list="categories" bind:value={p.category} placeholder="Category" aria-label={`Part ${i + 1} category`} data-plain />
+        <CategoryPick value={p.category} amountCents={r.amountCents} names={choices} {invoke} placeholder="Category" label={`Part ${i + 1} category`} testid="split-category" onpick={(v) => (p.category = v)} />
         <input bind:value={p.amount} placeholder="0.00" inputmode="decimal" aria-label={`Part ${i + 1} amount`} />
         {#if business}
           <select bind:value={p.side} aria-label={`Part ${i + 1} side`}>
@@ -663,7 +664,6 @@
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 {#if note}<p role="status">{note}{#if undos.length > 0 && note === undoNote} <button type="button" class="link" onclick={undoLast}>Undo</button>{/if}{#if lastDeleted && note.startsWith("Deleted ")} <button type="button" class="link" onclick={undoDelete}>Undo</button>{/if}{#if addedRow && note === `Added ${addedRow.payee}.`} <button type="button" class="link" onclick={undoAdd} data-testid="undo-add">Undo</button>{/if}</p>{/if}
 
-<datalist id="categories">{#each choices as c}<option value={c}></option>{/each}</datalist>
 
 {#if rows.length > 0}
   <p class="muted summary" data-testid="shown">{shown.length} of {rows.length} lines · in {formatCents(totals.inCents)} · out {formatCents(totals.outCents)}</p>
@@ -705,7 +705,7 @@
     expand={splitEditor}>
     {#snippet bulk()}
       <span class="bulk" data-testid="bulk-bar">
-        <input list="categories" bind:value={bulkCategory} placeholder="Category for all…" aria-label="Category for selected" data-plain />
+        <span class="bulk-cat"><CategoryPick value={bulkCategory} names={choices} {invoke} placeholder="Category for all…" label="Category for selected" testid="bulk-category" onpick={(v) => (bulkCategory = v)} /></span>
         <button type="button" onclick={applyBulk} disabled={!bulkCategory.trim()}>File under this</button>
         {#if business}
           <button type="button" onclick={() => moveSelected("business")}>Move to Business</button>
@@ -756,7 +756,7 @@
   .err { color: var(--bad); }
   .part { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
   .part input:not([type="checkbox"]) { max-width: 200px; min-width: 100px; }
-  .cat { min-width: 140px; }
+  .part :global(.tb-cpick) { max-width: 220px; }
   .extras { display: flex; gap: 4px; min-width: 220px; }
   .extras input { min-width: 0; }
   .payee :global(.tb-logo) { vertical-align: middle; margin-right: 4px; }
@@ -765,7 +765,7 @@
   .rowacts { display: inline-flex; gap: 10px; }
   :global(.tb-list-row.is-hidden td) { color: var(--muted); }
   .bulk { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .bulk input { width: 220px; }
+  .bulk-cat { display: inline-block; width: 220px; }
   .tb-seg { margin: 0 0 10px; }
   .board { display: flex; gap: 12px; overflow-x: auto; align-items: flex-start; padding-bottom: 8px; }
   .lane { flex: 0 0 240px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px; display: grid; gap: 6px; }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CategoryPick from "./CategoryPick.svelte";
   // One transaction in the side sheet: a new one from "+ Add a transaction", or any row clicked in
   // the list. Everything autosaves. A new one is a draft until it has a payee, an amount and an
   // account. Amount, date, payee and account can be changed on lines entered by hand; lines from a
@@ -125,16 +126,15 @@
           {#each accounts as a (a.id)}<option value={a.id}>{a.name}</option>{/each}
         </select>
       </label>
-      <label>Category <input bind:value={category} list="categories" placeholder="Choose…" onchange={() => saver.schedule(true)} /></label>
+      <div class="field"><span>Category</span><CategoryPick value={category} amountCents={dir === "in" ? 1 : -1} names={categories} {invoke} label="Category" testid="sheet-category" onpick={(v) => { category = v; saver.schedule(true); }} /></div>
     </div>
   {:else}
     <div class="fixed" data-testid="sheet-bank-values">
       <span class="amt" class:neg={(start?.amountCents ?? 0) < 0}>{formatCents(start?.amountCents ?? 0)}</span>
       <small>From your bank or statement, so the amount, date and payee stay as the bank has them.</small>
     </div>
-    <label>Category <input bind:value={category} list="categories" placeholder="Choose…" onchange={() => saver.schedule(true)} /></label>
+    <div class="field"><span>Category</span><CategoryPick value={category} amountCents={start?.amountCents ?? 0} names={categories} {invoke} label="Category" testid="sheet-category" onpick={(v) => { category = v; saver.schedule(true); }} /></div>
   {/if}
-  <datalist id="categories">{#each categories as c}<option value={c}></option>{/each}</datalist>
   <label>Note <input bind:value={note} oninput={() => saver.schedule()} data-testid="sheet-note" /></label>
   <button type="button" class="more" aria-expanded={more} onclick={() => (more = !more)}>
     <span>Tags{start?.memo ? ", bank text" : ""}</span><span>{more ? "Hide" : "Show"}</span>
@@ -154,7 +154,7 @@
 </TbSheet>
 
 <style>
-  label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 500; }
+  label, .field { display: grid; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 500; }
   .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .seg { display: flex; }
   .seg button { flex: 1; }

@@ -1,3 +1,4 @@
+import { pickCategory, pickedCategory } from "./pickCategory.test-helper";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import Overview from "./Overview.svelte";
@@ -485,7 +486,7 @@ describe("Transactions", () => {
     expect(screen.getByText("$5,000.00")).toBeTruthy();
     // The amount in its row; a day with one line also shows it as the day total in the header.
     expect(screen.getAllByText("-$10.00").some((e) => e.closest("td"))).toBe(true);
-    expect((screen.getByLabelText("Category for ACME PAYROLL on 2026-10-01") as HTMLInputElement).value).toBe("Salary");
+    expect(pickedCategory("Category for ACME PAYROLL on 2026-10-01")).toBe("Salary");
   });
   it("marks a purchase and its refund so it is clear why they don't count", async () => {
     const rows = [
@@ -509,8 +510,7 @@ describe("Transactions", () => {
   it("sends a recategorization with the remember choice and reports the extra lines", async () => {
     const log: [string, Record<string, unknown> | undefined][] = [];
     render(Transactions, { invoke: fake(log, 2) });
-    const input = await screen.findByLabelText("Category for MYSTERY VENDOR 22 on 2026-10-09");
-    await fireEvent.change(input, { target: { value: "Hobbies" } });
+    await pickCategory("Category for MYSTERY VENDOR 22 on 2026-10-09", "Hobbies");
     expect((await screen.findByRole("status")).textContent).toMatch(/Filed under Hobbies, and 2 more/);
     const call = log.find(([c]) => c === "set_category")![1] as { id: number; category: string; remember: boolean };
     expect(call).toEqual({ id: 2, category: "Hobbies", remember: true });
@@ -520,8 +520,7 @@ describe("Transactions", () => {
     const undo = { id: 2, previous: null, also: [5], rulesBefore: [] };
     const inner = fake(log, 1);
     render(Transactions, { invoke: async (cmd: string, args?: Record<string, unknown>) => (cmd === "set_category" ? (log.push([cmd, args]), { category: "Hobbies", alsoUpdated: 1, undo }) : inner(cmd, args)) });
-    const input = await screen.findByLabelText("Category for MYSTERY VENDOR 22 on 2026-10-09");
-    await fireEvent.change(input, { target: { value: "Hobbies" } });
+    await pickCategory("Category for MYSTERY VENDOR 22 on 2026-10-09", "Hobbies");
     await fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
     await waitFor(() => expect(log.find(([c]) => c === "undo_category")?.[1]).toEqual({ undo }));
     expect((await screen.findByRole("status")).textContent).toBe("Undone.");
@@ -535,7 +534,7 @@ describe("Transactions", () => {
     await fireEvent.click(screen.getByRole("button", { name: /^Needs a category\s*\d*$/ }));
     await screen.findByLabelText("Category for MYSTERY VENDOR 22 on 2026-10-09");
     expect(screen.queryByText("ACME PAYROLL")).toBeNull();
-    await fireEvent.change(screen.getByLabelText("Category for MYSTERY VENDOR 22 on 2026-10-09"), { target: { value: "Hobbies" } });
+    await pickCategory("Category for MYSTERY VENDOR 22 on 2026-10-09", "Hobbies");
     await screen.findByRole("status");
     expect((log.find(([c]) => c === "set_category")![1] as { remember: boolean }).remember).toBe(false);
   });
@@ -546,7 +545,7 @@ describe("Transactions", () => {
     expect(screen.queryByTestId("bulk-bar")).toBeNull();
     await fireEvent.click(screen.getByLabelText("Select all shown lines"));
     expect(screen.getByRole("region", { name: "Selected lines" }).textContent).toMatch(/2 selected/);
-    await fireEvent.input(screen.getByLabelText("Category for selected"), { target: { value: "Hobbies" } });
+    await pickCategory("Category for selected", "Hobbies");
     await fireEvent.click(screen.getByRole("button", { name: "File under this" }));
     expect((await screen.findByRole("status")).textContent).toMatch(/Filed 2 lines under Hobbies/);
     const calls = log.filter(([c]) => c === "set_category").map(([, a]) => a as { id: number; category: string });
@@ -580,9 +579,7 @@ describe("Transactions", () => {
   it("does nothing when the category is unchanged or empty", async () => {
     const log: [string, Record<string, unknown> | undefined][] = [];
     render(Transactions, { invoke: fake(log) });
-    const input = await screen.findByLabelText("Category for ACME PAYROLL on 2026-10-01");
-    await fireEvent.change(input, { target: { value: "Salary" } });
-    await fireEvent.change(input, { target: { value: "  " } });
+    await pickCategory("Category for ACME PAYROLL on 2026-10-01", "Salary");
     expect(log.some(([c]) => c === "set_category")).toBe(false);
   });
   it("exports a CSV and shows where it was saved", async () => {
@@ -697,7 +694,7 @@ describe("Budgets", async () => {
     };
     render(Budgets, { grain: "month", today, invoke });
     await screen.findByTestId("budgets-starter");
-    await fireEvent.change(screen.getByLabelText("Category"), { target: { value: "Food" } });
+    await pickCategory("Budget category", "Food");
     await fireEvent.input(screen.getByLabelText("Per month"), { target: { value: "$450.50" } });
     await fireEvent.click(screen.getByRole("button", { name: "Set budget" }));
     await vi.waitFor(() => expect(calls.some(([c]) => c === "set_budget")).toBe(true));

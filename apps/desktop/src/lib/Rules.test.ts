@@ -1,3 +1,4 @@
+import { pickCategory, pickedCategory } from "./pickCategory.test-helper";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import Rules from "./Rules.svelte";
@@ -43,7 +44,7 @@ describe("Rules", () => {
     await fireEvent.input(screen.getByLabelText("Smallest amount"), { target: { value: "$200" } });
     await fireEvent.change(screen.getByLabelText("Account"), { target: { value: "2" } });
     await fireEvent.input(screen.getByLabelText("Rename merchant to"), { target: { value: "Costco" } });
-    await fireEvent.input(screen.getByLabelText("File under category"), { target: { value: "Household" } });
+    await pickCategory("File under category", "Household");
     await fireEvent.input(screen.getByLabelText("Add tags"), { target: { value: "bulk, big" } });
     await fireEvent.click(screen.getByLabelText(/Hide from spending/));
     await fireEvent.click(screen.getByText("Check what it changes"));
@@ -73,8 +74,8 @@ describe("Rules", () => {
     await fireEvent.input(screen.getByLabelText("Merchant text"), { target: { value: "verizon" } });
     await fireEvent.click(screen.getByLabelText("Split it"));
     await fireEvent.input(screen.getByLabelText("Split share percent"), { target: { value: "40" } });
-    await fireEvent.input(screen.getByLabelText("Split first category"), { target: { value: "Phone" } });
-    await fireEvent.input(screen.getByLabelText("Split second category"), { target: { value: "Phone" } });
+    await pickCategory("Split first category", "Phone");
+    await pickCategory("Split second category", "Phone");
     await fireEvent.click(screen.getByText("Check what it changes"));
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("preview_smart_rule", {
@@ -116,7 +117,7 @@ describe("Rules", () => {
     await fireEvent.click(await screen.findByLabelText("Edit rule 1"));
     expect((screen.getByLabelText("Merchant text") as HTMLInputElement).value).toBe("costco");
     expect((screen.getByLabelText("Smallest amount") as HTMLInputElement).value).toBe("200.00");
-    expect((screen.getByLabelText("File under category") as HTMLInputElement).value).toBe("Household");
+    expect(pickedCategory("File under category")).toBe("Household");
   });
 });
 

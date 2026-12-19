@@ -193,6 +193,8 @@ const SUBSCRIPTIONS = /netflix|spotify|hulu|disney|youtube|ny\s*times|nytimes|ap
 export function guessCategory(raw: string): string {
   const k = kindOf(raw);
   if (k === "mortgage") return "Mortgage";
+  // Banks that mostly service home loans: their "loan pmt" is a mortgage (Howard's KeyBank one is).
+  if (k === "loan" && /keybank|key bank|wells fargo home|chase home|rocket|quicken|us bank home|flagstar|guild mortgage/i.test(raw)) return "Mortgage";
   if (k === "loan") return "Loan payment";
   if (k === "insurance") return "Insurance";
   if (SUBSCRIPTIONS.test(raw)) return "Subscriptions";

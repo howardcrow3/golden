@@ -1,3 +1,4 @@
+import { pickCategory, pickedCategory } from "./pickCategory.test-helper";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import Transactions from "./Transactions.svelte";
@@ -122,7 +123,7 @@ describe("Transactions notes and tags", () => {
     await screen.findByTestId("split-editor");
     expect(screen.getByTestId("split-left").textContent).toContain("$0.00");
     await fireEvent.input(screen.getByLabelText("Part 1 amount"), { target: { value: "7.50" } });
-    await fireEvent.input(screen.getByLabelText("Part 2 category"), { target: { value: "Fun" } });
+    await pickCategory("Part 2 category", "Fun");
     await fireEvent.input(screen.getByLabelText("Part 2 amount"), { target: { value: "2" } });
     await fireEvent.click(screen.getByText("Apply split"));
     await screen.findByText("The parts must add up to the full amount.");
@@ -170,8 +171,7 @@ describe("Transactions personal and business sides", () => {
         : cmd === "set_category" ? { category: "Supplies", movedToBusiness: true, alsoUpdated: 0, undo: { id: 7, previous: "Food", also: [], rulesBefore: null, sideBefore: "" } } : undefined,
     );
     render(Transactions, { invoke });
-    const pick = await screen.findByLabelText("Category for Corner Cafe on 2026-10-06");
-    await fireEvent.change(pick, { target: { value: "Supplies" } });
+    await pickCategory("Category for Corner Cafe on 2026-10-06", "Supplies");
     expect(await screen.findByText(/Filed under Supplies and moved to Business\./)).toBeTruthy();
     expect(screen.queryByTestId("business-hint")).toBeNull();
   });
@@ -220,7 +220,7 @@ describe("Transactions split sides", () => {
     await fireEvent.click(screen.getByLabelText("Split VERIZON WIRELESS on 2026-10-06"));
     await fireEvent.input(screen.getByLabelText("Part 1 amount"), { target: { value: "53.99" } });
     await fireEvent.change(screen.getByLabelText("Part 1 side"), { target: { value: "business" } });
-    await fireEvent.input(screen.getByLabelText("Part 2 category"), { target: { value: "Phone" } });
+    await pickCategory("Part 2 category", "Phone");
     await fireEvent.input(screen.getByLabelText("Part 2 amount"), { target: { value: "36.00" } });
     await fireEvent.click(screen.getByLabelText("Split VERIZON WIRELESS this way from now on"));
     await fireEvent.click(screen.getByText("Apply split"));

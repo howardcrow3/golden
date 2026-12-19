@@ -128,6 +128,12 @@ impl App {
         self.json_setting(HIDDEN_KEY)
     }
 
+    /// Starter category names the person renamed to something else: no longer offered.
+    pub(crate) fn renamed_away(&self) -> Vec<String> {
+        let aliases: Vec<(String, String)> = self.json_setting(ALIASES_KEY);
+        aliases.into_iter().map(|(old, _)| old).collect()
+    }
+
     /// Apply saved renames to the built-in rules (they are rebuilt at every start).
     pub(crate) fn apply_category_aliases(&mut self) {
         let aliases: Vec<(String, String)> = self.json_setting(ALIASES_KEY);
@@ -141,7 +147,8 @@ impl App {
         let hidden = self.hidden_categories();
         let parents = self.category_parents();
         let mut by_name: BTreeMap<String, (String, i64)> = BTreeMap::new();
-        let income = self.rules.income_categories();
+        let mut income = self.rules.income_categories();
+        income.extend(STARTER_INCOME.iter().map(|s| s.to_string()));
         let net: BTreeMap<String, i64> = self
             .db
             .category_net()
@@ -172,12 +179,19 @@ impl App {
                 (kind.to_string(), 0)
             });
         }
-        // Golden's starter categories are always offered, so a new household sees the tree.
-        // With "I have a business" on, that includes the Schedule C business categories.
+        // Golden's starter categories are always offered, so a new household sees the tree,
+        // income ones (Paycheck, Interest...) included. With "I have a business" on, that
+        // includes the Schedule C business categories.
         for (c, _) in self.starter_parents() {
-            by_name
-                .entry(c.to_string())
-                .or_insert(("expense".into(), 0));
+            let kind = if income.iter().any(|i| i == c) {
+                "income"
+            } else {
+                "expense"
+            };
+            by_name.entry(c.to_string()).or_insert((kind.into(), 0));
+        }
+        for c in STARTER_INCOME {
+            by_name.entry(c.to_string()).or_insert(("income".into(), 0));
         }
         if self.business_enabled() {
             by_name
@@ -484,7 +498,25 @@ pub fn by_order(names: &mut [String], order: &[String]) {
 
 /// Parents Golden starts with for its own categories, so totals roll up with no setup.
 /// The person can move or clear any of them.
-pub const DEFAULT_PARENTS: [(&str, &str); 12] = [
+pub const DEFAULT_PARENTS: [(&str, &str); 30] = [
+    ("Gross pay", "Pay"),
+    ("Paycheck", "Pay"),
+    ("Salary", "Pay"),
+    ("Bonus", "Pay"),
+    ("Federal income tax", "Payroll taxes"),
+    ("State income tax", "Payroll taxes"),
+    ("Local income tax", "Payroll taxes"),
+    ("Social Security tax", "Payroll taxes"),
+    ("Medicare tax", "Payroll taxes"),
+    ("401(k)", "Paycheck deductions"),
+    ("Roth 401(k)", "Paycheck deductions"),
+    ("403(b)", "Paycheck deductions"),
+    ("HSA", "Paycheck deductions"),
+    ("Health insurance", "Paycheck deductions"),
+    ("Dental insurance", "Paycheck deductions"),
+    ("Vision insurance", "Paycheck deductions"),
+    ("ESPP", "Paycheck deductions"),
+    ("Other deductions", "Paycheck deductions"),
     ("Groceries", "Food"),
     ("Dining out", "Food"),
     ("Housing", "Home"),
@@ -498,6 +530,33 @@ pub const DEFAULT_PARENTS: [(&str, &str); 12] = [
     ("Travel", "Fun"),
     ("Gifts", "Fun"),
 ];
+
+/// Golden's starter income categories, offered from the first launch so money coming in (a net
+/// paycheck, interest, a pension) has somewhere to go before any rule or line made them.
+/// (Business income joins them while "I have a business" is on.)
+pub const STARTER_INCOME: [&str; 11] = [
+    "Pay",
+    "Gross pay",
+    "Paycheck",
+    "Salary",
+    "Bonus",
+    "Interest",
+    "Dividends",
+    "Rental income",
+    "Social Security",
+    "Pension",
+    "Other income",
+];
+
+/// Categories that mean pay: a regular deposit filed under one is a paycheck wherever it lands.
+pub const PAY_CATEGORIES: [&str; 6] = ["Pay", "Gross pay", "Paycheck", "Salary", "Bonus", "Wages"];
+
+/// True when `name` is one of the pay categories (any case).
+pub fn is_pay_category(name: &str) -> bool {
+    PAY_CATEGORIES
+        .iter()
+        .any(|p| p.eq_ignore_ascii_case(name.trim()))
+}
 
 impl App {
     /// Golden's starter subcategory links: the household ones, plus the business ones while

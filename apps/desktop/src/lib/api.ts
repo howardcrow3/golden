@@ -2068,6 +2068,8 @@ export interface PaySource {
   source: "paystub" | "hand" | "deposits";
   documentId?: number | null;
   payDate?: string | null;
+  /** From a paystub: Gross pay, then each tax and deduction (negative), in Golden's categories. They add up to net pay. */
+  lines?: { category: string; cents: number }[];
 }
 export async function backOnboardingStage(stage: number, invoke?: Invoke): Promise<Onboarding> {
   return (await (await resolve(invoke))("back_onboarding_stage", { stage })) as Onboarding;

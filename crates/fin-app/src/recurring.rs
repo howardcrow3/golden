@@ -350,6 +350,11 @@ impl App {
             }
             let last = g.last().unwrap();
             let (account, account_kind) = labels.get(&last.6).cloned().unwrap_or_default();
+            // Filed as pay (Paycheck, Salary...) by the person or a rule: pay wherever it lands.
+            let filed_pay = last
+                .4
+                .as_deref()
+                .is_some_and(crate::categories::is_pay_category);
             // Pay comes at least monthly. Two big deposits half a year apart are something
             // else (a withdrawal, a bonus, a refund) unless they say payroll.
             let often = matches!(
@@ -357,9 +362,10 @@ impl App {
                 "weekly" | "every two weeks" | "twice a month" | "monthly"
             );
             let pay = typical > 0
-                && (often || payroll)
-                && pay_lands_in(&account, &account_kind)
-                && !looks_like_investing(&last.2)
+                && (filed_pay
+                    || ((often || payroll)
+                        && pay_lands_in(&account, &account_kind)
+                        && !looks_like_investing(&last.2)))
                 && !not_pay.contains(&key);
             let step = CADENCES.iter().find(|c| c.0 == cadence).unwrap().1;
             out.push(Recurring {

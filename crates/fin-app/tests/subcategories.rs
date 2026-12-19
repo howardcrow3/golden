@@ -197,3 +197,27 @@ fn drag_and_drop_moves_and_orders() {
     let o = a.category_overview("2026-03-20", "month", None).unwrap();
     assert_eq!(o.expense[0].name, "Animals");
 }
+
+#[test]
+fn starter_income_categories_are_offered_as_income() {
+    let a = App::in_memory().unwrap();
+    let list = a.category_list().unwrap();
+    let kind = |n: &str| list.iter().find(|c| c.name == n).map(|c| c.kind.clone());
+    for n in [
+        "Paycheck",
+        "Salary",
+        "Bonus",
+        "Interest",
+        "Dividends",
+        "Other income",
+        "Pay",
+    ] {
+        assert_eq!(kind(n).as_deref(), Some("income"), "{n}");
+    }
+    assert_eq!(kind("Mortgage").as_deref(), Some("expense"));
+    let pay = list.iter().find(|c| c.name == "Pay").unwrap();
+    assert!(pay.children.contains(&"Paycheck".to_string()));
+    let choices = a.category_choices().unwrap();
+    assert!(choices.contains(&"Paycheck".to_string()));
+    assert!(choices.contains(&"Mortgage".to_string()));
+}

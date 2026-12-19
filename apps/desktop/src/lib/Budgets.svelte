@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CategoryPick from "./CategoryPick.svelte";
   import { MONEY, track } from "./dataChanges.svelte";
   import { categoryParents } from "./api";
   import { loadParents, type Parents } from "./categoryTree";
@@ -217,10 +218,7 @@
     >
       <label>
         Category
-        <select bind:value={category}>
-          <option value={TOTAL_BUDGET}>Everything (overall)</option>
-          {#each choices as c}<option value={c}>{c}</option>{/each}
-        </select>
+        <CategoryPick value={category === TOTAL_BUDGET ? "" : category} names={choices} {invoke} amountCents={-1} placeholder="Everything (overall)" allowClear label="Budget category" testid="budget-category" onpick={(v) => (category = v || TOTAL_BUDGET)} />
       </label>
       <label>
         Per month

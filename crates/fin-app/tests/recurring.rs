@@ -435,6 +435,28 @@ fn lines_picked_as_a_group_get_one_category_and_their_merchant_is_learned() {
 }
 
 #[test]
+fn a_deposit_filed_as_paycheck_is_pay_wherever_it_lands() {
+    let mut app = App::in_memory().unwrap();
+    app.import_statement(
+        biweekly("Deposit Microsoft Edipayment", "7440.18").as_bytes(),
+        "Fidelity HSA 2201",
+        "retirement",
+    )
+    .unwrap();
+    let before = app.recurring(ALL.0, ALL.1).unwrap();
+    assert!(
+        !before.iter().any(|x| x.is_pay()),
+        "money into a sheltered account isn't pay by itself"
+    );
+    let id = app.transactions(ALL.0, ALL.1, false).unwrap()[0].id;
+    app.set_category(id, "Paycheck", true).unwrap();
+    let after = app.recurring(ALL.0, ALL.1).unwrap();
+    let pay: Vec<_> = after.iter().filter(|x| x.is_pay()).collect();
+    assert_eq!(pay.len(), 1);
+    assert_eq!(pay[0].category.as_deref(), Some("Paycheck"));
+}
+
+#[test]
 fn a_529_withdrawal_twice_a_year_is_not_pay() {
     let mut app = App::in_memory().unwrap();
     let s = lines_csv(&[

@@ -1,5 +1,6 @@
+import { pickCategory, pickedCategory, pickerField } from "../pickCategory.test-helper";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import SetupHome from "./SetupHome.svelte";
 import SetupPay from "./SetupPay.svelte";
 import SetupSpending from "./SetupSpending.svelte";
@@ -46,7 +47,8 @@ describe("merchant names", () => {
     expect(merchantName("Debit JPMorgan Chase Ext Trnsfr")).toBe("Chase transfer");
     expect(merchantName("POS DEBIT TRADER JOE'S #123 SEATTLE WA")).toBe("Trader Joe's");
     expect(merchantName("ACME PAYROLL")).toBe("Acme payroll");
-    expect(guessCategory("Debit Keybank Na Loan Pmt")).toBe("Loan payment");
+    expect(guessCategory("Debit Keybank Na Loan Pmt")).toBe("Mortgage");
+    expect(guessCategory("Debit Acme Credit Union Loan Pmt")).toBe("Loan payment");
     expect(guessCategory("Debit Liberty Mutual Ins Prem")).toBe("Insurance");
     expect(guessCategory("Paypal *Ny Times Nytim 402-935-7733")).toBe("Subscriptions");
     const chase = rec("Debit JPMorgan Chase Ext Trnsfr", -61600, -739200);
@@ -72,7 +74,7 @@ describe("pay step with no paychecks found", () => {
         return { payNames: {}, paySources: sources };
       }
       if (cmd === "add_paystub") {
-        sources = [...sources, { id: "stub", label: "Acme Corp", whose: "", cadence: "semimonthly", netCents: 266400, grossCents: 400000, retirementCents: 32000, source: "paystub", documentId: 9, payDate: "2026-10-20" }];
+        sources = [...sources, { id: "stub", label: "Acme Corp", whose: "", cadence: "semimonthly", netCents: 266400, grossCents: 400000, retirementCents: 32000, source: "paystub", documentId: 9, payDate: "2026-10-20", lines: [{ category: "Gross pay", cents: 400000 }, { category: "Federal income tax", cents: -42000 }, { category: "Social Security tax", cents: -24800 }, { category: "401(k)", cents: -32000 }, { category: "Other deductions", cents: -34800 }] }];
         return { payNames: {}, paySources: sources };
       }
       throw new Error(cmd);
@@ -94,6 +96,12 @@ describe("pay step with no paychecks found", () => {
     await fireEvent.change(screen.getByLabelText("Add paystubs"), { target: { files: [file] } });
     await vi.waitFor(() => expect(calls.find(([c]) => c === "add_paystub")?.[1]).toMatchObject({ name: "stub.pdf" }));
     expect(await screen.findByText("Acme Corp")).toBeTruthy();
+    // Opening it shows the paycheck line by line, adding up to net pay.
+    await fireEvent.click(screen.getByText("Acme Corp"));
+    const stub = await screen.findByTestId("paystub-lines");
+    expect(stub.textContent).toMatch(/Gross pay\$4,000\.00/);
+    expect(stub.textContent).toMatch(/Social Security tax-\$248\.00/);
+    expect(stub.textContent).toMatch(/Net pay\$2,664\.00/);
   });
 });
 
@@ -181,6 +189,7 @@ describe("bills and spending step", () => {
       if (cmd === "all_transactions") return lines;
       if (cmd === "category_choices") return ["Groceries", "Insurance", "Mortgage", "Subscriptions"];
       if (cmd === "set_lines_category") return 2;
+      if (cmd === "recurring_lines") return [{ id: 8 }, { id: 9 }];
       throw new Error(cmd);
     });
     render(SetupSpending, { invoke, onnavigate: vi.fn() });
@@ -193,11 +202,15 @@ describe("bills and spending step", () => {
     expect(screen.getByText("80%")).toBeTruthy();
     expect(screen.getByText(/1 transaction has no category yet/)).toBeTruthy();
     // No category yet: Golden's guess shows, and picking one files the merchant's lines.
-    const liberty = screen.getByRole("combobox", { name: "Category for Liberty Mutual insurance" }) as HTMLSelectElement;
-    expect(liberty.options[0].textContent).toBe("Insurance?");
-    const safeway = screen.getByRole("combobox", { name: "Category for Safeway" });
-    await fireEvent.change(safeway, { target: { value: "Groceries" } });
-    expect(calls.find(([c]) => c === "set_lines_category")![1]).toEqual({ ids: [3, 4], category: "Groceries" });
+    // No "Insurance?" pseudo-option: the guess is the chosen value, marked Suggested.
+    expect(pickedCategory("Category for Liberty Mutual insurance")).toBe("Insurance");
+    expect(pickerField("Category for Liberty Mutual insurance").hasAttribute("data-suggested")).toBe(true);
+    expect(pickerField("Category for Netflix").hasAttribute("data-suggested")).toBe(false);
+    await fireEvent.click(screen.getByTestId("keep-suggestions"));
+    await waitFor(() => expect(calls).toContainEqual(["set_lines_category", { ids: [8, 9], category: "Insurance" }]));
+    expect(await screen.findByText(/Kept \d+ suggestions?/)).toBeTruthy();
+    await pickCategory("Category for Safeway", "Groceries");
+    expect(calls).toContainEqual(["set_lines_category", { ids: [3, 4], category: "Groceries" }]);
     expect(await screen.findByText(/Safeway: 2 lines filed under Groceries/)).toBeTruthy();
     expect(screen.queryByText(/cut|cancel/i)).toBeNull();
   });
