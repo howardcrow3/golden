@@ -352,6 +352,39 @@ const MOVEMENT: &[&str] = &[
     "from bank",
     "check #",
     "bill pay",
+    "xfer",
+    "eft",
+    "ach deposit",
+    "ach credit",
+    "ach debit",
+    "direct debit",
+    "epay",
+    "autopay",
+    "online pmt",
+];
+
+/// Short names banks go by inside transaction lines, which aren't safe for telling who sent a
+/// whole statement ("VGI" for Vanguard, "BofA", a bare "Chase"): used only for the other side
+/// of a line.
+const LINE_ALIASES: &[(&str, &[&str])] = &[
+    ("Vanguard", &["vgi", "vanguard group", "vanguard 529"]),
+    ("Chase", &["chase", "jpmorgan", "jpm chase"]),
+    (
+        "Bank of America",
+        &["bofa", "bk of amer", "bank of amer", "boa"],
+    ),
+    (
+        "Wells Fargo",
+        &["wells fargo bank", "wf bank", "wellsfargo"],
+    ),
+    ("KeyBank", &["key bank", "keybank na"]),
+    ("Charles Schwab", &["schwab"]),
+    ("Fidelity", &["fid bkg svc", "fidelity"]),
+    ("Citibank", &["citi"]),
+    ("U.S. Bank", &["usbank"]),
+    ("American Express", &["amex", "american exp"]),
+    ("Discover", &["discover"]),
+    ("Capital One", &["cap one", "capital one"]),
 ];
 
 /// A masked account number ("******2103", "xxxx1234", "...5678"): always someone's account
@@ -465,7 +498,7 @@ pub fn counterparty(line: &str) -> Option<(&'static Biller, Option<String>)> {
         .iter()
         .filter(|b| matches!(b.sector, Sector::Bank | Sector::Brokerage))
     {
-        for a in b.aliases {
+        for a in b.aliases.iter().chain(line_aliases(b.name)) {
             if let Some(at) = whole_word(&low, a) {
                 // The last bank named is the one the account number belongs to ("... BANC OF
                 // CALIFORNIA WELLS FARGO BANK, NA ******9999": routed through one, held at the other).
@@ -477,6 +510,39 @@ pub fn counterparty(line: &str) -> Option<(&'static Biller, Option<String>)> {
     }
     let (_, bank) = best?;
     Some((bank, masked_last4(line)))
+}
+
+fn line_aliases(name: &str) -> impl Iterator<Item = &'static &'static str> + '_ {
+    LINE_ALIASES
+        .iter()
+        .filter(move |(n, _)| *n == name)
+        .flat_map(|(_, a)| a.iter())
+}
+
+/// What kind of account the other side of a line is, when the line says ("Vgi 529 Ach
+/// Deposit" -> a 529 plan): Golden's kind for it and the words for its name.
+pub fn account_kind_hint(line: &str) -> Option<(&'static str, &'static str)> {
+    let low = line.to_lowercase();
+    let has = |w: &str| whole_word(&low, w).is_some();
+    if has("529") || has("college savings") || has("education savings") {
+        Some(("investment", "529"))
+    } else if has("roth") {
+        Some(("retirement", "Roth IRA"))
+    } else if has("ira") || has("rollover") {
+        Some(("retirement", "IRA"))
+    } else if has("401k") || has("401(k)") || has("403b") || has("403(b)") {
+        Some(("retirement", "401(k)"))
+    } else if has("hsa") || has("health savings") {
+        Some(("investment", "HSA"))
+    } else if has("brokerage") || has("investment") {
+        Some(("investment", "brokerage"))
+    } else if has("savings") || has("sav") || has("money market") || has("mmda") {
+        Some(("savings", "savings"))
+    } else if has("checking") || has("chk") || has("dda") {
+        Some(("checking", "checking"))
+    } else {
+        None
+    }
 }
 
 /// The lender a payment line pays a loan to ("Carrington Ms Payment" -> Carrington Mortgage,
@@ -521,7 +587,7 @@ pub fn card_payee(line: &str) -> Option<(&'static Biller, Option<String>)> {
         .any(|w| whole_word(&low, w).is_some());
     let mut best: Option<(usize, &'static Biller)> = None;
     for b in BILLERS.iter().filter(|b| b.sector == Sector::Card) {
-        for a in b.aliases {
+        for a in b.aliases.iter().chain(line_aliases(b.name)) {
             if let Some(at) = whole_word(&low, a) {
                 if best.is_none_or(|(p, _)| at < p) {
                     best = Some((at, b));
@@ -557,13 +623,18 @@ fn masked_last4(l: &str) -> Option<String> {
     let b = l.as_bytes();
     let mut i = 0;
     while i < b.len() {
-        if matches!(b[i], b'*' | b'x' | b'X') {
+        if matches!(b[i], b'*' | b'x' | b'X' | b'.') {
             let start = i;
             while i < b.len() && b[i] == b[start] {
                 i += 1;
             }
             let digits: String = l[i..].chars().take_while(|c| c.is_ascii_digit()).collect();
-            if i - start >= 3 && digits.len() >= 3 {
+            // Dots also lead amounts ("Total....1,234.56"): only a number that ends there.
+            let ends = l[i + digits.len()..]
+                .chars()
+                .next()
+                .is_none_or(|c| !matches!(c, '.' | ',') && !c.is_ascii_digit());
+            if i - start >= 3 && digits.len() >= 3 && (b[start] != b'.' || ends) {
                 return Some(digits[digits.len().saturating_sub(4)..].to_string());
             }
         } else {
@@ -612,6 +683,48 @@ mod tests {
     }
 
     #[test]
+    fn money_in_or_out_names_the_other_side_and_its_kind() {
+        // Money in from a Vanguard 529 (VGI is Vanguard's short name in lines).
+        let line = "Deposit Vgi 529 Ach Deposit";
+        assert_eq!(counterparty(line).unwrap().0.name, "Vanguard");
+        assert_eq!(account_kind_hint(line), Some(("investment", "529")));
+        let (b, l) = counterparty("Transfer From Chase Checking xxxx4421").unwrap();
+        assert_eq!((b.name, l.as_deref()), ("Chase", Some("4421")));
+        assert_eq!(
+            account_kind_hint("Transfer From Chase Checking xxxx4421"),
+            Some(("checking", "checking"))
+        );
+        assert_eq!(
+            counterparty("Schwab Roth IRA Xfer ...7788").unwrap().0.name,
+            "Charles Schwab"
+        );
+        assert_eq!(
+            counterparty("Schwab Roth IRA Xfer ...7788")
+                .unwrap()
+                .1
+                .as_deref(),
+            Some("7788")
+        );
+        assert_eq!(
+            account_kind_hint("Schwab Roth IRA Xfer ...7788"),
+            Some(("retirement", "Roth IRA"))
+        );
+        assert_eq!(
+            counterparty("ACH Debit KeyBank NA savings").unwrap().0.name,
+            "KeyBank"
+        );
+        assert_eq!(
+            counterparty("BofA Online Pmt ****5108").unwrap().0.name,
+            "Bank of America"
+        );
+        // A bank's name with no money moving is not a transfer.
+        assert!(counterparty("Vanguard 500 Index Admiral").is_none());
+        assert!(counterparty("Dividend Received Vgi Total Stock").is_none());
+        // The short names stay out of telling who sent a statement.
+        assert!(find("Chase the dream\nWelcome").is_none());
+    }
+
+    #[test]
     fn a_card_payment_names_its_card() {
         let (b, l) = card_payee("Bank Of America ******5108").unwrap();
         assert_eq!((b.name, l.as_deref()), ("Bank of America", Some("5108")));
@@ -621,6 +734,12 @@ mod tests {
         );
         assert!(card_payee("Wire Tfr To Bank Wells Fargo Bank, Na ******2103").is_none());
         assert!(card_payee("Deposit Microsoft Edipayment").is_none());
+        assert_eq!(card_payee("Chase Credit Crd Epay").unwrap().0.name, "Chase");
+        assert_eq!(
+            card_payee("Amex Epayment Ach Pmt").unwrap().0.name,
+            "American Express"
+        );
+        assert!(card_payee("Deposit Vgi 529 Ach Deposit").is_none());
     }
 
     #[test]

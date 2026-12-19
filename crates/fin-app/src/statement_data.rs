@@ -300,6 +300,13 @@ impl App {
         let mut holdings_changed = false;
         let mut mirrors: std::collections::BTreeMap<(String, String), Vec<fin_ingest::ParsedTxn>> =
             Default::default();
+        // What each of those accounts is, when a line says (a 529, a Roth IRA, savings).
+        // The statement's own lines behind each, to mark as transfers: (account, day, cents, payee).
+        type Origin = (i64, fin_core::NaiveDate, i64, String);
+        let mut origins: std::collections::BTreeMap<(String, String), Vec<Origin>> =
+            Default::default();
+        let mut hints: std::collections::BTreeMap<(String, String), (&'static str, &'static str)> =
+            Default::default();
         let mut lenders: std::collections::BTreeMap<String, Vec<(String, i64)>> =
             Default::default();
         let mut cards: std::collections::BTreeMap<(String, String), Vec<(String, i64)>> =
@@ -412,15 +419,28 @@ impl App {
                     continue;
                 }
                 let toward = if t.amount.cents() < 0 { "from" } else { "to" };
-                mirrors
-                    .entry((bank.name.to_string(), last4.unwrap_or_default()))
-                    .or_default()
-                    .push(fin_ingest::ParsedTxn {
-                        day: t.day,
-                        amount: fin_core::Money::from_cents(-t.amount.cents()),
-                        payee: format!("Transfer {toward} {name}"),
-                        memo: String::new(),
-                    });
+                let hint = fin_ingest::billers::account_kind_hint(&t.payee);
+                // With no account number, the kind tells two accounts at one bank apart
+                // ("Vanguard 529" and a Vanguard brokerage account).
+                let key = (
+                    bank.name.to_string(),
+                    last4.unwrap_or_else(|| hint.map(|h| h.1.to_string()).unwrap_or_default()),
+                );
+                if let Some(h) = hint {
+                    hints.entry(key.clone()).or_insert(h);
+                }
+                origins.entry(key.clone()).or_default().push((
+                    id,
+                    t.day,
+                    t.amount.cents(),
+                    t.payee.clone(),
+                ));
+                mirrors.entry(key).or_default().push(fin_ingest::ParsedTxn {
+                    day: t.day,
+                    amount: fin_core::Money::from_cents(-t.amount.cents()),
+                    payee: format!("Transfer {toward} {name}"),
+                    memo: String::new(),
+                });
             }
             // Value and holdings: only from the newest statement for the account. The value is
             // kept as an anchor ("day|cents"), so lines added later for days up to it (an older
@@ -507,7 +527,19 @@ impl App {
             }
         }
         for ((bank, last4), lines) in mirrors {
-            if let Some(change) = self.transfer_account(&bank, &last4, &short, lines, &mut undo)? {
+            let hint = hints.get(&(bank.clone(), last4.clone())).copied();
+            let from_lines = origins
+                .remove(&(bank.clone(), last4.clone()))
+                .unwrap_or_default();
+            // A kind standing in for a missing number is a name, not the last four.
+            let last4 = if last4.chars().all(|c| c.is_ascii_digit()) && last4.len() == 4 {
+                last4
+            } else {
+                String::new()
+            };
+            if let Some(change) =
+                self.transfer_account(&bank, &last4, hint, &short, lines, &from_lines, &mut undo)?
+            {
                 changes.accounts.push(change);
             }
         }
@@ -530,27 +562,44 @@ impl App {
     /// The account at another bank that a statement's transfers went to or came from: found by
     /// bank and last four, or made and marked as needing a statement. The transfers are logged
     /// on it (the duplicate checks keep a second statement from logging them twice).
+    #[allow(clippy::too_many_arguments)]
     fn transfer_account(
         &mut self,
         bank: &str,
         last4: &str,
+        hint: Option<(&'static str, &'static str)>,
         from: &str,
         lines: Vec<fin_ingest::ParsedTxn>,
+        from_lines: &[(i64, fin_core::NaiveDate, i64, String)],
         undo: &mut UndoRecord,
     ) -> Result<Option<AccountChange>, String> {
         let ids = self.db.account_identities().map_err(|e| e.to_string())?;
-        let found = ids.iter().find(|(_, inst, l4)| {
+        let accounts = self.accounts()?;
+        let (kind, label) = hint.unwrap_or(("checking", ""));
+        let wanted = if !last4.is_empty() {
+            format!("{bank} {last4}")
+        } else if !label.is_empty() {
+            format!("{bank} {label}")
+        } else {
+            format!("{bank} account")
+        };
+        let found = ids.iter().find(|(id, inst, l4)| {
             inst.as_deref()
                 .is_some_and(|i| i.eq_ignore_ascii_case(bank))
-                && l4.as_deref().unwrap_or("") == last4
+                && if last4.is_empty() {
+                    // No number: the account of that bank made under the same name.
+                    l4.as_deref().unwrap_or("").is_empty()
+                        && accounts
+                            .iter()
+                            .any(|a| a.id == id.0 && a.name.eq_ignore_ascii_case(&wanted))
+                } else {
+                    l4.as_deref().unwrap_or("") == last4
+                }
         });
         let (id, created) = match found {
             Some((id, _, _)) => (id.0, false),
             None => {
-                let mut name = format!("{bank} {last4}").trim().to_string();
-                if last4.is_empty() {
-                    name = format!("{bank} account");
-                }
+                let mut name = wanted.clone();
                 let taken = self.accounts()?;
                 let mut n = 2;
                 let base = name.clone();
@@ -562,7 +611,7 @@ impl App {
                     .db
                     .add_account(
                         &name,
-                        "checking",
+                        kind,
                         Some(bank),
                         (!last4.is_empty()).then_some(last4),
                     )
@@ -592,7 +641,11 @@ impl App {
         let mut change = AccountChange {
             account_id: id,
             name: acct.name.clone(),
-            kind: "Bank account (from transfers)".into(),
+            kind: if label.is_empty() {
+                "Bank account (from transfers)".into()
+            } else {
+                format!("{label} (from transfers)")
+            },
             last4: last4.to_string(),
             created,
             owner: None,
@@ -615,6 +668,49 @@ impl App {
                 );
             }
             Err(e) => change.problem = Some(e),
+        }
+        // Both sides are a transfer, whatever the lines were filed under before (a deposit from
+        // a 529 is not pay).
+        let cat = Some(crate::transfers::CATEGORY);
+        let far = fin_core::NaiveDate::from_ymd_opt(9999, 12, 31).unwrap();
+        for (acct_id, day, cents, payee) in from_lines {
+            for t in self
+                .db
+                .txns_between(*day, *day)
+                .map_err(|e| e.to_string())?
+            {
+                let ours =
+                    t.account.0 == *acct_id && t.amount.cents() == *cents && &t.payee == payee;
+                let theirs = t.account.0 == id && t.amount.cents() == -*cents;
+                if (ours || theirs) && t.category.as_deref() != cat {
+                    self.db
+                        .set_txn_category(t.id, cat)
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+        }
+        // Golden doesn't know what this account holds, only what moved: money that left it
+        // shouldn't make it read as owing (a 529 isn't a debt), so it starts at no less than zero.
+        let flagged = self
+            .db
+            .get_setting(&format!("{NEEDS_INFO_PREFIX}{id}"))
+            .map_err(|e| e.to_string())?
+            .is_some();
+        if flagged {
+            let sum = self
+                .db
+                .account_sum_through(AccountId(id), far)
+                .map_err(|e| e.to_string())?;
+            let open = self
+                .db
+                .opening_of(AccountId(id))
+                .map_err(|e| e.to_string())?;
+            if open + sum < 0 {
+                undo.openings.push((id, open));
+                self.db
+                    .set_opening(AccountId(id), -sum)
+                    .map_err(|e| e.to_string())?;
+            }
         }
         Ok(Some(change))
     }

@@ -358,8 +358,10 @@ impl App {
     pub fn line_sources(&self, ids: &[i64]) -> Result<Vec<LineSource>, String> {
         let labels = self.db.account_labels().map_err(|e| e.to_string())?;
         let rows = self.db.txns_by_ids(ids).map_err(|e| e.to_string())?;
-        let mut docs: std::collections::HashMap<String, Vec<(i64, String, Option<i32>)>> =
+        type Doc = (i64, String, Option<i32>, String);
+        let mut docs: std::collections::HashMap<String, Vec<Doc>> =
             std::collections::HashMap::new();
+        let ids_of = self.db.account_identities().map_err(|e| e.to_string())?;
         let mut out = vec![];
         for t in rows {
             let found = match docs.get(&t.payee) {
@@ -367,21 +369,20 @@ impl App {
                 None => {
                     let d = self
                         .db
-                        .documents_mentioning(&t.payee)
+                        .documents_mentioning_with_text(&t.payee)
                         .map_err(|e| e.to_string())?;
                     docs.entry(t.payee.clone()).or_insert(d)
                 }
             };
-            // The statement for the line's year when there is one, else the newest that prints it.
-            let year = chrono::Datelike::year(&t.day);
-            let statement = found
+            let last4 = ids_of
                 .iter()
-                .find(|d| d.2 == Some(year))
-                .or_else(|| found.first())
-                .map(|d| StatementRef {
-                    id: d.0,
-                    name: d.1.clone(),
-                });
+                .find(|(id, _, _)| id.0 == t.account.0)
+                .and_then(|(_, _, l)| l.clone())
+                .unwrap_or_default();
+            let statement = statement_printing(found, &t, &last4).map(|d| StatementRef {
+                id: d.0,
+                name: d.1.clone(),
+            });
             let (account, account_kind) = labels.get(&t.account.0).cloned().unwrap_or_default();
             out.push(LineSource {
                 id: t.id,
@@ -426,4 +427,32 @@ impl App {
             .set_setting(NOT_PAY, &json)
             .map_err(|e| e.to_string())
     }
+}
+
+/// The statement that prints this line: one showing its amount (the account's own statement,
+/// for its year, first), never a statement that only names the same payee for another line.
+fn statement_printing<'a>(
+    docs: &'a [(i64, String, Option<i32>, String)],
+    t: &fin_db::ledger::Txn,
+    last4: &str,
+) -> Option<&'a (i64, String, Option<i32>, String)> {
+    let cents = t.amount.cents().abs();
+    let plain = format!("{}.{:02}", cents / 100, cents % 100);
+    let grouped = fin_core::Money::from_cents(cents)
+        .to_string()
+        .trim_start_matches(['-', '$'])
+        .to_string();
+    let year = chrono::Datelike::year(&t.day);
+    // Newest first as given; among equals, the newest wins.
+    docs.iter()
+        .enumerate()
+        .filter(|(_, d)| d.3.contains(&plain) || d.3.contains(&grouped))
+        .max_by_key(|(i, d)| {
+            (
+                !last4.is_empty() && d.3.contains(last4),
+                d.2 == Some(year),
+                std::cmp::Reverse(*i),
+            )
+        })
+        .map(|(_, d)| d)
 }

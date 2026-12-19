@@ -232,3 +232,133 @@ fn a_page_with_no_account_says_so() {
     assert_eq!(r.unread.len(), 1);
     assert!(r.unread[0].reason.contains("doesn't read as a statement"));
 }
+
+/// Two months of a joint account each taking money in from a Vanguard 529 and moving money
+/// between banks both ways (made-up names and numbers).
+const JAN_2300: &str = "INVESTMENT REPORT January 1, 2026 - January 31, 2026
+Fidelity Investments
+Account # Z99-002300
+SAM SAMPLE AND ALEX SAMPLE - JOINT WROS
+Account Summary
+Beginning Account Value $1,000.00
+Ending Account Value $47,094.00
+Activity
+Deposits
+01/28 Deposit Vgi 529 Ach Deposit $45,594.00
+01/29 Transfer From Chase Checking xxxx4421 $2,500.00
+Total Deposits $48,094.00
+Withdrawals
+01/30 Schwab Roth IRA Xfer ...7788 -$2,000.00
+Total Withdrawals -$2,000.00";
+
+const JUL_1464: &str = "INVESTMENT REPORT July 1, 2026 - July 31, 2026
+Fidelity Investments
+Account # Z99-001464
+SAM SAMPLE AND ALEX SAMPLE - JOINT WROS
+Account Summary
+Beginning Account Value $2,000.00
+Ending Account Value $50,000.00
+Activity
+Deposits
+07/22 Deposit Vgi 529 Ach Deposit $48,000.00
+Total Deposits $48,000.00";
+
+#[test]
+fn money_in_from_a_529_is_a_transfer_from_that_account_not_pay() {
+    let mut a = app();
+    a.vault_add(
+        "2026 January 31 Fidelity Joint brokerage 2300.pdf",
+        &pdf(JAN_2300),
+    )
+    .unwrap();
+    a.vault_add(
+        "2026 July 31 Fidelity Joint brokerage 1464.pdf",
+        &pdf(JUL_1464),
+    )
+    .unwrap();
+    a.reread_statements().unwrap();
+    let r = a.accounts_review().unwrap();
+    let names: Vec<&str> = r.accounts.iter().map(|x| x.name.as_str()).collect();
+
+    // One Vanguard 529 for both deposits, made from them and asking for its statement. Money
+    // that left it doesn't make it read as owing.
+    let vg: Vec<_> = r
+        .accounts
+        .iter()
+        .filter(|x| x.institution.as_deref() == Some("Vanguard"))
+        .collect();
+    assert_eq!(vg.len(), 1, "{names:?}");
+    assert_eq!(vg[0].name, "Vanguard 529");
+    assert_eq!(vg[0].kind, "investment");
+    assert_eq!(vg[0].balance_cents, 0);
+    assert!(vg[0]
+        .needs
+        .as_deref()
+        .unwrap()
+        .contains("Vanguard statement"));
+
+    // The Chase checking account money came from, and the Schwab Roth IRA money went to.
+    let chase = r
+        .accounts
+        .iter()
+        .find(|x| x.institution.as_deref() == Some("Chase"))
+        .unwrap();
+    assert_eq!(
+        (chase.kind.as_str(), chase.last4.as_deref()),
+        ("checking", Some("4421"))
+    );
+    assert_eq!(chase.balance_cents, 0);
+    let schwab = r
+        .accounts
+        .iter()
+        .find(|x| x.institution.as_deref() == Some("Charles Schwab"))
+        .unwrap();
+    assert_eq!(
+        (schwab.kind.as_str(), schwab.last4.as_deref()),
+        ("retirement", Some("7788"))
+    );
+    assert_eq!(schwab.balance_cents, 200_000);
+
+    // Nothing here owes money, and net worth holds only what the statements and transfers show.
+    assert_eq!(r.debts_cents, 0);
+    assert!(a.debt_plan(0).unwrap().debts.is_empty());
+
+    // Every line on both sides is a transfer, so none of it is pay or a recurring bill.
+    let lines = a.all_transactions("2026-01-01", "2026-12-31").unwrap();
+    for l in &lines {
+        assert_eq!(
+            l.category.as_deref(),
+            Some("Transfer"),
+            "{} {}",
+            l.account,
+            l.payee
+        );
+    }
+    assert!(a
+        .recurring("2026-01-01", "2026-12-31")
+        .unwrap()
+        .iter()
+        .all(|x| !x.payee.to_lowercase().contains("vgi")));
+
+    // Each line links to the statement that prints it, not another month's that names the
+    // same deposit.
+    let deposits: Vec<i64> = lines
+        .iter()
+        .filter(|l| l.payee == "Deposit Vgi 529 Ach Deposit")
+        .map(|l| l.id)
+        .collect();
+    assert_eq!(deposits.len(), 2);
+    for s in a.line_sources(&deposits).unwrap() {
+        let doc = s.statement.unwrap().name;
+        if s.day == "2026-01-28" {
+            assert_eq!(doc, "2026 January 31 Fidelity Joint brokerage 2300.pdf");
+        } else {
+            assert_eq!(doc, "2026 July 31 Fidelity Joint brokerage 1464.pdf");
+        }
+    }
+
+    // Reading again changes nothing.
+    a.reread_statements().unwrap();
+    let again = a.accounts_review().unwrap();
+    assert_eq!(again.accounts.len(), r.accounts.len());
+}

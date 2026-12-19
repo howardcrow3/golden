@@ -41,6 +41,9 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<DocRow> {
     })
 }
 
+/// A document's id, name, year and text.
+pub type DocWithText = (i64, String, Option<i32>, String);
+
 impl Db {
     pub fn add_document(&self, d: &NewDoc) -> Result<DocRow> {
         self.conn.execute(
@@ -90,6 +93,22 @@ impl Db {
         )?;
         let rows = st.query_map([format!("%{t}%")], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Like `documents_mentioning`, with each document's text, so a caller can pick the one
+    /// that prints a given line (its amount, its account).
+    pub fn documents_mentioning_with_text(&self, text: &str) -> Result<Vec<DocWithText>> {
+        let t = text.trim().replace(['%', '_'], "");
+        if t.len() < 3 {
+            return Ok(vec![]);
+        }
+        let mut st = self.conn.prepare(
+            "SELECT id, name, year, body FROM document WHERE body LIKE ?1 ORDER BY added DESC, id DESC LIMIT 50",
+        )?;
+        let rows = st.query_map([format!("%{t}%")], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
