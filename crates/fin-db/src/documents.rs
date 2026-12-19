@@ -2,6 +2,9 @@
 use crate::{Db, Result};
 use rusqlite::{params, OptionalExtension};
 
+/// A document that may hold a line: id, name, year and its text.
+pub type LineDoc = (i64, String, Option<i32>, String);
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocRow {
     pub id: i64,
@@ -40,9 +43,6 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<DocRow> {
         has_text: r.get(7)?,
     })
 }
-
-/// A document's id, name, year and text.
-pub type DocWithText = (i64, String, Option<i32>, String);
 
 impl Db {
     pub fn add_document(&self, d: &NewDoc) -> Result<DocRow> {
@@ -97,17 +97,31 @@ impl Db {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
-    /// Like `documents_mentioning`, with each document's text, so a caller can pick the one
-    /// that prints a given line (its amount, its account).
-    pub fn documents_mentioning_with_text(&self, text: &str) -> Result<Vec<DocWithText>> {
-        let t = text.trim().replace(['%', '_'], "");
-        if t.len() < 3 {
+    /// Documents whose text prints this payee or any of these amounts, with their text, so a
+    /// line can be traced to the statement it came from.
+    pub fn documents_for_line(&self, payee: &str, amounts: &[String]) -> Result<Vec<LineDoc>> {
+        let mut pats = vec![];
+        let t = payee.trim().replace(['%', '_'], "");
+        if t.len() >= 3 {
+            pats.push(format!("%{t}%"));
+        }
+        pats.extend(
+            amounts
+                .iter()
+                .filter(|a| a.len() >= 4)
+                .map(|a| format!("%{a}%")),
+        );
+        if pats.is_empty() {
             return Ok(vec![]);
         }
-        let mut st = self.conn.prepare(
-            "SELECT id, name, year, body FROM document WHERE body LIKE ?1 ORDER BY added DESC, id DESC LIMIT 50",
-        )?;
-        let rows = st.query_map([format!("%{t}%")], |r| {
+        let cond = (1..=pats.len())
+            .map(|i| format!("body LIKE ?{i}"))
+            .collect::<Vec<_>>()
+            .join(" OR ");
+        let mut st = self.conn.prepare(&format!(
+            "SELECT id, name, year, body FROM document WHERE {cond} ORDER BY added DESC, id DESC LIMIT 200"
+        ))?;
+        let rows = st.query_map(rusqlite::params_from_iter(pats.iter()), |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
