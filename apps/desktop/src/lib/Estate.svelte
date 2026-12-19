@@ -6,7 +6,7 @@
   import { estateReport, saveEstate, type EstateHeir, type EstateSettings, type EstateView, type Invoke } from "./api";
   import { formatCents, formatPercent } from "./money";
   import EstateFlow from "./EstateFlow.svelte";
-  import SideSheet from "./SideSheet.svelte";
+  import TbSheet from "../turtlebox/TbSheet.svelte";
   import { Autosave } from "./autosave.svelte";
   import { untrack } from "svelte";
   import PlanSetupGate from "./PlanSetupGate.svelte";
@@ -192,7 +192,7 @@
 {/if}
 
 {#if editing && draft && view}
-  <SideSheet title="Heirs and giving" sub="Belongs to the plan you are viewing" icon="users-three" saveState={autosave.state} error={autosave.error} onretry={() => autosave.schedule(true)} onclose={close} testid="estate-sheet">
+  <TbSheet title="Heirs and giving" sub="Belongs to the plan you are viewing" icon="users-three" saveState={autosave.state} error={autosave.error} onretry={() => autosave.schedule(true)} onclose={close} testid="estate-sheet">
       <p class="note">Shares are relative: 1 and 1 split equally. These settings belong to the plan you are viewing.</p>
       <table class="edit" data-testid="estate-heir-rows">
         <thead><tr><th>Heir</th><th>Relation</th><th class="r">Share %</th><th></th></tr></thead>
@@ -223,7 +223,7 @@
         {#if view.hasHome}<label class="check"><input type="checkbox" bind:checked={draft.keepHome} /> Heirs keep the home (no selling costs)</label>{/if}
       </div>
       <p class="note">Charity is paid from tax-deferred money first, since a charity owes no income tax on it. Your yearly giving and IRA gifts (QCDs) stay on the <GoLink to="Retirement">Retirement screen</GoLink>.</p>
-  </SideSheet>
+  </TbSheet>
 {/if}
 
 <style>

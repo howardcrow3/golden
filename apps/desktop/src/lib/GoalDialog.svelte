@@ -4,7 +4,7 @@
   // money is counted from, and whether spending lowers progress. One side sheet for new goals,
   // edits and turning an example into a real goal. It saves as you edit (docs/DATA-ENTRY.md):
   // a new goal stays a draft until it has a name and target, then every change saves.
-  import SideSheet from "./SideSheet.svelte";
+  import TbSheet from "../turtlebox/TbSheet.svelte";
   import { Autosave } from "./autosave.svelte";
   import { untrack } from "svelte";
   import GoalArt from "./GoalArt.svelte";
@@ -235,7 +235,7 @@
 </script>
 
 <div class="host" use:toBody>
-<SideSheet
+<TbSheet
   title={name.trim() || (editing ? "Goal settings" : example ? "Make this goal yours" : "New goal")}
   sub={editing ? "Goal settings" : example ? "Make this goal yours" : k === "pay_down" ? "New pay-down goal" : "New goal"}
   saveState={autosave.state}
@@ -379,7 +379,7 @@
       {/if}
     </div>
   {/snippet}
-</SideSheet>
+</TbSheet>
 </div>
 
 <style>

@@ -9,3 +9,5 @@ downloads.css and tb-downloads.js (with tb-downloads.d.ts) come from turtlebox-u
 list.css, tb-list.js (with tb-list.d.ts) and TbList.svelte come from turtlebox-ui v0.10 (List, docs/LIST.md). TbList.svelte imports ./tb-list.js, so keep the three files together. Component tests: src/lib/TbList.test.ts.
 
 cards.css, tb-cards.js (with tb-cards.d.ts) and TbCardList.svelte come from turtlebox-ui v0.11 (Card list, docs/CARDS.md): grouped, softly raised cards for Loans, Accounts, Banks and Goals. TbCardList.svelte imports ./tb-cards.js, so keep the three together. Component tests: src/lib/TbCardList.test.ts.
+
+sheet.css, TbSheet.svelte, tb-autosave.js (with tb-autosave.d.ts) and tb-autosave.svelte.js (with .d.ts) come from turtlebox-ui v0.14 (data entry, docs/DATA-ENTRY.md): the side sheet and the one autosave timing. TbSheet.svelte imports ./TbIcon.svelte and ./tb-autosave.js; tb-autosave.svelte.js imports ./tb-autosave.js. Golden's lib/autosave.svelte.ts re-exports the shared Autosave.
