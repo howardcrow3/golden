@@ -171,8 +171,7 @@ describe("Transactions personal and business sides", () => {
         : cmd === "set_category" ? { category: "Supplies", movedToBusiness: true, alsoUpdated: 0, undo: { id: 7, previous: "Food", also: [], rulesBefore: null, sideBefore: "" } } : undefined,
     );
     render(Transactions, { invoke });
-    const pick = await screen.findByLabelText("Category for Corner Cafe on 2026-10-06");
-    await fireEvent.change(pick, { target: { value: "Supplies" } });
+    await pickCategory("Category for Corner Cafe on 2026-10-06", "Supplies");
     expect(await screen.findByText(/Filed under Supplies and moved to Business\./)).toBeTruthy();
     expect(screen.queryByTestId("business-hint")).toBeNull();
   });
