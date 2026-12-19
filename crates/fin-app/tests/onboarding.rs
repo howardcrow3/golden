@@ -74,7 +74,7 @@ fn imports_mark_sections_found_and_stages_advance_in_order() {
         vec!["investments"]
     );
     assert_eq!(status(&a, "pay"), "found");
-    assert_eq!(status(&a, "bills"), "found");
+    assert_eq!(status(&a, "spending"), "found");
     assert_eq!(status(&a, "transfers"), "open");
 }
 

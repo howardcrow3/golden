@@ -8,7 +8,7 @@
   import { formatCents } from "../money";
   import SetupStat from "./SetupStat.svelte";
   import LineDetail from "./LineDetail.svelte";
-  import { cadenceLabel, isCardPayment, lastYear, niceName, payRows, perMonth, transferRows } from "./setupData";
+  import { cadenceLabel, isCardPayment, recurringWindow, merchantName, payRows, perMonth, transferRows } from "./setupData";
 
   let { invoke, onnavigate }: { invoke?: Invoke; onnavigate?: (page: string) => void } = $props();
   let rows = $state<Recurring[]>([]);
@@ -16,7 +16,7 @@
 
   $effect(() => {
     track(...MONEY);
-    getRecurring(...lastYear(), invoke)
+    getRecurring(...recurringWindow(), invoke)
       .then((r) => {
         const all = Array.isArray(r) ? r : [];
         rows = transferRows(all);
@@ -37,10 +37,10 @@
 </script>
 
 {#snippet drill(r: Recurring)}
-  <LineDetail {invoke} label={`Lines behind ${niceName(r.payee)}`} load={() => getRecurringLines(r.payee, false, ...lastYear(), invoke)} />
+  <LineDetail {invoke} label={`Lines behind ${merchantName(r.payee)}`} load={() => getRecurringLines(r.payee, false, ...recurringWindow(), invoke)} />
 {/snippet}
 
-{#snippet payeeCell(r: Recurring)}<span class="name">{niceName(r.payee)}</span>{/snippet}
+{#snippet payeeCell(r: Recurring)}<span class="name">{merchantName(r.payee)}</span>{/snippet}
 {#snippet monthCell(r: Recurring)}<b class="amt">{formatCents(perMonth(r.yearlyCents), { whole: true })}</b>{/snippet}
 
 <SetupStat value={formatCents(saved, { whole: true })} unit="saved a month" sub={payMonthly ? `That is ${pct}% of your net income going to savings and investments.` : "Moved to savings and investments each month."} badge={payMonthly ? `${pct}%` : String(rows.length)} badgeLabel={payMonthly ? "" : "found"} />

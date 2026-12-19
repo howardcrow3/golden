@@ -16,7 +16,7 @@
     type Invoke,
     type Recurring,
   } from "../api";
-  import { lastYear, payRows } from "./setupData";
+  import { recurringWindow, payRows } from "./setupData";
 
   let {
     invoke,
@@ -49,7 +49,7 @@
         count = accounts.length;
       })
       .catch(() => (accounts = []));
-    getRecurring(...lastYear(), invoke)
+    getRecurring(...recurringWindow(), invoke)
       .then((r) => (rec = Array.isArray(r) ? r : []))
       .catch(() => (rec = []));
   });

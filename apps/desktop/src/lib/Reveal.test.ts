@@ -58,10 +58,11 @@ describe("Reveal", () => {
     expect(screen.getByText("After tax, from 1 paycheck.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Stage 3: your household" })).toBeTruthy();
   });
-  it("stage 2 adds up the bills marked to cancel", async () => {
+  it("stage 2 adds up the bills a year, with nothing about cutting", async () => {
     const months = [{ period: "a", incomeCents: 1335000, spendingCents: -1050000, netCents: 285000, count: 40 }];
-    render(Reveal, { stage: 2, invoke: app({ cash_flow: months, cancel_marks: ["Netflix"] }), onclose: vi.fn(), onnavigate: vi.fn() });
-    expect(await screen.findByText("$186 a year to cut")).toBeTruthy();
+    render(Reveal, { stage: 2, invoke: app({ cash_flow: months }), onclose: vi.fn(), onnavigate: vi.fn() });
+    expect(await screen.findByText("$186 a year in bills and subscriptions")).toBeTruthy();
+    expect(screen.queryByText(/to cut|cancel/i)).toBeNull();
   });
   it("stage 3 shows net worth back and forward, or asks for the household when there's no plan", async () => {
     const onnavigate = vi.fn();

@@ -2,6 +2,7 @@
 // the numbers the reveals show. The stages and answers themselves live in the app (fin-app onboarding).
 import type { NavItem, Page } from "./navTree";
 import type { NetWorthPoint, PeriodRow, Recurring } from "./api";
+import { billRows } from "./setup/setupData";
 
 export const SETUP_PAGE = "Set up Golden" as const;
 
@@ -78,7 +79,7 @@ export function netWorthReveal(points: NetWorthPoint[]): { nowCents: number; cha
 /** Subscriptions and bills going out, as a monthly total. */
 export function monthlyOut(rec: Recurring[]): { count: number; monthlyCents: number } {
   // Transfers (card payments, moves to savings) aren't bills, and pay is money in.
-  const out = rec.filter((r) => r.typicalCents < 0 && r.category !== "Transfer");
+  const out = billRows(rec);
   return { count: out.length, monthlyCents: Math.round(out.reduce((a, r) => a - r.yearlyCents, 0) / 12) };
 }
 
