@@ -4,7 +4,7 @@ import SetupHome from "./SetupHome.svelte";
 import SetupPay from "./SetupPay.svelte";
 import SetupSpending from "./SetupSpending.svelte";
 import SetupTransfers from "./SetupTransfers.svelte";
-import { billRows, cadenceLabel, dayOfMonth, guessCategory, isCardPayment, merchantName, niceName, notPayRows, payRows, perMonth, spendGroups, transferRows } from "./setupData";
+import { billRows, cadenceLabel, dayOfMonth, guessCategory, isCardPayment, merchantName, niceName, looksLikeInvesting, notPayRows, payLandsIn, payRows, perMonth, spendGroups, transferRows } from "./setupData";
 
 afterEach(cleanup);
 
@@ -254,5 +254,18 @@ describe("household step", () => {
     await fireEvent.input(screen.getByLabelText("Child 1 name"), { target: { value: "Pat" } });
     expect((screen.getByLabelText("Pat is your") as HTMLSelectElement).value).toBe("dependent");
     await vi.waitFor(() => expect(saved.at(-1)?.children?.[0]).toMatchObject({ name: "Pat", relationship: "dependent" }), { timeout: 3000 });
+  });
+});
+
+describe("where pay lands", () => {
+  it("counts a cash brokerage account but never a 401(k), IRA or HSA", () => {
+    expect(payLandsIn("Fidelity Joint brokerage 1464", "investment")).toBe(true);
+    expect(payLandsIn("Chase checking", "checking")).toBe(true);
+    expect(payLandsIn("Fidelity HSA 2356", "investment")).toBe(false);
+    expect(payLandsIn("Roth IRA", "investment")).toBe(false);
+    expect(payLandsIn("Fidelity 401k", "retirement")).toBe(false);
+    expect(payLandsIn("Visa", "credit")).toBe(false);
+    expect(looksLikeInvesting("DIVIDEND RECEIVED VTI")).toBe(true);
+    expect(looksLikeInvesting("Deposit Microsoft Edipayment")).toBe(false);
   });
 });

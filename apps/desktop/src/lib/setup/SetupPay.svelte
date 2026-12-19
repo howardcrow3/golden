@@ -9,7 +9,7 @@
   import LineDetail from "./LineDetail.svelte";
   import { formatCents } from "../money";
   import SetupStat from "./SetupStat.svelte";
-  import { cadenceLabel, lastYear, recurringWindow, merchantName, merchantGroups, notPayRows, payRows, perMonth, type MerchantGroup } from "./setupData";
+  import { cadenceLabel, lastYear, recurringWindow, merchantName, merchantGroups, notPayRows, payLandsIn, looksLikeInvesting, payRows, perMonth, type MerchantGroup } from "./setupData";
 
   let { invoke }: { invoke?: Invoke } = $props();
   let all = $state<Recurring[]>([]);
@@ -33,7 +33,7 @@
   $effect(() => {
     onboarding(invoke).then(took).catch(() => {});
   });
-  /** Money that came in to checking or savings over the last year, for when no pay was found. */
+  /** Money that came in where pay lands (checking, savings, a cash brokerage account) over the last year, for when no pay was found. */
   let deposits = $state<TxnRow[]>([]);
   let cash = $state<Set<string>>(new Set());
   $effect(() => {
@@ -42,7 +42,7 @@
       .then((r) => (deposits = (Array.isArray(r) ? r : []).filter((l) => l.amountCents > 0 && !l.hidden)))
       .catch(() => (deposits = []));
     listAccounts(invoke)
-      .then((a) => (cash = new Set((Array.isArray(a) ? a : []).filter((x) => ["checking", "savings", "other"].includes(x.kind)).map((x) => x.name))))
+      .then((a) => (cash = new Set((Array.isArray(a) ? a : []).filter((x) => payLandsIn(x.name, x.kind)).map((x) => x.name))))
       .catch(() => (cash = new Set()));
   });
   const CADENCES: [string, string, number][] = [
@@ -59,7 +59,7 @@
   let added = $derived(new Set(sources.map((p) => p.label.toLowerCase())));
   let cameIn = $derived(
     merchantGroups(
-      deposits.filter((l) => cash.has(l.account) || cash.size === 0).map((l) => ({ ...l, amountCents: -l.amountCents })),
+      deposits.filter((l) => (cash.has(l.account) || cash.size === 0) && !looksLikeInvesting(l.payee)).map((l) => ({ ...l, amountCents: -l.amountCents })),
     )
       .map((g) => ({ ...g, monthlyCents: g.monthlyCents }))
       .filter((g) => !added.has(g.merchant.toLowerCase()))

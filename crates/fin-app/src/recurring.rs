@@ -37,10 +37,42 @@ pub struct Recurring {
     pub pay: bool,
 }
 
-/// Accounts pay lands in. Money showing up in a 401(k) or brokerage on a schedule is a
-/// contribution or a dividend, and a credit on a card or loan is a payment or refund: none of
-/// them is a paycheck.
+/// Accounts pay lands in. Money showing up in a 401(k), IRA or HSA on a schedule is a
+/// contribution, and a credit on a card or loan is a payment or refund: none of them is a
+/// paycheck.
 pub const PAY_ACCOUNT_KINDS: [&str; 3] = ["checking", "savings", "other"];
+
+/// Money in that comes from investing, not work: dividends, interest, sales.
+pub fn looks_like_investing(payee: &str) -> bool {
+    let p = payee.to_ascii_lowercase();
+    [
+        "dividend",
+        "reinvest",
+        "interest",
+        "you sold",
+        "cap gain",
+        "redemption",
+    ]
+    .iter()
+    .any(|w| p.contains(w))
+}
+
+/// Whether pay can land in this account. Checking and savings, and also a taxable investment
+/// (brokerage) account, since a cash management account (Fidelity's, say) takes direct deposit like
+/// checking. Retirement and health savings accounts never do.
+pub fn pay_lands_in(name: &str, kind: &str) -> bool {
+    let k = kind.to_ascii_lowercase();
+    if k.is_empty() || PAY_ACCOUNT_KINDS.contains(&k.as_str()) {
+        return true;
+    }
+    let both = format!("{k} {}", name.to_ascii_lowercase());
+    let tax_sheltered = [
+        "retire", "ira", "401", "403", "457", "hsa", "roth", "pension", "529",
+    ]
+    .iter()
+    .any(|w| both.contains(w));
+    !tax_sheltered && (k == "investment" || k.contains("brokerage"))
+}
 
 /// Setting: the payees (grouped as `recurring` groups them) the person said are not pay.
 const NOT_PAY: &str = "not_pay";
@@ -273,7 +305,8 @@ impl App {
             let last = g.last().unwrap();
             let (account, account_kind) = labels.get(&last.6).cloned().unwrap_or_default();
             let pay = typical > 0
-                && (account_kind.is_empty() || PAY_ACCOUNT_KINDS.contains(&account_kind.as_str()))
+                && pay_lands_in(&account, &account_kind)
+                && !looks_like_investing(&last.2)
                 && !not_pay.contains(&key);
             let step = CADENCES.iter().find(|c| c.0 == cadence).unwrap().1;
             out.push(Recurring {
