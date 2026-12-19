@@ -78,7 +78,10 @@ fn serializes_flat_camel_case_for_the_ui() {
     assert_eq!(v["plaidInterval"], "month");
     assert!(v["corePriceId"].is_null());
     assert_eq!(v["coreCheckoutUrl"], "https://turtlebox.studio/golden/#buy");
-    assert_eq!(v["plaidCheckoutUrl"], "https://turtlebox.studio/golden/#buy");
+    assert_eq!(
+        v["plaidCheckoutUrl"],
+        "https://turtlebox.studio/golden/#buy"
+    );
 }
 
 const BASE: &str = "https://turtlebox.example/checkout/";
